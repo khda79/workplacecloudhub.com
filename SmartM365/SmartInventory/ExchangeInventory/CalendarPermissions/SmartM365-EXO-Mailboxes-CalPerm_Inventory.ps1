@@ -27,7 +27,7 @@
     Limits mailbox processing to the first N mailboxes for smoke tests. Default 0 processes all mailboxes.
 
 .VERSION
-2.12
+2.13
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; ExchangeOnlineManagement.
@@ -35,7 +35,7 @@
     Conditional: Sites.Selected write is required only when SharePoint upload is enabled; Mail.Send is required only when Graph mail is enabled.
 
 .NOTES
-    Version : 2.11
+    Version : 2.13
     Author: https://github.com/khda79/workplacecloudhub.com
     Environment : Exchange Online
 #>
@@ -147,7 +147,7 @@ function Join-ModulePath {
     throw "SmartM365.Core module file not found: $FileName"
 }
 
-$ScriptVersion = '2.12'
+$ScriptVersion = '2.13'
 $OutputPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'ExoCalendarPermissionsCsvLogFolderPath' -DefaultValue $OutputPath
 $TaskName = "$([System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)) v$ScriptVersion ..."
 
@@ -682,6 +682,69 @@ function Assert-CalendarPermissionCoverage {
     return [pscustomobject]@{
         ExpectedCount    = $expectedMailboxKeys.Count
         RepresentedCount = $representedMailboxKeys.Count
+    }
+}
+
+function Export-CalendarPermissionRows {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object[]]$Rows,
+        [Parameter(Mandatory)][string]$OutputPath,
+        [Parameter(Mandatory)][string]$GlobalPath
+    )
+
+    $requiredColumns = @(
+        'Mailbox','UPN','CalendarFolder','User','AccessRights',
+        'PermissionPrincipalId','PermissionPrincipalType','PermissionPrincipalSmtpAddress',
+        'PermissionKeySource','PermissionKey','CollectionStatus','CollectionMessage'
+    )
+    foreach ($row in $Rows) {
+        $missingColumns = @($requiredColumns | Where-Object { -not $row.PSObject.Properties[$_] })
+        if ($missingColumns.Count -gt 0) {
+            throw ("Calendar permissions export schema is incomplete. Missing column(s): {0}" -f ($missingColumns -join ', '))
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$row.Mailbox)) {
+            throw 'Calendar permissions export contains a row without a mailbox identity.'
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$row.PermissionKey) -or [string]::IsNullOrWhiteSpace([string]$row.CollectionStatus)) {
+            throw ("Calendar permissions export contains a row without PermissionKey or CollectionStatus for mailbox '{0}'." -f $row.Mailbox)
+        }
+        if ($row.CollectionStatus -notin @('Collected','AmbiguousPrincipalCollision','NoExplicitPermissions','NoCalendarFolder')) {
+            throw ("Calendar permissions export contains unsupported CollectionStatus '{0}' for mailbox '{1}'." -f $row.CollectionStatus, $row.Mailbox)
+        }
+        if ($row.CollectionStatus -in @('Collected','AmbiguousPrincipalCollision') -and
+            ([string]::IsNullOrWhiteSpace([string]$row.CalendarFolder) -or
+             [string]::IsNullOrWhiteSpace([string]$row.User) -or
+             [string]::IsNullOrWhiteSpace([string]$row.AccessRights))) {
+            throw ("Collected calendar permission row is incomplete for mailbox '{0}', folder '{1}'." -f $row.Mailbox, $row.CalendarFolder)
+        }
+        if ($row.PermissionKeySource -eq 'StableId' -and [string]::IsNullOrWhiteSpace([string]$row.PermissionPrincipalId)) {
+            throw ("Calendar permission row claims a stable principal ID but none is present for mailbox '{0}'." -f $row.Mailbox)
+        }
+        if ($row.PermissionKeySource -eq 'SmtpAddress' -and [string]::IsNullOrWhiteSpace([string]$row.PermissionPrincipalSmtpAddress)) {
+            throw ("Calendar permission row claims a principal SMTP address but none is present for mailbox '{0}'." -f $row.Mailbox)
+        }
+        if ($row.CollectionStatus -eq 'NoExplicitPermissions' -and [string]::IsNullOrWhiteSpace([string]$row.CalendarFolder)) {
+            throw ("NoExplicitPermissions row has no calendar folder for mailbox '{0}'." -f $row.Mailbox)
+        }
+        if ($row.CollectionStatus -eq 'NoCalendarFolder' -and [string]::IsNullOrWhiteSpace([string]$row.CollectionMessage)) {
+            throw ("NoCalendarFolder row has no diagnostic message for mailbox '{0}'." -f $row.Mailbox)
+        }
+    }
+
+    $baseFileName = 'Exchange_EXO_MailboxCalendarPermissions_AllDomains'
+    $savedRule = $global:SmartM365CsvValidationRules[$baseFileName]
+    $exportRule = $savedRule.Clone()
+    # User and AccessRights are required columns, but their values depend on CollectionStatus.
+    $exportRule.RequiredColumns = @($savedRule.RequiredColumns) + @('User','AccessRights')
+    $exportRule.CriticalFields = @($savedRule.CriticalFields | Where-Object { $_ -notin @('User','AccessRights') })
+    try {
+        $global:SmartM365CsvValidationRules[$baseFileName] = $exportRule
+        ExportAndCopyCsv -BaseFileName $baseFileName -OutputPath $OutputPath -GlobalPath $GlobalPath `
+            -Data $Rows -Encoding UTF8 -NoTypeInformation -NoMaxItemsRowLimit
+    }
+    finally {
+        $global:SmartM365CsvValidationRules[$baseFileName] = $savedRule
     }
 }
 
@@ -1224,13 +1287,7 @@ foreach ($mbx in $mailboxes) {
 Write-Progress -Id 0 -Activity $overallActivity -Completed
 
 # ------------------------- Export & Cleanup -------------------------
-$BaseFileName = "Exchange_EXO_MailboxCalendarPermissions_AllDomains"
 $latestCsvFolderPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'LatestCsvFolderPath' -DefaultValue ''
-$requiredColumns = @(
-    'Mailbox','UPN','CalendarFolder','User','AccessRights',
-    'PermissionPrincipalId','PermissionPrincipalType','PermissionPrincipalSmtpAddress',
-    'PermissionKeySource','PermissionKey','CollectionStatus','CollectionMessage'
-)
 $duplicateResolution = [pscustomobject]@{
     Rows=@(); Diagnostics=@(); DeduplicatedStableRowCount=0; AmbiguousPermissionRowCount=0; AmbiguousPermissionKeyCount=0
 }
@@ -1239,40 +1296,6 @@ if ($results.Count -gt 0) {
 }
 $exportRows = @($duplicateResolution.Rows)
 $duplicateDiagnosticRows = @($duplicateResolution.Diagnostics)
-
-foreach ($row in $exportRows) {
-    $missingColumns = @($requiredColumns | Where-Object { -not $row.PSObject.Properties[$_] })
-    if ($missingColumns.Count -gt 0) {
-        throw ("Calendar permissions export schema is incomplete. Missing column(s): {0}" -f ($missingColumns -join ', '))
-    }
-    if ([string]::IsNullOrWhiteSpace((Get-MailboxCoverageKey -Mailbox ([string]$row.Mailbox) -UPN ([string]$row.UPN)))) {
-        throw 'Calendar permissions export contains a row without a mailbox identity.'
-    }
-    if ([string]::IsNullOrWhiteSpace([string]$row.PermissionKey) -or [string]::IsNullOrWhiteSpace([string]$row.CollectionStatus)) {
-        throw ("Calendar permissions export contains a row without PermissionKey or CollectionStatus for mailbox '{0}'." -f $row.Mailbox)
-    }
-    if ($row.CollectionStatus -notin @('Collected','AmbiguousPrincipalCollision','NoExplicitPermissions','NoCalendarFolder')) {
-        throw ("Calendar permissions export contains unsupported CollectionStatus '{0}' for mailbox '{1}'." -f $row.CollectionStatus, $row.Mailbox)
-    }
-    if ($row.CollectionStatus -in @('Collected','AmbiguousPrincipalCollision') -and
-        ([string]::IsNullOrWhiteSpace([string]$row.CalendarFolder) -or
-         [string]::IsNullOrWhiteSpace([string]$row.User) -or
-         [string]::IsNullOrWhiteSpace([string]$row.AccessRights))) {
-        throw ("Collected calendar permission row is incomplete for mailbox '{0}', folder '{1}'." -f $row.Mailbox, $row.CalendarFolder)
-    }
-    if ($row.PermissionKeySource -eq 'StableId' -and [string]::IsNullOrWhiteSpace([string]$row.PermissionPrincipalId)) {
-        throw ("Calendar permission row claims a stable principal ID but none is present for mailbox '{0}'." -f $row.Mailbox)
-    }
-    if ($row.PermissionKeySource -eq 'SmtpAddress' -and [string]::IsNullOrWhiteSpace([string]$row.PermissionPrincipalSmtpAddress)) {
-        throw ("Calendar permission row claims a principal SMTP address but none is present for mailbox '{0}'." -f $row.Mailbox)
-    }
-    if ($row.CollectionStatus -eq 'NoExplicitPermissions' -and [string]::IsNullOrWhiteSpace([string]$row.CalendarFolder)) {
-        throw ("NoExplicitPermissions row has no calendar folder for mailbox '{0}'." -f $row.Mailbox)
-    }
-    if ($row.CollectionStatus -eq 'NoCalendarFolder' -and [string]::IsNullOrWhiteSpace([string]$row.CollectionMessage)) {
-        throw ("NoCalendarFolder row has no diagnostic message for mailbox '{0}'." -f $row.Mailbox)
-    }
-}
 
 $remainingStableDuplicates = @(
     $exportRows |
@@ -1301,13 +1324,7 @@ Write-Host "`n--- Export CSV ---"
 if ($exportRows.Count -eq 0) {
     throw 'Calendar permissions publication refused: no main export row was produced. Structured error evidence is retained in memory and the previous current CSV will not be presented as proof of this run.'
 }
-ExportAndCopyCsv -BaseFileName $BaseFileName `
-    -OutputPath $OutputPath `
-    -GlobalPath $latestCsvFolderPath `
-    -Data $exportRows `
-    -Encoding "UTF8" `
-    -NoTypeInformation `
-    -NoMaxItemsRowLimit
+Export-CalendarPermissionRows -Rows $exportRows -OutputPath $OutputPath -GlobalPath $latestCsvFolderPath
 
 $duplicateDiagnosticBaseFileName = 'Exchange_EXO_MailboxCalendarPermissions_DuplicateCandidates'
 if ($duplicateDiagnosticRows.Count -gt 0) {

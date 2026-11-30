@@ -2,7 +2,7 @@
 .SYNOPSIS
 Synthetic, offline data-quality tests for the Exchange Online calendar-permission collector.
 .VERSION
-1.1.0
+1.2.0
 #>
 [CmdletBinding()]
 param(
@@ -52,6 +52,7 @@ $functionNames = @(
     'Resolve-CalendarMailboxAddressConflicts',
     'Resolve-CalendarPermissionExportRows',
     'Assert-CalendarPermissionCoverage',
+    'Export-CalendarPermissionRows',
     'Get-WorkerPermissionPropertyValue',
     'ConvertTo-WorkerPermissionKeyComponent',
     'New-WorkerCalendarPermissionRow',
@@ -60,6 +61,67 @@ $functionNames = @(
 $module = New-Module -ScriptBlock ([scriptblock]::Create((@(Get-FunctionText -Path $collectorPath -Names $functionNames) -join "`n")))
 
 try {
+    Test-OfflineCase 'CSV publication accepts status rows and rejects incomplete evidence before writing' {
+        $corePath = Join-Path $SourceRoot 'Modules/SmartM365.Core/SmartM365.Core.psm1'
+        $names = @('Initialize-SmartM365DefaultCsvValidationRules','Add-SmartM365CsvValidationRule',
+            'Get-SmartM365CsvValidationRule','Get-SmartM365CsvValidationBaseName','Assert-SmartM365CsvDataCompleteness')
+        $rules = [scriptblock]::Create((@(Get-FunctionText -Path $corePath -Names $names) -join "`n"))
+        & $module {
+            param($Rules)
+            . $Rules
+            function WriteLog { param($Message,$Level) }
+            function ExportAndCopyCsv {
+                param($BaseFileName,$OutputPath,$GlobalPath,$Data,$Encoding,[switch]$NoTypeInformation,[switch]$NoMaxItemsRowLimit)
+                # Both gates used by Core: before export and again before serializing the timestamped CSV.
+                Assert-SmartM365CsvDataCompleteness -Data $Data -BaseFileName $BaseFileName
+                Assert-SmartM365CsvDataCompleteness -Data $Data -TimestampedPath ("${BaseFileName}_20261127_132807.csv")
+                $Data
+            }
+            $oldRules = $global:SmartM365CsvValidationRules
+            try {
+                $global:SmartM365CsvValidationRules = @{}
+                Initialize-SmartM365DefaultCsvValidationRules
+                $base = 'Exchange_EXO_MailboxCalendarPermissions_AllDomains'
+                $original = $global:SmartM365CsvValidationRules[$base]
+                $rows = @(
+                    foreach ($i in 1..188) {
+                        New-CalendarStatusRow -Mailbox "mailbox$i@example.test" -UPN "mailbox$i@example.test" -Status NoCalendarFolder -Message 'Calendar not found.'
+                    }
+                    New-CalendarStatusRow -Mailbox 'empty@example.test' -UPN 'empty@example.test' -CalendarFolder Calendar -Status NoExplicitPermissions -UseLegacyNoPermissionPlaceholder $false
+                    New-CalendarPermissionRow -Mailbox 'owner@example.test' -UPN 'owner@example.test' -CalendarFolder Calendar -Permission ([pscustomobject]@{User='Delegate';AccessRights=@('Reviewer')})
+                )
+                $arguments = @{OutputPath='history';GlobalPath='latest'}
+                $published = @(Export-CalendarPermissionRows -Rows $rows @arguments)
+                if ($published.Count -ne 190 -or $published[0].User -ne '' -or $published[188].AccessRights -ne '' -or $published[189].AccessRights -ne 'Reviewer') {
+                    throw 'Valid status or permission evidence was dropped or rewritten.'
+                }
+                foreach ($case in @(
+                    @{Index=189;Field='User';Error='Collected calendar permission row is incomplete'},
+                    @{Index=189;Field='AccessRights';Error='Collected calendar permission row is incomplete'},
+                    @{Index=0;Field='Mailbox';Error='without a mailbox identity'},
+                    @{Index=0;Field='CollectionMessage';Error='no diagnostic message'},
+                    @{Index=188;Field='CalendarFolder';Error='has no calendar folder'}
+                )) {
+                    $invalid = $rows[$case.Index].PSObject.Copy()
+                    $invalid.($case.Field) = ' '
+                    $message = ''
+                    try { Export-CalendarPermissionRows -Rows ($rows + $invalid) @arguments | Out-Null }
+                    catch { $message = $_.Exception.Message }
+                    if ($message -notmatch $case.Error) { throw "Unexpected result for $($case.Field): $message" }
+                }
+                # A failing Core gate must also restore the original shared rule.
+                $original.ExpectedRowCount = 191
+                $message = ''
+                try { Export-CalendarPermissionRows -Rows $rows @arguments | Out-Null }
+                catch { $message = $_.Exception.Message }
+                if ($message -notmatch 'row count mismatch' -or
+                    -not [object]::ReferenceEquals($original,$global:SmartM365CsvValidationRules[$base]) -or
+                    $original.CriticalFields -notcontains 'AccessRights') { throw 'The export lost or leaked a Core rule.' }
+            }
+            finally { $global:SmartM365CsvValidationRules = $oldRules }
+        } $rules
+    }
+
     Test-OfflineCase 'Stable principal identity is exported and exact stable-key duplicates are removed' {
         $observed = & $module {
             $principal = [pscustomobject]@{
