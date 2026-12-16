@@ -3,7 +3,7 @@
 .SYNOPSIS
   Offline checks for users deleted from the directory while the licensing run collects them.
 .VERSION
-1.0.3
+1.0.4
 .NOTES
   Synthetic identifiers only (GUIDs and example.invalid). Graph calls are replaced by mocks; no tenant access.
 #>
@@ -109,6 +109,22 @@ foreach ($limitCase in @(
   Check ($threw -eq $limitCase.Fails) ("Deleted-user limit misapplied: {0} deleted of {1}." -f $limitCase.Deleted, $limitCase.Listed)
 }
 Check ($null -eq (Assert-LicensesUserResolution -State @{ UserResolutionFailures = 0; UsersDeletedDuringCollection = 0 } -ListedUsers 10)) 'A run without deletion returned a qualification.'
+
+# 5b. A transient DNS failure (Licences 1.82) is retried, through the message or an inner SocketException;
+#     a lasting one ends with the retry limit; a 403 is still not retried.
+$script:DnsCalls = 0
+$result = Invoke-GraphWithRetry { $script:DnsCalls++; if ($script:DnsCalls -lt 3) { throw [Exception]::new('No such host is known. (graph.microsoft.com:443)') }; 'ok' }
+Check ($result -eq 'ok' -and $script:DnsCalls -eq 3) 'A transient DNS failure was not retried.'
+$script:DnsCalls = 0
+$socket = [Net.Sockets.SocketException]::new([int][Net.Sockets.SocketError]::HostNotFound)
+$result = Invoke-GraphWithRetry { $script:DnsCalls++; if ($script:DnsCalls -lt 2) { throw [Net.Http.HttpRequestException]::new('Request failed', $socket) }; 'ok' }
+Check ($result -eq 'ok' -and $script:DnsCalls -eq 2) 'An inner HostNotFound SocketException was not retried.'
+$script:DnsCalls = 0; $lasting = $false
+try { Invoke-GraphWithRetry -MaxRetries 3 { $script:DnsCalls++; throw [Exception]::new('No such host is known. (graph.microsoft.com:443)') } | Out-Null } catch { $lasting = $_.Exception.Message -like 'Max retry attempts reached*' }
+Check ($lasting -and $script:DnsCalls -eq 3) 'A lasting DNS failure did not end at the retry limit.'
+$script:DnsCalls = 0; $denied = $false
+try { Invoke-GraphWithRetry { $script:DnsCalls++; throw [Exception]::new('Status: 403 (Forbidden) ErrorCode: Authorization_RequestDenied') } | Out-Null } catch { $denied = $true }
+Check ($denied -and $script:DnsCalls -eq 1) 'A 403 was retried.'
 
 # 6. Collector wiring: stage flag around the license details, classification in the catch, limit before export,
 #    qualification in the receipt, counter in the completion summary, one version.

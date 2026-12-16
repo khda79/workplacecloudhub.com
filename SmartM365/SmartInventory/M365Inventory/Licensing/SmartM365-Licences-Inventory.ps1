@@ -39,8 +39,9 @@
   (1.78), no longer as pending or uncertain; the queue sends it and the gate still allows one email per period.
   When the prepared shared mailbox evidence is unavailable or unqualified, the warning gives the reason (1.79).
   When ReportMailCadence is configured, automatic tenant and domain reports use the common SmartInventory cadence.
+  Graph calls retry a transient DNS failure (name resolution) instead of failing the user at once (1.82).
 .VERSION
-1.81
+1.82
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; Microsoft.Graph.Authentication; Microsoft.Graph.Identity.DirectoryManagement; Microsoft.Graph.Users; Microsoft.Graph.Groups; ImportExcel for the report attachment.
@@ -48,7 +49,7 @@
     Conditional: Sites.Selected write is required only when SharePoint upload is enabled.
 .NOTES
   Author: https://github.com/khda79/workplacecloudhub.com
-     Version : 1.81
+     Version : 1.82
   PowerShell: PowerShell 7+
   Minimum application permissions: Directory.Read.All, User.Read.All, Group.Read.All
   Requires: Microsoft.Graph.Authentication
@@ -310,7 +311,12 @@ function Invoke-GraphWithRetry {
       $attempt++; $msg=$_.Exception.Message
       # Get-Mg* errors carry the status in ResponseStatusCode or only in the message (InternalServerError).
       $statusCode=Get-SmartM365GraphErrorStatusCode -ErrorRecord $_
-      $isTransient=$statusCode -notin @(401,403) -and ($statusCode -in @(408,409,429,500,502,503,504) -or $msg -match '(?i)throttl|TooManyRequests|temporarily unavailable|timeout|timed out|An error occurred while sending the request|connection (?:was )?(?:reset|closed|aborted|forcibly closed)')
+      # A short DNS outage on the collection host surfaces as 'No such host is known' (2026-12-16: 27 users lost in 17 s).
+      $nameResolutionFailure=$false
+      for ($cause=$_.Exception; $null -ne $cause; $cause=$cause.InnerException) {
+        if (($cause -is [Net.Sockets.SocketException] -and $cause.SocketErrorCode -in 'HostNotFound','TryAgain','NoData') -or $cause.Message -match '(?i)No such host is known|Temporary failure in name resolution|The requested name is valid, but no data of the requested type was found|Name or service not known') { $nameResolutionFailure=$true; break }
+      }
+      $isTransient=$statusCode -notin @(401,403) -and ($nameResolutionFailure -or $statusCode -in @(408,409,429,500,502,503,504) -or $msg -match '(?i)throttl|TooManyRequests|temporarily unavailable|timeout|timed out|An error occurred while sending the request|connection (?:was )?(?:reset|closed|aborted|forcibly closed)')
       if (-not $isTransient) { throw }
       if ($attempt -ge $MaxRetries) { throw "Max retry attempts reached: $msg" }
       $retryAfter=$null; try {
@@ -5314,7 +5320,7 @@ function Publish-LicensesWeeklyHistory {
 # ==========================================================
 # Main
 # ==========================================================
-$ScriptVersion = "1.81"
+$ScriptVersion = "1.82"
 $TaskName      = "$([System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)) v$ScriptVersion ..."
 $OutputPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'LicensesCsvLogFolderPath' -DefaultValue $OutputPath
 $LatestCsvFolderPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'LatestCsvFolderPath' -DefaultValue ''
