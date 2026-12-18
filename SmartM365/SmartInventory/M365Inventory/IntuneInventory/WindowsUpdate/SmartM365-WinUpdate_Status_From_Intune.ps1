@@ -39,9 +39,9 @@ PARAMETERS
   -RiskTopN                  : Number of action-required devices shown in email (default: 10)
 
 VERSION
-  1.58
+  1.62
 .VERSION
-1.61
+1.62
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
     Minimum application permissions: DeviceManagementConfiguration.Read.All, DeviceManagementManagedDevices.Read.All
@@ -108,7 +108,7 @@ if ([string]::IsNullOrWhiteSpace($CsvTenantKey)) { throw 'The effective tenant c
 # ==========================================================
 # Version
 # ==========================================================
-$ScriptVersion = "1.61"
+$ScriptVersion = "1.62"
 
 function Get-WinUpdateSourceReceiptUploadPaths {
     param([AllowNull()][AllowEmptyString()][string]$ReceiptPath)
@@ -226,6 +226,10 @@ $ActiveUsersCsvPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Nam
 $AdComputersCsvPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'AdComputersCsvPath' -DefaultValue ""
 $CountrySourceMaxAgeHours = [int](Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'CountrySourceMaxAgeHours' -DefaultValue 48)
 if ($CountrySourceMaxAgeHours -lt 1) { throw 'CountrySourceMaxAgeHours must be at least 1.' }
+# Large policy exports regularly need 10-20 minutes at night; a slow job is
+# awaited instead of recreated, because a new job restarts Intune processing.
+$ExportJobTimeoutSeconds = [int](Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'ExportJobTimeoutSeconds' -DefaultValue 2400)
+if ($ExportJobTimeoutSeconds -lt 300 -or $ExportJobTimeoutSeconds -gt 7200) { throw 'ExportJobTimeoutSeconds must be between 300 and 7200.' }
 $AdComputerNameCountryPrefixes = @{}
 $countryPrefixProperty = $script:SmartM365GlobalConfig.PSObject.Properties['AdComputerNameCountryPrefixes']
 if ($null -ne $countryPrefixProperty -and $null -ne $countryPrefixProperty.Value) {
@@ -907,9 +911,19 @@ function Wait-IntuneExportJobComplete {
             $errJson = $null; try { $errJson = ($job.error | ConvertTo-Json -Depth 10) } catch { }
             throw "Export job failed. Error=$errJson"
         }
-        if (((Get-Date) - $start).TotalSeconds -gt $TimeoutSeconds) { throw "Export job timeout after $TimeoutSeconds seconds." }
+        if (((Get-Date) - $start).TotalSeconds -gt $TimeoutSeconds) {
+            throw [System.TimeoutException]::new("Export job timeout after $TimeoutSeconds seconds (last status: $status).")
+        }
         Start-Sleep -Seconds $PollSeconds
     }
+}
+
+function Test-IntuneExportJobRecreatable {
+    # A job still in progress at the timeout is slow, not broken: recreating
+    # it restarts the Intune processing and lost two nights in December 2026.
+    # Only unreachable status, failed jobs or unusable URLs get a new job.
+    param([Parameter(Mandatory=$true)][System.Management.Automation.ErrorRecord]$ErrorRecord)
+    return -not ($ErrorRecord.Exception -is [System.TimeoutException])
 }
 
 function Download-ExportZip {
@@ -2016,12 +2030,13 @@ try {
 
             Write-Log "Export job created: $jobId" "INFO" "GRAPH"
             try {
-                $job = Wait-IntuneExportJobComplete -JobId $jobId -Headers $headers -TimeoutSeconds 900 -PollSeconds 5 -PollMaxAttempts 5
+                $job = Wait-IntuneExportJobComplete -JobId $jobId -Headers $headers -TimeoutSeconds $ExportJobTimeoutSeconds -PollSeconds 5 -PollMaxAttempts 5
                 Download-ExportZip -DownloadUrl $job.url -DestinationZipPath $zipPath
                 break
             }
             catch {
                 if ($exportJobAttempt -ge $maxExportJobAttempts) { throw }
+                if (-not (Test-IntuneExportJobRecreatable -ErrorRecord $_)) { throw }
                 Write-Log "Export job $jobId for policy $policyId could not be completed: $($_.Exception.Message) Creating a new export job (attempt $($exportJobAttempt + 1)/$maxExportJobAttempts)." "WARN" "GRAPH"
             }
         }

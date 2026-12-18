@@ -3,7 +3,7 @@
 .SYNOPSIS
 Exercise Windows Update polling and ZIP retries with the real prefixed Core module offline.
 .VERSION
-1.0.1
+1.0.2
 .NOTES
 Only extracted collector functions run. HTTP, waits and random samples are stand-ins;
 no tenant, SDK connection, collector, synchronized data or real network access.
@@ -26,7 +26,7 @@ function Get-SyntheticFailure([int]$Status, [string]$RetryAfter) {
 function Get-SyntheticRecord($Exception) { [Management.Automation.ErrorRecord]::new($Exception, 'Synthetic', 'NotSpecified', $null) }
 $sourcePath = Join-Path $root 'SmartInventory/M365Inventory/IntuneInventory/WindowsUpdate/SmartM365-WinUpdate_Status_From_Intune.ps1'
 $ast = [Management.Automation.Language.Parser]::ParseFile($sourcePath, [ref]$null, [ref]$null)
-$names = @('Get-GraphHttpStatusCode','Get-GraphRetryDelaySeconds','Test-GraphTransientError','Invoke-GraphRestMethodWithRetry','Get-IntuneExportJob','Download-ExportZip')
+$names = @('Get-GraphHttpStatusCode','Get-GraphRetryDelaySeconds','Test-GraphTransientError','Invoke-GraphRestMethodWithRetry','Get-IntuneExportJob','Wait-IntuneExportJobComplete','Test-IntuneExportJobRecreatable','Download-ExportZip')
 $definitions = foreach ($name in $names) {
     $node = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     if (-not $node) { throw "Missing collector function: $name" }
@@ -76,6 +76,38 @@ try {
         $retry = & $collector { param($e) Test-GraphTransientError -ErrorRecord $e } (Get-SyntheticRecord (Get-SyntheticFailure $status))
         Check (-not $retry) "Permanent HTTP $status is retried."
     }
+    # A slow export job is awaited up to the configured limit, then fails as a
+    # timeout that must not trigger a new job; real job failures still may.
+    $sourceText = Get-Content $sourcePath -Raw
+    Check ($sourceText -match "'ExportJobTimeoutSeconds' -DefaultValue 2400\)" -and $sourceText -match '-lt 300 -or \$ExportJobTimeoutSeconds -gt 7200') 'Export job timeout default or range changed.'
+    Check ($sourceText -match 'Wait-IntuneExportJobComplete -JobId \$jobId -Headers \$headers -TimeoutSeconds \$ExportJobTimeoutSeconds') 'Collector no longer waits with the configured export job timeout.'
+    Check ($sourceText -match '(?s)if \(-not \(Test-IntuneExportJobRecreatable -ErrorRecord \$_\)\) \{ throw \}\s+Write-Log "Export job \$jobId') 'Collector recreates export jobs without checking the failure kind.'
+    $wait = & $collector {
+        $script:Now = [datetime]'2026-12-18T02:00:00'
+        function script:Get-Date { $script:Now }
+        function script:Start-Sleep { param([int]$Seconds) $script:Sleeps.Add($Seconds); $script:Now = $script:Now.AddSeconds($Seconds) }
+        $script:Sleeps.Clear(); $script:Answers.Clear()
+        foreach ($i in 1..600) { $script:Answers.Enqueue([pscustomobject]@{status='inProgress'}) }
+        $failure = $null
+        try { $null = Wait-IntuneExportJobComplete -JobId 'slow' -Headers @{} -TimeoutSeconds 2400 -PollSeconds 5 -PollMaxAttempts 5 } catch { $failure = $_ }
+        $slow = [pscustomobject]@{ Failure=$failure; Waited=($script:Sleeps | Measure-Object -Sum).Sum; Recreate=$(if ($failure) { Test-IntuneExportJobRecreatable -ErrorRecord $failure }) }
+        $script:Sleeps.Clear(); $script:Answers.Clear()
+        foreach ($i in 1..300) { $script:Answers.Enqueue([pscustomobject]@{status='inProgress'}) }
+        $script:Answers.Enqueue([pscustomobject]@{status='completed'; url='https://storage.example.invalid/report.zip'})
+        $done = Wait-IntuneExportJobComplete -JobId 'late' -Headers @{} -TimeoutSeconds 2400 -PollSeconds 5 -PollMaxAttempts 5
+        $script:Answers.Clear(); $script:Answers.Enqueue([pscustomobject]@{status='failed'; error=@{code='synthetic'}})
+        $failed = $null; try { $null = Wait-IntuneExportJobComplete -JobId 'failed' -Headers @{} } catch { $failed = $_ }
+        $script:Answers.Clear(); $script:Answers.Enqueue([pscustomobject]@{status='completed'; url=''})
+        $noUrl = $null; try { $null = Wait-IntuneExportJobComplete -JobId 'nourl' -Headers @{} } catch { $noUrl = $_ }
+        Remove-Item Function:\Get-Date
+        $script:Sleeps.Clear(); $script:Answers.Clear()
+        [pscustomobject]@{ Slow=$slow; LateUrl=$done.url; FailedRecreate=(Test-IntuneExportJobRecreatable -ErrorRecord $failed); NoUrlRecreate=(Test-IntuneExportJobRecreatable -ErrorRecord $noUrl) }
+    }
+    Check ($wait.Slow.Failure -and $wait.Slow.Failure.Exception -is [TimeoutException] -and $wait.Slow.Failure.Exception.Message -match 'after 2400 seconds \(last status: inprogress\)') 'Slow export job did not end as a timeout with its last status.'
+    Check ($wait.Slow.Waited -ge 2400 -and $wait.Slow.Waited -le 2410) "Slow export job was not awaited for the configured limit: $($wait.Slow.Waited)s"
+    Check ($wait.Slow.Recreate -eq $false) 'A slow export job is recreated, restarting Intune processing.'
+    Check ($wait.LateUrl -eq 'https://storage.example.invalid/report.zip') 'An export completing after 25 minutes was abandoned.'
+    Check ($wait.FailedRecreate -eq $true -and $wait.NoUrlRecreate -eq $true) 'Failed jobs or empty download URLs no longer get a new job.'
     # ZIP wrapper calls the real Core downloader; mock only its HTTP boundary.
     & $core {
         $script:Answers = [Collections.Generic.Queue[object]]::new()

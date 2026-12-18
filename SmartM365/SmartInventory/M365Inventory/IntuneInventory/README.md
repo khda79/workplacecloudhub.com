@@ -183,6 +183,12 @@ memory. They are already scoped to the selected tenant and receive their
 untagged in-memory rows; if policy rows already have a `TenantKey`, they must
 match the effective key.
 
+Each policy export job is awaited for up to `ExportJobTimeoutSeconds`
+(2400 seconds by default, accepted range 300-7200). A job still in progress at
+that limit fails the run without creating a new job, because a new job restarts
+the Intune processing. A new job is created once only when the status stays
+unreachable, the job fails, or its download URL cannot be used.
+
 ## Endpoint Analytics
 
 `EndpointAnalytics/SmartM365-EndpointAnalytics-Inventory.ps1` exports standard Endpoint Analytics reports through Microsoft Graph `deviceManagement/reports/exportJobs`. Microsoft currently requires `DeviceManagementManagedDevices.ReadWrite.All` to create the temporary export-job resource, although the collector performs no device, policy, baseline, assignment, or remediation change.
