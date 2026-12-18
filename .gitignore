@@ -95,6 +95,8 @@ SmartFinOps/**
 !/SmartM365/Intune/Remediation/GUI/WorkplaceCloudHub-lockup-WPF.png
 !/SmartM365/Intune/IntunePackager/WorkplaceCloudHub.ico
 !/SmartM365/Intune/IntunePackager/WorkplaceCloudHub-lockup-WPF.png
+!/SmartM365/Intune/IntuneBackupRecovery/Catalog/SmartM365.IntuneBackupRecovery.Catalog.json
+!/SmartM365/Intune/IntuneBackupRecovery/Tests/Fixtures/FakeTenant.json
 !/SmartM365/Exchange/ExchangeUserNotifications/WorkplaceCloudHub.ico
 !/SmartM365/Exchange/ExchangeUserNotifications/WorkplaceCloudHub-lockup-WPF.png
 !/SmartM365/SharePointMigration/WorkplaceCloudHub.ico
