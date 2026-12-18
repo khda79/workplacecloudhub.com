@@ -8,7 +8,7 @@ inventory, because Microsoft 365 Backup Storage answers app-only calls from a cl
 Backup service app with HTTP 403 AppNotRegistered. Use -InteractiveAuth:$false only to request app-only
 certificate authentication explicitly.
 .VERSION
-1.0.9
+1.0.10
 .REQUIREMENTS
 Microsoft Graph delegated permission BackupRestore-Configuration.Read.All (default), or the application
 permission for the explicit app-only mode.
@@ -27,7 +27,7 @@ if(-not $smartM365LifecycleRoot){throw 'SmartM365 lifecycle support is missing; 
 $smartM365RunGuard=Start-SmartM365InventoryRun -ScriptPath $PSCommandPath -RequireReturn
 try {
 Set-StrictMode -Version Latest
-$ErrorActionPreference='Stop';$ScriptVersion='1.0.9';$script:Runtime=$null;$script:CompletionStatus='Success';$script:CompletionError=$null
+$ErrorActionPreference='Stop';$ScriptVersion='1.0.10';$script:Runtime=$null;$script:CompletionStatus='Success';$script:CompletionError=$null
 
 function ConvertTo-BackupProtectionRows{
     param([object[]]$Units,[ValidateSet('SharePointSite','OneDrive')][string]$Workload,[string]$RunId,[string]$CollectedAtUtc,[switch]$KeepNonProtected)
@@ -50,11 +50,15 @@ function Get-BackupStorageErrorCode{
 }
 
 function Get-BackupStorageAccessFailureMessage{
-    param([string]$ErrorCode,[string]$Uri,[string]$AuthMode,[string]$ClientId,[string]$OriginalMessage)
+    param([string]$ErrorCode,[string]$Uri,[string]$AuthMode,[string]$ClientId,[string]$OriginalMessage,[string]$Account)
     $client=if([string]::IsNullOrWhiteSpace($ClientId)){'<unknown>'}else{$ClientId}
     if($ErrorCode -ine 'AppNotRegistered'){
         $codeText=if([string]::IsNullOrWhiteSpace($ErrorCode)){''}else{" Graph error code: $ErrorCode."}
-        return ("Microsoft 365 Backup Storage access probe failed for {0} ({1} client {2}): {3}{4}" -f $Uri,$AuthMode,$client,$OriginalMessage,$codeText)
+        # A delegated refusal depends on the signed-in account and its active roles, so name the account.
+        $accountText=if([string]::IsNullOrWhiteSpace($Account)){''}else{", account $Account"}
+        $message="Microsoft 365 Backup Storage access probe failed for {0} ({1} client {2}{3}): {4}{5}" -f $Uri,$AuthMode,$client,$accountText,$OriginalMessage,$codeText
+        if($AuthMode -ieq 'Delegated'){$message+=' Action: check that the signed-in account is the expected administrator and that its admin role is active (PIM), then run again.'}
+        return $message
     }
     $cause="Microsoft 365 Backup Storage refused {0} with HTTP 403 AppNotRegistered ('Service app is not found') for {1} client application {2}. Probable cause: this client is not a registered Backup Storage service app (solutions/backupRestore/serviceApps). This code does not mean that the Backup service is disabled or that BackupRestore-Configuration.Read.All is missing." -f $Uri,$AuthMode,$client
     if($AuthMode -ieq 'AppOnly'){
@@ -67,7 +71,7 @@ function Get-BackupStorageAccessFailureMessage{
 
 # Read-only probe of both endpoints before collection, so that an access refusal is explained, not only "Forbidden".
 function Assert-BackupStorageAccess{
-    param([Parameter(Mandatory)][string[]]$Uris,[string]$AuthMode,[string]$ClientId,[scriptblock]$Invoker)
+    param([Parameter(Mandatory)][string[]]$Uris,[string]$AuthMode,[string]$ClientId,[string]$Account,[scriptblock]$Invoker)
     foreach($uri in $Uris){
         try{
             $requestParameters=@{Uri=$uri;Operation='Microsoft 365 Backup Storage access probe'}
@@ -76,7 +80,7 @@ function Assert-BackupStorageAccess{
             if(-not $Invoker){Write-SmartM365EvidenceLog -Message ("Microsoft 365 Backup Storage access probe OK: {0}" -f $uri)}
         }catch{
             if($_.Exception -is [Management.Automation.PipelineStoppedException] -or $_.Exception -is [OperationCanceledException]){throw}
-            $message=Get-BackupStorageAccessFailureMessage -ErrorCode (Get-BackupStorageErrorCode -ErrorRecord $_) -Uri $uri -AuthMode $AuthMode -ClientId $ClientId -OriginalMessage $_.Exception.Message
+            $message=Get-BackupStorageAccessFailureMessage -ErrorCode (Get-BackupStorageErrorCode -ErrorRecord $_) -Uri $uri -AuthMode $AuthMode -ClientId $ClientId -Account $Account -OriginalMessage $_.Exception.Message
             throw [InvalidOperationException]::new($message,$_.Exception)
         }
     }
@@ -96,6 +100,9 @@ if($SelfTest){Import-Module (Join-Path $PSScriptRoot '..\..\Common\SmartM365.Evi
     $otherFailure=$null
     try{Assert-BackupStorageAccess -Uris @('https://graph.microsoft.test/probe') -AuthMode AppOnly -ClientId 'client-test' -Invoker {param($m,$u,$b) throw $other}}catch{$otherFailure=$_}
     if($null -eq $otherFailure -or $otherFailure.Exception.Message -notmatch 'Authorization_RequestDenied' -or $otherFailure.Exception.Message -match 'serviceApps'){throw 'Backup protection self-test failed: other refusals must keep their own Graph code.'}
+    $delegatedFailure=$null
+    try{Assert-BackupStorageAccess -Uris @('https://graph.microsoft.test/probe') -AuthMode Delegated -ClientId 'client-test' -Account 'admin@contoso.test' -Invoker {param($m,$u,$b) throw $other}}catch{$delegatedFailure=$_}
+    if($null -eq $delegatedFailure -or $delegatedFailure.Exception.Message -notmatch 'account admin@contoso\.test' -or $delegatedFailure.Exception.Message -notmatch 'PIM'){throw 'Backup protection self-test failed: delegated refusals must name the signed-in account and the role check.'}
     'PASS: Backup sites and drives offline contract';$smartM365RunGuard.ReachedTerminal=$true; $smartM365RunGuard.ExplicitExit=$true; return}
 try{
     $tenantContextPath=Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent) 'Config\SmartM365-TenantContext.ps1';. $tenantContextPath
@@ -106,18 +113,22 @@ try{
     Connect-SmartM365EvidenceGraph $script:Runtime @('BackupRestore-Configuration.Read.All') -InteractiveAuth:$InteractiveAuth
     $graphContext=Get-MgContext
     $authMode=if($InteractiveAuth){'Delegated'}else{'AppOnly'}
-    $clientId=''
+    $clientId='';$graphAccount='';$graphTenantId='';$graphScopes=''
     if($null -ne $graphContext){
         if(-not [string]::IsNullOrWhiteSpace([string]$graphContext.AuthType)){$authMode=[string]$graphContext.AuthType}
         $clientId=[string]$graphContext.ClientId
+        $graphAccount=[string]$graphContext.Account
+        $graphTenantId=[string]$graphContext.TenantId
+        $graphScopes=(@($graphContext.Scopes|Where-Object{$_}|Sort-Object -Unique)) -join ', '
     }
-    Write-SmartM365EvidenceLog -Message ("Microsoft Graph authentication: {0}; client application: {1}." -f $authMode,$(if($clientId){$clientId}else{'<unknown>'}))
+    # Name the signed-in account and granted scopes: a cached delegated session can silently use another account.
+    Write-SmartM365EvidenceLog -Message ("Microsoft Graph authentication: {0}; client application: {1}; account: {2}; tenant: {3}; scopes: {4}." -f $authMode,$(if($clientId){$clientId}else{'<unknown>'}),$(if($graphAccount){$graphAccount}elseif($authMode -ieq 'AppOnly'){'<none (app-only)>'}else{'<unknown>'}),$(if($graphTenantId){$graphTenantId}else{'<unknown>'}),$(if($graphScopes){$graphScopes}else{'<none>'}))
     $preflightParameters=@{ScriptName=[IO.Path]::GetFileNameWithoutExtension($PSCommandPath);OutputPaths=@($script:Runtime.OutputPath,$script:Runtime.LatestCsvFolderPath)}
     if($authMode -ieq 'AppOnly'){$preflightParameters.RequiredGraphApplicationPermissions=@('BackupRestore-Configuration.Read.All')}
     Invoke-SmartM365Preflight @preflightParameters|Out-Null
     $siteUri='https://graph.microsoft.com/v1.0/solutions/backupRestore/protectionUnits/microsoft.graph.siteProtectionUnit'
     $driveUri='https://graph.microsoft.com/v1.0/solutions/backupRestore/protectionUnits/microsoft.graph.driveProtectionUnit'
-    Assert-BackupStorageAccess -Uris @(($siteUri+'?$top=1'),($driveUri+'?$top=1')) -AuthMode $authMode -ClientId $clientId
+    Assert-BackupStorageAccess -Uris @(($siteUri+'?$top=1'),($driveUri+'?$top=1')) -AuthMode $authMode -ClientId $clientId -Account $graphAccount
     $sites=@(Get-SmartM365EvidenceGraphCollection -Uri $siteUri -MaxItems $MaxItems)
     $drives=@(Get-SmartM365EvidenceGraphCollection -Uri $driveUri -MaxItems $MaxItems)
     if($ValidateOnly){Write-SmartM365EvidenceLog -Message ("Backup protection endpoints available; sites={0}, drives={1}. No CSV published." -f $sites.Count,$drives.Count) -Level SUCCESS;$smartM365RunGuard.ReachedTerminal=$true; $smartM365RunGuard.ExplicitExit=$true; return}
