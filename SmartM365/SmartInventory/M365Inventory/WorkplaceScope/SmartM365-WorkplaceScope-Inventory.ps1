@@ -3,7 +3,7 @@
 .SYNOPSIS
 Collect native Entra direct membership and Intune policy/assignment evidence.
 .VERSION
-1.0.19
+1.0.20
 .NOTES
 Candidate collector. Not automatically scheduled until production qualification.
 Graph beta membership avoids the documented v1.0 service-principal omission.
@@ -46,7 +46,7 @@ try {
     $smartRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
     . (Join-Path $smartRoot 'Config/SmartM365-TenantContext.ps1')
     $effective = Initialize-SmartM365TenantContext -Tenant $Tenant -StartPath $PSScriptRoot
-    Import-Module (Join-Path $smartRoot 'Modules/SmartM365.Core/SmartM365.Core.psd1') -MinimumVersion '1.0.92' -ErrorAction Stop
+    Import-Module (Join-Path $smartRoot 'Modules/SmartM365.Core/SmartM365.Core.psd1') -MinimumVersion '1.0.134' -ErrorAction Stop
     Import-Module (Join-Path $PSScriptRoot '../../Common/SmartM365.EvidenceCollector.Common.psd1') -MinimumVersion '1.0.23' -ErrorAction Stop
     Import-Module (Join-Path $PSScriptRoot '../../Common/SmartM365.WorkplaceSource.psd1') -MinimumVersion '1.0.0' -ErrorAction Stop
     $script:Runtime = Initialize-SmartM365EvidenceRuntime -ScriptPath $PSCommandPath -EffectiveConfig $effective `
@@ -99,13 +99,19 @@ try {
             } catch {
                 $notFound = Test-WorkplaceGroupNotFound $_
                 $pageToken = Test-WorkplaceInvalidPageToken $_
-                if (-not $notFound -and -not $pageToken) {
+                # A DNS outage or an exhausted throttling/5xx retry is transient: a new complete traversal
+                # is attempted (2026-12-15: one 'No such host is known' failed the whole run at attempt 1/3).
+                $transient = -not $notFound -and -not $pageToken -and (Test-WorkplaceTransientError $_)
+                if (-not $notFound -and -not $pageToken -and -not $transient) {
                     throw [InvalidOperationException]::new("Direct membership collection failed. GroupId=$GroupId; attempt=$attempt/3; $($_.Exception.Message)", $_.Exception)
                 }
-                if ($pageToken) { $onlyNotFound = $false }
+                if ($transient -and $attempt -ge 3) {
+                    throw [InvalidOperationException]::new("Direct membership collection failed after three transient failures. GroupId=$GroupId; attempt=$attempt/3; $($_.Exception.Message)", $_.Exception)
+                }
+                if ($pageToken -or $transient) { $onlyNotFound = $false }
                 if ($attempt -lt 3) {
-                    $delay = @(5,15)[$attempt-1]
-                    $reason = if ($pageToken) { 'InvalidPageToken' } else { 'NotFound (404)' }
+                    $delay = if ($transient) { @(20,60)[$attempt-1] } else { @(5,15)[$attempt-1] }
+                    $reason = if ($transient) { "Transient ($($_.Exception.Message))" } elseif ($pageToken) { 'InvalidPageToken' } else { 'NotFound (404)' }
                     Write-SmartM365EvidenceLog "Group membership retry. GroupId=$GroupId; reason=$reason; attempt=$attempt/3; restarting complete traversal after ${delay}s."
                     Start-Sleep -Seconds $delay
                 }
@@ -113,7 +119,7 @@ try {
         }
         # A pagination failure, even mixed with later 404s, never proves absence.
         if (-not $onlyNotFound) {
-            throw "Direct membership incomplete after three traversals. GroupId=$GroupId; invalid page token encountered; no group exclusion permitted."
+            throw "Direct membership incomplete after three traversals. GroupId=$GroupId; invalid page token or transient failure encountered; no group exclusion permitted."
         }
         for ($probe=1; $probe -le 2; $probe++) {
             try {
@@ -129,6 +135,26 @@ try {
             throw "Group still exists but direct membership could not be collected: $GroupId"
         }
         return [pscustomobject]@{Absent=$true;Members=@()}
+    }
+    function Test-WorkplaceTransientError {
+        param([Parameter(Mandatory)]$Record)
+        $statusCode = $null
+        $exception = $Record.Exception
+        while ($null -ne $exception -and $null -eq $statusCode) {
+            foreach ($name in @('ResponseStatusCode','StatusCode')) {
+                $status = Get-WorkplaceSourceValue $exception @($name) $null
+                if ($null -ne $status) { $statusCode = [int]$status; break }
+            }
+            if ($null -eq $statusCode) {
+                $response = Get-WorkplaceSourceValue $exception @('Response') $null
+                $status = Get-WorkplaceSourceValue $response @('StatusCode') $null
+                if ($null -ne $status) { $statusCode = [int]$status }
+            }
+            $exception = $exception.InnerException
+        }
+        if ($statusCode -in @(401,403)) { return $false }
+        # Core 1.0.134 also classifies name-resolution failures as transient.
+        return [bool](Test-SmartM365GraphTransientError -ErrorRecord $Record -StatusCode $statusCode)
     }
     function Test-WorkplaceInvalidPageToken {
         param([Parameter(Mandatory)]$Record)

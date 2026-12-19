@@ -3,7 +3,7 @@
 .SYNOPSIS
 Offline Endpoint Analytics logging, transcript and rejected-row evidence tests.
 .VERSION
-1.0.4
+1.0.5
 .NOTES
 Loads production AST functions and the main try/finally only. Configuration, Core
 actions, Graph calls, downloads, delays and CSV publication are simulated.
@@ -174,6 +174,7 @@ try {
             $script:MaxItems = 0
             $script:ReportConsistencyAttempts = 3
             $script:ReportConsistencyRetryDelaySeconds = 15
+            $script:ExportTimeoutSeconds = 2400
             $script:Imports = 0
             $script:Jobs = 0
             $script:Delays = [Collections.Generic.List[int]]::new()
@@ -235,7 +236,7 @@ try {
         function Remove-CoreSmartM365TimestampedFilesOlderThan { param($FolderPath,$FilePattern,$RetentionDays,$LogFile) }
         function Send-CoreSmartM365TeamsNotification { param($Title,$Message,$Level,$Channel,$ResultSummary,$Facts) }
         function Set-CoreSmartM365CmdbSourceScope { param($CompleteScope,$Scope,$Qualifications) $script:ScopeComplete = $CompleteScope; $script:ScopeQualifications = @($Qualifications) }
-        function Get-EAConfigValue { param($Name,$Default) if ($Name -eq 'ErrorMailTo') { 'reviewer@example.invalid' } elseif ($script:TenantConfig.PSObject.Properties[$Name]) { $script:TenantConfig.$Name } else { $Default } }
+        function Get-EAConfigValue { param($Name,[Alias('DefaultValue')]$Default) if ($Name -eq 'ErrorMailTo') { 'reviewer@example.invalid' } elseif ($script:TenantConfig.PSObject.Properties[$Name]) { $script:TenantConfig.$Name } else { $Default } }
         function New-CoreSmartM365EmailBody {
             param($Title,$Category,$Severity,$Message,$SummaryData,$Sections,$PathRows,$Tenant)
             Assert-Test ($Severity -eq 'Warning' -and $SummaryData.Status -eq 'CompletedWithWarnings') 'Exclusion mail lost warning semantics.'

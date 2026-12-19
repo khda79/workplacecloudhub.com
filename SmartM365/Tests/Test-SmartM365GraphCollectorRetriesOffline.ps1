@@ -5,7 +5,7 @@ Offline checks of the collector Graph retries and of the Intune export download:
 408/429/5xx, timeouts and connection resets are retried, and a pre-signed export URL is downloaded
 without an Authorization header, its real error logged without the URL signature.
 .VERSION
-1.0.2
+1.0.3
 .NOTES
 Collector functions are loaded from the AST with recorded stand-ins for Graph and storage. No tenant,
 Graph, storage, mail or synchronized data access.
@@ -190,6 +190,16 @@ try {
         $r = & $run @((New-HttpFailure 403), $ok); Check ($r.Calls -eq 1 -and $r.Count -eq -1) 'Teams retried a 403 batch transport failure.'
         $r = & $run @((New-HttpFailure 503), $ok); Check ($r.Calls -eq 2 -and $r.Count -eq 1) 'Teams did not retry a 503 batch transport failure.'
     } finally { Remove-Module $teams -Force }
+
+    # ---- Teams Graph wrapper: DNS outages are retried, permissions are not ----
+    $teamsGraph = Import-CollectorFunction -RelativePath 'SmartInventory/M365Inventory/Teams/SmartM365-Teams-Inventory.ps1' -Names @('Get-TeamsRetryDelay', 'Invoke-Graph') -Prelude ($standIns + "`nfunction Invoke-MgGraphRequest { [CmdletBinding()] param(`$Method, `$Uri, `$Body, `$ContentType, `$OutputFilePath, `$Headers) Next-Answer }")
+    try {
+        $dns = [Net.Http.HttpRequestException]::new('No such host is known. (reportsweu.office.com:443)', [Net.Sockets.SocketException]::new(11001))
+        $run = { param($answers) & $teamsGraph { param($answers) Set-Answers $answers; $r = [pscustomobject]@{ Value = $null; Calls = 0; Failed = $false }; try { $r.Value = Invoke-Graph -Uri 'https://graph.microsoft.test/v1.0/reports/x' -Operation 'Synthetic report' -MaxAttempts 3 } catch { $r.Failed = $true }; $r.Calls = $script:Calls; $r } $answers }
+        $r = & $run @($dns, [pscustomobject]@{ value = 'ok' }); Check ($r.Calls -eq 2 -and -not $r.Failed -and $r.Value.value -eq 'ok') 'Teams Graph wrapper did not retry a DNS failure.'
+        $r = & $run @($dns, $dns, $dns); Check ($r.Calls -eq 3 -and $r.Failed) 'Teams Graph wrapper exceeded its attempt budget on DNS failures.'
+        $r = & $run @((New-HttpFailure 403), [pscustomobject]@{ value = 'ok' }); Check ($r.Calls -eq 1 -and $r.Failed) 'Teams Graph wrapper retried a 403.'
+    } finally { Remove-Module $teamsGraph -Force }
 
     # ---- Discovered Apps (Retry-After ignored on the HTTP-status path) ----
     $discovered = Import-CollectorFunction -RelativePath 'SmartInventory/M365Inventory/IntuneInventory/Applications/SmartM365-Intune-DiscoveredApps-Inventory.ps1' -Names @('Get-DiscoveredAppsGraphHttpErrorMessage', 'Get-ShortGraphErrorMessage', 'Get-GraphRetryDelaySeconds', 'Invoke-GraphPagedRequest') -Prelude ($standIns + @'

@@ -3,7 +3,7 @@
 .SYNOPSIS
     Microsoft Teams tenant inventory with CSV exports and HTML alert summary.
 .VERSION
-0.54
+0.55
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; Microsoft.Graph.Authentication; ImportExcel.
@@ -58,7 +58,7 @@ if ($PSBoundParameters.ContainsKey('MaxItems') -and $MaxItems -gt 0) {
     }
 }
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
-$ScriptVersion="0.54"
+$ScriptVersion="0.55"
 $ScriptBaseName = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $TaskName = $ScriptBaseName
 $RunStarted=Get-Date; $RunDateUtc=$RunStarted.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ',[Globalization.CultureInfo]::InvariantCulture); $RunId=[guid]::NewGuid().ToString(); $CurrentOperation='Initialize'
@@ -68,7 +68,7 @@ $tenantContextPath=&{ $d=$PSScriptRoot; while($d){ foreach($c in @((Join-Path $d
 . $tenantContextPath
 $TenantContext=Initialize-SmartM365TenantContext -Tenant $Tenant -StartPath $PSScriptRoot
 $ctxDir=Split-Path $tenantContextPath -Parent; $SmartM365Root=if((Split-Path $ctxDir -Leaf)-ieq 'Config'){Split-Path $ctxDir -Parent}else{$ctxDir}
-Import-Module -Name (Join-Path $SmartM365Root 'Modules\SmartM365.Core\SmartM365.Core.psd1') -MinimumVersion '1.0.132' -Force -ErrorAction Stop
+Import-Module -Name (Join-Path $SmartM365Root 'Modules\SmartM365.Core\SmartM365.Core.psd1') -MinimumVersion '1.0.134' -Force -ErrorAction Stop
 $ScriptConfig = Read-SmartM365ScriptConfiguration -ScriptPath $PSCommandPath
 
 function Resolve-ConfigToken {
@@ -234,8 +234,11 @@ function Invoke-Graph {
         catch {
             $statusCode = $null
             try { if ($_.Exception.Response) { $statusCode = [int]$_.Exception.Response.StatusCode } } catch {}
+            # Without an HTTP status, Core also recognises name-resolution and connection failures
+            # (2026-12: 'No such host is known (reportsweu.office.com)' failed the run at the first report).
             $transient = $statusCode -in @(408, 409, 429, 500, 502, 503, 504) -or
-                [string]$_.Exception.Message -match '(?i)throttl|TooManyRequests|temporarily unavailable|timeout|timed out'
+                [string]$_.Exception.Message -match '(?i)throttl|TooManyRequests|temporarily unavailable|timeout|timed out' -or
+                ($null -eq $statusCode -and (Test-SmartM365GraphTransientError -ErrorRecord $_ -StatusCode $null))
             if (-not $transient -or $attempt -ge $MaxAttempts) { throw }
             $fallbackDelay = [Math]::Min(300, [Math]::Pow(2, $attempt) * 5)
             $delay = Get-TeamsRetryDelay -ErrorRecord $_ -DefaultSeconds ([int]$fallbackDelay) -MaximumSeconds 300

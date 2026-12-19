@@ -31,6 +31,8 @@ https://graph.microsoft.com/beta/deviceManagement/reports/exportJobs
 
 Version 1.0.6 continues to use beta for all Endpoint Analytics export jobs and adds throttling-aware outer retries. Review this choice when Microsoft publishes the report-name catalogue for v1.0.
 
+Each export job is awaited for up to 2400 seconds (version 1.1.8; previously 600). Intune exports were slower at night in December 2026. `-ExportTimeoutSeconds` overrides the limit for one run; the optional local setting `ExportTimeoutSeconds` (30-7200) applies when the parameter is not passed.
+
 The preflight validates the application-permission claim without issuing an unsupported `GET` against the `exportJobs` collection. The first real `POST` export job validates Endpoint Analytics API access during collection.
 
 CSV publication enumerates generic row lists through the PowerShell pipeline before passing them to SmartM365.Core. This avoids the PowerShell `Argument types do not match` failure produced by applying an array subexpression directly to `List[object]`.

@@ -12,7 +12,7 @@ Import-Module (Join-Path $PSScriptRoot 'SmartM365.JsonTransport.psd1') -MinimumV
 . (Join-Path $PSScriptRoot 'SmartM365-SharePointUploadPolicy.ps1')
 . (Join-Path $PSScriptRoot 'SmartM365-TeamsPrivateConfig.ps1')
 # SmartM365.Core.psm1
-# Version: 1.0.133
+# Version: 1.0.134
 # Core utilities: logging, initialization, cleanup, CSV export, mail, remote scheduling, cloud connections.
 
 function Get-ModuleLocalConfig {
@@ -4770,6 +4770,9 @@ function Test-SmartM365GraphTransientError {
 
     if ($ErrorRecord.Exception.Data['SmartM365DeadlineExceeded']) { return $false }
     if ($StatusCode -in @(408, 429, 500, 502, 503, 504)) { return $true }
+    # Short DNS outages on the collection hosts ('No such host is known') failed several
+    # collectors and SharePoint uploads in December 2026; name resolution is retried.
+    if ($null -eq $StatusCode -and (Test-SmartM365DownloadNameResolutionFailure -Exception $ErrorRecord.Exception)) { return $true }
 
     $details = [string]$ErrorRecord.Exception.Message
     try {

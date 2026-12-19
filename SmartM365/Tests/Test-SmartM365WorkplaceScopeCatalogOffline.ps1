@@ -3,13 +3,15 @@
 .SYNOPSIS
 Offline coherent group catalog/membership acquisition tests. No tenant calls.
 .VERSION
-1.0.5
+1.0.6
 #>
 [CmdletBinding()]
 param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+# The collector classifies transient Graph failures through the real Core helper.
+Import-Module (Join-Path $root 'Modules/SmartM365.Core/SmartM365.Core.psd1') -MinimumVersion '1.0.134' -Global -Force -WarningAction SilentlyContinue
 $collectorPath = Join-Path $root 'SmartInventory/M365Inventory/WorkplaceScope/SmartM365-WorkplaceScope-Inventory.ps1'
 $collector = Get-Content -LiteralPath $collectorPath -Raw
 $start = $collector.IndexOf('    $memberships = ')
@@ -102,6 +104,7 @@ function Invoke-CatalogFixture([object[]]$Groups, [switch]$FailMembers, [switch]
                         'GenericBadRequest' { throw [Net.Http.HttpRequestException]::new('Synthetic invalid query.', $null, [Net.HttpStatusCode]::BadRequest) }
                         'ForbiddenPageToken' { throw [Net.Http.HttpRequestException]::new('[Request_BadRequest] : The page token is not valid.', $null, [Net.HttpStatusCode]::Forbidden) }
                         'UnknownPageToken' { throw 'The page token is not valid.' }
+                        'Dns' { throw [Net.Http.HttpRequestException]::new('No such host is known. (graph.microsoft.com:443)', [Net.Sockets.SocketException]::new(11001)) }
                         'NotFound' { Write-Synthetic404 }
                         'Success' { }
                         default { throw "Unknown error fixture: $kind" }
@@ -280,10 +283,22 @@ foreach ($case in @(
     $ambiguous=Invoke-CatalogFixture @($group,$empty) -Member404Count 9 @arguments
     Assert-Catalog ($ambiguous.ErrorText -match $pattern -and $ambiguous.Exports.Count -eq 0 -and -not $ambiguous.Scope) 'Ambiguous absence or failed verification published canonical evidence.'
 }
-foreach ($status in @(401,403,429,503)) {
+foreach ($status in @(401,403)) {
     $other=Invoke-CatalogFixture @($group,$empty) -MemberStatus $status
     Assert-Catalog ($other.Exports.Count -eq 0 -and $other.MemberCalls -eq 1 -and $other.ParentCalls -eq 0 -and $other.Sleeps.Count -eq 0) 'Non-404 error was treated as group disappearance.'
 }
+# Throttling or service errors left after SDK retries are transient: three complete traversals, then fail closed.
+foreach ($status in @(429,503)) {
+    $other=Invoke-CatalogFixture @($group,$empty) -MemberStatus $status
+    Assert-Catalog ($other.Exports.Count -eq 0 -and $other.MemberCalls -eq 3 -and $other.ParentCalls -eq 0 -and ($other.Sleeps -join ',') -ceq '20,60' -and $other.ErrorText -match 'after three transient failures') "Transient HTTP $status was not retried then failed closed: $($other.ErrorText)"
+}
+# A DNS outage (2026-12-15) restarts the traversal instead of failing the run.
+$dnsRecovered=Invoke-CatalogFixture @($empty,$group) -MemberErrors @('Dns','Success')
+Assert-Catalog (-not $dnsRecovered.ErrorText -and $dnsRecovered.Exports.Count -eq 4 -and $dnsRecovered.CallsByGroup['group-one'] -eq 2 -and $dnsRecovered.ParentCalls -eq 0) "DNS failure was not retried: $($dnsRecovered.ErrorText)"
+Assert-Catalog (($dnsRecovered.Sleeps -join ',') -ceq '20' -and @($dnsRecovered.Logs | Where-Object { $_.Message -match 'GroupId=group-one; reason=Transient \(No such host is known' }).Count -eq 1) 'DNS retry delay or diagnostics changed.'
+Assert-Catalog (@($dnsRecovered.Exports['M365_EntraGroupMemberships_All'].Rows | Where-Object MemberId -eq 'discarded-pagination-member').Count -eq 0) 'Pages from the failed DNS attempt leaked into the export.'
+$dnsFailed=Invoke-CatalogFixture @($empty,$group) -MemberErrors @('Dns','Dns','Dns')
+Assert-Catalog ($dnsFailed.ErrorText -match 'GroupId=group-one; attempt=3/3' -and $dnsFailed.Exports.Count -eq 0 -and -not $dnsFailed.Scope -and $dnsFailed.ParentCalls -eq 0 -and ($dnsFailed.Sleeps -join ',') -ceq '20,60') 'Persistent DNS failure did not fail closed after three traversals.'
 foreach ($kind in @('InvalidPageToken','CodeOnlyPageToken','DirectoryPageToken','WrappedPageToken')) {
     foreach ($count in @(1,2)) {
         $sequence=@(1..$count | ForEach-Object { $kind }) + @('Success')

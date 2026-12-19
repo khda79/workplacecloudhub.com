@@ -2,7 +2,7 @@
 .SYNOPSIS
 Tests Endpoint Analytics configuration helper visibility in an isolated process.
 .VERSION
-1.0.0
+1.0.1
 #>
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
@@ -24,7 +24,14 @@ function Invoke-SyntheticInitialization { Get-EAConfigValue Path ''; Get-EAConfi
 $result=@(Invoke-SyntheticInitialization)
 if($result.Count -ne 2 -or $result[0] -cne 'synthetic\Endpoint' -or $result[1] -ne $false){throw 'Endpoint Analytics configuration resolution failed.'}
 if((Get-EAConfigValue Path '') -cne 'synthetic\Endpoint'){throw 'Helper unavailable after initialization.'}
-'PASS: Endpoint Analytics configuration helpers visible during and after initialization; no tenant access.'
+# Export wait: 2400 s by default (December 2026 night slowdowns), overridable by parameter or local setting.
+$timeoutParameter=@($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'ExportTimeoutSeconds' })
+if($timeoutParameter.Count -ne 1 -or $timeoutParameter[0].DefaultValue.Extent.Text -ne '2400'){throw 'Export job wait default is not 2400 seconds.'}
+$sourceText=Get-Content -LiteralPath $source -Raw
+if($sourceText -notmatch "if \(-not \`$PSBoundParameters\.ContainsKey\('ExportTimeoutSeconds'\)\) \{\s+\`$configuredExportTimeout = \[int\]\(Get-EAConfigValue -Name 'ExportTimeoutSeconds'"){throw 'Local ExportTimeoutSeconds override is missing or no longer yields to the parameter.'}
+$script:TenantConfig | Add-Member -NotePropertyName ExportTimeoutSeconds -NotePropertyValue 3600
+if([int](Get-EAConfigValue -Name 'ExportTimeoutSeconds' -DefaultValue 2400) -ne 3600){throw 'Configured ExportTimeoutSeconds is not resolved.'}
+'PASS: Endpoint Analytics configuration helpers visible during and after initialization; export wait default and override checked; no tenant access.'
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
