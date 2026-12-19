@@ -3,7 +3,7 @@
 .SYNOPSIS
 Exercise Windows Update polling and ZIP retries with the real prefixed Core module offline.
 .VERSION
-1.0.2
+1.0.3
 .NOTES
 Only extracted collector functions run. HTTP, waits and random samples are stand-ins;
 no tenant, SDK connection, collector, synchronized data or real network access.
@@ -79,7 +79,7 @@ try {
     # A slow export job is awaited up to the configured limit, then fails as a
     # timeout that must not trigger a new job; real job failures still may.
     $sourceText = Get-Content $sourcePath -Raw
-    Check ($sourceText -match "'ExportJobTimeoutSeconds' -DefaultValue 2400\)" -and $sourceText -match '-lt 300 -or \$ExportJobTimeoutSeconds -gt 7200') 'Export job timeout default or range changed.'
+    Check ($sourceText -match "'ExportJobTimeoutSeconds' -DefaultValue 3600\)" -and $sourceText -match '-lt 300 -or \$ExportJobTimeoutSeconds -gt 7200') 'Export job timeout default or range changed.'
     Check ($sourceText -match 'Wait-IntuneExportJobComplete -JobId \$jobId -Headers \$headers -TimeoutSeconds \$ExportJobTimeoutSeconds') 'Collector no longer waits with the configured export job timeout.'
     Check ($sourceText -match '(?s)if \(-not \(Test-IntuneExportJobRecreatable -ErrorRecord \$_\)\) \{ throw \}\s+Write-Log "Export job \$jobId') 'Collector recreates export jobs without checking the failure kind.'
     $wait = & $collector {

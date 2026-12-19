@@ -184,7 +184,7 @@ untagged in-memory rows; if policy rows already have a `TenantKey`, they must
 match the effective key.
 
 Each policy export job is awaited for up to `ExportJobTimeoutSeconds`
-(2400 seconds by default, accepted range 300-7200). A job still in progress at
+(3600 seconds by default, accepted range 300-7200). A job still in progress at
 that limit fails the run without creating a new job, because a new job restarts
 the Intune processing. A new job is created once only when the status stays
 unreachable, the job fails, or its download URL cannot be used.

@@ -33,7 +33,7 @@
   "ActiveUsersCsvPath": "{{LatestCsvFolderPath}}\\M365_Users_Active.csv",
   "AdComputersCsvPath": "{{LatestCsvFolderPath}}\\AD_Computers_AllDomains.csv",
   "CountrySourceMaxAgeHours": 48,
-  "ExportJobTimeoutSeconds": 2400,
+  "ExportJobTimeoutSeconds": 3600,
   "EnableWeeklyHistory": true,
   "WeeklyHistoryFolderPath": "{{DataAllRootPath}}\\Intune\\WindowsUpdate\\Status\\WeeklyHistory",
   "WeeklyHistoryRetentionWeeks": 52,

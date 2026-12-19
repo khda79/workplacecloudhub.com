@@ -39,9 +39,9 @@ PARAMETERS
   -RiskTopN                  : Number of action-required devices shown in email (default: 10)
 
 VERSION
-  1.62
+  1.63
 .VERSION
-1.62
+1.63
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
     Minimum application permissions: DeviceManagementConfiguration.Read.All, DeviceManagementManagedDevices.Read.All
@@ -108,7 +108,7 @@ if ([string]::IsNullOrWhiteSpace($CsvTenantKey)) { throw 'The effective tenant c
 # ==========================================================
 # Version
 # ==========================================================
-$ScriptVersion = "1.62"
+$ScriptVersion = "1.63"
 
 function Get-WinUpdateSourceReceiptUploadPaths {
     param([AllowNull()][AllowEmptyString()][string]$ReceiptPath)
@@ -226,9 +226,9 @@ $ActiveUsersCsvPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Nam
 $AdComputersCsvPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'AdComputersCsvPath' -DefaultValue ""
 $CountrySourceMaxAgeHours = [int](Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'CountrySourceMaxAgeHours' -DefaultValue 48)
 if ($CountrySourceMaxAgeHours -lt 1) { throw 'CountrySourceMaxAgeHours must be at least 1.' }
-# Large policy exports regularly need 10-20 minutes at night; a slow job is
+# Large policy exports took up to 40 minutes at night (December 2026); a slow job is
 # awaited instead of recreated, because a new job restarts Intune processing.
-$ExportJobTimeoutSeconds = [int](Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'ExportJobTimeoutSeconds' -DefaultValue 2400)
+$ExportJobTimeoutSeconds = [int](Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'ExportJobTimeoutSeconds' -DefaultValue 3600)
 if ($ExportJobTimeoutSeconds -lt 300 -or $ExportJobTimeoutSeconds -gt 7200) { throw 'ExportJobTimeoutSeconds must be between 300 and 7200.' }
 $AdComputerNameCountryPrefixes = @{}
 $countryPrefixProperty = $script:SmartM365GlobalConfig.PSObject.Properties['AdComputerNameCountryPrefixes']
