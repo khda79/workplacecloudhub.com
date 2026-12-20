@@ -17,7 +17,7 @@ arrive; the read of the body was unbounded.
    Invoke-SmartM365EvidenceGraphRequest against a stalled body ends at the SDK ClientTimeout with a clear error.
    NOT RUN when that SDK version is absent.
 .VERSION
-1.0.0
+1.0.1
 .NOTES
 No tenant, Graph, storage, mail or synchronized data access. Tokens and logs are recorded stand-ins.
 #>
@@ -160,6 +160,7 @@ try {
     $reply = & $core { param($Uri) Invoke-SmartM365GraphRestWithRetry -Method GET -Uri ($Uri + 'v1.0/sites/synthetic') -Operation 'Synthetic Graph request' -MaxAttempts 2 -DefaultRetrySeconds 1 } $server.Uri
     Check ($reply.id -eq 'synthetic-ok') 'A stalled Graph REST answer was not retried to success.'
     Check (@(Get-Log | Where-Object { $_.Level -eq 'WARNING' -and $_.Message -match 'Synthetic Graph request transient failure.*attempt 1/2' }).Count -eq 1) 'The stalled Graph REST attempt was not logged.'
+    Check (@(Get-Log | Where-Object { $_.Level -eq 'WARNING' -and $_.Message -match 'Synthetic Graph request transient failure.*Reason=\S' -and $_.Message -notmatch 'v1\.0/sites' }).Count -eq 1) 'The Graph REST retry warning lost its cause or logged the full URL.'
     Reset-Log; $server.Modes.Enqueue('stall'); $server.Modes.Enqueue('ok')
     $delete = & $core { param($Uri) Invoke-SmartM365GraphDeleteQuietly -Uri ($Uri + 'v1.0/drives/d/items/i') -Operation 'Synthetic SharePoint delete' -MaxAttempts 2 -DefaultRetrySeconds 1 } $server.Uri
     Check ($delete.Success -and -not $delete.NotFound) "A stalled SharePoint delete answer was not retried to success: $($delete | ConvertTo-Json -Compress)"

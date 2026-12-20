@@ -12,7 +12,7 @@ Import-Module (Join-Path $PSScriptRoot 'SmartM365.JsonTransport.psd1') -MinimumV
 . (Join-Path $PSScriptRoot 'SmartM365-SharePointUploadPolicy.ps1')
 . (Join-Path $PSScriptRoot 'SmartM365-TeamsPrivateConfig.ps1')
 # SmartM365.Core.psm1
-# Version: 1.0.134
+# Version: 1.0.135
 # Core utilities: logging, initialization, cleanup, CSV export, mail, remote scheduling, cloud connections.
 
 function Get-ModuleLocalConfig {
@@ -3100,7 +3100,10 @@ function Invoke-SmartM365GraphFileDownloadWithRetry {
             if (-not $isTransient -or $attempt -ge $MaxAttempts) { throw }
             $delay = Get-SmartM365GraphRetryAfterSeconds -ErrorRecord $_ -DefaultSeconds ($DefaultRetrySeconds * $attempt) -MaximumSeconds $MaximumRetrySeconds
             $statusText = if ($statusCode) { $statusCode } elseif ($dnsFailure) { 'DNS' } else { 'unknown' }
-            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s." -f $Operation, $statusText, $attempt, $MaxAttempts, $delay) -Level 'WARNING'
+            # The cause makes retries diagnosable (DNS, reset, TLS); URLs keep only their host so no upload-session token is logged.
+            $retryReason = ([string]$_.Exception.Message -replace '(https?://[^/\s?]+)\S*', '$1' -replace '\s+', ' ').Trim()
+            if ($retryReason.Length -gt 200) { $retryReason = $retryReason.Substring(0, 200) + '...' }
+            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s. Reason={5}" -f $Operation, $statusText, $attempt, $MaxAttempts, $delay, $retryReason) -Level 'WARNING'
             Wait-SmartM365NetworkRetry -Seconds $delay -Operation $Operation
         }
     }
@@ -5016,7 +5019,10 @@ function Invoke-SmartM365GraphRestWithRetry {
 
             $delay = Get-SmartM365GraphRetryAfterSeconds -ErrorRecord $_ -DefaultSeconds ($DefaultRetrySeconds * $attempt) -MaximumSeconds $MaximumRetrySeconds
             $statusText = if ($statusCode) { $statusCode } else { 'unknown' }
-            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s." -f $Operation, $statusText, $attempt, $MaxAttempts, $delay) -Level "WARNING"
+            # The cause makes retries diagnosable (DNS, reset, TLS); URLs keep only their host so no upload-session token is logged.
+            $retryReason = ([string]$_.Exception.Message -replace '(https?://[^/\s?]+)\S*', '$1' -replace '\s+', ' ').Trim()
+            if ($retryReason.Length -gt 200) { $retryReason = $retryReason.Substring(0, 200) + '...' }
+            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s. Reason={5}" -f $Operation, $statusText, $attempt, $MaxAttempts, $delay, $retryReason) -Level "WARNING"
             Wait-SmartM365NetworkRetry -Seconds $delay -Operation $Operation
         }
     }
@@ -5139,7 +5145,10 @@ function Invoke-SmartM365SharePointLargeFileUpload {
                     }
                     $delay = Get-SmartM365GraphRetryAfterSeconds -ErrorRecord $_ -DefaultSeconds (10 * $attempt) -MaximumSeconds 300
                     $statusText = if ($statusCode) { $statusCode } else { 'unknown' }
-                    WriteLog -Message ("SharePoint chunk upload transient failure. Status={0}; attempt {1}/4; retrying in {2}s." -f $statusText, $attempt, $delay) -Level "WARNING"
+                    # The cause makes retries diagnosable (DNS, reset, TLS); URLs keep only their host so no upload-session token is logged.
+                    $retryReason = ([string]$_.Exception.Message -replace '(https?://[^/\s?]+)\S*', '$1' -replace '\s+', ' ').Trim()
+                    if ($retryReason.Length -gt 200) { $retryReason = $retryReason.Substring(0, 200) + '...' }
+                    WriteLog -Message ("SharePoint chunk upload transient failure. Status={0}; attempt {1}/4; retrying in {2}s. Reason={3}" -f $statusText, $attempt, $delay, $retryReason) -Level "WARNING"
                     Wait-SmartM365NetworkRetry -Seconds $delay -Operation 'SharePoint chunk upload'
                 }
                 finally {
@@ -5538,7 +5547,10 @@ function Invoke-SmartM365GraphDeleteQuietly {
 
             $delay = Get-SmartM365GraphRetryAfterSeconds -ErrorRecord $_ -DefaultSeconds ($DefaultRetrySeconds * $attempt) -MaximumSeconds $MaximumRetrySeconds
             $statusText = if ($statusCode) { $statusCode } else { 'unknown' }
-            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s." -f $Operation, $statusText, $attempt, $MaxAttempts, $delay) -Level 'WARNING'
+            # The cause makes retries diagnosable (DNS, reset, TLS); URLs keep only their host so no upload-session token is logged.
+            $retryReason = ([string]$_.Exception.Message -replace '(https?://[^/\s?]+)\S*', '$1' -replace '\s+', ' ').Trim()
+            if ($retryReason.Length -gt 200) { $retryReason = $retryReason.Substring(0, 200) + '...' }
+            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s. Reason={5}" -f $Operation, $statusText, $attempt, $MaxAttempts, $delay, $retryReason) -Level 'WARNING'
             Wait-SmartM365NetworkRetry -Seconds $delay -Operation $Operation
         }
     }
