@@ -7,7 +7,7 @@ that stays silent ends with a clear error, and the per-file limit stops the uplo
 A SharePoint maintenance 403 (serviceReadOnly) is retried while other 403s are final, and a source
 receipt and its run state are not mirrored when a file they reference failed to upload in the run.
 .VERSION
-1.3.0
+1.3.1
 .NOTES
 The silent endpoint is a local TCP listener on the loopback address that accepts connections and never
 answers. Every other Graph and SharePoint call is replaced by recorders. No tenant, Graph, SharePoint,
@@ -282,7 +282,7 @@ try {
         ) -join ','
     } $compatReadOnly.Extent.Text
     Check ($compatClassification -eq 'True,False,False') "5.1 serviceReadOnly classification changed: $compatClassification"
-    Check (([regex]::Matches($compatText, 'Test-SmartM365SharePointReadOnlyError -ErrorRecord \$_ -StatusCode \$statusCode')).Count -eq 2) 'The 5.1 Graph request and chunk retries do not apply the serviceReadOnly rule.'
+    Check (([regex]::Matches($compatText, 'Test-SmartM365SharePointReadOnlyError -ErrorRecord \$_ -StatusCode \$statusCode')).Count -eq 3) 'The 5.1 Graph request, download and chunk retries do not apply the serviceReadOnly rule.'
 
     # 8. Mirror coherence: when a CSV of the receipt failed to upload, neither the receipt nor the run state
     # is mirrored; a later successful upload of the same CSV lifts the block; files outside the receipt pass.

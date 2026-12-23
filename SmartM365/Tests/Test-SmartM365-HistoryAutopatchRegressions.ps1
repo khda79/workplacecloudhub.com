@@ -2,7 +2,7 @@
 .SYNOPSIS
 Offline regression tests for weekly history, Autopatch and mailbox finalization.
 .VERSION
-1.0.4
+1.0.5
 #>
 [CmdletBinding()]
 param([ValidateSet('History','Autopatch','Mailbox','All')][string]$Case='All')
@@ -137,7 +137,8 @@ try {
         # Actual CSV importer, synthetic ZIP files and a mocked download; no Graph request.
         . ([scriptblock]::Create((Definition $file 'Import-ExportedCsv')))
         function Start-ExportJob {param($ReportName,$Select,$Filter) @{id=[guid]::NewGuid().ToString('N')} }
-        function Wait-ExportJob {param($JobId) @{url='https://example.test/synthetic'} }
+        $ExportTimeoutSeconds = 3600
+        function Wait-ExportJob {param($JobId,$TimeoutSeconds) if($TimeoutSeconds -ne 3600){throw 'Export wait limit not passed.'}; @{url='https://example.test/synthetic'} }
         function Invoke-WebRequest {param($Uri,$OutFile) Copy-Item -LiteralPath $script:fixtureZip -Destination $OutFile }
         function Ensure-Folder {param($Path)$null=New-Item -ItemType Directory -Path $Path -Force}
         # Isolate ZIP plumbing from the locally installed Archive module; test the collector importer.

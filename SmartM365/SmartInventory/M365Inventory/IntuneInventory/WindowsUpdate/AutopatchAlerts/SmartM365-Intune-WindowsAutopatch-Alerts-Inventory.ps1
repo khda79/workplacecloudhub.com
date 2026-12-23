@@ -44,7 +44,7 @@ Uses device code authentication.
 .EXAMPLE
 pwsh -File .\SmartM365-Intune-WindowsAutopatch-Alerts-Inventory.ps1
 .VERSION
-1.31
+1.32
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; Microsoft.Graph.Authentication.
@@ -52,7 +52,7 @@ pwsh -File .\SmartM365-Intune-WindowsAutopatch-Alerts-Inventory.ps1
     Conditional: Mail.Send is required only when Graph mail is used; Sites.Selected write is required only when SharePoint upload is enabled.
 .NOTES
 Author    : https://github.com/khda79/workplacecloudhub.com
-    Version : 1.31
+    Version : 1.32
     Minimum application permissions: DeviceManagementConfiguration.Read.All, DeviceManagementManagedDevices.Read.All, DeviceManagementApps.Read.All
 #>
 
@@ -182,6 +182,9 @@ $global:SharePointSitePath = Get-ScriptLocalConfigValue -Config $ScriptLocalConf
 $global:SharePointLibraryDisplayName = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'SharePointLibraryDisplayName' -DefaultValue 'Documents'
 $global:SharePointTargetFolderPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'SharePointTargetFolderPath' -DefaultValue ''
 $LogAllRootPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'LogAllRootPath' -DefaultValue ''
+# Intune exports are slow at night: the former 300 s limit failed the first attempt on 3 nights out of 4 in December 2026.
+$ExportTimeoutSeconds = [int](Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'ExportTimeoutSeconds' -DefaultValue 3600)
+if ($ExportTimeoutSeconds -lt 300 -or $ExportTimeoutSeconds -gt 7200) { throw 'ExportTimeoutSeconds must be between 300 and 7200.' }
 
 if ([string]::IsNullOrWhiteSpace($OutputFolder)) {
     if (-not [string]::IsNullOrWhiteSpace($DataAllRootPath)) {
@@ -194,7 +197,7 @@ if ([string]::IsNullOrWhiteSpace($OutputFolder)) {
 if ([string]::IsNullOrWhiteSpace($LatestCsvFolderPath)) {
     $LatestCsvFolderPath = $OutputFolder
 }
-$ScriptVersion = "1.31"
+$ScriptVersion = "1.32"
 $ScriptName = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $StartTime = Get-Date
 $RunStamp = $StartTime.ToString('yyyyMMdd_HHmmss')
@@ -415,7 +418,7 @@ function Start-ExportJob {
 function Wait-ExportJob {
     param(
         [Parameter(Mandatory)][string]$JobId,
-        [Parameter()][int]$TimeoutSeconds = 300,
+        [Parameter()][int]$TimeoutSeconds = 3600,
         [Parameter()][int]$PollSeconds = 5
     )
 
@@ -441,7 +444,7 @@ function Import-ExportedCsv {
     )
 
     $job = Start-ExportJob -ReportName $ReportName -Select $Select -Filter $Filter
-    $completedJob = Wait-ExportJob -JobId $job.id
+    $completedJob = Wait-ExportJob -JobId $job.id -TimeoutSeconds $ExportTimeoutSeconds
     $tempZip = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ("{0}_{1}.zip" -f $ReportName, $job.id)
     $tempFolder = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ("{0}_{1}" -f $ReportName, $job.id)
 

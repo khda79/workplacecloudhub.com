@@ -67,7 +67,7 @@ pwsh -File .\SmartM365-EndpointAnalytics-Inventory.ps1 -Tenant test -Reports All
 pwsh -File .\SmartM365-EndpointAnalytics-Inventory.ps1 -Tenant test -Reports All -IncludeBatteryHealth -ValidateOnly -Connect
 
 .VERSION
-1.1.8
+1.1.9
 .REQUIREMENTS
 PowerShell 7+.
 Modules: SmartM365.Core 1.0.121+; Microsoft.Graph.Authentication.
@@ -94,7 +94,7 @@ param(
     [ValidateRange(0, [int]::MaxValue)]
     [int]$MaxItems = 0,
     [ValidateRange(30, 7200)]
-    [int]$ExportTimeoutSeconds = 2400,
+    [int]$ExportTimeoutSeconds = 3600,
     [ValidateRange(1, 60)]
     [int]$PollIntervalSeconds = 5,
     [ValidateRange(1, 12)]
@@ -120,7 +120,7 @@ try {
 . (Join-Path $smartM365LifecycleRoot 'Config/SmartM365-TenantContext.ps1')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:ScriptVersion = '1.1.8'
+$script:ScriptVersion = '1.1.9'
 $script:ScriptName = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $script:RunId = [guid]::NewGuid().Guid
 $script:CollectedAtUtc = [datetime]::UtcNow.ToString('o')
@@ -918,7 +918,7 @@ $script:DataQualityRows=New-Object System.Collections.Generic.List[object]
 
 try {
     Initialize-EARuntime
-    # Intune exports slowed down at night in December 2026 (3 reports over 600 s): wait longer for the same job.
+    # Intune exports slowed down at night in December 2026 (one report took 2258 s): wait longer for the same job.
     # An explicit -ExportTimeoutSeconds wins over the optional local ExportTimeoutSeconds setting.
     if (-not $PSBoundParameters.ContainsKey('ExportTimeoutSeconds')) {
         $configuredExportTimeout = [int](Get-EAConfigValue -Name 'ExportTimeoutSeconds' -DefaultValue $ExportTimeoutSeconds)

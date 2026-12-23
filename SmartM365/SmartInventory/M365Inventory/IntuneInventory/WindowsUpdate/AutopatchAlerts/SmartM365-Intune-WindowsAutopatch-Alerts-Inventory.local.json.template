@@ -27,6 +27,7 @@
   "SharePointLibraryDisplayName": "__USE_GLOBAL__",
   "SharePointTargetFolderPath": "__USE_GLOBAL__",
   "OutputFolder": "",
+  "ExportTimeoutSeconds": 3600,
   "EnableWeeklyHistory": true,
   "WeeklyHistoryFolderPath": "{{DataAllRootPath}}\\Intune\\WindowsUpdate\\AutopatchAlerts\\WeeklyHistory",
   "WeeklyHistoryRetentionWeeks": 52

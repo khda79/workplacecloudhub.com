@@ -10,7 +10,7 @@ Import-Module (Join-Path $PSScriptRoot '../../SmartM365.JsonTransport.psd1') -Mi
 . (Join-Path $PSScriptRoot '../../SmartM365-SharePointUploadPolicy.ps1')
 . (Join-Path $PSScriptRoot '../../SmartM365-TeamsPrivateConfig.ps1')
 
-# Version: 1.0.75
+# Version: 1.0.79
 function Get-ModuleLocalConfig {
     [CmdletBinding()]
     param()
@@ -4041,6 +4041,64 @@ function Test-SmartM365SharePointReadOnlyError {
     return ($details -match '(?i)serviceReadOnly')
 }
 
+# Same classification as Core for PowerShell 7: no HTTP answer plus a DNS, connection or timeout failure is retried.
+function Test-SmartM365TransientNetworkFailure {
+    [CmdletBinding()]
+    param([AllowNull()][System.Exception]$Exception)
+
+    for ($cause = $Exception; $null -ne $cause; $cause = $cause.InnerException) {
+        if ($cause -is [Net.Sockets.SocketException] -and $cause.SocketErrorCode -in 'HostNotFound', 'TryAgain', 'NoData', 'ConnectionReset', 'ConnectionAborted', 'ConnectionRefused', 'TimedOut') { return $true }
+        if ($cause -is [Net.WebException] -and $cause.Status -in 'NameResolutionFailure', 'ProxyNameResolutionFailure', 'ConnectFailure', 'ConnectionClosed', 'KeepAliveFailure', 'ReceiveFailure', 'SendFailure', 'SecureChannelFailure', 'Timeout') { return $true }
+        if ($cause.Message -match '(?i)The requested name is valid, but no data of the requested type was found|No such host is known|remote name could not be resolved|An error occurred while sending the request|connection (?:was )?(?:reset|closed|aborted|forcibly closed)|SSL connection could not be established|timeout|timed out') { return $true }
+    }
+    return $false
+}
+
+function Get-SmartM365RetryReason {
+    [CmdletBinding()]
+    param([AllowNull()][System.Exception]$Exception)
+
+    if ($null -eq $Exception) { return '' }
+    # The root cause is the useful part in Windows PowerShell; URLs keep only their host so no upload-session token is logged.
+    $text = [string]$Exception.Message
+    $root = $Exception.GetBaseException()
+    if ($root -ne $Exception -and [string]$root.Message -ne $text) { $text = $text + ' ' + [string]$root.Message }
+    $text = ($text -replace '(https?://[^/\s?]+)\S*', '$1' -replace '\s+', ' ').Trim()
+    if ($text.Length -gt 200) { $text = $text.Substring(0, 200) + '...' }
+    return $text
+}
+
+function Invoke-SmartM365GraphFileDownloadWithRetry {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Uri,
+        [Parameter(Mandatory)][string]$OutputFilePath,
+        [int]$MaxAttempts = 4,
+        [int]$DefaultRetrySeconds = 15,
+        [int]$MaximumRetrySeconds = 300,
+        [string]$Operation = 'Download SharePoint file'
+    )
+
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        try {
+            Invoke-MgGraphRequest -Method GET -Uri $Uri -OutputFilePath $OutputFilePath -ErrorAction Stop | Out-Null
+            return
+        }
+        catch {
+            $statusCode = $null
+            try { if ($_.Exception.Response) { $statusCode = [int]$_.Exception.Response.StatusCode } } catch {}
+            $isTransient = $statusCode -in @(408, 429, 500, 502, 503, 504) -or
+                (Test-SmartM365SharePointReadOnlyError -ErrorRecord $_ -StatusCode $statusCode) -or
+                (-not $statusCode -and (Test-SmartM365TransientNetworkFailure -Exception $_.Exception))
+            if (-not $isTransient -or $attempt -ge $MaxAttempts) { throw }
+            $delay = Get-SmartM365GraphRetryAfterSeconds -ErrorRecord $_ -DefaultSeconds ($DefaultRetrySeconds * $attempt) -MaximumSeconds $MaximumRetrySeconds
+            $statusText = if ($statusCode) { $statusCode } else { 'unknown' }
+            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s. Reason={5}" -f $Operation, $statusText, $attempt, $MaxAttempts, $delay, (Get-SmartM365RetryReason -Exception $_.Exception)) -Level "WARNING"
+            Start-Sleep -Seconds $delay
+        }
+    }
+}
+
 function Invoke-SmartM365GraphRestWithRetry {
     [CmdletBinding()]
     param(
@@ -4075,7 +4133,7 @@ function Invoke-SmartM365GraphRestWithRetry {
             $statusCode = $null
             try { if ($_.Exception.Response) { $statusCode = [int]$_.Exception.Response.StatusCode } } catch {}
             $message = [string]$_.Exception.Message
-            $isTransient = $statusCode -in @(429, 500, 502, 503, 504) -or $message -match 'TooManyRequests|throttl|timeout|temporarily unavailable' -or (Test-SmartM365SharePointReadOnlyError -ErrorRecord $_ -StatusCode $statusCode)
+            $isTransient = $statusCode -in @(408, 429, 500, 502, 503, 504) -or $message -match 'TooManyRequests|throttl|timeout|temporarily unavailable' -or (Test-SmartM365SharePointReadOnlyError -ErrorRecord $_ -StatusCode $statusCode) -or (-not $statusCode -and (Test-SmartM365TransientNetworkFailure -Exception $_.Exception))
             if (-not $isTransient -or $attempt -ge $MaxAttempts) {
                 $responseBody = $null
                 try {
@@ -4111,7 +4169,7 @@ function Invoke-SmartM365GraphRestWithRetry {
 
             $delay = Get-SmartM365GraphRetryAfterSeconds -ErrorRecord $_ -DefaultSeconds ($DefaultRetrySeconds * $attempt) -MaximumSeconds $MaximumRetrySeconds
             $statusText = if ($statusCode) { $statusCode } else { 'unknown' }
-            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s." -f $Operation, $statusText, $attempt, $MaxAttempts, $delay) -Level "WARNING"
+            WriteLog -Message ("{0} transient failure. Status={1}; attempt {2}/{3}; retrying in {4}s. Reason={5}" -f $Operation, $statusText, $attempt, $MaxAttempts, $delay, (Get-SmartM365RetryReason -Exception $_.Exception)) -Level "WARNING"
             Start-Sleep -Seconds $delay
         }
     }
@@ -4224,7 +4282,7 @@ function Invoke-SmartM365SharePointLargeFileUpload {
                             $responseBody = [string]$_.ErrorDetails.Message
                         }
                     } catch {}
-                    $isTransient = $statusCode -in @(429, 500, 502, 503, 504) -or $_.Exception.Message -match 'timeout|temporarily unavailable|throttl' -or (Test-SmartM365SharePointReadOnlyError -ErrorRecord $_ -StatusCode $statusCode)
+                    $isTransient = $statusCode -in @(408, 429, 500, 502, 503, 504) -or $_.Exception.Message -match 'timeout|temporarily unavailable|throttl' -or (Test-SmartM365SharePointReadOnlyError -ErrorRecord $_ -StatusCode $statusCode) -or (-not $statusCode -and (Test-SmartM365TransientNetworkFailure -Exception $_.Exception))
                     if (-not $isTransient -or $attempt -ge 4) {
                         $statusText = if ($statusCode) { $statusCode } else { 'unknown' }
                         $rangeText = "bytes {0}-{1}/{2}" -f $offset, $rangeEnd, $fileSize
@@ -4235,7 +4293,7 @@ function Invoke-SmartM365SharePointLargeFileUpload {
                     }
                     $delay = Get-SmartM365GraphRetryAfterSeconds -ErrorRecord $_ -DefaultSeconds (10 * $attempt) -MaximumSeconds 300
                     $statusText = if ($statusCode) { $statusCode } else { 'unknown' }
-                    WriteLog -Message ("SharePoint chunk upload transient failure. Status={0}; attempt {1}/4; retrying in {2}s." -f $statusText, $attempt, $delay) -Level "WARNING"
+                    WriteLog -Message ("SharePoint chunk upload transient failure. Status={0}; attempt {1}/4; retrying in {2}s. Reason={3}" -f $statusText, $attempt, $delay, (Get-SmartM365RetryReason -Exception $_.Exception)) -Level "WARNING"
                     Start-Sleep -Seconds $delay
                 }
                 finally {
@@ -4399,7 +4457,7 @@ function Invoke-SmartM365SharePointCsvUpload {
                 Invoke-SmartM365GraphRestWithRetry -Method $method -Uri $uri -Body $body -AdditionalHeaders $headers -Operation 'Transition SharePoint JSON name'
             } -Download {
                 param($uri,$destination)
-                Invoke-MgGraphRequest -Method GET -Uri $uri -OutputFilePath $destination -ErrorAction Stop | Out-Null
+                Invoke-SmartM365GraphFileDownloadWithRetry -Uri $uri -OutputFilePath $destination -Operation 'Verify SharePoint JSON rename'
             } -CompareLocalContent:$compareWeeklyManifest
             if ($transition.Status -ne 'NoLegacy') {
                 WriteLog -Message ("SharePoint JSON name transition: {0}; {1}" -f $transition.Status, $sharePointPath) -Level 'INFO'
