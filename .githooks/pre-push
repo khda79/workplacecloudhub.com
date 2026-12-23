@@ -46,9 +46,10 @@ fi
 # >>> secret scan
 # Secrets guard. Added lines, commit messages and key-store file names of every pushed commit are
 # checked, including commits whose secret was removed later. Values are never printed: only the
-# commit, file, line and rule. Any scan error refuses the push. A reviewed false positive can carry
+# commit, file, line and rule. Binary and UTF-16 content is read as text without NUL bytes, and
+# annotated tag messages are included. Any scan error refuses the push. A reviewed false positive can carry
 # the marker secret-scan:allow on the same line.
-secret_log=$(mktemp) && secret_hits=$(mktemp) || {
+secret_log=$(mktemp) && secret_text=$(mktemp) && secret_hits=$(mktemp) || {
   echo "WorkplaceCloudHub pre-push: secret scan could not start; push refused." >&2
   exit 1
 }
@@ -64,15 +65,27 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
   # shellcheck disable=SC2086
   git -c core.quotePath=false log --no-color --no-ext-diff --no-textconv --diff-merges=dense-combined \
-    -p -U0 --src-prefix=a/ --dst-prefix=b/ --format='commit%x09%h' $range >> "$secret_log" || secret_error=1
+    --text -p -U0 --src-prefix=a/ --dst-prefix=b/ --format='commit%x09%h' $range >> "$secret_log" || secret_error=1
   # shellcheck disable=SC2086
   git log --no-color --format='message%x09%h%n%w(0,1,1)%B%w(0,0,0)' $range >> "$secret_log" || secret_error=1
+  # A pushed annotated tag has its own message; a tag can also point to another tag.
+  secret_object=$local_sha
+  while :; do
+    secret_type=$(git cat-file -t "$secret_object") || { secret_error=1; break; }
+    [ "$secret_type" = tag ] || break
+    git cat-file tag "$secret_object" > "$secret_text" || { secret_error=1; break; }
+    printf 'message\t%.9s\n' "$secret_object" >> "$secret_log" || secret_error=1
+    sed 's/^/ /' "$secret_text" >> "$secret_log" || secret_error=1
+    printf '\n' >> "$secret_log" || secret_error=1
+    secret_object=$(sed -n '1s/^object //p' "$secret_text")
+  done
 done <<EOF
 $pushed_refs
 EOF
 
+LC_ALL=C tr -d '\000' < "$secret_log" > "$secret_text" || secret_error=1
 LC_ALL=C awk -F '\t' '
-function where() { return inmsg ? "(commit message)" : file ":" line }
+function where() { return inmsg ? "(commit or tag message)" : file ":" line }
 function report(rule) { print "  " sha "  " where() "  [" rule "]"; found = 1 }
 # Obvious placeholders and variable references are not secrets.
 function placeholder(v) {
@@ -95,16 +108,25 @@ function scan(text,    low, rest, value) {
   if (low ~ /webhook[.]office[.]com\/webhookb2\/[a-z0-9@-]{30}|hooks[.]slack[.]com\/services\/[a-z0-9\/]{20}/) report("webhook URL")
   if (text ~ /[?&;]sig=[A-Za-z0-9%_+\/-]{30}/) report("signed URL")
   if (low ~ /01000000d08c9ddf[0]115d1118c7a00c04fc297eb/) report("serialized SecureString")
-  if (match(text, /[a-z][a-z0-9+.-]*:\/\/[^ \/:@"<>\047]+:[^ \/@"<>\047]+@/)) {
-    value = substr(text, RSTART, RLENGTH - 1); sub(/^.*:/, "", value)
+  # Every match on the line is checked, so a placeholder cannot hide a real value next to it.
+  rest = text
+  while (match(rest, /[a-z][a-z0-9+.-]*:\/\/[^ \/:@"<>\047]+:[^ \/@"<>\047]+@/)) {
+    value = substr(rest, RSTART, RLENGTH - 1); sub(/^[^:]*:\/\/[^:]*:/, "", value)
+    rest = substr(rest, RSTART + RLENGTH)
     if (!placeholder(value)) report("credentials in URL")
   }
-  if (match(low, /(server|data source|user id|uid)[ ]*=.*;[ ]*(password|pwd)[ ]*=[ ]*[^;"\047 ]{4,}/)) {
-    value = substr(text, RSTART, RLENGTH); sub(/^.*=[ ]*/, "", value)
-    if (!placeholder(value)) report("connection string password")
+  if (low ~ /(server|data source|user id|uid)[ ]*=/) {
+    rest = text
+    while (match(tolower(rest), /[;"\047][ ]*(password|pwd)[ ]*=[ ]*[^;"\047 ]{4,}/)) {
+      value = substr(rest, RSTART, RLENGTH); sub(/^[^=]*=[ ]*/, "", value)
+      rest = substr(rest, RSTART + RLENGTH)
+      if (!placeholder(value)) report("connection string password")
+    }
   }
-  if (match(low, /convertto-securestring[ ]+(-string[ ]+)?["\047][^"\047]{4,}["\047]/)) {
-    value = substr(text, RSTART, RLENGTH - 1); sub(/^.*["\047]/, "", value)
+  rest = text
+  while (match(tolower(rest), /convertto-securestring[ ]+(-string[ ]+)?["\047][^"\047]{4,}["\047]/)) {
+    value = substr(rest, RSTART, RLENGTH - 1); sub(/^[^"\047]*["\047]/, "", value)
+    rest = substr(rest, RSTART + RLENGTH)
     if (!placeholder(value)) report("hardcoded SecureString")
   }
   # Quoted literal assigned to a name that ends with a credential word.
@@ -140,7 +162,7 @@ body {
   line++
 }
 END { exit found ? 1 : 0 }
-' "$secret_log" > "$secret_hits"
+' "$secret_text" > "$secret_hits"
 secret_rc=$?
 if [ $secret_rc -eq 1 ] && [ -s "$secret_hits" ]; then
   echo "WorkplaceCloudHub pre-push: possible secret found; push refused (values are not shown)." >&2
@@ -151,7 +173,7 @@ elif [ $secret_rc -ne 0 ] || [ $secret_error -ne 0 ]; then
   echo "WorkplaceCloudHub pre-push: secret scan failed; push refused." >&2
   secret_rc=1
 fi
-rm -f "$secret_log" "$secret_hits"
+rm -f "$secret_log" "$secret_text" "$secret_hits"
 [ $secret_rc -ne 0 ] && exit 1
 # <<< secret scan
 

@@ -121,8 +121,48 @@ try {
     Write-TestFile 'note.txt' @('x')
     Save-Commit ('note ' + $rules[3][1])
     $r = Push-Test
-    Assert-True ($r.Code -ne 0 -and $r.Text.Contains('(commit message)  [GitHub token]')) 'A secret in a commit message is refused.'
+    Assert-True ($r.Code -ne 0 -and $r.Text.Contains('(commit or tag message)  [GitHub token]')) 'A secret in a commit message is refused.'
     Reset-Test
+
+    # A placeholder on the same line must not hide a real value, whichever comes first.
+    $safe = 'synthetic-value'
+    $masked = @(
+        @('credentials in URL', ('https://admin:' + 'Hunter22Zed' + '@a.invalid/'), ('https://admin:' + $safe + '@b.invalid/')),
+        @('connection string password', ('"Server=a;User Id=b;' + 'Pass' + 'word=Hunter22Zed;"'), ('"Server=a;User Id=b;' + 'Pass' + 'word=' + $safe + ';"')),
+        @('hardcoded SecureString', ('ConvertTo-' + 'SecureString ' + $q + 'Hunter Zed' + $q), ('ConvertTo-' + 'SecureString ' + $q + $safe + $q))
+    )
+    $lines = @($masked | ForEach-Object { ($_[1] + ' ' + $_[2]); ($_[2] + ' ' + $_[1]) })
+    Write-TestFile 'masked.txt' $lines
+    Save-Commit 'masked'
+    $r = Push-Test
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $expected = 'masked.txt:{0}  [{1}]' -f ($i + 1), $masked[[int][Math]::Floor($i / 2)][0]
+        Assert-True ($r.Code -ne 0 -and $r.Text.Contains($expected)) "A placeholder does not hide a real value: line $($i + 1), $($masked[[int][Math]::Floor($i / 2)][0])"
+    }
+    Reset-Test
+
+    foreach ($encoding in @([Text.Encoding]::Unicode, [Text.Encoding]::BigEndianUnicode)) {
+        $content = "first`r`n" + $rules[17][1] + "`r`n"
+        [IO.File]::WriteAllBytes((Join-Path $work 'wide.txt'), [byte[]]($encoding.GetPreamble() + $encoding.GetBytes($content)))
+        Save-Commit 'wide'
+        $r = Push-Test
+        Assert-True ($r.Code -ne 0 -and $r.Text.Contains('wide.txt:2  [hardcoded credential]')) "A secret in a $($encoding.WebName) file is refused."
+        Reset-Test
+    }
+    [IO.File]::WriteAllBytes((Join-Path $work 'data.bin'), [byte[]](@(0, 1, 2, 0, 10) + [Text.Encoding]::ASCII.GetBytes($rules[3][1]) + @(0, 255)))
+    Save-Commit 'binary'
+    $r = Push-Test
+    Assert-True ($r.Code -ne 0 -and $r.Text.Contains('data.bin:2  [GitHub token]')) 'A secret in a binary file is refused.'
+    Reset-Test
+
+    $null = Invoke-TestGit @('tag', '-a', 'clean-tag', '-m', 'clean')
+    $r = Push-Test 'clean-tag'
+    Assert-True ($r.Code -eq 0) "A clean annotated tag is accepted. $($r.Text)"
+    $null = Invoke-TestGit @('tag', '-a', 'inner-tag', '-m', ('note ' + $rules[3][1]))
+    $r = Push-Test 'inner-tag'
+    Assert-True ($r.Code -ne 0 -and $r.Text.Contains('(commit or tag message)  [GitHub token]')) 'A secret in an annotated tag message is refused.'
+    $null = Invoke-TestGit @('tag', '-a', 'outer-tag', '-m', 'clean', 'inner-tag')
+    Assert-True ((Push-Test 'outer-tag').Code -ne 0) 'A secret in a nested tag message is refused.'
 
     Write-TestFile 'certs/client.PFX' @('binary')
     Save-Commit 'key store'
@@ -173,8 +213,8 @@ finally {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDZBUDTtBR+rf6f
-# js4IQBjbyVaZmBAnuI+QfLE4q1XVV6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCARC0+OJji0YedP
+# N0Og/RRZgqTdc9hDd3WrUIaxpak+7KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -307,31 +347,31 @@ finally {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIGBZvV4GJxOX44MrXAGPXbt5SvoL4iVSAIO/WOXGXlgUMA0GCSqG
-# SIb3DQEBAQUABIIBgKo6HsDnd7c/InhhodvorhF2cyh7i2YcnB57Vh6psXeSEjyp
-# JrWh4rSB7L6S27bx1c3FrVSbsdCPRQ9VyUWTjQZCxWTpa8t+04EU1Vpt7yl7cZEw
-# jLLGprC1pCbH+LcnK6YC9UlyJAocaCneSGOMOk22eNQ+6AiLoQ3lH5lLP6fny9gk
-# V7zVb4LQGp0RpNo8P2IHdwCD3e0mK2p/4GJQspfL+Hz8VQwfLOhzlmSjJ8RHQbRi
-# Aq4QJZwikEAKGW7UEezRDLQyTdpoyokaIxN9XiOo1tScSNhpcmDMRtUmQGjQm5bm
-# zK2TSy0pfUC1NYqhBVtV+bBK3Vf6Z8R4FIGqcEAvLonlT3LHYoiWDtsgqX6pcbE5
-# YhcQTNYT1rXfGA9vjDnEYHRzHbLwd/IFEeIjD7zr+7KsjV5kgkluimV8AHk8fk92
-# Qj5CrI+djCSisXZU3OYYfGjQqcyG4AQyfAOV4EmRQw8cGM7eKRgEnBCjmdzmpXK4
-# dU6rsDu0hne1GDPf2aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIDmrZAHCXjeY0eyEe4i8M1b9h3rW5CRCGC7y+6xqYzE5MA0GCSqG
+# SIb3DQEBAQUABIIBgFlbbIaPJB6NFaZFFM1uCFrQd4FlQDxLNVFYVCZCHi0H7vah
+# IvD9r5eyn0qTYl+gfI1HYZJ7PA69YPKhleMbvMw5HTAPRgdZCcA/IsDw9RyVi2g/
+# 45Aqljxc9PsSRF672fTDNWW1unX3xNZlfJ5ZjZC/bLcbXAKL3DEwrxY86Sju/YwX
+# akB4rKK/EfuypB2fBnEk+HNgmubEA0tg4MecfZzBI0PPqyckfB3x2Z2NvH99CM5N
+# oiUrgotKAaCaNIfssyv9T5VNL+I6McAFaCZc9NjwNcY8SfrHzNU1eRQf05UK089z
+# M/eVlsw7Hg14oZa2Sebrs2n+fkGuaD2EdVTzjWzU1jOfDRbowKLhtVo3MIXiDCU/
+# p7HGHewTunqWraxztoUB78lgwJcn4KGqCNFVwMRqMm3uzDqbDKecz3IDlv3ehMhS
+# Bk0yC+sui3OhviPQu0xXbQbj3UrgiAjzXCwJPAqRiurh0/lI60VjJGFgvdGuC1Wd
+# Be1FMTPY/GCKVTlLgqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjMyMzEz
-# NTBaMC8GCSqGSIb3DQEJBDEiBCB+FYcCzm5BOD3oUHO6tTRGFDqI1hjQjQJI7CbD
-# kobIFDANBgkqhkiG9w0BAQEFAASCAgBe9gfNZXKwFfoCHqGO2GLnqlnXb4FTIcFn
-# SVdAOkYEFBd56D9/VRwC9SDsR0fQVAEwBeEkM8JQ6frVTjplkpDFG4lV1oDaF5lh
-# 1QuJWGUC94XR6ajBT+FA8weXgbb9bhFkSeSDaGkfGsiMuyDZgXZ++CuCEHhNkbHd
-# RCqPCoLKgwaqB6ts/kz/lpbRVEQqMAgCkEjCdIVi17ZQyy9URAyODsO8AaFhbeGm
-# NKvZCEYbvlePXCHYnS+SlSh56wj7t1fzY83HJFNlR9H8VxNj3y5NgI1U2++LUPPB
-# fwrjlGu4ncFCWjYMqjitu4GAlk4D7ZWPn6TZFmOj5d70ZJAAXYiGMfuNanyU1wCP
-# L8+8l0dOQS1Gvu1iIrzkN8GLMYYcNbNRNOjHxRO31mx9EdsFWezKGF/KOR2XQx8a
-# JE78dLdxIzeogzWcvOl7VWXe+nnR5EbKyvfwRQb9G0wXrXjWso21ms9SRCU0BFoI
-# cAniDMxbVZUac784vjYpEXAz6MQZQp4ZwRT1PSPDdFBDoGaaqe9CJ/w/j7+GDXYq
-# 2MeLQfF2ZrsoJ0kpp/CCUvNtbeKBvgPPbDfsYY+ugicUKxZm4X36v7LcyIOu1qvg
-# b8M6LWAeMXBAJ5BBTVV6sHGg7mU2/Yj/pEDFFQ3oCEsbgbsWO01vMPz9kIUf0ZbH
-# gaJI3ZJ1fg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjMyMzE5
+# MjBaMC8GCSqGSIb3DQEJBDEiBCBqWxIMC6h5O7NkfWJFbP4sk7l72X2CQJR2Rwx5
+# m18QaTANBgkqhkiG9w0BAQEFAASCAgAHqNw+E4t4xLmrbNxscSR3567RB3QN/m1N
+# DPPFZEX3Ifpew80IxYOyK8gMOdvGs3csaVAmblRF85SzbweNgld0Id6gzUcvZHzE
+# V+fsL+xuZaZz627gsDkKbhNi3FqE6j0cqBmfXu9KEBqU9xu79ZXZD2lhSwZMfywD
+# KiP63M/RA4TorCtb9FBPeL9NSdPSu42fsWNVpUC1D0GtPxkW/NLacBr72J1JqcQX
+# i92+akG/rOv13bbSaPWBXyRlvO/kNcjWn5MlCdoaeaOOfeIULVvg6PyPfXlW3JaA
+# nM2xyde9CUxX5vibfp27Wo9mUyGLK2+GoHc4Q21TwOMXIpVX8oibZ2XXCthUWoUM
+# P36n1aK2wBeJRdOW6ulnInEgPOos+0OpBCx5HDiIq67SBylOU/cpKHTAaaQ7ntM4
+# WDBnY7iUzoKF+Mk8vLYwBj/AgODzh7jkus1dpaogG8EYm7/jl682jdALYTbRIcYP
+# EmYXJtyNhm1gITk0punfgdu6GCT6zII95PpFoBrv6LbPuKC5JEEzamuTMHdbw2eD
+# fX21yLFqlIR0JWiYfpqLvwpaReIdhxaCRbCMz5RxxceU92S/S6ZQHd36bLJxraTX
+# VjVz5CMniwWREXddSoN4o74Qp7hfaT/c2wsJh4xTtl+FOP4GOc0sggR0lRira+ig
+# 1+beC7Q1OQ==
 # SIG # End signature block
