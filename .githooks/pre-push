@@ -43,6 +43,118 @@ EOF
   fi
 fi
 
+# >>> secret scan
+# Secrets guard. Added lines, commit messages and key-store file names of every pushed commit are
+# checked, including commits whose secret was removed later. Values are never printed: only the
+# commit, file, line and rule. Any scan error refuses the push. A reviewed false positive can carry
+# the marker secret-scan:allow on the same line.
+secret_log=$(mktemp) && secret_hits=$(mktemp) || {
+  echo "WorkplaceCloudHub pre-push: secret scan could not start; push refused." >&2
+  exit 1
+}
+secret_error=0
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "$local_sha" ] && continue
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    range="$remote_sha..$local_sha"
+  else
+    range="$local_sha --not --remotes"
+  fi
+  # shellcheck disable=SC2086
+  git -c core.quotePath=false log --no-color --no-ext-diff --no-textconv --diff-merges=dense-combined \
+    -p -U0 --src-prefix=a/ --dst-prefix=b/ --format='commit%x09%h' $range >> "$secret_log" || secret_error=1
+  # shellcheck disable=SC2086
+  git log --no-color --format='message%x09%h%n%w(0,1,1)%B%w(0,0,0)' $range >> "$secret_log" || secret_error=1
+done <<EOF
+$pushed_refs
+EOF
+
+LC_ALL=C awk -F '\t' '
+function where() { return inmsg ? "(commit message)" : file ":" line }
+function report(rule) { print "  " sha "  " where() "  [" rule "]"; found = 1 }
+# Obvious placeholders and variable references are not secrets.
+function placeholder(v) {
+  return tolower(v) ~ /synthetic|example|placeholder|dummy|fake|fixture|redacted|changeme|your[-_]/ || v ~ /^[<$%{(]/ || v ~ /[$][{(]/
+}
+function scan(text,    low, rest, value) {
+  low = tolower(text)
+  if (index(low, "secret-scan:allow")) return
+  if (text ~ /-----BEGIN ([A-Z]+ )*PRIVATE KEY( BLOCK)?-----/) report("private key")
+  if (text ~ /(^|[^A-Za-z0-9])(AKIA|ASIA)[A-Z0-9]{16}([^A-Za-z0-9]|$)/) report("AWS access key")
+  if (text ~ /AIza[0-9A-Za-z_-]{35}/) report("Google API key")
+  if (text ~ /(^|[^A-Za-z0-9])(gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40})/) report("GitHub token")
+  if (text ~ /glpat-[A-Za-z0-9_-]{20}/) report("GitLab token")
+  if (text ~ /xox[abprs]-[A-Za-z0-9-]{20}/) report("Slack token")
+  if (text ~ /(^|[^A-Za-z0-9_-])sk-(ant-|proj-)?[A-Za-z0-9_-]{32}/) report("AI provider key")
+  if (text ~ /(^|[^A-Za-z0-9])(oy2[a-z0-9]{43}|npm_[A-Za-z0-9]{36})/) report("package registry key")
+  if (text ~ /(^|[^A-Za-z0-9_~.-])[A-Za-z0-9_~.-]{3}[78]Q~[A-Za-z0-9_~.-]{31}/) report("Entra client secret")
+  if (text ~ /eyJ[A-Za-z0-9_-]{10,}[.]eyJ[A-Za-z0-9_-]{10,}[.][A-Za-z0-9_-]{10,}/) report("JWT")
+  if (low ~ /(accountkey|sharedaccesskey)[ ]*=[ ]*[a-z0-9+\/]{30}/) report("Azure access key")
+  if (low ~ /webhook[.]office[.]com\/webhookb2\/[a-z0-9@-]{30}|hooks[.]slack[.]com\/services\/[a-z0-9\/]{20}/) report("webhook URL")
+  if (text ~ /[?&;]sig=[A-Za-z0-9%_+\/-]{30}/) report("signed URL")
+  if (low ~ /01000000d08c9ddf[0]115d1118c7a00c04fc297eb/) report("serialized SecureString")
+  if (match(text, /[a-z][a-z0-9+.-]*:\/\/[^ \/:@"<>\047]+:[^ \/@"<>\047]+@/)) {
+    value = substr(text, RSTART, RLENGTH - 1); sub(/^.*:/, "", value)
+    if (!placeholder(value)) report("credentials in URL")
+  }
+  if (match(low, /(server|data source|user id|uid)[ ]*=.*;[ ]*(password|pwd)[ ]*=[ ]*[^;"\047 ]{4,}/)) {
+    value = substr(text, RSTART, RLENGTH); sub(/^.*=[ ]*/, "", value)
+    if (!placeholder(value)) report("connection string password")
+  }
+  if (match(low, /convertto-securestring[ ]+(-string[ ]+)?["\047][^"\047]{4,}["\047]/)) {
+    value = substr(text, RSTART, RLENGTH - 1); sub(/^.*["\047]/, "", value)
+    if (!placeholder(value)) report("hardcoded SecureString")
+  }
+  # Quoted literal assigned to a name that ends with a credential word.
+  rest = text
+  while (match(tolower(rest), /(password|passwd|pwd|passphrase|secret|api[-_]?key|access[-_]?key|account[-_]?key|access[-_]?token|auth[-_]?token|refresh[-_]?token)["\047]?([ \t]*(=>|[=:])[ \t]*|[ \t]+)["\047][^"\047 \t]{8,}["\047]/)) {
+    value = substr(rest, RSTART, RLENGTH - 1); sub(/^.*["\047]/, "", value)
+    rest = substr(rest, RSTART + RLENGTH)
+    if (value ~ /[A-Za-z]/ && value ~ /[0-9!@#%^&*+=?]/ && value !~ /^[a-z]+:\/\// && !placeholder(value)) report("hardcoded credential")
+  }
+}
+function keystore(path) {
+  if (tolower(path) ~ /[.](pfx|p12|ppk|kdbx|jks|publishsettings)$/) { line = 0; report("key store file") }
+}
+/^commit\t/  { sha = $2; inmsg = 0; header = 0; body = 0; next }
+/^message\t/ { sha = $2; inmsg = 1; next }
+inmsg { scan(substr($0, 2)); next }
+/^diff --(git|cc|combined) / {
+  header = 1; body = 0; file = $0
+  if (!sub(/^diff --(cc|combined) /, "", file)) sub(/^.* "?b\//, "", file)
+  sub(/"$/, "", file); next
+}
+header && /^(new file mode|rename to |copy to )/ { keystore(file); next }
+/^@@/ {
+  header = 0; body = 1
+  match($0, /^@+/); parents = RLENGTH - 1
+  match($0, / [+][0-9]+/); line = substr($0, RSTART + 2, RLENGTH - 2) + 0
+  next
+}
+body {
+  prefix = substr($0, 1, parents)
+  if (index(prefix, "-") || substr($0, 1, 1) == "\\") next
+  if (index(prefix, "+")) scan(substr($0, parents + 1))
+  line++
+}
+END { exit found ? 1 : 0 }
+' "$secret_log" > "$secret_hits"
+secret_rc=$?
+if [ $secret_rc -eq 1 ] && [ -s "$secret_hits" ]; then
+  echo "WorkplaceCloudHub pre-push: possible secret found; push refused (values are not shown)." >&2
+  sort -u "$secret_hits" | head -20 >&2
+  echo "Revoke or rotate a real secret first, then remove it from every unpushed commit." >&2
+  echo "Reviewed false positive: add secret-scan:allow on that line in the commit that introduces it." >&2
+elif [ $secret_rc -ne 0 ] || [ $secret_error -ne 0 ]; then
+  echo "WorkplaceCloudHub pre-push: secret scan failed; push refused." >&2
+  secret_rc=1
+fi
+rm -f "$secret_log" "$secret_hits"
+[ $secret_rc -ne 0 ] && exit 1
+# <<< secret scan
+
 sign_script="$repo_root/Sign-WorkplaceCloudHubRepositoryPowerShellScripts.ps1"
 if [ ! -f "$sign_script" ]; then
   echo "WorkplaceCloudHub pre-push: signing script not found: $sign_script" >&2
