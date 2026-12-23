@@ -183,6 +183,40 @@ try {
     Assert-True ($r.Code -ne 0 -and $r.Text.Contains('side.txt:2  [hardcoded credential]')) 'A secret added only in a merge commit is refused.'
     Reset-Test
 
+    # Combined merge diffs do not show binary content, even with --text.
+    $null = Invoke-TestGit @('checkout', '-q', '-b', 'side-wide')
+    [IO.File]::WriteAllBytes((Join-Path $work 'my wide.txt'), [Text.Encoding]::Unicode.GetBytes("side`r`n"))
+    Save-Commit 'side wide'
+    $null = Invoke-TestGit @('checkout', '-q', 'main')
+    [IO.File]::WriteAllBytes((Join-Path $work 'my wide.txt'), [Text.Encoding]::Unicode.GetBytes("main`r`n"))
+    Save-Commit 'main wide'
+    foreach ($case in @(@('clean', 'nothing'), @('secret', $rules[17][1]))) {
+        $null = Invoke-TestGit @('merge', '-q', '--no-ff', '--no-commit', 'side-wide') -AllowFailure
+        [IO.File]::WriteAllBytes((Join-Path $work 'my wide.txt'), [Text.Encoding]::Unicode.GetBytes("merged`r`n" + $case[1] + "`r`n"))
+        Save-Commit 'merge wide'
+        if ($case[0] -eq 'secret') {
+            $r = Push-Test
+            Assert-True ($r.Code -ne 0 -and $r.Text.Contains('my wide.txt:2  [hardcoded credential]')) 'A UTF-16 secret added only in a merge commit is refused.'
+        }
+        else {
+            $r = Invoke-TestGit @('push', '-q', 'origin', 'main:refs/heads/clean-merge') -AllowFailure
+            Assert-True ($r.Code -eq 0) "A clean merge of UTF-16 files is accepted. $($r.Text)"
+            $null = Invoke-TestGit @('reset', '-q', '--hard', 'HEAD^1')
+        }
+    }
+    Reset-Test
+
+    # Only refs that lead to a commit can be scanned, so any other object is refused.
+    foreach ($target in @('HEAD:readme.txt', 'HEAD^{tree}')) {
+        $name = if ($target -like '*tree*') { 'tree' } else { 'blob' }
+        $null = Invoke-TestGit @('tag', "light-$name", $target)
+        $null = Invoke-TestGit @('tag', '-a', "full-$name", '-m', 'clean', $target)
+        foreach ($tag in @("light-$name", "full-$name")) {
+            $r = Push-Test $tag
+            Assert-True ($r.Code -ne 0 -and $r.Text.Contains('secret scan failed; push refused')) "A tag that points to a $name is refused: $tag"
+        }
+    }
+
     $null = Invoke-TestGit @('checkout', '-q', '-b', 'topic')
     Write-TestFile 'topic.txt' @($rules[0][1])
     Save-Commit 'topic'
@@ -213,8 +247,8 @@ finally {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCARC0+OJji0YedP
-# N0Og/RRZgqTdc9hDd3WrUIaxpak+7KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCB/QPnMNiuzmSL2
+# ePlfPk1efCzOTQkFLqfWouzP+0Mi8aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -347,31 +381,31 @@ finally {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIDmrZAHCXjeY0eyEe4i8M1b9h3rW5CRCGC7y+6xqYzE5MA0GCSqG
-# SIb3DQEBAQUABIIBgFlbbIaPJB6NFaZFFM1uCFrQd4FlQDxLNVFYVCZCHi0H7vah
-# IvD9r5eyn0qTYl+gfI1HYZJ7PA69YPKhleMbvMw5HTAPRgdZCcA/IsDw9RyVi2g/
-# 45Aqljxc9PsSRF672fTDNWW1unX3xNZlfJ5ZjZC/bLcbXAKL3DEwrxY86Sju/YwX
-# akB4rKK/EfuypB2fBnEk+HNgmubEA0tg4MecfZzBI0PPqyckfB3x2Z2NvH99CM5N
-# oiUrgotKAaCaNIfssyv9T5VNL+I6McAFaCZc9NjwNcY8SfrHzNU1eRQf05UK089z
-# M/eVlsw7Hg14oZa2Sebrs2n+fkGuaD2EdVTzjWzU1jOfDRbowKLhtVo3MIXiDCU/
-# p7HGHewTunqWraxztoUB78lgwJcn4KGqCNFVwMRqMm3uzDqbDKecz3IDlv3ehMhS
-# Bk0yC+sui3OhviPQu0xXbQbj3UrgiAjzXCwJPAqRiurh0/lI60VjJGFgvdGuC1Wd
-# Be1FMTPY/GCKVTlLgqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIMtwa6agOM3HcTOpPEHU2YyegcB3xi0zttBO4JBH2z5aMA0GCSqG
+# SIb3DQEBAQUABIIBgGByH8E56odBRMT5pWhd/n2us+SIyyvJOjPtbk+UGhsg3xCz
+# BfbrYWoYqrbyWV+CVGrEIfh9ib7Iqx1q+eSX+1fgr7J+Y3QGsXnn6BJqNdH3/PZt
+# v9FAne0S/9tFFY5ovq4XEp0icHhn46BvrKj1mLCapa8d6vreACBJY4aqiVGemte9
+# FoXmyIPUAP4I5gRYm5rUq+zRRCWjhLdCOY6v/y2gPab7LlWsEHX+4X20NAcFfICU
+# rJeqbkg1FbfHxPtWSWF8QxO0UQ7mIkDAeTsUb+sUWggkgLS3aoRbkuYpKezWU6wr
+# 0sYfgFd0heN2XtzBL+dPdOw04BYDTok4OmAKvq1JGBVUMwkLjiCM+hOi/+wdSyQr
+# Yd0ztvrXxP9O66Wu2jcSupu6KJ5A4u+gCTMSTQPX/7Q876kwuWxExvVxX7wW2APK
+# V1CjelBwkmFTW1u2fekrxybY12PkDUGeItGsh4o9THcZgfJSaI0rqG87+ahiGTC6
+# mBiNaEAOQj2uggXGlaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjMyMzE5
-# MjBaMC8GCSqGSIb3DQEJBDEiBCBqWxIMC6h5O7NkfWJFbP4sk7l72X2CQJR2Rwx5
-# m18QaTANBgkqhkiG9w0BAQEFAASCAgAHqNw+E4t4xLmrbNxscSR3567RB3QN/m1N
-# DPPFZEX3Ifpew80IxYOyK8gMOdvGs3csaVAmblRF85SzbweNgld0Id6gzUcvZHzE
-# V+fsL+xuZaZz627gsDkKbhNi3FqE6j0cqBmfXu9KEBqU9xu79ZXZD2lhSwZMfywD
-# KiP63M/RA4TorCtb9FBPeL9NSdPSu42fsWNVpUC1D0GtPxkW/NLacBr72J1JqcQX
-# i92+akG/rOv13bbSaPWBXyRlvO/kNcjWn5MlCdoaeaOOfeIULVvg6PyPfXlW3JaA
-# nM2xyde9CUxX5vibfp27Wo9mUyGLK2+GoHc4Q21TwOMXIpVX8oibZ2XXCthUWoUM
-# P36n1aK2wBeJRdOW6ulnInEgPOos+0OpBCx5HDiIq67SBylOU/cpKHTAaaQ7ntM4
-# WDBnY7iUzoKF+Mk8vLYwBj/AgODzh7jkus1dpaogG8EYm7/jl682jdALYTbRIcYP
-# EmYXJtyNhm1gITk0punfgdu6GCT6zII95PpFoBrv6LbPuKC5JEEzamuTMHdbw2eD
-# fX21yLFqlIR0JWiYfpqLvwpaReIdhxaCRbCMz5RxxceU92S/S6ZQHd36bLJxraTX
-# VjVz5CMniwWREXddSoN4o74Qp7hfaT/c2wsJh4xTtl+FOP4GOc0sggR0lRira+ig
-# 1+beC7Q1OQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjMyMzI0
+# MjlaMC8GCSqGSIb3DQEJBDEiBCDvUsSFxGCJHfMwNXhGfMtdf57utT5eG7P2sPnA
+# b5yn1TANBgkqhkiG9w0BAQEFAASCAgAJgKhJ58gE0PkTixGjloycWLrg3HVtO1bK
+# BZwWqJfjAlC3U9IuIQjO8tUb4zKM901tHSD3N+5wj3N2Ao4p2WuI5KqH1v12/0W7
+# R/PjQoLoBrO3E00jUcT9dzpv+KZ5EoS/rFC3ArJ13rf0e3cGFtDNi3iicRcS77wA
+# HEIEaigBAhOJTaXWjsyfqtQFZr7piW8l9YV8g6ZR4pmUQVK3cwwtqih8Xh/hMuUE
+# TAqMO97L/saNZyfppUTUTuZ8tbeLNLrsUuK+B+GSKduRcnJaYNWRemvA3zy894uA
+# dvVY93yF8j9DYjUOiJL5n04TAtSOwoRX1fVhJqQp9fhzefv3E3If1E+1h7WcpV6D
+# XXmrZuSntJek5PlNSHprKjk0SPlekw9urGenIR7Kw8h0KKtdRdmT37wvBpO9tKCP
+# oB8ENTjMBD1mrt3wm+tC36lUL0wWmRmLpbTMIvK1ySTrMJdmnI6Sj1H7OmFyVnQn
+# bkcfml+4CcODCf2M31sDO1BdJt8KUQ/wvfmZpZRoegnIPMNCkbOd/kkjXGhZOrjP
+# ar1dqx/wCaGHAlYUkKJ2Hqfz/DxjoEqNL+gUPfng/+DkPKT2YTOJ7nW9I1BuN4jT
+# 8FSXbtu2GvOCjyapsy4tzl9LTmv+qmVQXqE7QqaOnDIOQwemNIysJU9Y9363kcz/
+# yQP3djnr5Q==
 # SIG # End signature block

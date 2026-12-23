@@ -68,11 +68,32 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     --text -p -U0 --src-prefix=a/ --dst-prefix=b/ --format='commit%x09%h' $range >> "$secret_log" || secret_error=1
   # shellcheck disable=SC2086
   git log --no-color --format='message%x09%h%n%w(0,1,1)%B%w(0,0,0)' $range >> "$secret_log" || secret_error=1
+  # Combined merge diffs omit binary and UTF-16 content even with --text. For such merges, the files
+  # that differ from every parent are compared with the first parent instead.
+  # shellcheck disable=SC2086
+  git rev-list --min-parents=2 $range > "$secret_hits" || secret_error=1
+  while read -r secret_merge; do
+    git diff-tree --cc -p --no-commit-id --no-color --no-ext-diff --no-textconv "$secret_merge" > "$secret_text" || secret_error=1
+    grep -a -q '^Binary files ' "$secret_text" || continue
+    printf 'commit\t%.9s\n' "$secret_merge" >> "$secret_log" || secret_error=1
+    git diff-tree -c -r --name-only --no-commit-id -z "$secret_merge" > "$secret_text" || secret_error=1
+    xargs -0 git --literal-pathspecs -c core.quotePath=false diff --no-color --no-ext-diff --no-textconv \
+      --text -U0 --src-prefix=a/ --dst-prefix=b/ "$secret_merge^1" "$secret_merge" -- \
+      < "$secret_text" >> "$secret_log" || secret_error=1
+  done < "$secret_hits"
   # A pushed annotated tag has its own message; a tag can also point to another tag.
   secret_object=$local_sha
   while :; do
     secret_type=$(git cat-file -t "$secret_object") || { secret_error=1; break; }
-    [ "$secret_type" = tag ] || break
+    case $secret_type in
+      tag) ;;
+      commit) break ;;
+      *)
+        echo "WorkplaceCloudHub pre-push: $local_ref does not lead to a commit and cannot be scanned." >&2
+        secret_error=1
+        break
+        ;;
+    esac
     git cat-file tag "$secret_object" > "$secret_text" || { secret_error=1; break; }
     printf 'message\t%.9s\n' "$secret_object" >> "$secret_log" || secret_error=1
     sed 's/^/ /' "$secret_text" >> "$secret_log" || secret_error=1
