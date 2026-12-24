@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 <#
-.VERSION 1.0.0
+.VERSION 1.1.0
 .SYNOPSIS
 Refuses release files that contain secrets, private terms or local-only files.
 .DESCRIPTION
@@ -8,7 +8,7 @@ Opens every file, including nested ZIP based formats (zip, nupkg, xlsx, docx, pp
 .intunewin packages, and checks the content with the secret rules of .githooks/pre-push (single source)
 and the private list <git-common-dir>/forbidden-terms.txt. Nothing is extracted next to the inputs and
 secret values are never shown. Content that cannot be opened is refused. Nothing is sent anywhere.
-A reviewed false positive can carry the marker secret-scan:allow on the same line.
+A reviewed false positive can carry the marker secret-scan:allow on the same line (under 1000 characters).
 .EXAMPLE
 .\Release\Test-WorkplaceCloudHubReleaseContent.ps1 -Path C:\Build\Tool-1.0.zip,C:\Build\notes.md
 #>
@@ -130,6 +130,8 @@ function Write-Content([byte[]]$Data, [string]$Name) {
     $header = "commit`t$($state.Asset)`ndiff --git a/x b/$safeName`nnew file mode 100644`n@@ -0,0 +1 @@`n+"
     $bytes = $utf8.GetBytes($header)
     $script:scanStream.Write($bytes, 0, $bytes.Length)
+    # A lone CR also ends a line, so a marker never covers more than its own line.
+    $content = $content.Replace("`r`n", "`n").Replace("`r", "`n")
     $bytes = $latin1.GetBytes($content.Replace("`n", "`n+") + "`n")
     $script:scanStream.Write($bytes, 0, $bytes.Length)
 }
@@ -154,11 +156,26 @@ function Read-Zip([byte[]]$Data, [int]$End, [string]$Name, [int]$Depth) {
     $start = $End - $size
     $count = [BitConverter]::ToUInt16($Data, $End + 10)
     if ($start -lt 0 -or $count -eq 65535 -or $size -eq [uint32]::MaxValue) { throw 'unsupported ZIP structure' }
+    if ([BitConverter]::ToUInt32($Data, $End + 16) -ne $start) { throw 'data before or inside the ZIP structure' }
     $position = $start
+    $ranges = [Collections.Generic.List[object]]::new()
     for ($i = 0; $i -lt $count; $i++) {
         if ($position + 46 -gt $End -or [BitConverter]::ToUInt32($Data, $position) -ne 0x02014b50) { throw 'invalid ZIP directory' }
         if ([BitConverter]::ToUInt16($Data, $position + 8) -band 1) { throw 'encrypted ZIP entry' }
+        $local = [long][BitConverter]::ToUInt32($Data, $position + 42)
+        if ($local + 30 -gt $start -or [BitConverter]::ToUInt32($Data, $local) -ne 0x04034b50) { throw 'invalid ZIP entry' }
+        $dataEnd = $local + 30 + [BitConverter]::ToUInt16($Data, $local + 26) + [BitConverter]::ToUInt16($Data, $local + 28) + [BitConverter]::ToUInt32($Data, $position + 20)
+        $ranges.Add([pscustomobject]@{ Start = $local; End = $dataEnd })
         $position += 46 + [BitConverter]::ToUInt16($Data, $position + 28) + [BitConverter]::ToUInt16($Data, $position + 30) + [BitConverter]::ToUInt16($Data, $position + 32)
+    }
+    # Bytes that no entry refers to would escape the inspection. A data descriptor takes at most 24 bytes.
+    $expected = [long]0
+    $slack = 0
+    foreach ($range in @($ranges | Sort-Object Start) + [pscustomobject]@{ Start = [long]$start; End = [long]$start }) {
+        $gap = $range.Start - $expected
+        if ($gap -lt 0 -or $gap -gt $slack) { throw 'ZIP content that no entry refers to' }
+        $expected = $range.End
+        $slack = 24
     }
     $directory = New-Object byte[] ($Data.Length - $start)
     [Array]::Copy($Data, $start, $directory, 0, $directory.Length)
@@ -198,6 +215,9 @@ function Read-Item([byte[]]$Data, [string]$Name, [int]$Depth) {
     if ($head -match '^(37-7A-BC-AF|52-61-72-21-1A|4D-53-43-46|D0-CF-11-E0|FD-37-7A-58|42-5A-68-3[1-9]|28-B5-2F-FD)') {
         throw "format that cannot be opened: $Name"
     }
+    if ($Name -match '(?i)\.(tar|tgz)$' -or ($Data.Length -ge 262 -and [Text.Encoding]::ASCII.GetString($Data, 257, 5) -eq 'ustar')) {
+        throw "TAR format is not supported, use ZIP: $Name"
+    }
     if ($head -match '^1F-8B-08') {
         $gzip = [IO.Compression.GZipStream]::new([IO.MemoryStream]::new($Data, $false), [IO.Compression.CompressionMode]::Decompress)
         try { $inner = Read-Capped $gzip } finally { $gzip.Dispose() }
@@ -219,7 +239,10 @@ try {
     $scanFile = Join-Path $work 'content.txt'
     $ruleFile = Join-Path $work 'rules.awk'
     # The rules judge one line at a time, so an identical line already found clean is not judged again.
-    $program = 'body && ($0 in clean) { line++; next }' + "`n" + $rules[0].Groups[1].Value + "`n" +
+    # The marker is ignored on very long lines: one-line XML or JSON would otherwise be skipped as a whole.
+    $program = 'body && ($0 in clean) { line++; next }' + "`n" +
+        'body && length($0) >= 1000 { gsub(/[sS][eE][cC][rR][eE][tT]-[sS][cC][aA][nN]:[aA][lL][lL][oO][wW]/, "") }' + "`n" +
+        $rules[0].Groups[1].Value + "`n" +
         'body && !found && length($0) < 1000 { clean[$0] = 1 }' + "`n"
     [IO.File]::WriteAllText($ruleFile, $program, $utf8)
     $script:scanStream = [IO.File]::Create($scanFile)
@@ -271,8 +294,8 @@ if ($unique.Count) {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAMLmM6hKT1mfme
-# cgciEvhnXmj2jVjQ9Ok/aLm/FEAySqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCNnsIBmd/7CrN0
+# ydTh6vC6mtq5PrN0PzBZisTKFs0sy6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -405,31 +428,31 @@ if ($unique.Count) {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIHwMs/G5SeyV+rM46PdkOrth4YWppXXye5VixBkViPRTMA0GCSqG
-# SIb3DQEBAQUABIIBgD8ea0wEh/GgpLjkAG3lluYIK0KFB5qtDwQ+G24CB3SDc/t1
-# bAdpLx+OVrjm9pzATjSgcwGAeC0VEPTy07zJlgqSZFaxJeIXZKQMiO2Jn8eN4RHW
-# 8vwQWm9diKhhKLt1+/NiLuCIcrD9OiPOHYF3cP9fapqh+/lRPRF0qyGZfh20Kl/o
-# iFNaGl0w9HMfZEY77a86YoytyH4natndsQhhBr8CTQ68pCqrY1lYboSvOz8qbQO3
-# IADe3sDUmXnjtz9i9BhmqUSf79L/iCDDYPABGDSCmcQb//qPVYBAfjnivly2VDKS
-# C1fV+ygKsGO6lX+i7jNj+Efg0L0tV1pqsHeqY/TlkXSszZ4O5e1iewpUbrzvBm5W
-# P/IkuEWbQHFAembMjHxCkPCBxZ1HgVLlDecEh20tztcHVA+V6TuE9B7aCFkZQUI6
-# v2ReSdujhF9Yw4kdrnRO/bnqoSkxw2QN4AzrBlqiUVAIOUmsxPnAxSevZJaKPrpc
-# MFT553ybcc8LHu00OqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEINd2UXqcxjoAUJbeGi3nErvbNZiL9gGpjnY4RqRY7buQMA0GCSqG
+# SIb3DQEBAQUABIIBgBJfk9lJObbthkZpq2cZCZ2xEn1+8slwrK5PdkqH4G5OTHAn
+# +SRY9LsNw7HHGhaiGmbZlT/oOejdgijo8zUMTfGiUtYAismruj966CloYQA/iCqa
+# fBzpE8j6n/KjHKjBIdPfeIcnaXZzoWyYhbnfT7zdfHOU6/7RPbq7lh6XjjjL7kX6
+# OYckI0eyU5iDN6ofXkGMUxf7+FgcZTfHwL9cqR128FqRixAnqINlJmqWAEZdmpZI
+# 4eFsvlxogZokKCIzGIt7y5vTKAIcVLOxb/Q2W8WacpBZfTaWOYy8Je60zAjU8WzX
+# 3ltndfV03elF8dZGcBqhIvaTvquGTUKEJxhU63HQ6YiAOq6VJY+FslTxIZ7ZNsxm
+# EoSWc8WVsrWOP++QszW2upQKQk45B/YawjPHAo6tOpVLAkrmJfKlqovEw/g7560q
+# xa0PjvuBc1Ae6IYlMeyXnrXQtiUKsuezg7kjLnCgSi+iokkhncogpPq8XvUWqwqk
+# BXfcBS8YfMjlCzirKaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwODU1
-# MDVaMC8GCSqGSIb3DQEJBDEiBCC4D4qeuWqg35PLhcA7il2QU5SUercTZ+wgSpsT
-# vVkinjANBgkqhkiG9w0BAQEFAASCAgBpKaYS6C1LUnDpNr0QvqdYRIN0TFg85mem
-# 20yoQGTKkhzUpbIg/8NssZ+kSmfPzaoXPeg9f05yxDJfVpVdqUQGlIFymm7OlbfS
-# uRN78bLDMnbwVM58bLGoYdMNabxSAHBLoLJnUePgfz9Z3yhSwMXMXhOZFbTKABvp
-# MuxI0rx8MjKE2RuyH+OibJyAlAIXpi7YR5hjzi+UrlhMktwdF8YRFBQC/mjICLhC
-# DABWA6NuKvLmFpZv+wT1mE1SYuwywOOml7enQwTSc8vTxqg2015V5yntkNK5V7d1
-# 1lI7f9xJIAackIi9A2lwRmw83Tpy8ziJ1yfCsp5Sw0t0KtwvtQQQX2MhZ72iLXB1
-# Y1aeDUYMU7HnYywLdZvJNhw9wDVhsBqGZ5eKr4Sb9AWAcWJiBN9eKW/Dh6XW91x8
-# LFqLxZ/+Y7ejDC0EZqBvJFw2uzgE95TbZlUifRkjmWr3KoIgmyi63+By9EzbCKpP
-# yHUqkNbcZV2YSXakTXXQRQzIhIyJhb5qR0Ap4HkGBnUdO3aTQ9HJoafZISdOKIx7
-# qjCIe+TdXyrk3MNc80mYfqDrmMksiRe0/rA74JT2/rCsMNugmhz/HfqMmEESzU1g
-# Wp6/TCIsB/oFs30ivuOlEkpeHSlaAnx772WOB/6F6ADTWs9Xn8K1W7f0/0qtvlps
-# ASj8Vu3zSQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwOTAw
+# MDBaMC8GCSqGSIb3DQEJBDEiBCBCgGWzV5Toc4jn6L5dwqMCfssjwZRnzcqsc9VP
+# 9geE7DANBgkqhkiG9w0BAQEFAASCAgCtWXb1rl+Grimz24xWU1jaXC4Oz09WNYcF
+# H65PpkXry7PczVcfoBjBPEwaBO74rAcKGPJfR/CXLn7wdAss5pRrW5/+Le7ERPZE
+# 2mEnYigyiayLjCGhxnxbJ75w5k3EMm5dKn0q6D9O1V4u0r2+zhCMSkEMLS7if5JP
+# SF8+wtuNLOf6NCNlFptsAghLjsm+SPfymKqaNhn1vY3EIVqObIjHd9dUaGOiqc4f
+# NrCfhR21XTKx5vfFWi6VGTQJO88Lyg4E5bp3mpEiDMpW2Pl9Ev10O3A1axmjyOSv
+# SAGUhQwKhG1WCqpp+2uDQyJm0Cn/F8l/fuKBWyh9x161AFiLVrh8Gv0L+N83YDF2
+# Hyt6HLxHqgQFe98ArH+8loUVbK54eFpcO/HYinWYEhBL6MBWyWYD0U+TLJmJvPr4
+# YLnNucHyCGsSzyY+68CEOD4xABhLlCzFlq/UHyIGXQXqSjvH8M8jKRtbcj4iarMi
+# PGGUisixquVY2Z/jBL91+3LEr0aFF8ob5eRK+iNDFbfHNpx3Xahv5kTHnaPwSJUW
+# xh3hkgOnAPEyfGtVu1xaMEKzPO8K7GQRPBoCdAu4AEv+1qcJeMHzjDYVnIDJw9IG
+# 4EZ6jWWOtPjKdHq/p1ecjIFYmHrL+rMc9hqWtzoKudmk3W084jS7tq4yb5OTh2A5
+# MnIxm1U4Zw==
 # SIG # End signature block

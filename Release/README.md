@@ -17,11 +17,11 @@ Build and upload through these guarded entrypoints; do not use wildcard uploads 
 - a secret, with the rules of `.githooks/pre-push` (read from the hook, not copied);
 - a term of the private `<git-common-dir>/forbidden-terms.txt` list, which must exist;
 - a local-only file: `*.local.json`, logs, memory files, `DevicesIntune.csv`, a `Computers.txt` with content;
-- a file it cannot open: damaged or password-protected archive, 7z, RAR, CAB, MSI.
+- a file it cannot open: damaged or password-protected archive, 7z, RAR, CAB, MSI, TAR.
 
-Nested ZIP based files (NuGet, Office, MSIX), gzip and `.intunewin` packages are opened. Secret values are never shown. For a reviewed false positive, add `secret-scan:allow` on the line and rebuild the file.
+Nested ZIP based files (NuGet, Office, MSIX), gzip and `.intunewin` packages are opened. Secret values are never shown. For a reviewed false positive, add `secret-scan:allow` on the line (under 1000 characters) and rebuild the file.
 
-Text inside images, PDF files and programs cannot be read reliably: these files are listed in `ReviewManually` and must be looked at. When a release is not published with the wrapper, run the check first:
+Text inside images, PDF files and programs cannot be read reliably: these files are listed in `ReviewManually` and must be looked at. `-Publish` refuses them until `-ManualReviewDone` confirms it. When a release is not published with the wrapper, run the check first:
 
 ```powershell
 .\Release\Test-WorkplaceCloudHubReleaseContent.ps1 -Path <asset>,<notes>

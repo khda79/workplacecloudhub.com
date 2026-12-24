@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-<# .VERSION 1.0.0 #>
+<# .VERSION 1.1.0 #>
 # Offline tests of the release content check. Every secret is synthetic and assembled at run time.
 [CmdletBinding()]
 param()
@@ -75,6 +75,24 @@ try {
     Assert-Refused 'Secret in gzip' 'data.gz' $memory.ToArray() '[GitHub token]'
     Assert-Refused 'Key store' 'tool.zip' (New-Zip @{ 'cert/sign.pfx' = 'x' }) '[key store file]'
 
+    Assert-Refused 'Marker on a very long line' 'tool.zip' (New-Zip @{ 'a.xml' = "<t>secret-scan:allow</t>" + '<b/>' * 300 + "<t>$script:token</t>" }) '[GitHub token]'
+    Assert-Refused 'Marker before a lone CR' 'notes.md' "secret-scan:allow`rtoken $script:token" 'notes.md:2  [GitHub token]'
+    $tar = New-Object byte[] 1024
+    [Array]::Copy([Text.Encoding]::ASCII.GetBytes('ustar'), 0, $tar, 257, 5)
+    Assert-Refused 'Renamed TAR' 'data.bin' $tar 'TAR format'
+    $memory = [IO.MemoryStream]::new()
+    $gzip = [IO.Compression.GZipStream]::new($memory, [IO.Compression.CompressionMode]::Compress)
+    $gzip.Write($tar, 0, $tar.Length)
+    $gzip.Dispose()
+    Assert-Refused 'TAR in gzip' 'data.gz' $memory.ToArray() 'TAR format'
+    # A hidden local entry: 40 bytes added before the directory, whose offset is corrected.
+    $plain = New-Zip @{ 'a.txt' = 'x' }
+    $endRecord = $plain.Length - 22
+    $offset = [BitConverter]::ToUInt32($plain, $endRecord + 16)
+    $hidden = [byte[]]($plain[0..($offset - 1)] + (New-Object byte[] 40) + $plain[$offset..($plain.Length - 1)])
+    [Array]::Copy([BitConverter]::GetBytes([uint32]($offset + 40)), 0, $hidden, $endRecord + 40 + 16, 4)
+    Assert-Refused 'Unreferenced ZIP bytes' 'tool.zip' $hidden 'no entry refers to'
+
     # .intunewin: 32 bytes HMAC, 16 bytes IV, then the AES encrypted ZIP.
     function New-IntuneWin([byte[]]$Inner, [bool]$WithDetection = $true) {
         $aes = [Security.Cryptography.Aes]::Create()
@@ -129,6 +147,13 @@ try {
     $result = & $publisher @common -AssetPath (New-Asset 'tool.zip' (New-Zip $app))
     Assert-That ($result.PublicationAttempted -and $calls.Gh -eq 1 -and $result.ItemsInspected -eq 4) 'The publisher refused a clean release'
 
+    $withImage = New-Asset 'tool.zip' (New-Zip @{ 'screen.png' = 'x' })
+    $rejected = $false
+    try { [void](& $publisher @common -AssetPath $withImage) } catch { $rejected = $_.Exception.Message -like '*screen.png*' }
+    Assert-That ($rejected -and $calls.Gh -eq 1) 'An image was published without review'
+    [void](& $publisher @common -AssetPath $withImage -ManualReviewDone)
+    Assert-That ($calls.Gh -eq 2) 'A reviewed image was refused'
+
     [pscustomobject]@{ Pass = $true; Checks = $script:checks; PowerShell = $PSVersionTable.PSVersion.ToString(); Publications = 0 } | ConvertTo-Json
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
@@ -137,8 +162,8 @@ try {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCDP2WXnxrXZLUc
-# TKjoFHQGLhixtZVDe82lR4lsJ7BWFaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCBW5qyhJlTl1+J
+# lv1Arf/2PST26bNs49oe08bG3AWGeqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -271,31 +296,31 @@ try {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIKf3kTvQ0YycHjhDumr2PvQ289RkEmKTckI6jNTn/r0QMA0GCSqG
-# SIb3DQEBAQUABIIBgIMdZht37QRoNkJqlgsUUElss2r+hFMo20y0/9+6DCX+DRiN
-# 8xkKNgVE49WDUmb8EFj1sY7SpXdVk0goRFJveg1jBSV1oY33jljkwjKMoGgPwa37
-# 3M2stEiUIaB0PDU92f2GJOeW2oXPBGKDdekbckt8Dtl3vJgen9n0e83eysd96Ubd
-# UtCPtFYB31LYG1qUuPVePwbQz6OPY+pGLgpl7b/zZcjFVnM092gwa5SYsEtfj1Ye
-# E8KvtW1fMymZ4DaOLK5WurN7qs8Iyg4dW9anSNL973iW30xiE7qJoPVP1YCo9KHu
-# BK80ns0IcYtfjSWDBGgLcvZaVn9wEQVIo/EB0L0Rqzd215SIe67NVgEz+yIAVTjC
-# JRu78CDDVAF49J8M45Wsu/djayE/OLQ6UTV0y4V/67wr+NXChAoxZzBlF1SYkeVr
-# AmPJ+qjADbej4eoteEtm0l5DMKgTnzSLHjYk0u0O0+C7G4fAThyQF+wKb15zPh0y
-# gIJTOwKATYspJFDmSaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIIo2e6wVX6m7yAfWqlFOV+/9JzBgi/K6A92r4txf6RaEMA0GCSqG
+# SIb3DQEBAQUABIIBgHklMAFCT5xCbZVG7DY+gni5u/gjy565JF+xJ76ZKE9gxedE
+# 0zJkh9lFuTc/O9DfpnCmjsykt5528YtcLbun/X1vrwbve1DlMpehfkWswFdxx1is
+# 2ShjkhKxjn13+y2K73yiyF7jMWddyEbkeCgcjHPY8jiVj5DUu3Yz1KLHqXo1Mfwj
+# oDk7asUBOyZkSygc3ura+DziEpccuJ8rnTt9Ejq+0PMv0+I9giUQ4PACItlC8LpG
+# 7JHlsuuOZKJY9UX0TrSX8UkBA6OcJedOTy/khzpc53TeqhzC97Qxd0PkXJTQA1HT
+# MTFZIw9q5KlqoQmNwJbpV9UbeBRgOXm3t/2Yaih+/c19Yn3Our6cR7GKDvfFQEIq
+# u9q5VGdWfaMnuPr5/+642Odl5QGV93t0r/+Q21rZ3ULz3V4GGAcNf450j8X9zvW5
+# AWNZxNmyjy/P4JP4zolP+tGJvO38wE1MSiezuoTBujcXLMEtpLG9TFYSwwrm/Rxk
+# HZJg/+Il5gJcSg2hqaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwODU1
-# MDVaMC8GCSqGSIb3DQEJBDEiBCCrWMHOz1yGAh7pOjP+BmaWUtc/wrMX30v/25yt
-# 7yiGDjANBgkqhkiG9w0BAQEFAASCAgBTvl9RINu0h/Sd24/H4mqYpiPq2IHfbCKt
-# 1kjgSr3nqhCJpfLRdwVKXpMKx+ht4vbvhLQreSzrHA9N1JifQJ/DDl+umQC9EnKE
-# L+IgcJ/6lgRoDlqEVCrwrzmc7kY8qx5nhnrSr7g3ZoIUbfohyoFko6GMSJ3jmQ1F
-# He6s64/zGnOLB9IaCsVfYQeCgNLs4NNsE4L5swFTlcytN1kGvN0SDA4xjeF1DT7P
-# 9vKmsssHmOlxwzAuF1mYs2+m8EUzD+fLvT33Uybjy0p1zzWQ+ScWIg4QKunUg6hv
-# IP43XJ00yDeJ6QbkHLd1Esnl1B231I5ai5W3HjDIl4JQ4rXBB9sLxQrJ0otgoc1o
-# 7pQ/Id/vdUhM/IF5UCcRNww1UMsrtdkEcJnQj0QrGx+Q/XJi4M8PNihdqmijUn1t
-# 8nrQCxA9y1dNWlb9fB2z/dTeQdh71XQGyuuD+JVmBFp2VwEZuoa5Or+g/FEZ0ZLc
-# PQvmWl6k+H74LdEOYhl4pUf2m4TNhTRona8EbHYVhveTOOzBSfeq2u7PQ+tGnPpz
-# fYmuOHQyvsxYebVQUWJdMAv8EadZ8kqL41D+0xbelT7VzfXvcm7sMifiPUkqOSVK
-# F/nSBcimdhR5hWr7e6hO7srOnE/caqbl/rLFMEZsym85VsVPB1lnRpMi1gjyuZ08
-# h2SsvA0gKA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwOTAw
+# MDBaMC8GCSqGSIb3DQEJBDEiBCA5QkezVY+qH/j2dPUOOkS7III9yxwXvxE+zA7+
+# 6LaDAzANBgkqhkiG9w0BAQEFAASCAgBtpdK7nCNLe8KutIVMaIH2APspVFJG9AKd
+# 1If+EWDoxVlm1/hFnk2ey/EvY9RQEdtta8caeu/Se0K5JP4YxhUUa1y6tbnZo5BK
+# casIGxksNEg6DGCfkTT4sSi/EpaA+kfehYlyDiGM0s6v6dpyeOGujro4LlcaY3qF
+# qqrXPYVrbUDQ7cayHA5sTZmv+oZJwnh7ZeJnZMCFoOKlkd+6fUstfxW6OIkvlnYt
+# WfZeUiESn8VthQfT5qCF0KWzZvgbccnU06edoxW2YynkAZdU+S1F2roLYEi/uZ9F
+# M2T+hiozUmp7FDSKapKC4yQVbggCd48VL6a5ytfjmwEt19Q3lUYVhmokvA9tz3Tb
+# DH3TLdag5HFCSNmlZ/48eCsY9cYLmWml5OrdauaGAyXYgM+C0uEC21CzgpZaeklA
+# 4kGsgLjV/9TNy15BKM/yS9hl5dyjvEakrJ62rUQbRPq8uYHeBEgwGV+mZHrKV07i
+# sos5mL6gVof1iAzYAzJISkCfHLwdPI7xYLHRXPV9D0LnXAUMVXRwFbkiLtOudFEg
+# ZWM5gvlslG0I1BTK7YyQdFKxHitm+hj98rRd6ICsxEIbmPUW57l+wstR6Fa0KYsI
+# 1kELe9FO7CB8wkbGgBgDXotnlvj1xg7MDb1sLoBC8vOtY7wki1OawUrRfPB/2uNd
+# JIP7QolMJg==
 # SIG # End signature block
