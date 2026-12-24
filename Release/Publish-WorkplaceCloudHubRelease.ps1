@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-<# .VERSION 1.1.0 #>
+<# .VERSION 1.2.0 #>
 [CmdletBinding()]
 param([Parameter(Mandatory=$true)][string]$Repository,[Parameter(Mandatory=$true)][string]$Tag,[Parameter(Mandatory=$true)][string]$TargetCommit,[Parameter(Mandatory=$true)][string[]]$AssetPath,[Parameter(Mandatory=$true)][string]$NotesPath,[string]$Title,[switch]$Publish,[switch]$Draft)
 $ErrorActionPreference='Stop'
@@ -12,7 +12,9 @@ foreach($path in @($AssetPath)+@($NotesPath)){
 }
 # Standard footer: every release body links the website, the tool product page when one exists (see Release/README.md).
 if([IO.File]::ReadAllText($NotesPath) -notmatch 'https://workplacecloudhub\.com/'){throw "Release notes must end with the standard website footer (https://workplacecloudhub.com/...): $NotesPath"}
+# Hashes are taken before the content check, so a file changed during or after it is refused below.
 $hashes=@(foreach($path in @($AssetPath)+@($NotesPath)){[pscustomobject]@{Path=$path;SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}})
+$content=& (Join-Path $PSScriptRoot 'Test-WorkplaceCloudHubReleaseContent.ps1') -Path (@($AssetPath)+@($NotesPath)) -Text @($Tag,$Title)
 if($Publish){
     foreach($file in $hashes){if((Get-FileHash -LiteralPath $file.Path -Algorithm SHA256).Hash -ne $file.SHA256){throw 'Release input changed after validation.'}}
     $arguments=@('release','create',$Tag,'--repo',$Repository,'--target',$TargetCommit,'--latest=false','--notes-file',$NotesPath)
@@ -20,13 +22,13 @@ if($Publish){
     & gh @arguments
     if($LASTEXITCODE -ne 0){throw 'GitHub release publication failed.'}
 }
-[pscustomobject]@{Validated=$true;PublicationAttempted=[bool]$Publish;Repository=$Repository;Tag=$Tag;TargetCommit=$TargetCommit;Files=$hashes;DemoAssetsPolicy='LocalOnly'}
+[pscustomobject]@{Validated=$true;PublicationAttempted=[bool]$Publish;Repository=$Repository;Tag=$Tag;TargetCommit=$TargetCommit;Files=$hashes;DemoAssetsPolicy='LocalOnly';ItemsInspected=$content.ItemsInspected;ReviewManually=$content.ReviewManually}
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAf8sztMasCOErI
-# kCiluqtZcS3I182CDG9OQBt0vHyI86CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAz5JFa8MbJq3jv
+# 1CTGwJ1yW9TLapTpn2swjepwCeoE9qCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -159,31 +161,31 @@ if($Publish){
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIL5tBrjDdVLHrU9W3neYMdpSH6QNhhdz1WIZ25nbBUa0MA0GCSqG
-# SIb3DQEBAQUABIIBgClEPb5sqghCCogofGtjRLXHV8bDKjCnoqSwdvpzm+moKQcY
-# E0EDOUUueQOdb0b9INlR4Zo8++hvBOVhgxl3iMx7+uUzgfGBlyrwrKyXCVcj4x82
-# 0FwgRZtxsH2VUuxa/liqbIgdZixNU4jmfO0QKrNx45TwXJ59gEYFnctRAYG//bNg
-# v6g3o+8jVd5EdMnXtHZfT0mXBy4HyZBc26w1Apjw4ZpaDU+Nrd9F+JCpEMY/DGoo
-# 53N5CgbGhmjXQbQcpz/YXceCx12UIoW3heFuG//Q7GyNkfyRAe5bQegHdx4B1lHI
-# ASW5Elp2SXfmsbOCC4nbHbdaELpCdVFGBwkQ+hQMb81vHajUjOkQUxZ1UYdzHWRQ
-# iBPPFfeN7BFT6yzcbC+lWbuGsfI1O1isypHvkNAJrpVxbG9LoUzKcOgBI+GMNiaC
-# xA160GwLvSylxGqOs8A5/OCn81b9IgluTYtHkAgdnNowbBK277CD1MC7bO5BBTo2
-# QNWciQvMb1LddIkL0qGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIJfbWt0Ee3IFTGaWK4Os6liPhf1KjLhyJMh/N2P7edjEMA0GCSqG
+# SIb3DQEBAQUABIIBgG7o/g/bLXG/wUB/YgbggJL3nDJWS2bYK29DlCU7Sogwj9XZ
+# mg2BrfvustvzC0Kueee26mpiAnksmpV5FCVRnU1Jy//qIUG5COAtN15KbmeZ4rna
+# e7G9ySv+ehdlvbM0Sn0Jm+UrzeeOv2CtiPbeqCXl+lElbz3rBdN+fGtVmK+2uQcU
+# JwBpKECkZLRSSPZXo96erkP2ZOrRxlBf3vs2pCi7qziAbdAzEqK5Gk1dzY66e35v
+# FNPAuya1lxFxkBC56xopPNRqanHMhuEhe26YuGCrEPfjBMhPCt/GZTEiN+gbk/in
+# 6fjjmSLNB13ldSxaSyYFEZF0vr/c9iCi62ia0C2bZVdqBcRboeZXLD1Fr8BnDa2T
+# ZLiS7C3vxwbt9imlFYeTC0YvMg9SpOS8C+WbTTawOQ8tfw4bF2Fj1cT0N2eJ3QXL
+# ULKCixW3fTh6lJVOYELriUGfzn5NLvCHB4VGTPdS62cToCIZOn3pAOwV9Ucgh38j
+# Loqzd5Nx8H9rpaDK6KGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjExMTgyMzIw
-# MTJaMC8GCSqGSIb3DQEJBDEiBCCEkaLpTtp4czbLYgMuXBezSmY/oWDyqZOUJ3YR
-# 3P1PcDANBgkqhkiG9w0BAQEFAASCAgCVlu3DrcSjtSsx5JSSiSgfwCZc+ceTl7cp
-# ytSPfXFEKbm9D5m/Qn/6LwH8JMftZbbg3yhJr6ZYfYiyMQWLB9l6BznRioh6Tgrb
-# 4Rc0gj8p4tOvFZaQfP86Qhk3/9EanrfSNTFQvwjfiSwWaMxB+vMnsEJBjmCJKFGk
-# g73TXNLLs6ibFv6f46F5fvUIOZ3zAgFeWQwwp1ZmJzE6nMTx1V/qIudo/rPUHp7M
-# khiWfVxUlA+GqKAV+Zk0FxHHFGPPpvuf5JcsQxwjzQXuq3O4gy8gFXFbJhT38e9k
-# as86dy/ZmoCKjUD99ZgqUDyLuvx297/o2CJ5sHVKzzQt8hBzqA5bc0kxEutSOd8O
-# uS9aMaIeK4xa6DneAfOJiZxdIt33WOPDyyqCzvX2ELqlqU51dxt8aZcxgCtTKLQU
-# dpKlQxZoDQ1tE1eYwtoKRL9+tKGjdYNLyXd0lxvfdyaDgyGIjt2OTachAvonO7ns
-# Bhf4T74Knk2lddhDRAkEM+R2N0h4ZBsnXzkK2f7fP+F//CbpsaVyNWhzI6ydH2xT
-# A+U2X26LlvO89LW8ptsf3o4kx7aYYswHmhhotdUQ+VlnLO11tzit9KtpaPIFUrdl
-# BRjZC3ZAfH1t6KSrfKLpQnj/Hn144NjOta0Kd32zDe28a5y1GnOC/uEk5bFPnsfe
-# OdIzhsaZug==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwODU1
+# MDVaMC8GCSqGSIb3DQEJBDEiBCBPbU5cJusnRwE4T8u1TkbutEQsxcz2+bycuGeR
+# ChAgrjANBgkqhkiG9w0BAQEFAASCAgCcn3zL9eOL/Jz+dzGl6c0vqLVCQJxsx48h
+# uT6I4UdLYLPLqpSQyohhHpagNlqYbUYP0aZ9+lEmApZiQGqYG6mwWHlp4WE3M7Dg
+# F3w+6N+cLeywGuYftH8JzVesGccSyhzGnqaDEbzn9/vNicjzJ1ihngUjKS0P+AIl
+# P6Oov9D7yoQiSpNM76KcBit7rmUO0HhnISDnTP7vPB6BWkcEXs+wJ7GBtpmGGWjK
+# RYmjQVJFfr0UBe42O27hYMj5O223Uas52g4dhbzUD55wige3deFjDssdpfzfTj9c
+# EcPR1mLAaLxUWtbWJnIYFJc2jFSMJQruz/NCxaqli5q/QTjJkbRhpo5adYflg1fl
+# jPwQWR0BOJEHqxJmjR4XkH1uN9KIUJ9se3bNmZyiJ4PpHocS7kNGh1nPZ3OXdHsY
+# VxZUP13ppDhgRi5ouUtG8NoC5rHK/NaXcT9abroC/hDK9cNGbEtjxwNgQu+jgzA+
+# qd0Eeq5nm72dDsRHbxvqPxvNRXAHnJVx2lu7uN27SBnkzgsMFgiN7lTvggUjpy2p
+# jFzk4W0r1bw6P3py3jYbcJrSYiMpGZ43cvOkwKPsfUIe6b67PUO9cE5qU/myVy5D
+# 4PyD8hKwy7Rvd1qZq09GdtFz5whETN3zEO7VAx1dFo3xJYHyyDNImO3DZXTqmcDe
+# uDxHxDIwOQ==
 # SIG # End signature block

@@ -10,6 +10,23 @@ Standalone product packagers embed the same two functions from `WorkplaceCloudHu
 
 Build and upload through these guarded entrypoints; do not use wildcard uploads or attach whole local output directories. This code does not prevent a person from bypassing it with a direct `gh` command; the repository policy also applies to manual publication.
 
+## Release content check
+
+`Publish-WorkplaceCloudHubRelease.ps1` runs `Test-WorkplaceCloudHubReleaseContent.ps1` on every asset, the notes, the title and the tag, with or without `-Publish`. It refuses the release when it finds:
+
+- a secret, with the rules of `.githooks/pre-push` (read from the hook, not copied);
+- a term of the private `<git-common-dir>/forbidden-terms.txt` list, which must exist;
+- a local-only file: `*.local.json`, logs, memory files, `DevicesIntune.csv`, a `Computers.txt` with content;
+- a file it cannot open: damaged or password-protected archive, 7z, RAR, CAB, MSI.
+
+Nested ZIP based files (NuGet, Office, MSIX), gzip and `.intunewin` packages are opened. Secret values are never shown. For a reviewed false positive, add `secret-scan:allow` on the line and rebuild the file.
+
+Text inside images, PDF files and programs cannot be read reliably: these files are listed in `ReviewManually` and must be looked at. When a release is not published with the wrapper, run the check first:
+
+```powershell
+.\Release\Test-WorkplaceCloudHubReleaseContent.ps1 -Path <asset>,<notes>
+```
+
 ## Standard release-note footer
 
 Every release body ends with a link to the website so readers can find the product documentation. The publish wrapper refuses notes that contain no `https://workplacecloudhub.com/` link. Use the tool product page when one exists, otherwise the tools catalog:
