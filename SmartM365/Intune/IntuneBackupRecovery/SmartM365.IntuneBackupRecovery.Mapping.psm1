@@ -440,14 +440,18 @@ function Resolve-IbrObjectIdEntry {
         Mapped (method ObjectId), a name changed since the backup noted in reason. HTTP 404 on every
         endpoint of the kind: stays Missing. Any other error or another type: Unconfirmed (never
         created while that is unclear).
+        -TargetId: the object chosen in a mapping file, in any tenant, read the same way by the id
+        written there (method Manual) on every endpoint of its kind.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Entry, [Parameter(Mandatory = $true)][object[]]$Types, $SourceObject = $null)
-    $id = [string]$Entry.sourceId
+    param([Parameter(Mandatory = $true)]$Entry, [Parameter(Mandatory = $true)][object[]]$Types, $SourceObject = $null, [string]$TargetId = '')
+    $id = if ($TargetId) { $TargetId } else { [string]$Entry.sourceId }
+    $method = if ($TargetId) { 'Manual' } else { 'ObjectId' }
+    $chosen = if ($TargetId) { 'The object chosen in the mapping file: ' } else { '' }
     $object = $null
     $readError = ''
     $sourceKey = if ($null -ne $SourceObject) { [string](Get-IbrPropertyText $SourceObject '__ibrTypeKey') } else { '' }
-    $sourceEndpoint = if ($null -ne $SourceObject) { [string](Get-IbrPropertyText $SourceObject '__ibrSourceEndpoint') } else { '' }
+    $sourceEndpoint = if ($null -ne $SourceObject -and -not $TargetId) { [string](Get-IbrPropertyText $SourceObject '__ibrSourceEndpoint') } else { '' }
     $places = @(foreach ($candidate in $Types) { foreach ($path in @(Get-IbrTypeReadEndpoint -Type $candidate -Known $(if ([string]$candidate.key -eq $sourceKey) { $sourceEndpoint } else { '' }))) { [pscustomobject]@{ Path = $path; Api = [string]$candidate.api; Several = (@($candidate.endpoints).Count -gt 1) } } })
     foreach ($endpoint in @($places | Sort-Object Path, Api -Unique)) {
         try { $object = Invoke-IbrGraphRequest -Method GET -Uri (Get-IbrItemUri -EndpointPath $endpoint.Path -Id $id) -Api $endpoint.Api -Step ('Object id match ' + $Entry.kind); break }
@@ -455,21 +459,25 @@ function Resolve-IbrObjectIdEntry {
             if (Test-IbrGraphObjectNotFound -ErrorRecord $_ -Id $id) { continue }
             # One collection per platform: an id of another platform is refused, the other collections are read before concluding.
             if ($endpoint.Several) { if (-not $readError) { $readError = $_.Exception.Message }; continue }
-            Set-IbrMapResult -Entry $Entry -Status Unconfirmed -Method ObjectId -Reason ('Not in the list of the target and its read by id failed: {0}' -f $_.Exception.Message)
+            Set-IbrMapResult -Entry $Entry -Status Unconfirmed -Method $method -Reason ('{0}Not in the list of the target and its read by id failed: {1}' -f $chosen, $_.Exception.Message)
             return
         }
     }
     if ($null -eq $object -and $readError) {
-        Set-IbrMapResult -Entry $Entry -Status Unconfirmed -Method ObjectId -Reason ('Not in the list of the target and its read by id failed: {0}' -f $readError)
+        Set-IbrMapResult -Entry $Entry -Status Unconfirmed -Method $method -Reason ('{0}Not in the list of the target and its read by id failed: {1}' -f $chosen, $readError)
         return
     }
     if ($null -eq $object) { $Entry.reason = ('{0} Not found by its id either.' -f $Entry.reason).Trim(); return }
     $claims = @($Types | Where-Object { Test-IbrPartitionMatch -Type $_ -Item $object })
     if ((Get-IbrPropertyText $object 'id') -ne $id -or $claims.Count -ne 1 -or ($sourceKey -and [string]$claims[0].key -ne $sourceKey)) {
-        Set-IbrMapResult -Entry $Entry -Status Unconfirmed -Method ObjectId -Reason ('The object read by the id {0} is not of the expected type ({1}).' -f $id, $(if ($sourceKey) { $sourceKey } else { $Entry.kind }))
+        Set-IbrMapResult -Entry $Entry -Status Unconfirmed -Method $method -Reason ('{0}The object read by the id {1} is not of the expected type ({2}).' -f $chosen, $id, $(if ($sourceKey) { $sourceKey } else { $Entry.kind }))
         return
     }
     $type = $claims[0]
+    if ($TargetId) {
+        Set-IbrMapResult -Entry $Entry -Status Mapped -Method Manual -TargetId $id -TargetName (Get-IbrObjectDisplayName $object) -TargetType ([string]$type.key) -Candidates 1 -Reason 'Chosen in the mapping file: not yet in the list of the target, read by its id.'
+        return
+    }
     $note = if ($null -ne $SourceObject -and (Get-IbrMatchValue -InputObject $object -MatchKey @($type.matchKey) -Endpoint ([string]$endpoint.Path)) -ne (Get-IbrMatchValue -InputObject $SourceObject -MatchKey @($type.matchKey))) { ' Its name changed since the backup.' } else { '' }
     Set-IbrMapResult -Entry $Entry -Status Mapped -Method ObjectId -TargetId $id -TargetName (Get-IbrObjectDisplayName $object) -TargetType ([string]$type.key) -Candidates 1 -Reason ('Same tenant: not yet in the list of the target, read by its id.' + $note)
 }
@@ -534,7 +542,11 @@ function Resolve-IbrObjectEntry {
         $targetId = $Lookup.Manual[$Key]
         foreach ($row in @(Get-IbrInventoryItem -Inventory $Lookup.Inventory -TypeKey @($types | ForEach-Object { [string]$_.key }) | Where-Object { (Get-IbrPropertyText $_.Object 'id') -eq $targetId })) { $found.Add($row) }
         if ($found.Count -ge 1) { Set-IbrMapResult -Entry $Entry -Status Mapped -Method Manual -TargetId $targetId -TargetName (Get-IbrObjectDisplayName $found[0].Object) -TargetType $found[0].TypeKey -Candidates 1 }
-        else { Set-IbrMapResult -Entry $Entry -Status Missing -Method Manual -Reason 'The object chosen in the mapping file does not exist in the target.' }
+        else {
+            # Intune lists lag behind a creation: absent from the list does not prove that the chosen object does not exist.
+            Set-IbrMapResult -Entry $Entry -Status Missing -Method Manual -Reason 'The object chosen in the mapping file does not exist in the target.'
+            Resolve-IbrObjectIdEntry -Entry $Entry -Types $types -SourceObject $(if ($Lookup.SourceObjects.ContainsKey($Key)) { $Lookup.SourceObjects[$Key] } else { $null }) -TargetId $targetId
+        }
         return
     }
     $sourceObject = if ($Lookup.SourceObjects.ContainsKey($Key)) { $Lookup.SourceObjects[$Key] } else { $null }
@@ -805,8 +817,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDe98XOPmWX1XPa
-# 5Qo1XgAPuyfmipu8V+BSSkj7WMlC96CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCARy7++dA++EFDa
+# SAX++c+5Xo6NFbb4ulaAQLkTNOrFTaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -939,31 +951,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIM+z+c3AjpqD9XYpNBA9iOs+zNG5CZ4QlolEy5xUroaXMA0GCSqG
-# SIb3DQEBAQUABIIBgDSJSgeFWgPfxG69epHEZuE8L/N2JgSzWmAyPHNENNGirTVs
-# ZJpVsMD2/rz1C76qk4mlBVnauYVVtlEomEfGC6p8BZkCZwULZZ5EHPq0UW6U7sVU
-# TcyVIqW3tC+mp1WijlmdwB6pESvrCa890x3TC0aDO/9tmbHIEFwRjIpWXwUP4m7R
-# oU2A8T69+Zani+8ZsuNqShW252QHW5tckZ7UbL57DA8tYirGLT9AZjf28sOa7Yrz
-# PHu1GBLZCA4jvOAKNSTizSlVBdGSN8mLIN8CIpqxwAztHdSKvMNXlxPf7tizmlxX
-# AY4RKNHK46GFg42nl93jn3ByPd+Z8iH2m35Iw756Cr+caFPFVGmHypO0F8o4ZBVO
-# krkCrRm8wQilQO3lxiBycFGlBHnWYq2/u6E8oo0UjZos6vqYtfy8LqGSFhAbgSGA
-# 0235bd6UrVwxkb/fhk0HpaL23p4RTH72A7kQz5/NWVmB8XZm4WTvld3cj+sR/GA8
-# ztfzUWevbLS/xCWho6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIEnNU5AG724hJxF6rOwedR5WXXV82pcl96mHv0k3vrdHMA0GCSqG
+# SIb3DQEBAQUABIIBgEd11NzZcnGxPpkSZTOgxCi9pzZu2MLfEKNfi4W5UEwEq1WV
+# zLm5lXhtTojlwkHkujsRUyu8Hu8bD9AQLdC+J7axTNQJfANULiN2k9w1zWiyErcU
+# 5g8DtY72xo1IVR3HCkTKi5XB5Y7OmosXAzSRNAzZ4zgTpetXj4WjTzpRwu2vTCCW
+# iyJVcMY4r6s39FS6kPMsB+XrJ349yXq8fjKJjSBvcX9Pwsj+Y8dxZYHUN+UADsqZ
+# eDFC9S088w0AW6Wlqna9CDD/tozsxUCI657EdVbJW/whrCvkjau805CJx0291DuV
+# HgkxNvdeDvPvqDKVrwRkfrPtuVSDAb//J6mopkWj8SF38Cct4V2ElzI6MirUjzbF
+# dUcfJ7ydm4Z5Usav7XsjvOVQR4eUa1sVAz/6889/kKOc2b5Qu7Jd/3dpCiPQm0co
+# roam8rQutQcHFfXOUggEE0pmI9xcpgv5NFc4XJdWNFpmQiBMIrmvemnwu03hosA0
+# 6sxp0SyI70kyHS/w4KGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
-# MTRaMC8GCSqGSIb3DQEJBDEiBCBFUJ9eqAs1X48tgVskVCyIDopnTbn/tJPiKHtj
-# uWeVhTANBgkqhkiG9w0BAQEFAASCAgAqbLJwaRLvv4G+x48eKAOKcc4Cd4WAh5ui
-# Z2NIRhPjRBLeS9lhUJ6eQIi3GVkou8a7p+e9KhrzQz3v2JMnjxY7T92E3H+98RIu
-# 0amLf0BmLBWT2r/vZjcil3laT0IBjMkhPjai88c2zA0aolqgmIELfImZs+q2O8y4
-# IjxAzX7Ss6Co6F0xF3jY4T2jTzDrb8Kzeejp/OCNImmNuyvfO1pQFJY4bVf5lDf7
-# Qqrt1WE1Y6X32NpD3DSMIKUt9wFauxaLDHEZOkWUvzoAGYQnhVjQ6eDoCo7GMUWJ
-# HkTkOsl8Bl4A9NIP7NyfNi/iRhzF+QiMtYa6ToTPSU0KxeddoEYwTV9ktDybElag
-# qHkV2Iy4eWQ3rjk7e+jaEk8naPbbDdD8FUiATwZrxobSR1A/3OCUk4rgXiGS3UcV
-# qDLtAf4580XmNokWWspCdSK1FTzzBU0QGuLqePjysR1bV+rqyEHSmLeqFh2IhOWa
-# 5E8HFqluL4zopX44xMt2in8GAkw5uWj6K+D0yFnX7zgKuWodigitUMmBD6+DkoIo
-# bFBmgXRfxznebu7EuGg3K8QE06dcAoh7rsce/VRjEM7Toa+tnO8OWZu2Pg5km1hr
-# NsChH1vX81l0ydhupjoxjbXQYIav2xJHVfK3Ocb0vsDIaC2hCMO9zc9wpAxJLguu
-# c80KA6p6lg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMzMz
+# MDNaMC8GCSqGSIb3DQEJBDEiBCDmCIG4PLp+UHVEdAlaZhWcgt01t6QDwDswRWo+
+# zlqBoDANBgkqhkiG9w0BAQEFAASCAgAXcqWsxFZcNecYbwyH8/Bl8XSwJPACHbhX
+# uDA3JHQWBziheKRr65Ox3ZThJnNrD/XqIQmbbn48oWaromIkOa8Z0bd4nw7/fKJC
+# b8joMt9Y24UZbEnbm0HX4xOcZNfMWPfC7aPH8a+Od2qUmTyst/mTi/Zmd281mXKz
+# F2GBT5s3eg+qun4K9pq+/4KaHtytzxGRU9OeSXxZaeV67gbMvH8caa6c1EcIFFuZ
+# ZFIvHMQEv9AOLxtqzYqUOtNvv0ToNisa0ZHDwoUoEw2A33IZZphxdeSrPbakDvGO
+# cS2oGIa1OVIPldVXSCGVmF0oHkvkNIOK5o8pmcYymL0WnO4+Ds6TxlySET3IYtT/
+# q/F1aFbLfGxaEoAqRMSj495xUITyCe3dTL/WBb8+0NP4ZYC3bCAc0F9eLobb3q2Z
+# kweY5BCqs+en9rBht71NqPQEQhVFDHpCDqk++2AoO5I/Lb9l7RHWLCFOHuwek8bU
+# 9EhiNV7ufJK1VeKASHSFsfX/DeHAmObqxARqAcNrm4zikZFb/AMMy6pv7m/g6rUj
+# 0pAmHcdJaC25VKaTZzyoDWfT4y+r7jPKOmSpKY28FbkbzMKolTv8zmxhUvBWAEuV
+# sJtmq6FN/L2eiZVycjFGIlhg6+Gwahng9K/RXhBRUhH2jaOkWzLWMAfeOIxY99NR
+# mVUqQqfyQg==
 # SIG # End signature block

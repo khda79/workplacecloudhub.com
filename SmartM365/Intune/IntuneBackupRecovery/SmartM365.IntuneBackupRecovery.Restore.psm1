@@ -1167,7 +1167,7 @@ function New-IbrRestorePlan {
         $canAssign = $null -ne (Get-IbrObjectPropertyOrDefault $spec 'assign' $null)
 
         if ($ambiguous -and $Mode -ne 'Copy') {
-            $blockText = if ($entry.status -eq 'Ambiguous' -and [int]$entry.candidates -eq 1) { 'The target object is not certain: {0}' } elseif ($entry.status -eq 'Unconfirmed') { 'An earlier restore may have created this object; it is not created again until that is confirmed: {0}' } else { 'Several target objects match: {0}' }
+            $blockText = if ($entry.status -eq 'Ambiguous' -and [int]$entry.candidates -eq 1) { 'The target object is not certain: {0}' } elseif ($entry.status -eq 'Unconfirmed' -and $entry.method -eq 'Manual') { 'The target object is not certain, nothing is created: {0}' } elseif ($entry.status -eq 'Unconfirmed') { 'An earlier restore may have created this object; it is not created again until that is confirmed: {0}' } else { 'Several target objects match: {0}' }
             Set-IbrPlanBlocked -PlanItem $planItem -Reason ($blockText -f $entry.reason); continue
         }
         if ($flags -contains 'BuiltIn') { $planItem.action = 'Skip'; $planItem.reasons.Add('Built-in object: it exists in every tenant and is not restored.'); continue }
@@ -2621,8 +2621,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBi9dMjTigVEcBL
-# lnClzUgiSt6WgBrRjpwl8Xpnryzre6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBeSDkdrs2p3IzE
+# JrzKLauUqe6VVzQWrwV8A8dkqNz4NKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -2755,31 +2755,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIMXSShLFpv8XgCCuS5RZMufglJZNCcy9Kj+VTZSUE91LMA0GCSqG
-# SIb3DQEBAQUABIIBgJni+FuUJE6Ba+N2IkGrcNwrMC3kKpKXHDM3BlbZXrWqhGKZ
-# 6s9CFuSondWVgghcqzOOVptBkRjBhJQCpDCM6n8HZ/MgnX9/3j92Y++qDsR9pT34
-# 9cn8GJYngyIC9aEK+f91j0W4guPnqKzPMB4RozJXHWLy17gSJpRzsg55hKIA/PIh
-# 6PZGs5xPrl0EPEB+7H6UqmIIYv2I6A3KxIZfXs1b/rpOGWoYCvteJvYWhe/6RNXX
-# DwbymaaSpONqULbCGAZYTjbvCFx8U9ffQL03Kjpx9NL5qUG3yoUICBinUKITve5h
-# PoIsRpW9bhcVc0cpUD5AQdZLgXBvsH9RJkUNjwL/tGNctmawVJRvohoxY6qJxEWt
-# vD/PsRnO39N7Ra4CnNFQn9eFBPMSsK2ZGpYnavxtM+4yd2yjNuubTDQJZKjSDe+/
-# y3JFLAxMWVL2sdnjG8O5XrbgThLwW85kGdSN4deUEqlN1ddnEYWwLEWEjQJ1woGg
-# pZZg7CXfMEujNumceKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEINsYbhD9mOgO4s7hW0q2WCdoAMIJ6yMehRcxg+MncZUVMA0GCSqG
+# SIb3DQEBAQUABIIBgFfVoh3tjP9tcAWOcdPgXmLmzmd6wd3x+Y15FcuRxnz8Q6zG
+# 0eaS1UiHS4uPo8ayzQT3Xt1VyuhbAfkgtuGGykf+IEexGLVDdxey6tT9HiVgIB9D
+# pTcjXYpKAWo7/LGJXHOymnt83bUNpdO2xGyGMDy/d6dTMIFHB+BN4UcxOyt5GM2v
+# lf6i4H7Negxg5SFMFabyvr5HvjiWYfH29jhOjLgGyS6em29HMNbS3f9twUZLT4iY
+# VYqg4Es1hcbZ+mWNqkIQfpIrtzs867o//PwDnKboYKVtV5iNuq0u+KbJhzjIh48I
+# /A0HleFGuy+O3IrJFGESR96jzMrCRKZvO//+vlL6381gLIuOitfmECcOXIBV0yEG
+# nuXw/+JxRbsy5x1bfBLGlFh7zPvItKPBEYJs56pgQm99X4XdGI0yrnzEUtX8SJN3
+# CDIdm8etBQTapZdidCiOW7rmWnWZ9Y/p30zV+pJRS0fMWmITuSuDbydx035Lm65y
+# SsgT9sGsI4opNCYj7aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
-# MTRaMC8GCSqGSIb3DQEJBDEiBCDeP+Ffj/4LYq/HwBLERyXTTPzEg6xB9Aemha6F
-# q+RknDANBgkqhkiG9w0BAQEFAASCAgApnt+iRuCJStw2H3eCaol6UBDrVV6S0o7b
-# 0RXaQ0sIiwxDk1KFc5AieZKznA3Cyg80CADA2qKwQzmGVVHUeruCLKko2N2/zspo
-# SpU16msOY93cu5QSggvUSeNZoGiBWuDj/RZYc/1E9YY66+wkOHmN1XfkTCYjgQRp
-# 0LG2nLr4D0dhb2En/4WvVEdDolu8PuTxsB7yTZLPSoxaRGU+G8dLcjcAYYW7dZqG
-# 2KNIJ2kVwxLbrewNcycXCVlxwx6tAdI1w0/VMCGsv3u/y10MlW062ZLxa37Oxw7c
-# Rg+FHMNcNZSyHnFkHZ4r+fG6KZ0Y8c2HTJj78GqXN26Vsa2sqlvPCyBuJVL2DbrK
-# T8fFakm0QF2p3xcwstzjxiYGFTG5exwfUaGlkAEHtuwvmvHoa+jFYlLXH1CKgYG7
-# EEJHV8wDebq3X3VpL2x1JfbJm0+iW+LbvPHMxmUCMyaSMSSmvO2t/18hO/aQXfXl
-# t5EieXEOXgfB8foz2F+w7cf1QH9eNGJaYF38jH8AX/ZICx3RVf1m7PJo/MuP90A4
-# JDZppHos4CDMVHmYmJoy3PkOtmmsQAwGcslqyzeMyE83OTZstEUbcowfYAp8+COv
-# C3IBPx2AjQ5PpApTMl2rWXCND8fYAxaiCTGuMB3EiXcI6aSyxK2l9TJ+TKAsxHsR
-# XYCpZEBDJw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMzMz
+# MDRaMC8GCSqGSIb3DQEJBDEiBCBmCe4f3u3ZsfGxJF6/RpcKwA+TYLnCuX5rXGGG
+# bTy8szANBgkqhkiG9w0BAQEFAASCAgCh+OU/j9dU7UohePejtejj3/o1ZpUuCiNf
+# RyQtsBf21mD1gGWdWIKYUN/cVjxuV1CTaRa3aRQR6rhApMyVGud7mk5fz4U++Fye
+# 9DV1jnyt5QbvXmrbQw2MRCemKAUHiCsIOQvT1CX8vI9uFn1mS+S5DWZI2B3VOMFT
+# 9mZTeADKQEohBEJG75ILo66gdfiNK9AKNkhIV2Ow3+ot1CFTl2xp1JcG9+XFF3Lz
+# YtwBFy/sUYtsH2SxaTXe3LO1o8VNnaqqIncAJkGnlaPMNTbGflHpSz3r+0t+fksr
+# q0HUWf+j0wYWt1bpDqh8fcCBWn2/RHB24tzrujJuj0wrOMe9Y2dCasb9NetcN08C
+# 9M2XBo3WwwrW4cZ0umuQ+HGjFMUKRL5EZBoecnk/hKjKh+e+k0lYkQ81uj8dmPhe
+# 16YridXqBWH+DhA7lFgybW/usBSovW3xrl/aBn1/WKKT5njSETb7OW3fsX/NO6Aj
+# 51ZbEglwU9bP7qV84FUbeUwF0jt/DOrpY4jumrRpgYa4MrGCQt/W3DQQCO/c8REe
+# Gntg2atzzkuUwVc/8owwmf8+CBhC95KYxPExSs/ACyrQRixE97p5snvXFIX0LxA3
+# ctNB2UfnOR4g4ZQsobLFyp1CpaIp6Eo7Dv3e0AT1YKMpcFttkZzsS1zZT+8NdUrQ
+# skVKr/5dDg==
 # SIG # End signature block
