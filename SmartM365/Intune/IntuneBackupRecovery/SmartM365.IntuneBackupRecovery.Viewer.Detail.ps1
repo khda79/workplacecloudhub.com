@@ -1,0 +1,524 @@
+#Requires -Version 7.5
+<#
+.SYNOPSIS
+    Texts and rows shown by the backup viewer: filters, sheet of an object, health of a backup.
+
+.DESCRIPTION
+    Dot-sourced by the viewer, after Gui.Masking.ps1, Viewer.Menu.ps1 and Viewer.Data.ps1. Works on
+    the backup returned by Open-IbrViewerBackup, which has no secret value. Every value of an object
+    goes through Get-IbrGuiDisplayObject, so scripts and custom values stay hidden until
+    "Show content" is asked for. Nothing here reads or writes a file.
+
+.VERSION
+    0.4.0
+
+.NOTES
+    Author: https://github.com/khda79/workplacecloudhub.com
+#>
+
+$script:IbrViewerJsonLimit = 200000
+# Shown in Overview, Scope tags or Assignments, not repeated in the properties.
+$script:IbrViewerSkippedProperty = @('id', 'displayName', 'name', 'description', '@odata.type', 'createdDateTime', 'lastModifiedDateTime', 'roleScopeTagIds', 'roleScopeTags', 'version')
+
+function ConvertTo-IbrViewerLabel {
+    <#
+    .SYNOPSIS
+        Readable label of a Graph property: runAsAccount gives "Run as account".
+    #>
+    param([AllowEmptyString()][string]$Name)
+    $text = ($Name -replace '^@odata\.', 'odata ' -creplace '([a-z])(\d+)([A-Z])', '$1 $2 $3' -creplace '([a-z0-9])([A-Z])', '$1 $2' -creplace '([A-Z]+)([A-Z][a-z])', '$1 $2').Trim()
+    if (-not $text) { return '' }
+    $words = @($text -split ' ' | ForEach-Object { if ($_ -cmatch '^[A-Z0-9]{2,}$') { $_ } else { $_.ToLowerInvariant() } })
+    $label = $words -join ' '
+    return $label.Substring(0, 1).ToUpperInvariant() + $label.Substring(1)
+}
+
+function ConvertTo-IbrViewerText {
+    <#
+    .SYNOPSIS
+        Readable text of a simple value: Yes/No, times, and scripts saved as base64.
+    #>
+    param([AllowNull()]$Value)
+    if ($null -eq $Value) { return '' }
+    if ($Value -is [bool]) { return $(if ($Value) { 'Yes' } else { 'No' }) }
+    $text = [string]$Value
+    if ($text -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}') { return (Format-IbrViewerTime -Time $text) }
+    if ($text.Length -ge 24 -and $text.Length % 4 -eq 0 -and $text -cmatch '^[A-Za-z0-9+/]+={0,2}$') {
+        try {
+            $decoded = [Text.UTF8Encoding]::new($false, $true).GetString([Convert]::FromBase64String($text)).TrimStart([char]0xFEFF)
+            if ($decoded -and $decoded -notmatch '[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFD]') { return $decoded }
+        }
+        catch { Write-Verbose 'Not a text in base64.' }
+        if ($text.Length -gt 200) { return '(binary content, {0} characters in base64)' -f $text.Length }
+    }
+    return $text
+}
+
+function Add-IbrViewerPropertyRow {
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[object]]$Rows, [string]$Label, [string]$Path, [AllowNull()]$Value)
+    if ($null -eq $Value -or ($Value -is [string] -and -not $Value)) { return }
+    if ($Value -is [string] -or $Value -is [ValueType]) { $Rows.Add([pscustomobject]@{ Property = $Label; Value = (ConvertTo-IbrViewerText -Value $Value); Path = $Path }); return }
+    if ($Value -is [Collections.IEnumerable]) {
+        $items = @($Value)
+        if ($items.Count -and @($items | Where-Object { $_ -isnot [string] -and $_ -isnot [ValueType] }).Count -eq 0) {
+            $Rows.Add([pscustomobject]@{ Property = $Label; Value = (@($items | ForEach-Object { ConvertTo-IbrViewerText -Value $_ }) -join ', '); Path = $Path })
+            return
+        }
+        for ($index = 0; $index -lt $items.Count; $index++) { Add-IbrViewerPropertyRow -Rows $Rows -Label $(if ($items.Count -gt 1) { '{0} {1}' -f $Label, ($index + 1) } else { $Label }) -Path ('{0}[{1}]' -f $Path, $index) -Value $items[$index] }
+        return
+    }
+    # Settings Catalog: one line per setting, named by its definition.
+    $instance = Get-IbrObjectPropertyOrDefault $Value 'settingInstance' $null
+    if ($null -ne $instance) { Add-IbrViewerPropertyRow -Rows $Rows -Label '' -Path ($Path + '.settingInstance') -Value $instance; return }
+    $definition = [string](Get-IbrObjectPropertyOrDefault $Value 'settingDefinitionId' '')
+    if ($definition) {
+        foreach ($property in $Value.PSObject.Properties) {
+            if ($property.Name -notmatch '(SettingValue|SettingCollectionValue)$' -or $null -eq $property.Value) { continue }
+            $entries = @($property.Value)
+            for ($index = 0; $index -lt $entries.Count; $index++) {
+                $entryPath = $Path + '.' + $property.Name + $(if ($property.Name -like '*CollectionValue') { '[{0}]' -f $index } else { '' })
+                $setting = Get-IbrObjectPropertyOrDefault $entries[$index] 'value' $null
+                if ($null -ne $setting) {
+                    $text = ConvertTo-IbrViewerText -Value $setting
+                    # A choice repeats the name of its setting: only the choice is kept.
+                    if ($text.StartsWith($definition + '_', [StringComparison]::OrdinalIgnoreCase)) { $text = $text.Substring($definition.Length + 1) }
+                    $Rows.Add([pscustomobject]@{ Property = $definition; Value = $text; Path = $entryPath + '.value' })
+                }
+                $children = @(Get-IbrObjectPropertyOrDefault $entries[$index] 'children' @())
+                for ($child = 0; $child -lt $children.Count; $child++) { Add-IbrViewerPropertyRow -Rows $Rows -Label '' -Path ('{0}.children[{1}]' -f $entryPath, $child) -Value $children[$child] }
+            }
+        }
+        return
+    }
+    foreach ($property in $Value.PSObject.Properties) {
+        if ($property.Name -eq '@odata.type' -or (-not $Path -and $property.Name -in $script:IbrViewerSkippedProperty)) { continue }
+        $name = ConvertTo-IbrViewerLabel -Name $property.Name
+        Add-IbrViewerPropertyRow -Rows $Rows -Label $(if ($Label) { '{0} > {1}' -f $Label, $name } else { $name }) -Path $(if ($Path) { '{0}.{1}' -f $Path, $property.Name } else { $property.Name }) -Value $property.Value
+    }
+}
+
+function Get-IbrViewerPathLabel {
+    <#
+    .SYNOPSIS
+        Label of a property path: the name of the setting for a Settings Catalog policy.
+    #>
+    param([AllowNull()]$Object, [Parameter(Mandatory = $true)][string]$Path)
+    $definition = ''
+    $node = $Object
+    foreach ($part in ($Path -split '\.')) {
+        $node = Get-IbrObjectPropertyOrDefault $node ($part -replace '\[\d+\]$', '') $null
+        if ($part -match '\[(\d+)\]$') { $list = @($node); $node = $(if ([int]$Matches[1] -lt $list.Count) { $list[[int]$Matches[1]] } else { $null }) }
+        if ($null -eq $node) { break }
+        $definition = [string](Get-IbrObjectPropertyOrDefault $node 'settingDefinitionId' $definition)
+    }
+    if ($definition) { return $definition }
+    return (@($Path -split '\.' | ForEach-Object { ConvertTo-IbrViewerLabel -Name $_ }) -join ' > ')
+}
+
+function Get-IbrViewerPropertyRow {
+    <#
+    .SYNOPSIS
+        Readable properties of an object. Empty values are not listed; a secret that is not in the
+        backup is.
+    #>
+    param([Parameter(Mandatory = $true)]$Detail, [switch]$ShowContent)
+    if ($null -eq $Detail.Envelope) { return }
+    $rows = [Collections.Generic.List[object]]::new()
+    Add-IbrViewerPropertyRow -Rows $rows -Label '' -Path '' -Value (Get-IbrGuiDisplayObject -Envelope $Detail.Envelope -ShowContent:$ShowContent).Object
+    foreach ($secret in $Detail.Secrets) {
+        $text = if ($secret.State -eq 'Not in the backup') { '(secret value, not in the backup)' } else { '(secret value, hidden)' }
+        $found = @($rows | Where-Object { $_.Path -eq $secret.Path -or $_.Path -eq ($secret.Path + '.value') })
+        if ($found.Count) { foreach ($row in $found) { $row.Value = $text } }
+        else { $rows.Add([pscustomobject]@{ Property = (Get-IbrViewerPathLabel -Object $Detail.Envelope.object -Path $secret.Path); Value = $text; Path = $secret.Path }) }
+    }
+    return $rows.ToArray()
+}
+
+function Get-IbrViewerReferenceName {
+    <#
+    .SYNOPSIS
+        Name saved in the backup for a referenced id.
+    #>
+    param([AllowNull()]$References, [string]$Kind, [string]$Id)
+    $entry = Get-IbrObjectPropertyOrDefault (Get-IbrObjectPropertyOrDefault $References $Kind $null) $Id $null
+    if ($null -eq $entry) { return '(name not in the backup)' }
+    if (Get-IbrObjectPropertyOrDefault $entry 'resolved' $false) { return [string]$entry.displayName }
+    $reason = [string](Get-IbrObjectPropertyOrDefault $entry 'reason' '')
+    return $(if ($reason) { "($reason)" } else { '(name not in the backup)' })
+}
+
+function Get-IbrViewerAssignmentRow {
+    param([Parameter(Mandatory = $true)]$Detail, [AllowNull()]$References)
+    foreach ($assignment in @($Detail.Assignments)) {
+        $target = Get-IbrObjectPropertyOrDefault $assignment 'target' $null
+        $kind = ([string](Get-IbrObjectPropertyOrDefault $target '@odata.type' '')) -replace '^#microsoft\.graph\.', ''
+        $groupId = [string](Get-IbrObjectPropertyOrDefault $target 'groupId' '')
+        $filterId = [string](Get-IbrObjectPropertyOrDefault $target 'deviceAndAppManagementAssignmentFilterId' '')
+        if ($filterId -eq '00000000-0000-0000-0000-000000000000') { $filterId = '' }
+        $intent = ConvertTo-IbrViewerLabel -Name ([string](Get-IbrObjectPropertyOrDefault $assignment 'intent' ''))
+        [pscustomobject]@{
+            Mode       = $(if ($kind -like 'exclusion*') { 'Excluded' } else { 'Included' })
+            Target     = $(switch -Wildcard ($kind) { 'allDevices*' { 'All devices' } 'allLicensedUsers*' { 'All users' } default { if ($groupId) { Get-IbrViewerReferenceName -References $References -Kind 'Group' -Id $groupId } else { ConvertTo-IbrViewerLabel -Name ($kind -replace 'AssignmentTarget$', '') } } })
+            Intent     = $intent
+            Filter     = $(if ($filterId) { Get-IbrViewerReferenceName -References $References -Kind 'AssignmentFilter' -Id $filterId } else { '' })
+            FilterMode = $(if ($filterId) { ConvertTo-IbrViewerLabel -Name ([string](Get-IbrObjectPropertyOrDefault $target 'deviceAndAppManagementAssignmentFilterType' '')) } else { '' })
+            TargetId   = $groupId
+        }
+    }
+}
+
+function Get-IbrViewerScopeTagRow {
+    param([Parameter(Mandatory = $true)]$Detail, [AllowNull()]$References)
+    if ($null -eq $Detail.Envelope) { return }
+    foreach ($name in 'roleScopeTagIds', 'roleScopeTags') {
+        foreach ($id in @(Get-IbrObjectPropertyOrDefault $Detail.Envelope.object $name @() | Where-Object { $null -ne $_ })) { [pscustomobject]@{ Name = (Get-IbrViewerReferenceName -References $References -Kind 'ScopeTag' -Id ([string]$id)); Id = [string]$id } }
+    }
+}
+
+function New-IbrViewerReferenceIndex {
+    <#
+    .SYNOPSIS
+        Links between the objects of a backup, both ways. Built once per opened backup.
+    #>
+    param([Parameter(Mandatory = $true)]$Backup, [Parameter(Mandatory = $true)]$Catalog)
+    $kinds = @{}
+    foreach ($type in @($Catalog.types)) { $kinds[[string]$type.key] = [string](Get-IbrObjectPropertyOrDefault $type 'referenceKind' $type.key) }
+    $objects = @{}; $usedBy = @{}
+    foreach ($row in $Backup.Rows) {
+        if ($row.Id -and $kinds.ContainsKey($row.TypeKey)) { $objects['{0}|{1}' -f $kinds[$row.TypeKey], $row.Id] = $row.Index }
+        $envelope = $Backup.Details[$row.Index].Envelope
+        if ($null -eq $envelope) { continue }
+        foreach ($reference in @(Get-IbrObjectPropertyOrDefault $envelope.ibr 'references' @() | Where-Object { $_ })) {
+            $key = '{0}|{1}' -f $reference.kind, $reference.id
+            if (-not $usedBy.ContainsKey($key)) { $usedBy[$key] = [Collections.Generic.List[int]]::new() }
+            if (-not $usedBy[$key].Contains($row.Index)) { $usedBy[$key].Add($row.Index) }
+        }
+    }
+    return [pscustomobject]@{ Kinds = $kinds; Objects = $objects; UsedBy = $usedBy }
+}
+
+function Get-IbrViewerReferenceRow {
+    <#
+    .SYNOPSIS
+        What an object uses, then the objects that use it. Index is the row to open, -1 when the
+        referenced object is not in the backup.
+    #>
+    param([Parameter(Mandatory = $true)]$Backup, [Parameter(Mandatory = $true)]$Links, [Parameter(Mandatory = $true)][int]$Index)
+    $row = $Backup.Rows[$Index]
+    $envelope = $Backup.Details[$Index].Envelope
+    if ($null -ne $envelope) {
+        foreach ($reference in @(Get-IbrObjectPropertyOrDefault $envelope.ibr 'references' @() | Where-Object { $_ })) {
+            $key = '{0}|{1}' -f $reference.kind, $reference.id
+            [pscustomobject]@{ Direction = 'Uses'; Kind = (ConvertTo-IbrViewerLabel -Name ([string]$reference.kind)); Name = (Get-IbrViewerReferenceName -References $Backup.References -Kind ([string]$reference.kind) -Id ([string]$reference.id)); Id = [string]$reference.id; Where = [string]$reference.path; Index = $(if ($Links.Objects.ContainsKey($key)) { [int]$Links.Objects[$key] } else { -1 }) }
+        }
+    }
+    if (-not $row.Id -or -not $Links.Kinds.ContainsKey($row.TypeKey)) { return }
+    $own = '{0}|{1}' -f $Links.Kinds[$row.TypeKey], $row.Id
+    if ($Links.UsedBy.ContainsKey($own)) { foreach ($user in $Links.UsedBy[$own]) { [pscustomobject]@{ Direction = 'Used by'; Kind = $Backup.Rows[$user].TypeName; Name = $Backup.Rows[$user].Name; Id = $Backup.Rows[$user].Id; Where = ''; Index = [int]$user } } }
+}
+
+function Get-IbrViewerOverviewRow {
+    <#
+    .SYNOPSIS
+        Problems, limitations, notes and secrets of an object first, then general information.
+    #>
+    param([Parameter(Mandatory = $true)]$Row, [Parameter(Mandatory = $true)]$Detail, [Parameter(Mandatory = $true)]$Catalog)
+    $object = if ($null -ne $Detail.Envelope) { $Detail.Envelope.object } else { $null }
+    $type = @($Catalog.types | Where-Object { $_.key -eq $Row.TypeKey }) | Select-Object -First 1
+    $platform = @('platforms', 'platform') | ForEach-Object { [string](Get-IbrObjectPropertyOrDefault $object $_ '') } | Where-Object { $_ } | Select-Object -First 1
+    $values = [ordered]@{
+        'Name'                      = $Row.Name
+        'Description'               = $Row.Description
+        'Type'                      = $Row.TypeName
+        'Graph type'                = ([string](Get-IbrObjectPropertyOrDefault $object '@odata.type' '')) -replace '^#microsoft\.graph\.', ''
+        'Platform'                  = [string]$platform
+        'Id'                        = $Row.Id
+        'Created (UTC)'             = Format-IbrViewerTime -Time ([string](Get-IbrObjectPropertyOrDefault $object 'createdDateTime' ''))
+        'Modified (UTC)'            = $Row.Modified
+        'Version'                   = [string](Get-IbrObjectPropertyOrDefault $object 'version' '')
+        'Assignments'               = [string]$Row.Assignments
+        'Restore support validated' = $(if ($null -ne $type) { [string]$type.supportValidated } else { 'Unknown type' })
+        'File'                      = $Detail.File
+    }
+    foreach ($problem in $Detail.Problems) { [pscustomobject]@{ Property = 'Problem'; Value = $problem } }
+    if ($null -ne $Detail.Envelope) {
+        foreach ($note in @(Get-IbrObjectPropertyOrDefault $Detail.Envelope.ibr 'limitations' @() | Where-Object { $_ })) { [pscustomobject]@{ Property = 'Known limitation'; Value = [string]$note } }
+        foreach ($note in @(Get-IbrObjectPropertyOrDefault $Detail.Envelope.ibr 'warnings' @() | Where-Object { $_ })) { [pscustomobject]@{ Property = 'Note'; Value = [string]$note } }
+    }
+    foreach ($secret in $Detail.Secrets) { [pscustomobject]@{ Property = 'Secret'; Value = '{0}: {1}' -f $secret.Path, $secret.State } }
+    foreach ($name in $values.Keys) { if ($values[$name]) { [pscustomobject]@{ Property = $name; Value = [string]$values[$name] } } }
+}
+
+function Get-IbrViewerJsonText {
+    <#
+    .SYNOPSIS
+        Masked JSON of an object and its assignments. Long base64 values are folded and a very long
+        text is cut, unless -Full is given.
+    #>
+    param([Parameter(Mandatory = $true)]$Detail, [switch]$ShowContent, [switch]$Full)
+    if ($null -eq $Detail.Envelope) { return [pscustomobject]@{ Text = '(this object cannot be read, see its problem in Overview)'; Shortened = $false } }
+    $display = Get-IbrGuiDisplayObject -Envelope $Detail.Envelope -ShowContent:$ShowContent
+    $text = ConvertTo-IbrJson -InputObject ([pscustomobject][ordered]@{ object = $display.Object; assignments = @($Detail.Assignments) })
+    $shortened = $false
+    if (-not $Full) {
+        $folded = [regex]::Replace($text, '"([A-Za-z0-9+/]{400,}={0,2})"', { param($match) '"(base64 folded, {0} characters)"' -f $match.Groups[1].Length })
+        if ($folded.Length -gt $script:IbrViewerJsonLimit) { $folded = $folded.Substring(0, $script:IbrViewerJsonLimit) + "`n`n(text cut, use Show all)" }
+        $shortened = $folded -cne $text
+        $text = $folded
+    }
+    return [pscustomobject]@{ Text = $text; Shortened = $shortened }
+}
+
+function Select-IbrViewerRow {
+    <#
+    .SYNOPSIS
+        Rows of a menu entry that match the search and the filters.
+    #>
+    param([AllowEmptyCollection()][object[]]$Row = @(), [string]$Menu = '', [string]$SubMenu = '', [string]$Text = '', [string]$TypeName = '', [string]$Show = '')
+    $search = $Text.Trim()
+    $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+    foreach ($item in $Row) {
+        if ($Menu -and $item.Menu -ne $Menu) { continue }
+        if ($SubMenu -and $item.SubMenu -ne $SubMenu) { continue }
+        if ($TypeName -and $item.TypeName -ne $TypeName) { continue }
+        if ($search -and $item.Name.IndexOf($search, $ignoreCase) -lt 0 -and $item.Id.IndexOf($search, $ignoreCase) -lt 0 -and $item.Description.IndexOf($search, $ignoreCase) -lt 0) { continue }
+        # An if chain: "continue" inside a switch would leave the switch, not skip the row.
+        if ($Show -eq 'With notes or problems' -and -not $item.State) { continue }
+        if ($Show -eq 'With missing secrets' -and -not $item.SecretsMissing) { continue }
+        if ($Show -eq 'Assigned' -and -not $item.Assignments) { continue }
+        if ($Show -eq 'Not assigned' -and $item.Assignments) { continue }
+        $item
+    }
+}
+
+function Get-IbrViewerBackupRow {
+    <#
+    .SYNOPSIS
+        General information about the opened backup.
+    #>
+    param([Parameter(Mandatory = $true)]$Backup)
+    $values = [ordered]@{
+        'Tenant'                 = $Backup.TenantName
+        'Tenant id'              = $Backup.TenantId
+        'Created (UTC)'          = Format-IbrViewerTime -Time $Backup.CreatedUtc
+        'Status'                 = ConvertTo-IbrViewerLabel -Name $Backup.Status
+        'Objects'                = [string]$Backup.Rows.Count
+        'Encrypted'              = $(if ($Backup.Encrypted) { 'Yes' } else { 'No' })
+        'Secret values included' = [string]$Backup.SecretValues
+        'Intune service release' = $Backup.IntuneRelease
+        'Tool version'           = $Backup.ToolVersion
+        'Location'               = $Backup.Path
+    }
+    foreach ($name in $values.Keys) { if ($values[$name]) { [pscustomobject]@{ Property = $name; Value = [string]$values[$name] } } }
+}
+
+function Get-IbrViewerTypeRow {
+    <#
+    .SYNOPSIS
+        Result of the backup for each type, in the order of the menu.
+    #>
+    param([Parameter(Mandatory = $true)]$Backup)
+    $order = @(@($script:IbrViewerMenu.Keys) + $script:IbrViewerOtherMenu)
+    $rows = foreach ($result in $Backup.TypeResults) {
+        $place = Get-IbrViewerMenuPlace -TypeKey ([string](Get-IbrObjectPropertyOrDefault $result 'key' ''))
+        [pscustomobject]@{ Rank = $order.IndexOf($place.Menu); Area = '{0} > {1}' -f $place.Menu, $place.SubMenu; Type = [string](Get-IbrObjectPropertyOrDefault $result 'displayName' ''); Objects = [int](Get-IbrObjectPropertyOrDefault $result 'count' 0); Excluded = [int](Get-IbrObjectPropertyOrDefault $result 'excluded' 0); Failed = [int](Get-IbrObjectPropertyOrDefault $result 'failed' 0); Status = [string](Get-IbrObjectPropertyOrDefault $result 'status' '') }
+    }
+    return @($rows | Sort-Object Rank, Area, Type)
+}
+
+function Get-IbrViewerHealthRow {
+    <#
+    .SYNOPSIS
+        Everything that makes a backup incomplete or doubtful, most serious first.
+    #>
+    param([Parameter(Mandatory = $true)]$Backup)
+    $rows = & {
+        foreach ($message in $Backup.Integrity.Errors) { [pscustomobject]@{ Level = 'Error'; Category = 'Integrity'; Item = ''; Detail = [string]$message; Index = -1 } }
+        foreach ($row in $Backup.Rows) { if ($row.Problems) { [pscustomobject]@{ Level = 'Error'; Category = 'Object with a problem'; Item = $row.Name; Detail = $row.Problems; Index = $row.Index } } }
+        foreach ($result in $Backup.TypeResults) {
+            $name = [string](Get-IbrObjectPropertyOrDefault $result 'displayName' '')
+            foreach ($message in @(Get-IbrObjectPropertyOrDefault $result 'errors' @() | Where-Object { $_ })) { [pscustomobject]@{ Level = 'Error'; Category = 'Type not fully saved'; Item = $name; Detail = [string]$message; Index = -1 } }
+            foreach ($item in @(Get-IbrObjectPropertyOrDefault $result 'failedItems' @() | Where-Object { $_ })) { [pscustomobject]@{ Level = 'Error'; Category = 'Object not saved'; Item = [string](Get-IbrObjectPropertyOrDefault $item 'displayName' (Get-IbrObjectPropertyOrDefault $item 'id' '')); Detail = '{0}: {1}' -f $name, (Get-IbrObjectPropertyOrDefault $item 'error' (Get-IbrObjectPropertyOrDefault $item 'reason' '')); Index = -1 } }
+        }
+        foreach ($message in @($Backup.Warnings | Where-Object { $_ })) { [pscustomobject]@{ Level = 'Warning'; Category = 'Backup'; Item = ''; Detail = [string]$message; Index = -1 } }
+        foreach ($item in @($Backup.Unclassified | Where-Object { $_ })) { [pscustomobject]@{ Level = 'Warning'; Category = 'Object of an unknown type'; Item = [string](Get-IbrObjectPropertyOrDefault $item 'id' ''); Detail = '{0} ({1}). Listed only, never restored.' -f ([string](Get-IbrObjectPropertyOrDefault $item 'reason' '')).TrimEnd('.'), ([string](Get-IbrObjectPropertyOrDefault $item 'odataType' '') -replace '^#microsoft\.graph\.', ''); Index = -1 } }
+        foreach ($row in $Backup.Rows) {
+            $detail = $Backup.Details[$row.Index]
+            foreach ($secret in $detail.Secrets) { if ($secret.State -ne 'Not in the backup') { continue }; [pscustomobject]@{ Level = 'Warning'; Category = 'Secret not in the backup'; Item = $row.Name; Detail = $secret.Path; Index = $row.Index } }
+            if ($null -eq $detail.Envelope) { continue }
+            foreach ($note in @(Get-IbrObjectPropertyOrDefault $detail.Envelope.ibr 'limitations' @())) { if (-not $note) { continue }; [pscustomobject]@{ Level = 'Warning'; Category = 'Known limitation'; Item = $row.Name; Detail = [string]$note; Index = $row.Index } }
+            foreach ($note in @(Get-IbrObjectPropertyOrDefault $detail.Envelope.ibr 'warnings' @())) { if (-not $note) { continue }; [pscustomobject]@{ Level = 'Information'; Category = 'Note'; Item = $row.Name; Detail = [string]$note; Index = $row.Index } }
+        }
+        foreach ($result in $Backup.TypeResults) {
+            foreach ($item in @(Get-IbrObjectPropertyOrDefault $result 'excludedItems' @() | Where-Object { $_ })) { [pscustomobject]@{ Level = 'Information'; Category = 'Excluded object'; Item = [string](Get-IbrObjectPropertyOrDefault $item 'displayName' ''); Detail = '{0}: {1}' -f (Get-IbrObjectPropertyOrDefault $result 'displayName' ''), (Get-IbrObjectPropertyOrDefault $item 'reason' ''); Index = -1 } }
+        }
+    }
+    $rank = @{ Error = 0; Warning = 1; Information = 2 }
+    return @($rows | Sort-Object -Property { $rank[$_.Level] } -Stable)
+}
+
+# SIG # Begin signature block
+# MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
+# BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAj4mdpPjpM9Sn6
+# pxKldrKVu2+YBeN/bCUHVtnpVzQnIaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
+# b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
+# ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
+# VQQDDBV3b3JrcGxhY2VjbG91ZGh1Yi5jb20xLDAqBgkqhkiG9w0BCQEWHWNvbnRh
+# Y3RAd29ya3BsYWNlY2xvdWRodWIuY29tMIIBojANBgkqhkiG9w0BAQEFAAOCAY8A
+# MIIBigKCAYEAse6XztERSyHn9DVqj8Rdv0qjc5owqvgAIGaYxBmfiQuoM48Fo4Xt
+# 1ovi9brLUtf55G4XgthNPCoanxfCRRg30IVRxaDfdPXJzYmgsM5tXlsuNU49lE7E
+# PJk3+jEOgSCt8NKzmVPKpNRG0NmK0a8wm12cceYZOZlSYE0+ZtT6wy5PQQjMUqIx
+# XnGjt4H0nfgZZa7D4FyARKOVg/Xr9sUq5jIn3zszvg4jjeb4b0DKJtfbHukhWc2Y
+# oVFgswxVBXCWIaBnfF/cjqMfK/CaToT2trVb4hG4qcQ31s1nR4keoRaOw/vyd6ap
+# rEtCsT22N/Jx0dz7fIo1tVyvIaVcHdN9LW3chn0en0OKZ6Ke1OH9wf2prl4KA6Ww
+# VzrAZrOlXTAItdK7D9kKO/HeJd4PZvO53oy1LdmMGLSz3OLB9e5q7yo8rfqi5Ka9
+# KzM2CrSzz1yphn/H90wz7Q2pm4FIlWdcj86A/0kmhYg+5Wqqbg1drrPXu4nEBwWN
+# /dzoGtKZKHTdAgMBAAGjgZYwgZMwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoG
+# CCsGAQUFBwMDMD8GA1UdEQQ4MDaBHWNvbnRhY3RAd29ya3BsYWNlY2xvdWRodWIu
+# Y29tghV3b3JrcGxhY2VjbG91ZGh1Yi5jb20wDAYDVR0TAQH/BAIwADAdBgNVHQ4E
+# FgQUXIOOADQM78XfPAncirgCECedg9gwDQYJKoZIhvcNAQELBQADggGBADhZUB2R
+# 5J/Jw030xodhEWeCQ0vnJRaiEsjOxuArQREKH3lCrQ3UsUVl292d6LnQUSTH/jF7
+# rovEZ+JN2GQ/LCrXRaCuwCEGZKzlSEbtYWhfwDyj6GpIPq8Y4SeXyjdq4/rrI1bm
+# iTK4Sq7EoBlGJuX6l2nfvx1tTioSr11FoDfllJR7EYawRj9hBFJ0gG0b2SuYZMgW
+# gaDKefcnJDmOwcRNAZUII0ss8EeyANukWSkNN5ILZ+iKDpQgZxgDLPTiRguCyx45
+# PI5wrVTjV/pR7IrtSIfq8UladlrSZJyyDn3NV2ATvIZ6wNxbTmPFcE0uMg/EYzwd
+# Tek+CgXL3TxUKeldJM4YDWPimNBRhOPXzBDiOQIj6WNswt/KM1oDLnA00CNtciPN
+# dn+dXlneMvTEUah9wyt8o8tkLpoBw+KN+Bq/K0O1qPtS7umi70l45pPiej+mwbwq
+# ztcaoVD7a8ggHP1Vdp/rnafM4GtyCAE6b7U9Yzgvp1/a1kh7XffmqVhRRjCCBY0w
+# ggR1oAMCAQICEA6bGI750C3n79tQ4ghAGFowDQYJKoZIhvcNAQEMBQAwZTELMAkG
+# A1UEBhMCVVMxFTATBgNVBAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRp
+# Z2ljZXJ0LmNvbTEkMCIGA1UEAxMbRGlnaUNlcnQgQXNzdXJlZCBJRCBSb290IENB
+# MB4XDTIyMDgwMTAwMDAwMFoXDTMxMTEwOTIzNTk1OVowYjELMAkGA1UEBhMCVVMx
+# FTATBgNVBAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRpZ2ljZXJ0LmNv
+# bTEhMB8GA1UEAxMYRGlnaUNlcnQgVHJ1c3RlZCBSb290IEc0MIICIjANBgkqhkiG
+# 9w0BAQEFAAOCAg8AMIICCgKCAgEAv+aQc2jeu+RdSjwwIjBpM+zCpyUuySE98orY
+# WcLhKac9WKt2ms2uexuEDcQwH/MbpDgW61bGl20dq7J58soR0uRf1gU8Ug9SH8ae
+# FaV+vp+pVxZZVXKvaJNwwrK6dZlqczKU0RBEEC7fgvMHhOZ0O21x4i0MG+4g1ckg
+# HWMpLc7sXk7Ik/ghYZs06wXGXuxbGrzryc/NrDRAX7F6Zu53yEioZldXn1RYjgwr
+# t0+nMNlW7sp7XeOtyU9e5TXnMcvak17cjo+A2raRmECQecN4x7axxLVqGDgDEI3Y
+# 1DekLgV9iPWCPhCRcKtVgkEy19sEcypukQF8IUzUvK4bA3VdeGbZOjFEmjNAvwjX
+# WkmkwuapoGfdpCe8oU85tRFYF/ckXEaPZPfBaYh2mHY9WV1CdoeJl2l6SPDgohIb
+# Zpp0yt5LHucOY67m1O+SkjqePdwA5EUlibaaRBkrfsCUtNJhbesz2cXfSwQAzH0c
+# lcOP9yGyshG3u3/y1YxwLEFgqrFjGESVGnZifvaAsPvoZKYz0YkH4b235kOkGLim
+# dwHhD5QMIR2yVCkliWzlDlJRR3S+Jqy2QXXeeqxfjT/JvNNBERJb5RBQ6zHFynIW
+# IgnffEx1P2PsIV/EIFFrb7GrhotPwtZFX50g/KEexcCPorF+CiaZ9eRpL5gdLfXZ
+# qbId5RsCAwEAAaOCATowggE2MA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFOzX
+# 44LScV1kTN8uZz/nupiuHA9PMB8GA1UdIwQYMBaAFEXroq/0ksuCMS1Ri6enIZ3z
+# bcgPMA4GA1UdDwEB/wQEAwIBhjB5BggrBgEFBQcBAQRtMGswJAYIKwYBBQUHMAGG
+# GGh0dHA6Ly9vY3NwLmRpZ2ljZXJ0LmNvbTBDBggrBgEFBQcwAoY3aHR0cDovL2Nh
+# Y2VydHMuZGlnaWNlcnQuY29tL0RpZ2lDZXJ0QXNzdXJlZElEUm9vdENBLmNydDBF
+# BgNVHR8EPjA8MDqgOKA2hjRodHRwOi8vY3JsMy5kaWdpY2VydC5jb20vRGlnaUNl
+# cnRBc3N1cmVkSURSb290Q0EuY3JsMBEGA1UdIAQKMAgwBgYEVR0gADANBgkqhkiG
+# 9w0BAQwFAAOCAQEAcKC/Q1xV5zhfoKN0Gz22Ftf3v1cHvZqsoYcs7IVeqRq7IviH
+# GmlUIu2kiHdtvRoU9BNKei8ttzjv9P+Aufih9/Jy3iS8UgPITtAq3votVs/59Pes
+# MHqai7Je1M/RQ0SbQyHrlnKhSLSZy51PpwYDE3cnRNTnf+hZqPC/Lwum6fI0POz3
+# A8eHqNJMQBk1RmppVLC4oVaO7KTVPeix3P0c2PR3WlxUjG/voVA9/HYJaISfb8rb
+# II01YBwCA8sgsKxYoA5AY8WYIsGyWfVVa88nq2x2zm8jLfR+cWojayL/ErhULSd+
+# 2DrZ8LaHlv1b0VysGMNNn3O3AamfV6peKOK5lDCCBrQwggScoAMCAQICEA3HrFcF
+# /yGZLkBDIgw6SYYwDQYJKoZIhvcNAQELBQAwYjELMAkGA1UEBhMCVVMxFTATBgNV
+# BAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRpZ2ljZXJ0LmNvbTEhMB8G
+# A1UEAxMYRGlnaUNlcnQgVHJ1c3RlZCBSb290IEc0MB4XDTI1MDUwNzAwMDAwMFoX
+# DTM4MDExNDIzNTk1OVowaTELMAkGA1UEBhMCVVMxFzAVBgNVBAoTDkRpZ2lDZXJ0
+# LCBJbmMuMUEwPwYDVQQDEzhEaWdpQ2VydCBUcnVzdGVkIEc0IFRpbWVTdGFtcGlu
+# ZyBSU0E0MDk2IFNIQTI1NiAyMDI1IENBMTCCAiIwDQYJKoZIhvcNAQEBBQADggIP
+# ADCCAgoCggIBALR4MdMKmEFyvjxGwBysddujRmh0tFEXnU2tjQ2UtZmWgyxU7UNq
+# EY81FzJsQqr5G7A6c+Gh/qm8Xi4aPCOo2N8S9SLrC6Kbltqn7SWCWgzbNfiR+2fk
+# HUiljNOqnIVD/gG3SYDEAd4dg2dDGpeZGKe+42DFUF0mR/vtLa4+gKPsYfwEu7EE
+# bkC9+0F2w4QJLVSTEG8yAR2CQWIM1iI5PHg62IVwxKSpO0XaF9DPfNBKS7Zazch8
+# NF5vp7eaZ2CVNxpqumzTCNSOxm+SAWSuIr21Qomb+zzQWKhxKTVVgtmUPAW35xUU
+# FREmDrMxSNlr/NsJyUXzdtFUUt4aS4CEeIY8y9IaaGBpPNXKFifinT7zL2gdFpBP
+# 9qh8SdLnEut/GcalNeJQ55IuwnKCgs+nrpuQNfVmUB5KlCX3ZA4x5HHKS+rqBvKW
+# xdCyQEEGcbLe1b8Aw4wJkhU1JrPsFfxW1gaou30yZ46t4Y9F20HHfIY4/6vHespY
+# MQmUiote8ladjS/nJ0+k6MvqzfpzPDOy5y6gqztiT96Fv/9bH7mQyogxG9QEPHrP
+# V6/7umw052AkyiLA6tQbZl1KhBtTasySkuJDpsZGKdlsjg4u70EwgWbVRSX1Wd4+
+# zoFpp4Ra+MlKM2baoD6x0VR4RjSpWM8o5a6D8bpfm4CLKczsG7ZrIGNTAgMBAAGj
+# ggFdMIIBWTASBgNVHRMBAf8ECDAGAQH/AgEAMB0GA1UdDgQWBBTvb1NK6eQGfHrK
+# 4pBW9i/USezLTjAfBgNVHSMEGDAWgBTs1+OC0nFdZEzfLmc/57qYrhwPTzAOBgNV
+# HQ8BAf8EBAMCAYYwEwYDVR0lBAwwCgYIKwYBBQUHAwgwdwYIKwYBBQUHAQEEazBp
+# MCQGCCsGAQUFBzABhhhodHRwOi8vb2NzcC5kaWdpY2VydC5jb20wQQYIKwYBBQUH
+# MAKGNWh0dHA6Ly9jYWNlcnRzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydFRydXN0ZWRS
+# b290RzQuY3J0MEMGA1UdHwQ8MDowOKA2oDSGMmh0dHA6Ly9jcmwzLmRpZ2ljZXJ0
+# LmNvbS9EaWdpQ2VydFRydXN0ZWRSb290RzQuY3JsMCAGA1UdIAQZMBcwCAYGZ4EM
+# AQQCMAsGCWCGSAGG/WwHATANBgkqhkiG9w0BAQsFAAOCAgEAF877FoAc/gc9EXZx
+# ML2+C8i1NKZ/zdCHxYgaMH9Pw5tcBnPw6O6FTGNpoV2V4wzSUGvI9NAzaoQk97fr
+# PBtIj+ZLzdp+yXdhOP4hCFATuNT+ReOPK0mCefSG+tXqGpYZ3essBS3q8nL2UwM+
+# NMvEuBd/2vmdYxDCvwzJv2sRUoKEfJ+nN57mQfQXwcAEGCvRR2qKtntujB71WPYA
+# gwPyWLKu6RnaID/B0ba2H3LUiwDRAXx1Neq9ydOal95CHfmTnM4I+ZI2rVQfjXQA
+# 1WSjjf4J2a7jLzWGNqNX+DF0SQzHU0pTi4dBwp9nEC8EAqoxW6q17r0z0noDjs6+
+# BFo+z7bKSBwZXTRNivYuve3L2oiKNqetRHdqfMTCW/NmKLJ9M+MtucVGyOxiDf06
+# VXxyKkOirv6o02OoXN4bFzK0vlNMsvhlqgF2puE6FndlENSmE+9JGYxOGLS/D284
+# NHNboDGcmWXfwXRy4kbu4QFhOm0xJuF2EZAOk5eCkhSxZON3rGlHqhpB/8MluDez
+# ooIs8CVnrpHMiD2wL40mm53+/j7tFaxYKIqL0Q4ssd8xHZnIn/7GELH3IdvG2XlM
+# 9q7WP/UwgOkw/HQtyRN62JK4S1C8uw3PdBunvAZapsiI5YKdvlarEvf8EA+8hcpS
+# M9LHJmyrxaFtoza2zNaQ9k+5t1wwggbtMIIE1aADAgECAhAIT9wzT35FTtvDD4/5
+# khg1MA0GCSqGSIb3DQEBCwUAMGkxCzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdp
+# Q2VydCwgSW5jLjFBMD8GA1UEAxM4RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3Rh
+# bXBpbmcgUlNBNDA5NiBTSEEyNTYgMjAyNSBDQTEwHhcNMjYwODA1MDAwMDAwWhcN
+# MzcxMTA0MjM1OTU5WjBjMQswCQYDVQQGEwJVUzEXMBUGA1UEChMORGlnaUNlcnQs
+# IEluYy4xOzA5BgNVBAMTMkRpZ2lDZXJ0IFNIQTI1NiBSU0E0MDk2IFRpbWVzdGFt
+# cCBSZXNwb25kZXIgMjAyNiAxMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKC
+# AgEAtnum8sn+zUr41JtMZbP9OMYw+HwJDpG5xkIu/lqcfNYmMX81YmsUiHLbh9yk
+# peWBGKTLhYBrAN9Tdg/QEzG32XcObmgIblnr0CoQ3WSAeDZ6nH6X6VkFyYkJw3QB
+# JREwvm4UhLzSxmwPA7cFKRTEOMsmEEj6qJk/dqLEAL+oQYuOwE2UuiX1Vnul8YRe
+# IyWd4kgLn9gq6LNXM0UplkR6jL/QHxmb6fMoGBJYbnaUI7XD6cKDpekK2SVMld4i
+# DbzeHDtOaaxldH5IxuNusQ69nd8/ZXEiB5Hbxj3RlK13cX1W4DlFXKdv/CEhM8Cj
+# 1vvlmvhNroyPdRGbbpBlgyf8Wdu5N6ByhFwURn0U6ozlPoxN22v+fviUhP+6DR54
+# 7OZnpBMWDfei1f5sVGwiiW/KQTWOK97g+4RJpPzPNV4VYMAwO2jM2Aty2QYPVmOQ
+# TJm0msuXnJrSbl2gf9JylpkJlWXqk1Q4LJsxz+TELoQCZIljbgvTJgoPU2R12ydv
+# 8i1UqL/adelA0y7U9Pmmtbze9Xx3rtajC5SzQd1jgfwAwsa90v9YcSPdmeoyoBBA
+# /27cCL237l5DTYYPDLQ4ON3OLTGWnvRb6jDrf/T75gMRfUzSLCBQfBusm9+mSWRl
+# C/Df6S/e9Q8i13CuhzOT2Jx+V/nlbXM4QoBwlUAhelwwJT0CAwEAAaOCAZUwggGR
+# MAwGA1UdEwEB/wQCMAAwHQYDVR0OBBYEFBTJY4owLtRK+26U8+bjQH717M3iMB8G
+# A1UdIwQYMBaAFO9vU0rp5AZ8esrikFb2L9RJ7MtOMA4GA1UdDwEB/wQEAwIHgDAW
+# BgNVHSUBAf8EDDAKBggrBgEFBQcDCDCBlQYIKwYBBQUHAQEEgYgwgYUwJAYIKwYB
+# BQUHMAGGGGh0dHA6Ly9vY3NwLmRpZ2ljZXJ0LmNvbTBdBggrBgEFBQcwAoZRaHR0
+# cDovL2NhY2VydHMuZGlnaWNlcnQuY29tL0RpZ2lDZXJ0VHJ1c3RlZEc0VGltZVN0
+# YW1waW5nUlNBNDA5NlNIQTI1NjIwMjVDQTEuY3J0MF8GA1UdHwRYMFYwVKBSoFCG
+# Tmh0dHA6Ly9jcmwzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydFRydXN0ZWRHNFRpbWVT
+# dGFtcGluZ1JTQTQwOTZTSEEyNTYyMDI1Q0ExLmNybDAgBgNVHSAEGTAXMAgGBmeB
+# DAEEAjALBglghkgBhv1sBwEwDQYJKoZIhvcNAQELBQADggIBAI3FOmEenVIK35ms
+# CYB+fShAsWvSYvLBItoNdAgQ2jIqrGsVsluXMJU/+mRebBc52s6lbKAvOVPXaizm
+# KkMLLflEEKDZQx4CkS2t8aHPjkXha3hYZ010htFa3dhNgmalH5vuWvh3tTCf4frT
+# S7gPtGc4Z/xaPhQ2AB1mR8eEe/WbH0RWHvVIl6VwQ3+g5FKNfN2N/DWJkf13w2H+
+# 2GfqEfbd35Ww8CvoYBjLNIDTadcPWdgsjsiOaK/7EsKJgLjUNIVgvcaFOLLQ/Glr
+# A+0ZHJoFUbOr5SJN8zykPspXIXlpDJY/gqFUZRROeab9GVgmhbdOJcD/63RhxPah
+# FUGbckRONqMe6DYAv6/mOG0pWd3cPStsdcS7buj5DyniwRY8yooMH6ptx5vpP/pZ
+# zBPBeZD2U4IsthyxB5Jaa8qrOkB5z160TXiM5ADMspZ0TfD9MJoq0tFpFPssKRFh
+# WeEDYPvcUuN7U7lvcdHl4ezQ3NT/7Ffs1sR1yh/LRbdZ3B3Vc6q2WmD8mDC0p9kz
+# l2o73iVtS946IkEj7FkRsZGww1teYxERROC745xrtjvcw9ZyyUjHZWGRIpJeMNsP
+# quCDf0fkyHtB+J4AiNZqCQk23rxh+KbpyMTNVKItJ5l92Svl20U9NbqMBOVYl1h5
+# 4NEYLJq1/xHWFKPNK903zJZA9P2DMYIFvjCCBboCAQEwYjBOMR4wHAYDVQQDDBV3
+# b3JrcGxhY2VjbG91ZGh1Yi5jb20xLDAqBgkqhkiG9w0BCQEWHWNvbnRhY3RAd29y
+# a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
+# AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
+# CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
+# hvcNAQkEMSIEIBSQ/4bWwLtftn2rJKcVcKXm5r8JyiaxamSJldLxRkfTMA0GCSqG
+# SIb3DQEBAQUABIIBgKd8FjS+UVe0nTc6zbD4RiRvi3nDi3iNLZ0Jt2OA+Ej8CPTU
+# ygqm7JvbYwJtR5+Ju+/fKELlgxMiL1pUsaH/FC3reTcs/mbu6JZeevuX3Fu8TgWW
+# Ol/M1kojgomKtXLCsH+Fs0aqM/z6lvC8viinnSqqvO7IXzDctBl6WfzPE8CEP0as
+# Oowf7A3Kd8G+UrGQhcfVoLAFBuN6Wisi6ojBj0/ghBIRT7ZBseLXX1Qi10I2NM1X
+# ZO3CYMCbhyBeIYc656AKJYQHR0rUnz/sZU82NaLfj/jZziAgKD8n/nB/HxFH2JwH
+# nWrJc1q1Y4rA5oQqhGXNvd0MQqaQ2LZIRh9rlyky3CWFih9GyjSkI/oXBi5VIHMC
+# Q6SS4tFDSDZsR7dMVUzJ+ZZhkjDcF+wRfJAqe/eelKLmGJjBukbSg6DHIIOlJtyE
+# UOrqjQU44B3S38Tq78Op31iyo28HJodorVfIADq6j9JRF+aMhiNJMjEe8N6XaVwR
+# YXCpKqfARxNXEKpa/6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
+# RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
+# MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQyMDQ4
+# NThaMC8GCSqGSIb3DQEJBDEiBCA5KclYvp/G2tm/NqtqvKIu0xKo40wo8F8yyTIk
+# 9jgWfjANBgkqhkiG9w0BAQEFAASCAgBPrqCwVKf58zz+IZf4/8ToyrskHbsDXZa9
+# uJdb+D/bl1F9btawcx19/1aNK8HCFhtgAivq09YreSIhkbcGohkyUvxpZsFZdwvd
+# AN2MeC2EOSVjKFpQ7Z/f5M0bGJL86UpcBS9RuqoDEgOBA9qCQpeXE3Ps/Jb4YSxS
+# TMxpyNPs5AvtSS/H209FMfLRoZRR5fo8jqCm2F4xc+iCBpjoKet3vsnuJqi2Rzc5
+# 9IXolsJ4DDg0KJjSzojoGeNcDrP3GZutdW8Bz+GIY3Dk73G0qXMua1Swc753L4FL
+# pu3tK8Nz+g3dTh1SHXSgYBEAmcIUEazubteZg/PXpow/1WoYMdx0QezmITMRX0BE
+# NZN7NEw43LI9ENbAPX2/4igj5mTlNSD4MBsPl0joJdXB2Fyrv8Sz3zgve7/0jjSQ
+# tNDzWLWQ/tn4y1APpYr3DSID5kuEJPdihPzK2kNw8CkELGLoaDn0QPAe5jNTHj0D
+# rCuMyhJQ1HmsNBVFIdkCUzdfEYMxNbn7VuQ7AXJY7Wt/epkTbzCsyw+clzK8CsWm
+# 7GCedniPQS/X2S6UaPP2nza/pqAu72pvztOdyV/tim1l9eEmUZdOgUoqSy/flT/X
+# s0ytXUAdqBpug1poARzhVT6jR2ShDFQdXMEpnfa6gdZQiLhosXWsNVtykhLhSVqg
+# Crn7hkl7Fg==
+# SIG # End signature block

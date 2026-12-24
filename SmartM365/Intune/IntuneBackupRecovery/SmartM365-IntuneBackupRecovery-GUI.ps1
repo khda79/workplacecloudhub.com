@@ -22,9 +22,11 @@
     as the buttons. Exit code 0 when no error was logged.
     -CaptureFolder (with -Demo -SmokeTest) saves a PNG of the window after the main steps of the
     scenario, and the demonstration comparison and restore reports, into that folder.
+    -CaptureWidth, -CaptureHeight and -CaptureScale choose the window size and the scale (percent)
+    of these pictures.
 
 .VERSION
-    0.3.0
+    0.4.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -42,7 +44,10 @@ param(
     [switch]$Demo,
     [switch]$ValidateOnly,
     [switch]$SmokeTest,
-    [string]$CaptureFolder = ''
+    [string]$CaptureFolder = '',
+    [int]$CaptureWidth = 0,
+    [int]$CaptureHeight = 0,
+    [ValidateRange(100, 300)][int]$CaptureScale = 100
 )
 
 Set-StrictMode -Version Latest
@@ -64,13 +69,24 @@ if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState(
     if ($ConfigPath) { $arguments += ' -ConfigPath ' + (& $quote $ConfigPath) }
     if ($Demo) { $arguments += ' -Demo' }
     if ($SmokeTest) { $arguments += ' -SmokeTest' }
-    if ($CaptureFolder) { $arguments += ' -CaptureFolder ' + (& $quote $CaptureFolder) }
+    if ($CaptureFolder) { $arguments += ' -CaptureFolder ' + (& $quote $CaptureFolder) + (' -CaptureWidth {0} -CaptureHeight {1} -CaptureScale {2}' -f $CaptureWidth, $CaptureHeight, $CaptureScale) }
     $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -PassThru -Wait:$SmokeTest
     if ($SmokeTest) { exit $process.ExitCode }
     return
 }
 
 foreach ($moduleFile in $script:ModuleFiles) { Import-Module (Join-Path $script:AppRoot $moduleFile) -Force }
+
+# Shared look and masking of the windows. Without them no window can be built: say it clearly.
+foreach ($sharedFile in @('SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')) {
+    try { . (Join-Path $script:AppRoot $sharedFile) }
+    catch {
+        $message = "The file '{0}' is missing or damaged. Copy the complete application folder again.`n`n{1}" -f $sharedFile, $_.Exception.Message
+        if (-not $ValidateOnly -and -not $SmokeTest) { Add-Type -AssemblyName PresentationFramework; [void][Windows.MessageBox]::Show($message, 'Smart Intune Backup & Recovery', 'OK', 'Error') }
+        Write-Error $message -ErrorAction Continue
+        exit 1
+    }
+}
 
 $script:Tool = Get-IbrToolInfo
 $script:LogQueue = [Collections.Concurrent.ConcurrentQueue[string]]::new()
@@ -82,7 +98,6 @@ $script:State = @{
     Job          = $null
     Connection   = $null
     Profile      = $null
-    Splash       = $null
     Backups      = @()
     SourcePath   = ''
     SourceRows   = @()
@@ -98,6 +113,7 @@ $script:State = @{
     ErrorCount   = 0
     Smoke        = $null
     DemoRoot     = ''
+    SearchTimer  = $null
 }
 
 #region Helpers
@@ -121,8 +137,8 @@ function Show-IbrGuiMessage {
     }
     $owner = $script:Ui['Window']
     $title = $script:Tool.ToolName
-    if ($owner) { return [string][Windows.MessageBox]::Show($owner, $Text, $title, $Buttons, $Icon) }
-    return [string][Windows.MessageBox]::Show($Text, $title, $Buttons, $Icon)
+    if ($owner -and $owner.IsLoaded) { return (Show-IbrGuiMessageWindow -Text $Text -Title $title -Icon $Icon -Buttons $Buttons -Owner $owner) }
+    return (Show-IbrGuiMessageWindow -Text $Text -Title $title -Icon $Icon -Buttons $Buttons)
 }
 
 function Set-IbrGuiStatus { param([string]$Text) $script:Ui.StatusText.Text = $Text }
@@ -130,11 +146,48 @@ function Set-IbrGuiStatus { param([string]$Text) $script:Ui.StatusText.Text = $T
 function Update-IbrGuiLogPanel {
     $line = $null
     $added = $false
+    $failed = $false
     while ($script:LogQueue.TryDequeue([ref]$line)) {
         $script:Ui.LogTextBox.AppendText($line + [Environment]::NewLine)
         $added = $true
+        if ($line -like '*`[ERROR`]*') { $failed = $true }
     }
     if ($added) { $script:Ui.LogTextBox.ScrollToEnd() }
+    # The log is folded by default; an error opens it.
+    if ($failed) { Set-IbrGuiLogVisible $true }
+}
+
+function Set-IbrGuiLogVisible {
+    param([bool]$Visible)
+    $script:Ui.LogTextBox.Visibility = $(if ($Visible) { 'Visible' } else { 'Collapsed' })
+    $script:Ui.ToggleLogButton.Content = $(if ($Visible) { 'Hide log' } else { 'Show log' })
+    if ($Visible) { $script:Ui.LogTextBox.ScrollToEnd() }
+}
+
+function Update-IbrGuiConnectionLayout {
+    <#
+    .SYNOPSIS
+        Narrow window: the connection buttons go under the tenant name and id, which stay readable.
+    #>
+    $narrow = $script:Ui.Window.ActualWidth -lt 1060
+    $panel = $script:Ui.ConnectionPanel
+    [Windows.Controls.Grid]::SetRow($panel, $(if ($narrow) { 1 } else { 0 }))
+    [Windows.Controls.Grid]::SetColumn($panel, $(if ($narrow) { 0 } else { 2 }))
+    [Windows.Controls.Grid]::SetColumnSpan($panel, $(if ($narrow) { 3 } else { 1 }))
+    $panel.Margin = $(if ($narrow) { '0,6,0,0' } else { '0' })
+}
+
+function Update-IbrGuiConfirmState {
+    <#
+    .SYNOPSIS
+        Display help only: shows a typed tenant id that differs from the connected tenant in the
+        error state. The checks that allow a write stay in the confirmation functions.
+    #>
+    $expected = if ($null -ne $script:State.Connection) { [string]$script:State.Connection.TenantId } else { '' }
+    foreach ($name in 'ConfirmTenantBox', 'ResumeConfirmTenantBox', 'RollbackConfirmTenantBox') {
+        $typed = ([string]$script:Ui[$name].Text).Trim()
+        Set-IbrGuiFieldError -Control $script:Ui[$name] -Message $(if ($typed -and $typed -ne $expected) { 'This is not the id of the connected tenant.' } else { '' })
+    }
 }
 
 function Get-IbrGuiInnermostException {
@@ -597,31 +650,8 @@ function Read-IbrGuiArchiveProtection {
     $header = Read-IbrArchiveHeader -Path $Path
     if ([string]$header.protection.kind -ne 'Password') { return $null }
     if ($SmokeTest -and $null -ne $script:State.SmokePassword) { return [pscustomobject]@{ Kind = 'Password'; Password = $script:State.SmokePassword; Iterations = 0 } }
-    $dialog = [Windows.Window]::new()
-    $dialog.Title = 'Encrypted backup'
-    $dialog.SizeToContent = 'WidthAndHeight'
-    $dialog.WindowStartupLocation = 'CenterOwner'
-    $dialog.ResizeMode = 'NoResize'
-    $dialog.Owner = $script:Ui.Window
-    $panel = [Windows.Controls.StackPanel]::new()
-    $panel.Margin = '16'
-    $label = [Windows.Controls.TextBlock]::new()
-    $label.Text = ('Password of {0}' -f (Split-Path -Path $Path -Leaf))
-    $label.Margin = '0,0,0,8'
-    $box = [Windows.Controls.PasswordBox]::new()
-    $box.Width = 320
-    $box.Padding = '4'
-    $buttons = [Windows.Controls.StackPanel]::new()
-    $buttons.Orientation = 'Horizontal'
-    $buttons.HorizontalAlignment = 'Right'
-    $buttons.Margin = '0,12,0,0'
-    $ok = [Windows.Controls.Button]::new(); $ok.Content = 'Open'; $ok.IsDefault = $true; $ok.Width = 80; $ok.Margin = '0,0,8,0'
-    $cancel = [Windows.Controls.Button]::new(); $cancel.Content = 'Cancel'; $cancel.IsCancel = $true; $cancel.Width = 80
-    $ok.Add_Click({ $dialog.DialogResult = $true }.GetNewClosure())
-    [void]$buttons.Children.Add($ok); [void]$buttons.Children.Add($cancel)
-    [void]$panel.Children.Add($label); [void]$panel.Children.Add($box); [void]$panel.Children.Add($buttons)
-    $dialog.Content = $panel
-    [void]$box.Focus()
+    $dialog = New-IbrGuiPasswordWindow -FileName (Split-Path -Path $Path -Leaf) -Owner $script:Ui.Window
+    $box = $dialog.FindName('PasswordInput')
     if (-not $dialog.ShowDialog()) { throw 'Opening the encrypted backup was canceled.' }
     return [pscustomobject]@{ Kind = 'Password'; Password = $box.SecurePassword.Copy(); Iterations = 0 }
 }
@@ -731,6 +761,7 @@ function Invoke-IbrGuiLoadBackup {
 }
 
 function Update-IbrGuiExplorerFilter {
+    if ($script:State.SearchTimer) { $script:State.SearchTimer.Stop() }
     $text = [string]$script:Ui.ExplorerSearchBox.Text
     $type = [string]$script:Ui.ExplorerTypeCombo.SelectedItem
     $rows = @($script:State.SourceRows | Where-Object {
@@ -742,6 +773,7 @@ function Update-IbrGuiExplorerFilter {
 
 function Show-IbrGuiExplorerDetail {
     $row = $script:Ui.ExplorerGrid.SelectedItem
+    $script:Ui.ContentWarningText.Visibility = 'Collapsed'
     if ($null -eq $row -or -not $script:State.SourcePath) { $script:Ui.ObjectDetailBox.Text = ''; return }
     $detail = $script:State.SourceItems[[string]$row.Key]
     if ($null -eq $detail -or $null -eq $detail.Envelope) { $script:Ui.ObjectDetailBox.Text = '(object file not readable)'; return }
@@ -753,7 +785,11 @@ function Show-IbrGuiExplorerDetail {
     foreach ($note in @(Get-IbrObjectPropertyOrDefault $envelope.ibr 'secretsIncluded' @())) { if ($note) { [void]$text.AppendLine('Secret value in the encrypted backup (not shown): ' + $note) } }
     foreach ($reference in @($envelope.ibr.references)) { [void]$text.AppendLine(('Reference: {0} {1} at {2}' -f $reference.kind, $reference.id, $reference.path)) }
     [void]$text.AppendLine()
-    [void]$text.AppendLine((ConvertTo-IbrJson -InputObject $envelope.object))
+    # Display only: the opened backup keeps its values, the text shown never has a secret one.
+    $showContent = [bool]$script:Ui.ShowContentCheck.IsChecked
+    $display = Get-IbrGuiDisplayObject -Envelope $envelope -ShowContent:$showContent
+    if ($showContent) { $script:Ui.ContentWarningText.Visibility = 'Visible' }
+    [void]$text.AppendLine((ConvertTo-IbrJson -InputObject $display.Object))
     if ($null -ne $detail.Assignments) {
         [void]$text.AppendLine()
         [void]$text.AppendLine('Assignments:')
@@ -1490,134 +1526,80 @@ function Invoke-IbrGuiResume {
 $script:Xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Smart Intune Backup &amp; Recovery" Width="1360" Height="900" MinWidth="1100" MinHeight="700"
-        WindowStartupLocation="CenterScreen" Background="#F4F7FB" FontFamily="Segoe UI" FontSize="13">
+        Title="Smart Intune Backup &amp; Recovery" Width="1360" Height="900" MinWidth="880" MinHeight="540"
+        WindowStartupLocation="CenterScreen" Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
     <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="12,5"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
-            <Setter Property="MinWidth" Value="84"/>
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#B9C7D8"/>
-            <Setter Property="Foreground" Value="#18324A"/>
-        </Style>
-        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#0F6CBD"/>
-            <Setter Property="BorderBrush" Value="#0F6CBD"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#C42B1C"/>
-            <Setter Property="BorderBrush" Value="#C42B1C"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="5,3"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="Padding" Value="5,3"/>
-        </Style>
-        <Style TargetType="CheckBox">
-            <Setter Property="Margin" Value="0,4,16,4"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-        <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="Margin" Value="0,0,8,0"/>
-            <Setter Property="Foreground" Value="#3D5A73"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-        <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#0F2A44"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-        </Style>
-        <Style x:Key="Hint" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#5A7389"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-        </Style>
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#DCE4EE"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="14"/>
-            <Setter Property="Margin" Value="0,0,0,10"/>
-        </Style>
-        <Style TargetType="DataGrid">
-            <Setter Property="AutoGenerateColumns" Value="False"/>
-            <Setter Property="CanUserAddRows" Value="False"/>
-            <Setter Property="CanUserDeleteRows" Value="False"/>
-            <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#E3EAF2"/>
-            <Setter Property="BorderBrush" Value="#DCE4EE"/>
-            <Setter Property="RowHeight" Value="24"/>
-            <Setter Property="SelectionMode" Value="Single"/>
-        </Style>
+        <!--IBR-THEME-->
     </Window.Resources>
-    <DockPanel>
-        <Border DockPanel.Dock="Top" Background="#0F2A44" Padding="16,10">
+    <DockPanel Background="{StaticResource Ibr.Page}">
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="12,12,12,8" Padding="14,8">
+            <DockPanel>
+                <Border DockPanel.Dock="Right" Background="{StaticResource Ibr.SurfaceAlt}" BorderBrush="{StaticResource Ibr.Border}" BorderThickness="1" CornerRadius="8" Padding="10,4" VerticalAlignment="Center">
+                    <Image x:Name="HeaderLogo" Height="44" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Open WorkplaceCloudHub.com" Cursor="Hand"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <WrapPanel>
+                        <Border Style="{StaticResource Pill}" Margin="0,0,10,0"><TextBlock Text="Backup and restore"/></Border>
+                        <TextBlock x:Name="AppTitleText" Text="Smart Intune Backup &amp; Recovery" Style="{StaticResource AppTitle}" FontSize="20"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="AppSubtitleText" Text="Back up, explore, restore and roll back the Intune configuration" Foreground="{StaticResource Ibr.Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local" DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="12,0,12,8" Padding="14,8">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image x:Name="HeaderLogo" Height="34" Margin="0,0,14,0" ToolTip="Open WorkplaceCloudHub.com" Cursor="Hand"/>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="AppTitleText" Text="Smart Intune Backup &amp; Recovery" Foreground="#FFFFFF" FontSize="18" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="AppSubtitleText" Text="Back up, explore, restore and roll back the Intune configuration" Foreground="#B9D3EC" FontSize="12"/>
-                    </StackPanel>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Tenant" Foreground="#B9D3EC" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="TenantCombo" Width="170" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                    <CheckBox x:Name="RequestWriteCheck" Content="Write permissions" Foreground="#FFFFFF" ToolTip="Sign in with the ReadWrite permissions needed to restore and roll back (delegated profiles only)."/>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Border x:Name="EnvironmentBadge" CornerRadius="11" Padding="12,3" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed" Background="#107C10">
+                    <TextBlock x:Name="EnvironmentText" Text="Test" Foreground="#FFFFFF" FontWeight="SemiBold"/>
+                </Border>
+                <TextBlock x:Name="ConnectionStatusText" Grid.Column="1" Text="Not connected" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <StackPanel x:Name="ConnectionPanel" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Tenant" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="TenantCombo" Width="170" Margin="0,0,12,0" AutomationProperties.Name="Tenant"/>
+                    <CheckBox x:Name="RequestWriteCheck" Content="Write permissions" ToolTip="Sign in with the ReadWrite permissions needed to restore and roll back (delegated profiles only)."/>
                     <Button x:Name="ConnectButton" Content="Connect" Style="{StaticResource PrimaryButton}"/>
-                    <Button x:Name="DisconnectButton" Content="Disconnect"/>
-                    <Border Background="#1D3F61" CornerRadius="10" Padding="10,3" Margin="4,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="ConnectionStatusText" Text="Not connected" Foreground="#FFFFFF"/>
-                    </Border>
-                    <Border x:Name="EnvironmentBadge" CornerRadius="10" Padding="10,3" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Background="#107C10">
-                        <TextBlock x:Name="EnvironmentText" Text="Test" Foreground="#FFFFFF" FontWeight="SemiBold"/>
-                    </Border>
+                    <Button x:Name="DisconnectButton" Content="Disconnect" Margin="0"/>
                 </StackPanel>
             </Grid>
         </Border>
-        <Border x:Name="DemoBanner" DockPanel.Dock="Top" Background="#E8F1FB" BorderBrush="#0F6CBD" BorderThickness="0,0,0,1" Padding="16,6" Visibility="Collapsed">
-            <TextBlock TextWrapping="Wrap" Foreground="#0F2A44" Text="Demonstration mode: two simulated tenants (Demo-Contoso and Demo-Fabrikam) built from fictional data. No request leaves this computer."/>
+        <Border x:Name="DemoBanner" DockPanel.Dock="Top" Background="{StaticResource Ibr.AccentSoft}" BorderBrush="{StaticResource Ibr.AccentSoftBorder}" BorderThickness="1" CornerRadius="8" Margin="12,0,12,8" Padding="14,6" Visibility="Collapsed">
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Ibr.AccentText}" Text="Demonstration mode: two simulated tenants (Demo-Contoso and Demo-Fabrikam) built from fictional data. No request leaves this computer."/>
         </Border>
-        <Border x:Name="SignInBanner" DockPanel.Dock="Top" Background="#FFF4CE" BorderBrush="#E0B000" BorderThickness="0,0,0,1" Padding="16,8" Visibility="Collapsed">
-            <TextBlock x:Name="SignInBannerText" TextWrapping="Wrap" Foreground="#5C4300" FontWeight="SemiBold" Text="Sign-in window opened."/>
+        <Border x:Name="SignInBanner" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local" DockPanel.Dock="Top" Background="{StaticResource Ibr.WarningSoft}" BorderBrush="{StaticResource Ibr.WarningText}" BorderThickness="1" CornerRadius="8" Margin="12,0,12,8" Padding="14,8" Visibility="Collapsed">
+            <TextBlock x:Name="SignInBannerText" TextWrapping="Wrap" Foreground="{StaticResource Ibr.WarningText}" FontWeight="SemiBold" Text="Sign-in window opened."/>
         </Border>
-        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#DCE4EE" BorderThickness="0,1,0,0" Padding="12,8">
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="12,0,12,12" Padding="14,8">
             <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <DockPanel DockPanel.Dock="Top">
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <Button x:Name="ToggleLogButton" Content="Show log"/>
                         <Button x:Name="ExportLogButton" Content="Export log..."/>
                         <Button x:Name="OpenLogFolderButton" Content="Log folder"/>
-                        <Button x:Name="ClearLogButton" Content="Clear" Margin="0"/>
+                        <Button x:Name="ClearLogButton" Content="Clear log" Margin="0"/>
                     </StackPanel>
-                    <ProgressBar x:Name="OperationProgress" Width="160" Height="14" Margin="0,0,10,0" Visibility="Hidden"/>
-                    <TextBlock x:Name="StatusText" Text="Ready" VerticalAlignment="Center" Foreground="#3D5A73"/>
+                    <ProgressBar x:Name="OperationProgress" DockPanel.Dock="Right" Width="140" Margin="10,0,14,0" VerticalAlignment="Center" Visibility="Hidden"/>
+                    <TextBlock x:Name="StatusText" Text="Ready" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Ibr.Muted}"/>
                 </DockPanel>
-                <TextBox x:Name="LogTextBox" Height="130" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top"/>
+                <TextBox x:Name="LogTextBox" Height="130" Margin="0,8,0,0" Visibility="Collapsed" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" AutomationProperties.Name="Log"/>
             </DockPanel>
         </Border>
-        <TabControl x:Name="MainTabs" Margin="12,10,12,8">
+        <TabControl x:Name="MainTabs" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local" Margin="12,0,12,8">
             <TabItem Header="Backup">
-                <Grid Margin="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <Grid MinHeight="380" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="3*"/>
                         <ColumnDefinition Width="2*"/>
                     </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+                    <Border Style="{StaticResource Card}" Margin="0,0,10,10">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Top" Text="Object types" Style="{StaticResource SectionTitle}"/>
                             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="Target is the support level the design aims for; Validated is what live tests proved. Types not validated on a real tenant are never written by a restore, except in validation mode on a Test tenant."/>
@@ -1629,34 +1611,45 @@ $script:Xaml = @'
                             </StackPanel>
                             <DataGrid x:Name="TypesGrid">
                                 <DataGrid.Columns>
-                                    <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="32"/>
+                                    <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="38" ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridCheckBoxEdit}"/>
                                     <DataGridTextColumn Header="#" Binding="{Binding MatrixId}" IsReadOnly="True" Width="36"/>
                                     <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" IsReadOnly="True" Width="120"/>
-                                    <DataGridTextColumn Header="Type" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Name}" IsReadOnly="True" Width="*" MinWidth="160"/>
                                     <DataGridTextColumn Header="Target" Binding="{Binding Target}" IsReadOnly="True" Width="90"/>
-                                    <DataGridTextColumn Header="Validated" Binding="{Binding Validated}" IsReadOnly="True" Width="80"/>
+                                    <DataGridTextColumn Header="Validated" Binding="{Binding Validated}" IsReadOnly="True" Width="88"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </DockPanel>
                     </Border>
-                    <StackPanel Grid.Column="1">
+                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Backup" Style="{StaticResource SectionTitle}"/>
                                 <TextBlock Style="{StaticResource Hint}" Text="Reads the selected types from the connected tenant (read only). Secret values hidden by Graph are not exported and are listed as missing secrets."/>
-                                <TextBlock Text="Encryption" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <ComboBox x:Name="EncryptionCombo" Width="130" Margin="0,0,10,0"/>
-                                    <CheckBox x:Name="IncludeSecretsCheck" Content="Include secrets" VerticalAlignment="Center"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <TextBlock Text="Intune service release" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                    <TextBox x:Name="IntuneReleaseBox" Width="60" MaxLength="4" ToolTip="Optional. Intune admin center, Tenant administration, Tenant status (for example 2611). Empty = Unknown. No Graph API returns it."/>
-                                </StackPanel>
-                                <StackPanel x:Name="PasswordPanel" Margin="0,0,0,6">
-                                    <TextBlock Style="{StaticResource Hint}" Text="Password (12 characters or more), typed twice. It is never stored: without it the backup cannot be opened."/>
-                                    <PasswordBox x:Name="BackupPasswordBox" Margin="0,0,0,4" Padding="4"/>
-                                    <PasswordBox x:Name="BackupPasswordConfirmBox" Padding="4"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <StackPanel Margin="0,0,16,4">
+                                        <TextBlock Text="Encryption" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <ComboBox x:Name="EncryptionCombo" Width="130" Margin="0,0,10,0" AutomationProperties.Name="Encryption"/>
+                                            <CheckBox x:Name="IncludeSecretsCheck" Content="Include secrets" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,4">
+                                        <TextBlock Text="Intune service release" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="IntuneReleaseBox" Width="80" HorizontalAlignment="Left" MaxLength="4" AutomationProperties.Name="Intune service release" ToolTip="Optional. Intune admin center, Tenant administration, Tenant status (for example 2611). Empty = Unknown. No Graph API returns it."/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <StackPanel x:Name="PasswordPanel" Margin="0,0,0,8">
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4" Text="Password (12 characters or more), typed twice. It is never stored: without it the backup cannot be opened."/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition/>
+                                        </Grid.ColumnDefinitions>
+                                        <PasswordBox x:Name="BackupPasswordBox" AutomationProperties.Name="Backup password" Margin="0,0,8,0"/>
+                                        <PasswordBox x:Name="BackupPasswordConfirmBox" AutomationProperties.Name="Confirm the backup password" Grid.Column="1"/>
+                                    </Grid>
                                 </StackPanel>
                                 <DockPanel x:Name="CertificatePanel" Margin="0,0,0,6">
                                     <TextBlock Text="Certificate thumbprint" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
@@ -1677,14 +1670,17 @@ $script:Xaml = @'
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Last backup" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock x:Name="BackupResultText" Text="No backup in this session." TextWrapping="Wrap" Foreground="#18324A"/>
+                                <TextBlock x:Name="BackupResultText" Text="No backup in this session." TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
+                    </ScrollViewer>
                 </Grid>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Backups">
-                <Grid Margin="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <Grid MinHeight="540" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="2*"/>
                         <RowDefinition Height="3*"/>
@@ -1699,8 +1695,8 @@ $script:Xaml = @'
                                     <Button x:Name="OpenCompareButton" Content="Open comparison" IsEnabled="False"/>
                                     <Button x:Name="LoadBackupButton" Content="Open" Style="{StaticResource PrimaryButton}" Margin="0"/>
                                 </StackPanel>
-                                <TextBlock Text="Backups" Style="{StaticResource SectionTitle}" Margin="0,0,12,0"/>
-                                <TextBlock x:Name="BackupsCountText" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0"/>
+                                <TextBlock Text="Backups" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBlock x:Name="BackupsCountText" Style="{StaticResource Hint}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0"/>
                             </DockPanel>
                             <DataGrid x:Name="BackupsGrid" IsReadOnly="True" SelectionMode="Extended">
                                 <DataGrid.Columns>
@@ -1709,12 +1705,12 @@ $script:Xaml = @'
                                     <DataGridTextColumn Header="Tenant id" Binding="{Binding TenantId}" Width="270"/>
                                     <DataGridTextColumn Header="Created (UTC)" Binding="{Binding CreatedUtc}" Width="150"/>
                                     <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="160"/>
-                                    <DataGridTextColumn Header="Objects" Binding="{Binding Objects}" Width="70"/>
-                                    <DataGridTextColumn Header="Types" Binding="{Binding Types}" Width="60"/>
-                                        <DataGridTextColumn Header="Intune release" Binding="{Binding IntuneRelease}" Width="95"/>
-                                    <DataGridCheckBoxColumn Header="Encrypted" Binding="{Binding Encrypted}" Width="70"/>
-                                    <DataGridCheckBoxColumn Header="Secrets" Binding="{Binding Secrets}" Width="60"/>
-                                    <DataGridTextColumn Header="Tool" Binding="{Binding ToolVersion}" Width="*"/>
+                                    <DataGridTextColumn Header="Objects" Binding="{Binding Objects}" Width="75"/>
+                                    <DataGridTextColumn Header="Types" Binding="{Binding Types}" Width="64"/>
+                                    <DataGridTextColumn Header="Intune release" Binding="{Binding IntuneRelease}" Width="115"/>
+                                    <DataGridCheckBoxColumn Header="Encrypted" Binding="{Binding Encrypted}" Width="90" ElementStyle="{StaticResource GridCheckBox}"/>
+                                    <DataGridCheckBoxColumn Header="Secrets" Binding="{Binding Secrets}" Width="75" ElementStyle="{StaticResource GridCheckBox}"/>
+                                    <DataGridTextColumn Header="Tool" Binding="{Binding ToolVersion}" Width="*" MinWidth="160"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </DockPanel>
@@ -1724,23 +1720,29 @@ $script:Xaml = @'
                             <ColumnDefinition Width="3*"/>
                             <ColumnDefinition Width="2*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+                        <Border Style="{StaticResource Card}" Margin="0,0,10,10">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" x:Name="SourceSummaryText" Text="Open a backup to explore its objects." Style="{StaticResource Hint}"/>
-                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*" MaxWidth="280"/>
+                                        <ColumnDefinition Width="*" MaxWidth="280"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
                                     <TextBlock Text="Search" Style="{StaticResource FieldLabel}"/>
-                                    <TextBox x:Name="ExplorerSearchBox" Width="220" Margin="0,0,10,0"/>
-                                    <ComboBox x:Name="ExplorerTypeCombo" Width="220" Margin="0,0,10,0"/>
-                                    <TextBlock x:Name="ExplorerCountText" Style="{StaticResource FieldLabel}"/>
-                                </StackPanel>
+                                    <TextBox Grid.Column="1" x:Name="ExplorerSearchBox" Margin="0,0,10,0" AutomationProperties.Name="Search objects"/>
+                                    <ComboBox Grid.Column="2" x:Name="ExplorerTypeCombo" Margin="0,0,10,0" AutomationProperties.Name="Object type"/>
+                                    <TextBlock Grid.Column="3" x:Name="ExplorerCountText" Style="{StaticResource FieldLabel}" Margin="0"/>
+                                </Grid>
                                 <DataGrid x:Name="ExplorerGrid" IsReadOnly="True">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="110"/>
                                         <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="170"/>
-                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
-                                        <DataGridTextColumn Header="Assign." Binding="{Binding Assignments}" Width="55"/>
-                                        <DataGridTextColumn Header="Refs" Binding="{Binding References}" Width="45"/>
-                                        <DataGridTextColumn Header="Notes" Binding="{Binding Warnings}" Width="50"/>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="160"/>
+                                        <DataGridTextColumn Header="Assign." Binding="{Binding Assignments}" Width="68"/>
+                                        <DataGridTextColumn Header="Refs" Binding="{Binding References}" Width="54"/>
+                                        <DataGridTextColumn Header="Notes" Binding="{Binding Warnings}" Width="62"/>
                                         <DataGridTextColumn Header="Problems" Binding="{Binding Problems}" Width="120"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
@@ -1748,15 +1750,21 @@ $script:Xaml = @'
                         </Border>
                         <Border Grid.Column="1" Style="{StaticResource Card}">
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="Object" Style="{StaticResource SectionTitle}"/>
+                                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <TextBlock Text="Object" Style="{StaticResource SectionTitle}" Margin="0,4,16,4"/>
+                                    <CheckBox x:Name="ShowContentCheck" Content="Show scripts and custom values" ToolTip="Scripts, OMA-URI values, app configuration values and command lines are hidden by default. Recognized secret values always stay hidden."/>
+                                </WrapPanel>
+                                <TextBlock x:Name="ContentWarningText" DockPanel.Dock="Top" Text="Check who can see your screen: scripts and custom values can contain passwords." Foreground="{StaticResource Ibr.WarningText}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
                                 <TextBox x:Name="ObjectDetailBox" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top"/>
                             </DockPanel>
                         </Border>
                     </Grid>
                 </Grid>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Restore">
-                <DockPanel Margin="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <DockPanel MinHeight="500" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                     <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -1774,13 +1782,13 @@ $script:Xaml = @'
                             </Grid.RowDefinitions>
                             <TextBlock Text="Backup" Style="{StaticResource FieldLabel}"/>
                             <TextBlock Grid.Column="1" Grid.ColumnSpan="3" x:Name="RestoreSourceText" Text="No backup opened (Backups tab)." VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Grid.Row="1" Text="Mode" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Row="1" Text="Mode" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
                             <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ModeCombo" Margin="0,6,20,0"/>
-                            <TextBlock Grid.Row="1" Grid.Column="2" Text="Assignments" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="Assignments" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
                             <ComboBox Grid.Row="1" Grid.Column="3" x:Name="AssignmentModeCombo" Margin="0,6,0,0"/>
-                            <TextBlock Grid.Row="2" Text="Copy suffix" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Row="2" Text="Copy suffix" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
                             <TextBox Grid.Row="2" Grid.Column="1" x:Name="CopySuffixBox" Margin="0,6,20,0"/>
-                            <TextBlock Grid.Row="2" Grid.Column="2" Text="Mapping file" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="Mapping file" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
                             <DockPanel Grid.Row="2" Grid.Column="3" Margin="0,6,0,0">
                                 <Button x:Name="BrowseMappingButton" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
                                 <Button x:Name="ClearMappingButton" Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="50"/>
@@ -1800,21 +1808,20 @@ $script:Xaml = @'
                                     <Button x:Name="BuildPlanButton" Content="Build plan" Style="{StaticResource PrimaryButton}"/>
                                     <Button x:Name="ExportMappingButton" Content="Save mapping file..."/>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                <WrapPanel HorizontalAlignment="Right">
                                     <TextBlock Text="Confirm target tenant id" Style="{StaticResource FieldLabel}"/>
-                                    <TextBox x:Name="ConfirmTenantBox" Width="290" Margin="0,0,10,0"/>
+                                    <TextBox x:Name="ConfirmTenantBox" Width="290" Margin="0,2,10,2" AutomationProperties.Name="Confirm target tenant id"/>
                                     <StackPanel x:Name="ProductionConfirmPanel" Orientation="Horizontal" Visibility="Collapsed">
-                                        <CheckBox x:Name="ProductionConfirmCheck" Content="I confirm a restore to this PRODUCTION tenant" Foreground="#C42B1C" FontWeight="SemiBold"/>
+                                        <CheckBox x:Name="ProductionConfirmCheck" Content="I confirm a restore to this PRODUCTION tenant" Foreground="{StaticResource Ibr.Danger}" FontWeight="SemiBold"/>
                                     </StackPanel>
-                                    <Button x:Name="RunRestoreButton" Content="Run restore" Style="{StaticResource DangerButton}" Margin="0"/>
-                                </StackPanel>
-                                <TextBlock/>
+                                    <Button x:Name="RunRestoreButton" Content="Run restore" Style="{StaticResource DangerButton}" Margin="0,2"/>
+                                </WrapPanel>
                             </DockPanel>
                         </Grid>
                     </Border>
                     <Border Style="{StaticResource Card}">
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" x:Name="PlanSummaryText" TextWrapping="Wrap" Foreground="#0F2A44" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock DockPanel.Dock="Top" x:Name="PlanSummaryText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,8"/>
                             <TabControl x:Name="RestoreTabs">
                                 <TabItem Header="Plan">
                                     <DataGrid x:Name="PlanGrid" IsReadOnly="True">
@@ -1824,8 +1831,8 @@ $script:Xaml = @'
                                             <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="180"/>
                                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="230"/>
                                             <DataGridTextColumn Header="Match" Binding="{Binding Match}" Width="110"/>
-                                            <DataGridTextColumn Header="Assign" Binding="{Binding Assign}" Width="50"/>
-                                            <DataGridTextColumn Header="Reasons and limitations" Binding="{Binding Notes}" Width="*"/>
+                                            <DataGridTextColumn Header="Assign" Binding="{Binding Assign}" Width="66"/>
+                                            <DataGridTextColumn Header="Reasons and limitations" Binding="{Binding Notes}" Width="*" MinWidth="160"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </TabItem>
@@ -1837,7 +1844,7 @@ $script:Xaml = @'
                                             <DataGridTextColumn Header="Status" Binding="{Binding status}" Width="100"/>
                                             <DataGridTextColumn Header="Target" Binding="{Binding targetName}" Width="220"/>
                                             <DataGridTextColumn Header="Method" Binding="{Binding method}" Width="130"/>
-                                            <DataGridTextColumn Header="Reason" Binding="{Binding reason}" Width="*"/>
+                                            <DataGridTextColumn Header="Reason" Binding="{Binding reason}" Width="*" MinWidth="160"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </TabItem>
@@ -1853,9 +1860,9 @@ $script:Xaml = @'
                                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="230"/>
                                                 <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="70"/>
                                                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="85"/>
-                                                <DataGridTextColumn Header="Validation" Binding="{Binding Validation}" Width="80"/>
+                                                <DataGridTextColumn Header="Validation" Binding="{Binding Validation}" Width="92"/>
                                                 <DataGridTextColumn Header="Operations" Binding="{Binding Operations}" Width="150"/>
-                                                <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" Width="*"/>
+                                                <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" Width="*" MinWidth="160"/>
                                             </DataGrid.Columns>
                                         </DataGrid>
                                     </DockPanel>
@@ -1864,9 +1871,11 @@ $script:Xaml = @'
                         </DockPanel>
                     </Border>
                 </DockPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Runs">
-                <Grid Margin="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <Grid MinHeight="540" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                     <Grid.RowDefinitions>
                         <RowDefinition>
                             <RowDefinition.Style>
@@ -1891,7 +1900,7 @@ $script:Xaml = @'
                                     <Button x:Name="PreviewResumeButton" Content="Preview resume" ToolTip="Reads only: shows what a resume of this run would still write."/>
                                     <Button x:Name="ResumeRunButton" Content="Resume" Margin="0"/>
                                 </StackPanel>
-                                <TextBlock Text="Restore runs" Style="{StaticResource SectionTitle}" Margin="0,0,12,0"/>
+                                <TextBlock Text="Restore runs" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <TextBlock x:Name="RunsCountText" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0"/>
                             </DockPanel>
                             <StackPanel x:Name="ResumePanel" DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="Collapsed">
@@ -1908,11 +1917,11 @@ $script:Xaml = @'
                                     <DataGridTextColumn Header="Target tenant" Binding="{Binding TargetTenantId}" Width="270"/>
                                     <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="130"/>
                                     <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="170"/>
-                                    <DataGridTextColumn Header="Succeeded" Binding="{Binding Succeeded}" Width="75"/>
-                                    <DataGridTextColumn Header="Failed" Binding="{Binding Failed}" Width="60"/>
-                                    <DataGridTextColumn Header="Verified" Binding="{Binding Verified}" Width="65"/>
-                                    <DataGridTextColumn Header="Partial" Binding="{Binding Partial}" Width="60"/>
-                                    <DataGridTextColumn Header="Backup" Binding="{Binding BackupPath}" Width="*"/>
+                                    <DataGridTextColumn Header="Succeeded" Binding="{Binding Succeeded}" Width="95"/>
+                                    <DataGridTextColumn Header="Failed" Binding="{Binding Failed}" Width="66"/>
+                                    <DataGridTextColumn Header="Verified" Binding="{Binding Verified}" Width="78"/>
+                                    <DataGridTextColumn Header="Partial" Binding="{Binding Partial}" Width="68"/>
+                                    <DataGridTextColumn Header="Backup" Binding="{Binding BackupPath}" Width="*" MinWidth="160"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </DockPanel>
@@ -1922,7 +1931,7 @@ $script:Xaml = @'
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <Button x:Name="RollbackButton" Content="Roll back selected" Style="{StaticResource DangerButton}" DockPanel.Dock="Right" Margin="0"/>
                                 <Button x:Name="PreviewRollbackButton" Content="Dry run of the rollback" DockPanel.Dock="Right" Margin="0,0,8,0"/>
-                                <TextBlock Text="Rollback" Style="{StaticResource SectionTitle}" Margin="0,0,12,0"/>
+                                <TextBlock Text="Rollback" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" Text="Newest operation first. Created objects are deleted (with the changes made to them by the run); updated objects and assignments are put back from their snapshots. Relationships are listed for a manual check. A dry run of the selection comes before the rollback."/>
                             </DockPanel>
                             <TextBlock x:Name="RollbackSelectionText" DockPanel.Dock="Top" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -1933,9 +1942,9 @@ $script:Xaml = @'
                             </StackPanel>
                             <DataGrid x:Name="RollbackGrid">
                                 <DataGrid.Columns>
-                                    <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="32">
+                                    <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="38" ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridCheckBoxEdit}">
                                         <DataGridCheckBoxColumn.CellStyle>
-                                            <Style TargetType="DataGridCell">
+                                            <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
                                                 <Setter Property="IsEnabled" Value="{Binding Selectable}"/>
                                             </Style>
                                         </DataGridCheckBoxColumn.CellStyle>
@@ -1951,12 +1960,13 @@ $script:Xaml = @'
                                     <DataGridTextColumn Header="Dry run" Binding="{Binding Preview}" IsReadOnly="True" Width="220"/>
                                     <DataGridTextColumn Header="Graph writes" Binding="{Binding Writes}" IsReadOnly="True" Width="220"/>
                                     <DataGridTextColumn Header="Result" Binding="{Binding Result}" IsReadOnly="True" Width="200"/>
-                                    <DataGridTextColumn Header="Verification" Binding="{Binding Verification}" IsReadOnly="True" Width="*"/>
+                                    <DataGridTextColumn Header="Verification" Binding="{Binding Verification}" IsReadOnly="True" Width="*" MinWidth="160"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </DockPanel>
                     </Border>
                 </Grid>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
     </DockPanel>
@@ -1965,7 +1975,12 @@ $script:Xaml = @'
 
 function Initialize-IbrGuiWindow {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-    $window = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new([xml]$script:Xaml))
+    $window = New-IbrGuiThemedWindow -Xaml $script:Xaml
+    # Never larger than the screen (small screens, 125 % and 150 % scaling).
+    $window.Width = [math]::Max($window.MinWidth, [math]::Min($window.Width, [Windows.SystemParameters]::WorkArea.Width))
+    $window.Height = [math]::Max($window.MinHeight, [math]::Min($window.Height, [Windows.SystemParameters]::WorkArea.Height))
+    if ($SmokeTest -and $CaptureWidth -gt 0) { $window.Width = $CaptureWidth }
+    if ($SmokeTest -and $CaptureHeight -gt 0) { $window.Height = $CaptureHeight }
     $script:Ui.Window = $window
     foreach ($match in [regex]::Matches($script:Xaml, 'x:Name="(?<Name>[A-Za-z][A-Za-z0-9_]*)"')) {
         $script:Ui[$match.Groups['Name'].Value] = $window.FindName($match.Groups['Name'].Value)
@@ -1977,6 +1992,7 @@ function Initialize-IbrGuiWindow {
     if (Test-Path -LiteralPath $logo) { $script:Ui.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]$logo) }
 
     $u = $script:Ui
+    foreach ($control in @($u.Values)) { if ($control -is [Windows.Controls.DataGrid]) { Initialize-IbrGuiGrid -Grid $control } }
     if ($Demo) { $u.DemoBanner.Visibility = 'Visible' }
     # Configuration default first; the selected tenant profile then applies its own default.
     $u.EncryptionCombo.ItemsSource = @('None', 'Password', 'Certificate')
@@ -2030,9 +2046,17 @@ function Register-IbrGuiEventHandler {
     $u.TenantCombo.Add_SelectionChanged({ Update-IbrGuiTenantSelection })
     $u.LoadBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Open backup' -ScriptBlock { Invoke-IbrGuiLoadBackup } })
     $u.BackupsGrid.Add_MouseDoubleClick({ Invoke-IbrGuiGuarded -Context 'Open backup' -ScriptBlock { Invoke-IbrGuiLoadBackup } })
-    $u.ExplorerSearchBox.Add_TextChanged({ Invoke-IbrGuiGuarded -Context 'Search' -ScriptBlock { Update-IbrGuiExplorerFilter } })
+    # The filter runs once the typing pauses, not at each key.
+    $script:State.SearchTimer = [Windows.Threading.DispatcherTimer]::new()
+    $script:State.SearchTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+    $script:State.SearchTimer.Add_Tick({ Invoke-IbrGuiGuarded -Context 'Search' -ScriptBlock { Update-IbrGuiExplorerFilter } })
+    $u.ExplorerSearchBox.Add_TextChanged({ $script:State.SearchTimer.Stop(); $script:State.SearchTimer.Start() })
     $u.ExplorerTypeCombo.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Filter' -ScriptBlock { Update-IbrGuiExplorerFilter } })
-    $u.ExplorerGrid.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Object' -ScriptBlock { Show-IbrGuiExplorerDetail } })
+    # Each object starts with its content hidden.
+    $u.ExplorerGrid.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Object' -ScriptBlock { $script:Ui.ShowContentCheck.IsChecked = $false; Show-IbrGuiExplorerDetail } })
+    $u.ShowContentCheck.Add_Click({ Invoke-IbrGuiGuarded -Context 'Object' -ScriptBlock { Show-IbrGuiExplorerDetail } })
+    foreach ($name in 'ConfirmTenantBox', 'ResumeConfirmTenantBox', 'RollbackConfirmTenantBox') { $u[$name].Add_TextChanged({ Update-IbrGuiConfirmState }) }
+    $u.ToggleLogButton.Add_Click({ Set-IbrGuiLogVisible ($script:Ui.LogTextBox.Visibility -ne 'Visible') })
     $u.BrowseMappingButton.Add_Click({
             $path = Select-IbrGuiFile -Title 'Mapping file' -Filter 'Mapping file (*.json)|*.json'
             if ($path) { $script:Ui.MappingFileBox.Text = $path }
@@ -2056,6 +2080,7 @@ function Register-IbrGuiEventHandler {
         })
     $u.OpenLogFolderButton.Add_Click({ $folder = Split-Path (Get-IbrLogPath) -Parent; Open-IbrGuiPath $folder })
     $u.ClearLogButton.Add_Click({ $script:Ui.LogTextBox.Clear() })
+    $u.Window.Add_SizeChanged({ Update-IbrGuiConnectionLayout })
     $u.Window.Add_Closing({
             param($eventSource, $closeArgs)
             [void]$eventSource
@@ -2108,7 +2133,7 @@ function Initialize-IbrGuiSmokeTest {
             }; Capture = '01-backup-encrypted'
             })
         $steps.Add(@{ Name = 'Open the encrypted backup'; Check = { $script:State.ContainsKey('LastBackupPath') -and $script:State.LastBackupPath -like '*.ibrenc' -and @($script:State.Backups).Count -ge 1 }; Run = { $script:Ui.MainTabs.SelectedIndex = 1; Invoke-IbrGuiLoadBackup -Path $script:State.LastBackupPath } })
-        $steps.Add(@{ Name = 'Explore the backup'; Check = { @($script:State.SourceRows).Count -gt 20 }; Run = { $script:Ui.ExplorerSearchBox.Text = 'Contoso'; $script:Ui.ExplorerGrid.SelectedIndex = 0; Show-IbrGuiExplorerDetail; if (-not $script:Ui.ObjectDetailBox.Text -or $script:Ui.ObjectDetailBox.Text -like '*not readable*') { throw 'Object detail is empty.' }; if ($script:Ui.ObjectDetailBox.Text -like '*FakeOmaSecret*') { throw 'A secret value is shown.' }; if ($script:Ui.SourceSummaryText.Text -notlike '*known limitation*') { throw 'The known limitation of the imported ADMX is not shown.' } }; Capture = '02-backup-explorer' })
+        $steps.Add(@{ Name = 'Explore the backup'; Check = { @($script:State.SourceRows).Count -gt 20 }; Run = { $script:Ui.ExplorerSearchBox.Text = 'Contoso'; Update-IbrGuiExplorerFilter; $script:Ui.ExplorerGrid.SelectedIndex = 0; Show-IbrGuiExplorerDetail; if (-not $script:Ui.ObjectDetailBox.Text -or $script:Ui.ObjectDetailBox.Text -like '*not readable*') { throw 'Object detail is empty.' }; if ($script:Ui.ObjectDetailBox.Text -like '*FakeOmaSecret*') { throw 'A secret value is shown.' }; if ($script:Ui.SourceSummaryText.Text -notlike '*known limitation*') { throw 'The known limitation of the imported ADMX is not shown.' } }; Capture = '02-backup-explorer' })
         $steps.Add(@{ Name = 'Verify the encrypted backup'; Run = { $script:Ui.BackupsGrid.SelectedItem = @($script:Ui.BackupsGrid.ItemsSource | Where-Object { $_.Path -eq $script:State.LastBackupPath })[0]; Invoke-IbrGuiVerifyBackup } })
         $steps.Add(@{ Name = 'Compare the backup with the tenant'; Run = { $script:Ui.BackupsGrid.SelectedItem = @($script:Ui.BackupsGrid.ItemsSource | Where-Object { $_.Path -eq $script:State.LastBackupPath })[0]; Invoke-IbrGuiCompare }; Capture = '03-compare-with-tenant' })
         $steps.Add(@{ Name = 'Disconnect'; Check = { $null -ne $script:State.LastCompareSummary -and ([int]$script:State.LastCompareSummary.Changed + [int]$script:State.LastCompareSummary.OnlyInReference + [int]$script:State.LastCompareSummary.OnlyInDifference) -eq 0 }; Run = { Invoke-IbrGuiDisconnect } })
@@ -2136,7 +2161,7 @@ function Save-IbrGuiCapture {
     $window.UpdateLayout()
     $window.Dispatcher.Invoke([action] {}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
     $visual = $window.Content
-    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new([int]$visual.ActualWidth, [int]$visual.ActualHeight, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
+    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new([int][math]::Ceiling($visual.ActualWidth * $CaptureScale / 100), [int][math]::Ceiling($visual.ActualHeight * $CaptureScale / 100), (0.96 * $CaptureScale), (0.96 * $CaptureScale), [Windows.Media.PixelFormats]::Pbgra32)
     $bitmap.Render($visual)
     $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
     $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
@@ -2205,6 +2230,12 @@ function Invoke-IbrGuiSmokeTick {
 
 #region Startup
 
+function Remove-IbrGuiDemoFolder {
+    if ($Demo -and $script:State.DemoRoot -and (Test-Path -LiteralPath $script:State.DemoRoot)) {
+        try { Remove-Item -LiteralPath $script:State.DemoRoot -Recurse -Force } catch { Write-Verbose 'Demo folder not removed.' }
+    }
+}
+
 function Start-IbrGui {
     if (-not $ConfigPath) { $ConfigPath = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.config.json' }
     $config = Import-IbrConfiguration -ConfigPath $ConfigPath -TemplatePath (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.config.json.template')
@@ -2221,14 +2252,6 @@ function Start-IbrGui {
     Write-IbrLog ("{0} {1} - GUI{2}. Log: {3}" -f $script:Tool.ToolName, $script:Tool.ToolVersion, $(if ($Demo) { ' (demonstration)' } else { '' }), $logPath)
     $script:State.Catalog = Import-IbrCatalog -Path (Join-Path $script:AppRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
 
-    if (-not $ValidateOnly -and -not $SmokeTest) {
-        $splashPath = Join-Path $script:AppRoot 'SmartM365.GuiSplash.ps1'
-        if (Test-Path -LiteralPath $splashPath) {
-            . $splashPath
-            $script:State.Splash = Start-SmartM365GuiSplash -Framework Wpf -ProductName 'Intune Backup & Recovery' -WindowIconPath (Join-Path $script:AppRoot 'WorkplaceCloudHub.ico')
-        }
-    }
-
     $window = Initialize-IbrGuiWindow
     Register-IbrGuiDispatcherExceptionHandler -Dispatcher $window.Dispatcher
     Initialize-IbrGuiWorker
@@ -2237,6 +2260,7 @@ function Start-IbrGui {
 
     if ($ValidateOnly) {
         Stop-IbrGuiWorker
+        Remove-IbrGuiDemoFolder
         Write-IbrLog 'GUI validation completed: the window was built without being displayed.'
         return 0
     }
@@ -2250,16 +2274,12 @@ function Start-IbrGui {
             if ($SmokeTest) { Invoke-IbrGuiSmokeTick }
         })
     $timer.Start()
-    $window.Add_ContentRendered({ if ($script:State.Splash) { Hide-SmartM365GuiSplash -Splash $script:State.Splash } })
     try { [void]$window.ShowDialog() }
     finally {
         $timer.Stop()
         Stop-IbrGuiWorker
-        if ($script:State.Splash) { Close-SmartM365GuiSplash -Splash $script:State.Splash }
         Set-IbrLogSink -Sink $null -Console $false
-        if ($Demo -and $script:State.DemoRoot -and (Test-Path -LiteralPath $script:State.DemoRoot)) {
-            try { Remove-Item -LiteralPath $script:State.DemoRoot -Recurse -Force } catch { Write-Verbose 'Demo folder not removed.' }
-        }
+        Remove-IbrGuiDemoFolder
     }
     if ($SmokeTest) {
         $failed = $script:State.ErrorCount -gt 0 -or ($null -ne $script:State.Smoke -and $script:State.Smoke.Failed)
@@ -2274,8 +2294,9 @@ try { $exitCode = Start-IbrGui }
 catch {
     $exitCode = 1
     $message = $_.Exception.Message
-    try { Write-IbrLog $message -Level ERROR; Write-IbrLog $_.ScriptStackTrace -Level ERROR -FileOnly } catch { Write-Verbose 'Log unavailable.' }
-    if ($script:State.Splash) { try { Close-SmartM365GuiSplash -Splash $script:State.Splash } catch { Write-Verbose 'Splash not closed.' } }
+    $errorStack = $_.ScriptStackTrace
+    Remove-IbrGuiDemoFolder
+    try { Write-IbrLog $message -Level ERROR; Write-IbrLog $errorStack -Level ERROR -FileOnly } catch { Write-Verbose 'Log unavailable.' }
     if (-not $ValidateOnly -and -not $SmokeTest) { try { [void][Windows.MessageBox]::Show($message, 'Smart Intune Backup & Recovery', 'OK', 'Error') } catch { Write-Verbose 'Message box unavailable.' } }
     else { Write-Error $message -ErrorAction Continue }
 }
@@ -2286,8 +2307,8 @@ exit $exitCode
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAHTyjeMnLzBUJm
-# LBZWQmkFlJnTGTPO6KFT+n2cpOcJkKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCA07pNOiUJU+iA8
+# hmtifwMDEVKaZ6A4cXfT0Rk4RbdhVKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -2420,31 +2441,31 @@ exit $exitCode
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEINc7mUNt2TJ2FU0W9u9+Ngu8Z3W/yB/0NmM1ciSYdYkOMA0GCSqG
-# SIb3DQEBAQUABIIBgIeR15/NBIRDvIZ9DiKprmtrBdwYyUNwpZAOGCPeH8eDx1+7
-# 9JFNtVk5eJ5QEM16fiquNzAJlhnlOMaSZNPHKZoE3134YtpWspWoVaMnCPRtyEX/
-# a86T3zfGsgiRY6B0RAs8885xeZ1bMn4tiz/s8nhtMcS/n83WRT5ktmNhriTjdWU5
-# SASdDGeC3NpQDAfqjxxj0QC3C+M34mNoEwypvGI1DCaPW0sZqvSAfQAXDMc2Hhjf
-# utr8JJGEd4nAOC7DE44HCONRdO9iJP0n8dJ3s7BU1lNGGnJH5ncLKkycmRXsTJCc
-# ZbQtY550uFXKEPh3CHVW07e7OaNdMCGKuUFntP0Lm/Mr4mic8KVQySBsS69HOf1e
-# +H4aJN5sKhux7XvLpob1EKKFxsw/jUGgMsMcqpmI3VHC88PHrbZyrtHtauAnWnUM
-# RnutX0Lv/xGdqzxO2QKaxdLrL3nBPGeP/kqZ2IOFx/JdsyiLk/FG9arwXBcHpWC5
-# of7WS/n0mQxMdquBHKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIOngbqiJA7Cj/m88EtEqaivl4Dpqh/Gy61Y6Ol+VSwVJMA0GCSqG
+# SIb3DQEBAQUABIIBgEI4W2kcilqg01p5we0EAL/aoZFPiclC7Rcr3oixlsmQy/7K
+# EWHweALiNO7uxn4V+xnBJ/6VxX8TZEuzmraeLwhZwIKxpEPZdyRs6PG/BUZ0Md+6
+# bZkVkBY6Weva9eKzy7axQFOUDAwik58Q/o3tQYNDbxDweS1Ph3s30ZKvYb5X+dCM
+# uE7gJ7Uy6Rgrrjbeu5HhS5c62xbCMyatJx07lRZR3F7ZFVY9zg5GQzPnTJ7Ljt/o
+# l02XUySImt/5oT/3NKo+MzUo6dm7n8AGZ0jtnCDp5qGlWUPH4Jg+YnLptSc+wW/7
+# LI6pTvPaIMD8EdXsyMJgjab3YQ9X3RnNK8ZnxP+ymBMni/eRDK6caXsNEjzE1slp
+# t87H78llOXdREcgLW3hOMZjvCPl2Jjy3In/k/4MROXfqXAj94+Ggx76G1WF4Vmek
+# KvHhC7W02ACDQXZxKKR2MlLOXHHPmNFjt1SCjhAIggVS98fL2zTx7Nq2iY4wrjqg
+# KwVSTRVB5PhHbA3qzqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
-# MTJaMC8GCSqGSIb3DQEJBDEiBCC1kSYIk518PslZj5b+CVgJeg3o0Cm/9iKW/UnM
-# t+aiQzANBgkqhkiG9w0BAQEFAASCAgB2rAnTJniKdkikrdeDUePg8eYJJ0RbjJzx
-# hBRdFfdWVjf8VMExB1PbLhSg6jYALsejqsw+CSh+2MJdl9tKvLt23UDJFkBGSmgn
-# TUB/E6n1qiCg0m3qvcqYb5PtuBhI6mX+1sVjzso3TLqTIPNZvzKg+Mm0GvAf2wuR
-# 0N5GLO6TIx+yx7+0SZBH7yK3R++E6Ng3Ygviq1w5kQuPHY2g1NfMowVA5RIXwW/6
-# PAfG2WEabIUpfeFJmq70yCpI1x62/t+Ldr+DtHdZnFye5SojjssJBKZZjKu2IY3k
-# 0iohRkzTTREq8ErOe62sMSN+s34sUq4apW80OGsIJOgrGoAVO7dAPHhK8s2HbuXn
-# FeaqxAjXkyuMTx8MW2bcm7TAuLbn3W20Gyz04kc35ySeSUBILxpqri414uqm2peM
-# Uii3vN/8lQOmO43ROGR5FB0B565wEuIJCruKQo6MR1UNmkXIBmRfYptq83wLBkT4
-# r7WuN/secrgv9L0SPS2f6tKZv9dHMHM2n45VLgbQe0vR4dim+xLdcI71NNl+924/
-# f+sF27dRYsynGgAusDZwKVR/K0X+P5GLjuk7C0Riow2y1fHkK4Espu+wGfOD2iV8
-# p+NdnWdSAlpmX5rA6EElbwiytcrHxHP2gQ9ev6n0PRt8iXv9cnzHPBLCWQJP+hzj
-# Tq5HWH2MfA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQyMDQ4
+# NTZaMC8GCSqGSIb3DQEJBDEiBCCP4fz2dLAIuPtYHCIAahBZJ28o+FXIEPSIJJTS
+# q4kXuzANBgkqhkiG9w0BAQEFAASCAgCCW4jliPBOoMDHPUC4KljgY9y5u1DZwfXN
+# vgiWca57tniRkCsOmOWyBE2H4HqPrfN/Qga9PFuIZFWmIbkXP44Bx4pGScmY97YA
+# STW+OJldUHZ8rL/Pf/Dxw+M7ezs/51UDN5/zAEuh4FgCIgaqtemrwsrzEMi+7Wut
+# ksei1OfkxsBfSCJNBuN+6qoSOb7ytyxZmRyA2Ig8YSzgYUMJFIfV363opC96NBTz
+# fvu23mHlC91CGQbfqLI8iNFky/SwL+9KuK4v0PSwq5tBt3PLtCdIvQSqDuYQxEjJ
+# h+5yhpOl0WJhEGhDEOaJfIQpmFR6c9pTa0Zubn8ol4ezp7dhz/Gfc9kfZpHGeBrd
+# xYJmOad6g1a65jvCXRvhzDiq7KsoALkQ5p7NloQWQvHPm2st/ooGHvuTI9TFwbld
+# fjHIWFyPMv5x8wXTCH4c4MJv1EPJb03ruX6D0n0aJR4MNf0ZGdyqu1yoJNCI/cjo
+# q2VLKZ6cLjZ4+is3Fixj4aqc1HTfWhXPOvNQFE/+FUZdXLLctj8SGSXh4VhQI0e4
+# /QHPI82eu66WKzSS5OlX6ek3vShMx1gVTKlaZ9uS7pzNwBe9yv5kOBp8GDFvVaN+
+# Sc7gBbXZpJoV7W2EYZS0mcDU58rj9xzo9d5jZ4wZ5PBZ7WZ6yxNitl1eAb/j3Y9C
+# O63oTzKx5A==
 # SIG # End signature block

@@ -4,12 +4,12 @@
     Regenerates the local DemoAssets of Smart Intune Backup & Recovery from the offline demo.
 
 .DESCRIPTION
-    Runs the GUI demonstration scenario (-Demo -SmokeTest -CaptureFolder): two simulated tenants
-    built from fictional data, no Graph request, nothing written outside temporary folders.
-    The window is rendered after each main step (encrypted backup, explorer, comparison,
-    restore plan, restore result, rollback) and the demonstration reports are copied.
+    Runs the demonstration scenario of the three windows (-Demo -SmokeTest -CaptureFolder), one
+    after the other: home, backup and restore, backup viewer. Fictional data only, no Graph request,
+    nothing written outside temporary folders and the logs. Each window is rendered after its main
+    steps and the demonstration reports are copied.
 
-    Output: DemoAssets\<date>\ with GUI\, Reports\, Website\ (captures renamed for the site),
+    Output: DemoAssets\<date>\ with Home\, GUI\, Viewer\, Reports\, Website\ (captures renamed for the site),
     index.html, SHA256SUMS.txt and manifest.json.txt (capture date, tool version, source hashes,
     asset hashes). DemoAssets\index.html and manifest.json.txt point to the newest set; older
     sets are kept. DemoAssets is ignored by Git: never stage it or publish it in a release.
@@ -18,7 +18,7 @@
     captured paths show no user or computer name.
 
 .VERSION
-    0.3.0
+    0.4.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -36,13 +36,16 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $packageRoot = Split-Path -Parent $PSScriptRoot
-$guiPath = Join-Path $packageRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'
+$windows = [ordered]@{
+    Home   = Join-Path $packageRoot 'SmartM365-IntuneBackupRecovery-Home.ps1'
+    GUI    = Join-Path $packageRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'
+    Viewer = Join-Path $packageRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1'
+}
 $assetRoot = Join-Path $packageRoot 'DemoAssets'
 $setRoot = Join-Path $assetRoot $CaptureDate
 if ((Test-Path -LiteralPath $setRoot) -and -not $Force) { throw "DemoAssets set already exists (use -Force to replace): $setRoot" }
 if (Test-Path -LiteralPath $setRoot) { Remove-Item -LiteralPath $setRoot -Recurse -Force }
-$guiFolder = Join-Path $setRoot 'GUI'
-[void][IO.Directory]::CreateDirectory($guiFolder)
+foreach ($window in $windows.Keys) { [void][IO.Directory]::CreateDirectory((Join-Path $setRoot $window)) }
 
 $neutralTemp = Join-Path ([Environment]::GetFolderPath('CommonDocuments')) 'SmartM365-Demo'
 [void][IO.Directory]::CreateDirectory($neutralTemp)
@@ -52,30 +55,35 @@ try {
     $env:TEMP = $neutralTemp
     $env:TMP = $neutralTemp
     $pwsh = (Get-Process -Id $PID).Path
-    & $pwsh -NoProfile -STA -ExecutionPolicy Bypass -File $guiPath -Demo -SmokeTest -CaptureFolder $guiFolder | Out-Null
-    $exitCode = $LASTEXITCODE
+    foreach ($window in $windows.Keys) {
+        & $pwsh -NoProfile -STA -ExecutionPolicy Bypass -File $windows[$window] -Demo -SmokeTest -CaptureFolder (Join-Path $setRoot $window) | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "The demonstration scenario of $window failed (exit code $LASTEXITCODE). See its log." }
+    }
 }
 finally {
     $env:TEMP = $previousTemp
     $env:TMP = $previousTmp
     if ((Test-Path -LiteralPath $neutralTemp) -and -not @(Get-ChildItem -LiteralPath $neutralTemp -Force).Count) { Remove-Item -LiteralPath $neutralTemp -Force }
 }
-if ($exitCode -ne 0) { throw "The demonstration scenario failed (exit code $exitCode). See the GUI log." }
 
-$reportSource = Join-Path $guiFolder 'Reports'
+$reportSource = Join-Path $setRoot 'GUI\Reports'
 if (Test-Path -LiteralPath $reportSource) { Move-Item -LiteralPath $reportSource -Destination (Join-Path $setRoot 'Reports') }
 
 $website = [ordered]@{
-    '01-backup-encrypted.png'  = 'smart-intune-backup-recovery-demo.png'
-    '02-backup-explorer.png'   = 'smart-intune-backup-recovery-demo-explorer.png'
-    '04-restore-plan.png'      = 'smart-intune-backup-recovery-demo-restore-plan.png'
-    '05-restore-result.png'    = 'smart-intune-backup-recovery-demo-restore-result.png'
-    '06-runs-rollback.png'     = 'smart-intune-backup-recovery-demo-rollback.png'
+    'Home\01-home.png'                = 'smart-intune-backup-recovery-demo-home.png'
+    'GUI\01-backup-encrypted.png'     = 'smart-intune-backup-recovery-demo.png'
+    'GUI\02-backup-explorer.png'      = 'smart-intune-backup-recovery-demo-explorer.png'
+    'GUI\04-restore-plan.png'         = 'smart-intune-backup-recovery-demo-restore-plan.png'
+    'GUI\05-restore-result.png'       = 'smart-intune-backup-recovery-demo-restore-result.png'
+    'GUI\06-runs-rollback.png'        = 'smart-intune-backup-recovery-demo-rollback.png'
+    'Viewer\02-overview.png'          = 'smart-intune-backup-recovery-demo-viewer.png'
+    'Viewer\05-object-properties.png' = 'smart-intune-backup-recovery-demo-viewer-properties.png'
+    'Viewer\03-health.png'            = 'smart-intune-backup-recovery-demo-viewer-health.png'
 }
 $websiteFolder = Join-Path $setRoot 'Website'
 [void][IO.Directory]::CreateDirectory($websiteFolder)
 foreach ($name in $website.Keys) {
-    $source = Join-Path $guiFolder $name
+    $source = Join-Path $setRoot $name
     if (-not (Test-Path -LiteralPath $source)) { throw "Capture missing: $name" }
     Copy-Item -LiteralPath $source -Destination (Join-Path $websiteFolder $website[$name])
 }
@@ -91,7 +99,7 @@ $files = @(Get-ChildItem -LiteralPath $setRoot -Recurse -File | Sort-Object Full
 $hashes = foreach ($file in $files) {
     [ordered]@{ path = $file.FullName.Substring($setRoot.Length + 1).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(); bytes = $file.Length }
 }
-$sourceFiles = @($guiPath, (Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1'), (Join-Path $packageRoot 'Tests\Fixtures\FakeTenant.json'))
+$sourceFiles = @($windows.Values) + @((Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1'), (Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1'), (Join-Path $packageRoot 'Tests\Fixtures\FakeTenant.json'))
 Import-Module (Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
 $tool = Get-IbrToolInfo
 $manifest = [ordered]@{
@@ -99,7 +107,7 @@ $manifest = [ordered]@{
     tool_version   = $tool.ToolVersion
     capture_date   = $CaptureDate
     captured_utc   = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
-    capture_method = 'WPF render tree of the GUI demonstration scenario (-Demo -SmokeTest -CaptureFolder): simulated tenants Contoso (demo) and Fabrikam (demo) built from the anonymized fixture; no Graph request.'
+    capture_method = 'WPF render tree of the demonstration scenario of the three windows (-Demo -SmokeTest -CaptureFolder): simulated tenants Contoso (demo) and Fabrikam (demo) and fictional backups built from the anonymized fixture; no Graph request.'
     sources        = @(foreach ($source in $sourceFiles) { [ordered]@{ path = $source.Substring($packageRoot.Length + 1).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() } })
     files          = @($hashes)
 }
@@ -108,8 +116,12 @@ $json = $manifest | ConvertTo-Json -Depth 5
 [IO.File]::WriteAllText((Join-Path $setRoot 'SHA256SUMS.txt'), ((@($hashes | ForEach-Object { '{0}  {1}' -f $_.sha256, $_.path }) -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
 
 $title = 'Smart Intune Backup &amp; Recovery DEMO'
-$tiles = foreach ($file in @(Get-ChildItem -LiteralPath $guiFolder -Filter '*.png' | Sort-Object Name)) {
-    '<figure><img src="GUI/{0}" alt="{0}"><figcaption>{0}</figcaption></figure>' -f $file.Name
+$headings = @{ Home = 'Home window'; GUI = 'Backup and restore'; Viewer = 'Backup viewer' }
+$tiles = foreach ($window in $windows.Keys) {
+    '<h2>{0}</h2>' -f $headings[$window]
+    foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $setRoot $window) -Filter '*.png' | Sort-Object Name)) {
+        '<figure><img src="{0}/{1}" alt="{1}"><figcaption>{1}</figcaption></figure>' -f $window, $file.Name
+    }
 }
 $reportLinks = foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $setRoot 'Reports') -Filter '*.html' -ErrorAction SilentlyContinue | Sort-Object Name)) {
     '<li><a href="Reports/{0}">{0}</a></li>' -f $file.Name
@@ -124,8 +136,8 @@ Write-Output ('DemoAssets {0}: {1} file(s) in {2}' -f $CaptureDate, $files.Count
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDWozVuM9O84Kd9
-# X1VGo6k7Oralja9K+M7ouFonBO/TAaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBdc+hU9LpbFbJx
+# PrGOQPGRjt+npzRGzC5FPhIJu9i0jqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -258,31 +270,31 @@ Write-Output ('DemoAssets {0}: {1} file(s) in {2}' -f $CaptureDate, $files.Count
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIKHiajY8DolN4J6LY+Vs4j2p6J5acPUgpSNAvq0chIzVMA0GCSqG
-# SIb3DQEBAQUABIIBgDa5dDFTAJKVq0AzzcPmlHMeCWY8UDDKIAQ2W+fk3zNK0uxP
-# /2y9b9Afu6AyFIsx8YB254NYc4I18cky3XDqdeMx/mEcpWDunKQxzmOgCyX94wP3
-# RrgDmpN9rAYkdC6lZWtwfoqp9uYXd3jvtbAwGSiw0/CqXpVUeI0DwnZurLwt8Hrz
-# SeDxCHyBjDDO4bkvGzP4xaTkzrH7J9wOKH2jNZCuQa3y3kZRp7DculGUiT0yxYMn
-# FH+7hD6dUHKK0viSUvaVJKC96VEYkgTaf+TwRR90OP61lpWDClzHicFFsyIL7z6T
-# iOQ7B8lxSAsz+5VI3b7GBUXDHSvkEuv9EnW0Ns7aXgaFRaxMqH/7MSvwPNKXb+0S
-# CHYaaeLiYIcZvZqNaxJ1n23UR8Scph5/RVAXWfnpL5DsNlDLQFOwNo3CXqii1lrj
-# T4dAt6wRDPUoDVacyj3JJLPffzu8+EfpPzssRUuAQ2tZpqpnjMC2LYx3FDdJtbV7
-# n3SpmwTT8yO7rP9blaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIL3DKk0q0nBOLhtFjdc1uyOXZFdC0gUry4aUEcSg0kV7MA0GCSqG
+# SIb3DQEBAQUABIIBgC5lMpiJAbQuOabqGK2T6MSWU4lWF38MXhGHZMbmnZ/7VjED
+# BEBPjKU6o0RCvOvOFcwjo1kZHOEsKJqpqcsyG1c7LsMekAAXwf5uADLkkuXFlo8k
+# xk91NRQZTNlxf7lDMjX2ShyuCkweFT8pUqX3AWi25aFpkAIb9w5mw0xx3J1Lj9dO
+# ouu18MAoSKEM92dq8IlgChI7Yy/rlPh9QzUXpdq7pXdN9ThoG/30YrGRPkJguAx1
+# 2FQ824YiiEl5+vtLTK7NzrH+KFXvZUEKVGYYgBHLN7Zzd3TgskhKjNekRxn7Rk4b
+# ehabasPxjLZFWKubP/2fGdmVkENtjB74rjOXW+nSCOnluw9LBFfONEHEqSjgVX9y
+# BmYgpm83N0+DMM8LD1avs/hx0+O+J7LzdmYvlz6aYfKOe03I3xmNJllqaWq65ke+
+# N3zspIUnmwSxYTr+kCP4BSsWt30nQ7rv2oq44QH3/HgJzkuihVtZTX1WlmADoMor
+# RgPnv0H/0UJ4u4YgTqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDVaMC8GCSqGSIb3DQEJBDEiBCDxfomCtYpK7WVBYag2ZAMrdeoHhKiO9ytR3PCt
-# FXqnmTANBgkqhkiG9w0BAQEFAASCAgCDLibF2QElPaSvDTUqjM2ohMqOQEzCDi0g
-# 6sv4L1fP/k79BesXwXRVIqcWbhUQ7QkM8rNGFSADpagBrfqAs+xpCitksfV3e9js
-# Cqw4bz5xr7c9yBfxe3zRDjImarpFmW5dsjpop0iBHsm+09XhyNAW4K82o+RB6W64
-# LWeCkRk1WwCMRsSur2pejD4IP6LTCuMQ1D1YhByx5jgZ+9uq6GSJypL4+XW9ZYc7
-# 1wb2XSBRxu9R0D/Thkso2rCv1lVYseKR2V0/jKoDhHyFvQWKdHywTPAYeHV0IlC2
-# gGCRcDa+etDfZA1YMShHDzqqUyO2ZGiodIk+bS7T4FnI5iCARWPjTYlURy8xTyOB
-# E0Hl7NKpyWzELABUHv48a7OpKn1VMlpbB2pRpaWW0x6BL1sRFwAPUFC+ZJto+NgB
-# zu2ah/PMadtYgjh7UxKRPGZZAoQfp2uVFdERFRllV4lMDdCNUSKO/0S8RdYY3F9Z
-# ScIKq7n0gGuej8XL5EIUNdl0naeBQ1wUocO7yFW73eNB2MQ7uWbF1S6HNo4729Y8
-# cvGuuURT/W67mwdha3ANQdgGnjvoi+9oUDW9cz8i+AjczjWZtD/A+Crrz/5ZpZu3
-# m4LArnxbXUNs/5HgvTzgaTeCitZiO9wISAr+2+VVSHiJ3ek9hACbVoTSeh9Mewvf
-# jGPq8rJyAQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQyMDQ4
+# NTZaMC8GCSqGSIb3DQEJBDEiBCBNuxZC0sbqFJ/3bTNAi9uqq9qP4uNi1SJ9/6KM
+# Jr12RjANBgkqhkiG9w0BAQEFAASCAgAXGetZthTWSuoJ1uXlpogUc4CrTU+LpmHr
+# rnVR0Y4avyI/8+BG7uN1nroppmp/AMacwuXymhqPxnVXlEEk6adeKwp+Jktto17y
+# XdqlZ/33OYM8NbwxmdF6TOwNOb0DauNbfFgE3rffLuCwjltgcQKHorO4ujkEDB2U
+# uNMvsa9vDmObCPvZUm+ZyKeh//qMCJo5rVh5tK720EuNlLzK8TeOBG5qXqHFqHkL
+# 7+leHqG6qez73UqGeScDrDiq+rWw4LWXDWoL8M92z7s0f4qVuh/E3C59jfiV4UF/
+# Ao56W480OBBR3Z08SRLhhntog4S6AzZys7fiS83ubIyyNif6nG7ZLGV1NiGFF4Ks
+# xHYhcyk0q4Ix588lIJJwbHZDBaydtK4gvpUVFDGiA+Ly+jCcaJrYWceguNdxGHSe
+# tLI/4bCotbroPBD35esp4uxBg7+lyPZmvhlugVukYU7ttkl2HVh3FuSCZiwuW394
+# yRyK30OURQtLDq+ejHTZLFcrJANmD8aSa6VSDE7PvcVvjujVqlKLKDJne/Is3SpB
+# MVpcmyH8+R1K+J+QCyUCivlvsMW85An9uZ9mz+zsim73Z9thkswQC/LOe1HmUp2B
+# secVqHijt5pdd1nPSql3pSTMjZGKzfTDjTiHyhYKDQ1Rvnqa6bia+mG5ETphR1JI
+# Hviw15BgAw==
 # SIG # End signature block

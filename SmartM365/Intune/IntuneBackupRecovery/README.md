@@ -1,8 +1,8 @@
 # Smart Intune Backup & Recovery
 
-PowerShell 7/WPF tool that backs up the Intune configuration of a Microsoft 365 tenant through Microsoft Graph and restores it, fully or partially, to the same tenant or to another one. One engine serves the window and the command line.
+PowerShell 7/WPF tool that backs up the Intune configuration of a Microsoft 365 tenant through Microsoft Graph and restores it, fully or partially, to the same tenant or to another one. One engine serves the windows and the command line, and an offline viewer browses the saved backups.
 
-> **Preview (0.3.0). Use it on test tenants.** Every feature is tested offline against a simulated tenant (Pester suite and a scripted GUI scenario). The restore of 27 types was also tested on a Microsoft 365 test tenant, with fictitious objects only: each of the 32 types shows its own validated level (13 `Full`, 14 `Partial`, 5 `None`). The types at `None` are restored only in validation mode, on a profile marked `Environment=Test`. For apps with content (Win32, MSI, LOB), only the assignments are restored, on an app already published in the target: the app package is never backed up nor restored, and the app is never created, updated or deleted. Read the levels and their criteria in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md) and the limits in the [release notes](RELEASE-NOTES-0.3.0.md) before a restore.
+> **Preview (0.4.0). Use it on test tenants.** Every feature is tested offline against a simulated tenant (Pester suite and a scripted GUI scenario). The restore of 27 types was also tested on a Microsoft 365 test tenant with version 0.3.0, with fictitious objects only (the engine is unchanged since): each of the 32 types shows its own validated level (13 `Full`, 14 `Partial`, 5 `None`). The types at `None` are restored only in validation mode, on a profile marked `Environment=Test`. For apps with content (Win32, MSI, LOB), only the assignments are restored, on an app already published in the target: the app package is never backed up nor restored, and the app is never created, updated or deleted. Read the levels and their criteria in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md) and the [limits](RELEASE-NOTES-0.3.0.md#limits) before a restore.
 
 The application is standalone: copy the `IntuneBackupRecovery` folder anywhere and it runs without any other file from this repository.
 
@@ -11,6 +11,7 @@ The application is standalone: copy the `IntuneBackupRecovery` folder anywhere a
 - **Backup** of 32 Intune object types (configuration, compliance, Settings Catalog, administrative templates, endpoint security, scripts and remediations, update rings, enrollment, apps and app protection, filters, scope tags...) with their assignments, read only. Every file is hashed (SHA256) in a manifest; values hidden by Graph are listed as missing secrets.
 - **Encryption**: optional AES-256-GCM archive (`.ibrenc`) protected by a password (PBKDF2-HMAC-SHA256, 600,000 iterations, random salt) or by a certificate (no password to keep, for scheduled backups). Archives are authenticated chunk by chunk before anything is extracted.
 - **Include secrets** (off by default, encrypted backups only): stores the secret values Graph really returns, today the encrypted OMA-URI values of custom profiles. They never appear in the window, the logs or the reports.
+- **Backup viewer**: a separate window, offline and read only, to browse a saved backup in an order close to the Intune admin center: menu, objects, properties, assignments, scope tags, references, JSON, and the health of the backup. Recognized secret values are never shown; scripts and custom values are hidden until you ask for them.
 - **Explorer**: backup list, integrity check (damaged, missing or added files; the manifest is not signed, so it is not a proof against a deliberate change), search and filters, object detail (JSON, references, assignments, notes).
 - **Restore** to the same tenant or another one, after a reviewed plan:
   - modes `MissingOnly`, `MissingAndUpdate`, `Copy` (new objects with a suffix) and `AssignmentsOnly`; assignments `Merge` or `Replace`;
@@ -25,12 +26,12 @@ The application is standalone: copy the `IntuneBackupRecovery` folder anywhere a
 - **Demonstration mode**: two simulated tenants (Contoso, Fabrikam) from anonymized data; nothing leaves the computer.
 - **Logging**: every line starts with `yyyy-MM-dd HH:mm:ss`, in the log panel (exportable) and in the log file.
 
-What it does not do: Win32 app content (`.intunewin`) is not restored (an existing app in the target can receive the assignments); secrets Graph never returns (Wi-Fi keys, certificate passwords, Settings Catalog secret settings) cannot be backed up; groups are never created; imported ADMX files are never restored; an object or a reference whose name differs only by letter case or outer spaces is blocked until you choose it in the mapping file; a policy that points to a script or a reusable settings group is not restored to another tenant (see the limits in the release notes); nothing in the target is deleted except, on an explicit rollback, the objects the run created.
+What it does not do: Win32 app content (`.intunewin`) is not restored (an existing app in the target can receive the assignments); secrets Graph never returns (Wi-Fi keys, certificate passwords, Settings Catalog secret settings) cannot be backed up; groups are never created; imported ADMX files are never restored; an object or a reference whose name differs only by letter case or outer spaces is blocked until you choose it in the mapping file; a policy that points to a script or a reusable settings group is not restored to another tenant (see the [limits](RELEASE-NOTES-0.3.0.md#limits)); nothing in the target is deleted except, on an explicit rollback, the objects the run created.
 
 ## Requirements
 
 - Windows with **PowerShell 7.5 or later** (7.6 LTS recommended). The launchers use `%ProgramFiles%\PowerShell\7\pwsh.exe`.
-- `Microsoft.Graph.Authentication` 2.35.1 or later: `Install-Module Microsoft.Graph.Authentication -Scope CurrentUser`.
+- `Microsoft.Graph.Authentication` 2.35.1 or later: `Install-Module Microsoft.Graph.Authentication -Scope CurrentUser`. Not needed for the backup viewer nor for the demonstration.
 - An Intune role that can read (backup) or change (restore) the configuration, for delegated sign-in.
 - Pester 5 or later for the tests only.
 
@@ -41,6 +42,8 @@ What it does not do: Win32 app content (`.intunewin`) is not restored (an existi
 ```
 
 Connect to **Demo-Contoso**, back up (try a password and Include secrets), open the backup in **Backups**, compare it with the tenant, disconnect, connect to **Demo-Fabrikam** with write permissions, build a plan in validation mode, run the restore, then roll it back from **Runs**. Backups and runs go to a temporary folder deleted when the window closes.
+
+To try the backup viewer, open `.\Start-SmartM365-IntuneBackupRecovery.cmd`, tick **Demonstration mode** and open **Backup viewer**: it shows three fictional backups, one encrypted (its password is written in the window).
 
 ## Configuration
 
@@ -87,11 +90,18 @@ Declare one profile per tenant under `Tenants` and pick it with `-Tenant <name>`
 
 The tool is self-contained: it reads only its own folder and configuration file, and needs nothing but PowerShell 7 and `Microsoft.Graph.Authentication`. Copy the folder to another computer, start it once to create the configuration, then fill in the profiles (and import the sign-in certificate for a certificate profile).
 
-## Window
+## Windows
 
-```powershell
-.\Start-SmartM365-IntuneBackupRecovery-GUI.cmd
-```
+| Launcher | What it opens |
+| --- | --- |
+| `Start-SmartM365-IntuneBackupRecovery.cmd` | Home: choose **Backup and restore** or **Backup viewer**, with or without demonstration data |
+| `Start-SmartM365-IntuneBackupRecovery-GUI.cmd` | Backup and restore |
+| `Start-SmartM365-IntuneBackupRecovery-Viewer.cmd` | Backup viewer |
+| `Start-SmartM365-IntuneBackupRecovery-Demo.cmd` | Backup and restore, with demonstration data |
+
+Each window runs in its own process: closing the home window never stops a backup or a restore.
+
+### Backup and restore
 
 | Tab | What you do |
 | --- | --- |
@@ -99,6 +109,22 @@ The tool is self-contained: it reads only its own folder and configuration file,
 | **Backups** | List, verify, open and explore backups; select one backup and **Compare** with the connected tenant, or two backups to compare them |
 | **Restore** | Options, plan (with the reason of every skipped or blocked object), mapping (save a mapping file to pin choices), target tenant confirmation, restore, result and report |
 | **Runs** | Restore runs, report, resume, rollback of the selected operations |
+
+### Backup viewer
+
+The viewer has no sign-in and no restore button, refuses every Graph request and never changes a backup. Choose a backup in the list, or a folder or an `.ibrenc` file; the engine checks its integrity (and asks for the password or finds the certificate), then the window shows:
+
+| Area | What you see |
+| --- | --- |
+| **Overview** | Tenant, date, status and result of each type |
+| **Backup health** | Damaged, missing or added files, failed types, missing secrets, known limitations |
+| Menu | Devices, Apps, Endpoint security, Tenant administration, with the number of objects |
+| Object | Overview, properties, assignments, scope tags, references (with a link to the other object), JSON |
+
+- Recognized secret values are removed before anything is shown. A secret typed in a free text field (a name, a description) cannot be recognized.
+- Scripts, OMA-URI values and app configuration values are replaced by a short text until **Show content** is ticked: check who can see your screen first.
+- An encrypted backup is extracted to a temporary folder only while it is opened. When an opening was interrupted, the viewer reports the folder left behind; it can be removed after 24 hours, with a confirmation.
+- Keys: Ctrl+F search, Esc clear the search, F5 read the list of backups again, Enter open the selected line.
 
 ## Command line
 
@@ -160,9 +186,11 @@ Monitor the exit code: 3 usually means a certificate to renew; the log warns 30 
 ```powershell
 pwsh -NoProfile -File .\Tests\SmartM365-IntuneBackupRecovery-RunTests.ps1
 pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-GUI.ps1 -Demo -SmokeTest
+pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Demo -SmokeTest
+pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Home.ps1 -Demo -SmokeTest
 ```
 
-The tests never call Microsoft Graph: a simulated tenant serves anonymized fixtures. The runner prints the number of tests, passed, failed and skipped, and writes it with the tool version and the date to `%LOCALAPPDATA%\SmartM365\IntuneBackupRecovery\TestResults\pester-summary.json`; its exit code is the number of failed tests. The documents give no fixed test count: read the generated result. The GUI smoke test runs the demonstration scenario through the same functions as the buttons and exits 0 only when no error was logged.
+The tests never call Microsoft Graph: a simulated tenant serves anonymized fixtures. The runner prints the number of tests, passed, failed and skipped, and writes it with the tool version and the date to `%LOCALAPPDATA%\SmartM365\IntuneBackupRecovery\TestResults\pester-summary.json`; its exit code is the number of failed tests. The documents give no fixed test count: read the generated result. The smoke test of each window runs its demonstration scenario through the same functions as the buttons and exits 0 only when it ended as expected; the one of the home window opens the two others.
 
 ### Live validation
 
@@ -176,7 +204,8 @@ To run your own scenarios on a test tenant, use the guarded tools of [Tools/Live
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): design, catalog, adapters, formats, journal, encryption, security.
 - [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md): every type with its target and validated support levels, the validation criteria, permissions and restore notes.
-- [RELEASE-NOTES-0.3.0.md](RELEASE-NOTES-0.3.0.md): what this preview contains, and its limits.
+- [RELEASE-NOTES-0.4.0.md](RELEASE-NOTES-0.4.0.md): what changes in this preview.
+- [RELEASE-NOTES-0.3.0.md](RELEASE-NOTES-0.3.0.md): content of the engine, and the limits of the restore, still valid.
 - [Tools/LiveValidation](Tools/LiveValidation/README.md), [Tools/GlobalCampaign](Tools/GlobalCampaign/README.md), [Tools/TestPrerequisites](Tools/TestPrerequisites/README.md): validation tools for a test tenant.
 
 Demo captures for the website and presentations are generated locally with `Release\SmartM365-IntuneBackupRecovery-New-DemoAssets.ps1` into the Git-ignored `DemoAssets` folder (fictional data only).
