@@ -32,6 +32,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupR
 
 $script:IbrManifestName = 'manifest.json'
 $script:IbrReferencesName = 'references.json'
+$script:IbrIntegrityNote = 'The manifest is not signed: this check finds damaged, missing or added files, not a deliberate change of a file and of the manifest together. Restore only backups you trust.'
 $script:IbrSecretsName = 'secrets.json'
 $script:IbrArchiveExtension = '.ibrenc'
 $script:IbrUnclassifiedFolder = '_Unclassified'
@@ -485,7 +486,9 @@ function Test-IbrBackupIntegrity {
     <#
     .SYNOPSIS
         Checks a backup folder: manifest schema version, presence and SHA256 of every listed
-        file, and files that are not listed. Returns Valid, Errors and Warnings.
+        file, and no file that is not listed. Returns Valid, Errors, Warnings, ListedFiles and
+        Note. The manifest is not signed: this finds damaged, missing or added files, it does not
+        prove that nobody changed the backup and its manifest together.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Path)
@@ -493,6 +496,7 @@ function Test-IbrBackupIntegrity {
     $errors = [Collections.Generic.List[string]]::new()
     $warnings = [Collections.Generic.List[string]]::new()
     $badFiles = [Collections.Generic.List[string]]::new()
+    $listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $manifestPath = Join-Path $Path $script:IbrManifestName
     $manifest = $null
     if ($Path.EndsWith('.partial')) { $errors.Add('This backup was interrupted (.partial folder) and must not be used.') }
@@ -508,18 +512,17 @@ function Test-IbrBackupIntegrity {
         # Schema 3 writes the Intune service release (Available with its source and date, or Unknown).
         if ($version -ge 3) { foreach ($problem in @(Test-IbrIntuneServiceRelease -InputObject $manifest)) { $errors.Add('Manifest: ' + $problem) } }
 
-        $listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        foreach ($file in @($manifest.files)) {
+        foreach ($file in @(Get-IbrObjectPropertyOrDefault $manifest 'files' @() | Where-Object { $null -ne $_ })) {
             $relative = [string]$file.path
-            [void]$listed.Add($relative)
             $full = Join-Path $Path $relative
-            if (-not (Test-IbrPathInside -Path $full -Parent $Path)) { $errors.Add("Listed file is outside the backup folder: $relative"); continue }
+            if (-not (Test-IbrPathInside -Path $full -Parent $Path)) { $errors.Add("Listed file is outside the backup folder: $relative"); $badFiles.Add($relative); continue }
+            [void]$listed.Add($relative)
             if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $errors.Add("Missing file: $relative"); $badFiles.Add($relative); continue }
             if ((Get-IbrFileSha256 -Path $full) -ne ([string]$file.sha256).ToUpperInvariant()) { $errors.Add("Hash mismatch: $relative"); $badFiles.Add($relative) }
         }
-        foreach ($file in @(Get-ChildItem -LiteralPath $Path -File -Recurse)) {
+        foreach ($file in @(Get-ChildItem -LiteralPath $Path -File -Recurse -Force)) {
             $relative = Get-IbrRelativePath -Root $Path -Path $file.FullName
-            if ($relative -ne $script:IbrManifestName -and -not $listed.Contains($relative)) { $warnings.Add("File not listed in the manifest: $relative") }
+            if ($relative -ne $script:IbrManifestName -and -not $listed.Contains($relative)) { $errors.Add("File not listed in the manifest, it is refused: $relative") }
         }
         if ([string](Get-IbrObjectPropertyOrDefault $manifest 'status' '') -eq 'Incomplete') { $warnings.Add('The backup status is Incomplete: some types or names were not exported (see manifest).') }
         $reconciliation = Get-IbrObjectPropertyOrDefault $manifest 'reconciliation' $null
@@ -532,7 +535,7 @@ function Test-IbrBackupIntegrity {
             foreach ($limitation in @(Get-IbrObjectPropertyOrDefault $typeResult 'limitations' @())) { if ($limited -gt 0 -and $limitation) { $warnings.Add(('Known limitation, {0} ({1} object(s)): {2}' -f $typeResult.key, $limited, $limitation)) } }
         }
     }
-    return [pscustomobject]@{ Valid = ($errors.Count -eq 0); Errors = @($errors); Warnings = @($warnings); Manifest = $manifest; BadFiles = @($badFiles) }
+    return [pscustomobject]@{ Valid = ($errors.Count -eq 0); Errors = @($errors); Warnings = @($warnings); Manifest = $manifest; BadFiles = @($badFiles); ListedFiles = @($listed); Note = $script:IbrIntegrityNote }
 }
 
 function Get-IbrBackupList {
@@ -824,8 +827,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDHnlqjiWeLFc1S
-# 4pP7cH4hciYq8L38TN4o6yOOLRHc06CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDgH+0jPQp33WYJ
+# xN01xfYuAeWLYJkek+fxsSxXHcTtuKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -958,31 +961,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIFcVrsDajPKFyjt9bOm9Q9N2IpQSve8+UAmGbuYIBNNqMA0GCSqG
-# SIb3DQEBAQUABIIBgK7KFdPa8MIGXkUS3zkbJ1oLvqJHvoUiRfrxqPIHevVrN8JV
-# FeriIywg2YQlIGrwNS5Yg1w+8LA2kY7MMfsdEhGkwiZaOsWhG8ZUAWtlaOQAs9bD
-# UsUIR4g3Zka1UHxdN6z1NEN36VnTTNly16fQuI4GPTYWzgC+h3ID2BCssZ05Zjfx
-# vDhC+Gq82u1aNjsqPXtd/16xmiKO046P5qMJGM9qzFKh9AtefAKkXPBmDn0WQpd3
-# rRlv67jOLCqa3pkO0MXVxvZcuPdUUzlcYfUwNA3zqom5DjpJlRxxdEdQOAi8Bl2N
-# G+8C2o4krUmatFLzo8FnCXi9ofh0NLBILRloj++URyNYCheQBwaO3x8Oh1PJDxiz
-# YeVA4dyZqNXBLFD9ObzGNQEVD/G/Ntze6uPRoGDHrWEQRXIVYcLg6QbmK/TWh438
-# TIGPWIaqFR9AoYzOxrDHejX/FnE/AnKL+o0Z2etMn6uNI7HSvGevhDwraSsWQGMK
-# a23IxAc4pbgRa9zAYqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIPZnlIyYAi44T/HRwwvUNlFynNLs8dX0m/prkZcuyKq5MA0GCSqG
+# SIb3DQEBAQUABIIBgCG9hDFCwozkhvV74H9KXXXF9aNv/qXUHdIZI4R5sJPxcL/L
+# vj00b/thDewcLZJQ9bYqCf2TkjA5ejTQ4lRRJbU0cKXEbTwymtntiecocywvTeFY
+# V+k7UuX7SpaRBrsPMikaQVEjjJKrEwUwd2FXIkt3nSn6M1jHtYAcGSE7vdCKH/sD
+# C2tbkuKkPihsxugKwb4OJ8u8kzlpBtHSUd21S+IREvT8yNmexVyI+eTwE0uOM6HY
+# fjMvVvF/Pyce7XoRPfm3Qna5C+/tcC1/KTAgencKdqRWqUQzP9BrOlvbCuMQyBWz
+# QfUwSCXe3xR3GJM2UNyORsU58FuswCQBP6AZvRfe7jyeIK8q3tjrQnP/Z69BqFXz
+# W4dw3Q2pOpEkJ7lqpzAnL9QrY2m34wUf0Q0gRtpCUB5Is4fu+IYWhaWlMdY1L+CG
+# vY3gcsWRuL4JvuDtZWeqeaVGKRPQnOUiASu8at8S+GIoto3FnrNLFXJTdEZEeoXr
+# EpFDN5MR4hZQozsZeKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDZaMC8GCSqGSIb3DQEJBDEiBCD0wz/ln2LmoqF1vANSpPCnkFTnBQ92dEjYzUVr
-# lJDiizANBgkqhkiG9w0BAQEFAASCAgAdtosaSKWqx4ge2YKHnEc9biCyWMBfe8o5
-# k3ZTFpV8lD4ATrgl9nEtA960kuv4tYD1GdNanqHUhvW2o7X8C5OLPwxyTODHQM+0
-# UGIOTV8SWad04s5xqyeK8NzA2JsMVUSghoCcfKwO2FY6H1AOk6POYa94kyX2hygz
-# QD6c6CzAsH8NI2oPcp9aSI1ulIrtXIWTKN8vU0Wu6WgrctA6SAd1kWZpxum7LYD3
-# /ZXw/azfsbl0zomCEcFvbpSXr4Tq/2W73LPSnzTHN3kRh/qrfiNFs3TFgmJpMGa2
-# HNlh7FU1XZo23BAZcZdO1zjoI9WEHhDrSkE1L30dFzvMoey9fBDS2At6ypIJ7qe3
-# 0uKkk/CVwIPVgoVZQxb60P17bWMUaYCIGe8ROTTnBlhlp/wkLPHJGkg55v6lDv1V
-# 22eP+J8ejg5mXVoPXL8gj3mNiV6ZDkeFNjsEPcih36uq69bzJx/+D0pOafZCiQ0J
-# pNSmAT8S2byUTkpX/Mu8PnhcSYTJsNKr37y9WDxzJWB9sj4fcumP7d+oYpr7sFtB
-# TrbB9strNIRnUXEiJOsWQbDRFyuGI67ur2HEbakrym6LQoiwbV4Sdrp+jWRXDRCc
-# NFV+aVnk6OWoANgoqMzWY1pcsdPQRn8h92PDBhRzGbNmbOvZMbH6Y+ScpG+TOf5v
-# JD39XDdkAA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTNaMC8GCSqGSIb3DQEJBDEiBCC0udEF/YygkJsXUuhccBWxH163yQq+HlPDKzEl
+# Y8M6DTANBgkqhkiG9w0BAQEFAASCAgB5yfyWi6If8N/XPxsCfkOI/PCCAkiZCyl1
+# LDHzQsa+zp0PO4mUc+p8Mm2aWDJXnurnwNQpz1eJ67ybxFMWJlYLnrT8Z58vryGB
+# itBnuY+iqBODGU5p0VW185hnjSSpqvR2VMG3zl6GVvvbv/qydC2YuX5n3+wW2fgI
+# qKtNfFKu/KNHqeneXYrE0ugIB1JhMzQ+Jh81puLEGQfclT7xDhqtRLUl1uVP9pEX
+# KRSigrPgvT5AIaK9t8JmN3gD7WAMRwubscq/ee4SEDeuru5csX7CU6KixjhPGkpY
+# AvpyOWrwnL3EJT3Xg721iz4MdHT6LWqfawv++7yOejrEd0eMnTW7lMcunBY6AqMq
+# RzgBWe2wBDii7QJ77+Du49txgjX6nKvXaN1jWmR+OC27Iom1bxx1TBWwY3uc4zy9
+# BHqN9dYfdygAZ0vwbUm0OgirL0k1tW/5lDzyJ+iiQNFsTQsocQQOda0kcRxW0DD8
+# +Oj+TbojLL8ctrx5fhady+J8uim8QsUA7bEDGEFhMMAsr9iB/62f5F62SxszIaMB
+# yNzbx+jZsr3jAEmzClt0aOejFOH4L1Y3Tysb0ax1e6lxaZ0f9SCdIA6v5VW1FYtf
+# diwMvw9GNAPfCXIIiBTQQHzOoaGvFwjxfCmSnkdMHbfbMnrUvSYK6EHTbTgUYACg
+# qww0vdIffA==
 # SIG # End signature block

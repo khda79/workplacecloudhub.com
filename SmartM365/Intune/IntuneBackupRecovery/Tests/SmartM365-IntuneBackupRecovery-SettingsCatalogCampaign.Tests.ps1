@@ -327,13 +327,13 @@ Describe 'Settings Catalog campaign: rollback of a created object and its assign
         $journal = @(Read-IbrRestoreJournal -RunFolder $created.write.runFolder)
         $create = @($journal | Where-Object { $_.operation -eq 'CREATE' -and $_.status -eq 'Succeeded' })[0]
         # Simulate a later UPDATE of the same object in the same run: a journal record with a snapshot of the object as created.
-        $snapshotName = 'snapshot\9999-update-test.json'
+        $snapshotName = 'snapshot/{0:D4}-SettingsCatalogPolicy-{1}.json' -f (1 + [int]$journal[-1].seq), $create.targetId
         $state = Get-IbrTargetObjectState -Type (@($script:Catalog.types | Where-Object key -eq 'SettingsCatalogPolicy')[0]) -EndpointPath ([string]$create.endpoint) -TargetId ([string]$create.targetId)
-        [IO.File]::WriteAllText((Join-Path $created.write.runFolder $snapshotName), (ConvertTo-Json -InputObject ([pscustomobject]@{ object = $state.Body; assignments = @($state.Assignments) }) -Depth 30))
+        [IO.File]::WriteAllText((Join-Path $created.write.runFolder $snapshotName), (ConvertTo-Json -InputObject ([pscustomobject]@{ typeKey = [string]$create.typeKey; targetId = [string]$create.targetId; endpoint = [string]$create.endpoint; object = $state.Body; assignments = @($state.Assignments) }) -Depth 30))
         $writer = & (Get-Module SmartM365.IntuneBackupRecovery.Restore) { param($f) New-IbrJournalWriter -RunFolder $f -RunId (Split-Path $f -Leaf) } $created.write.runFolder
         $common = @{ itemKey = [string]$create.itemKey; typeKey = [string]$create.typeKey; sourceId = [string]$create.sourceId; displayName = [string]$create.displayName; endpoint = [string]$create.endpoint; targetId = [string]$create.targetId; snapshotFile = $snapshotName }
         $started = & (Get-Module SmartM365.IntuneBackupRecovery.Restore) { param($w, $d) Add-IbrJournalEntry -Writer $w -Data $d } $writer ($common + @{ operation = 'UPDATE'; status = 'Started' })
-        [void](& (Get-Module SmartM365.IntuneBackupRecovery.Restore) { param($w, $d) Add-IbrJournalEntry -Writer $w -Data $d } $writer ($common + @{ operation = 'UPDATE'; status = 'Succeeded' }))
+        [void](& (Get-Module SmartM365.IntuneBackupRecovery.Restore) { param($w, $d) Add-IbrJournalEntry -Writer $w -Data $d } $writer ($common + @{ operation = 'UPDATE'; status = 'Succeeded'; refSeq = $started }))
         $updateSeq = @(Read-IbrRestoreJournal -RunFolder $created.write.runFolder | Where-Object { $_.operation -eq 'UPDATE' -and $_.status -eq 'Succeeded' })[0].seq
         [void]$started
         $before = $script:IbrFakeStore.Writes.Count
@@ -589,8 +589,8 @@ Describe 'Settings Catalog campaign: Graph permissions of a live restore' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDeoUDMiXU9yvLz
-# RGTA1/sAQUshoKqzU3O+OauXN6/iS6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCB8UVCC4STpOCXU
+# HrlSpDtXvhsmbAGEvayOiyA7YuHyY6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -723,31 +723,31 @@ Describe 'Settings Catalog campaign: Graph permissions of a live restore' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEII/vhA/DlRg/FFcmcl6v09I1NNfi+AozDw1T2B0HLQvGMA0GCSqG
-# SIb3DQEBAQUABIIBgHMiTrHtuYY6pviq4BsdmAYhI5HK/rHzGx6m/Uxuj4MPaajb
-# 0TGG9rzdnaL5KnhsYVVoxuyhH/t0v4ShOkhRiqqLdJHJgNHY4a0mLJeORikFWXz3
-# vPVnl9jjAquxctxKs8IQSjRots5153Lwwy5si4ayhUX1vet2XDCmw0BtgR61zzSN
-# UOerBsE15IfuCAVDe0THzIMLXuFbehx22rJ6sE/pq85YRASgSvZtau93iK2tV5qt
-# YpMIE9nwRTZThw3AA9IbeDareUX+6ja3+58VsBegfBQwKKzmy0lhXeqiSahcRZR+
-# V4d5WA9E3WOi1zkEPjWITGHX5kbWikJxVZihGsoyuMFdhnnhY18zExqbLHLYWFyU
-# mjw2OzSBqCwJfA1A2vPS4yAPnTOt/NrJz5e3tsLRpce67/E+mhRdYqWEKuiuTT4/
-# Vc21CPN1uwN87tHCEcQJ3OHk3NsVPMMCAlXUh8g9/BvnooQjrM5nzu2sf7+vycyF
-# A+d9dSN9KGFe51SUfaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIIcT/SIsK/EjHkULr695xqrkE7xR+4pFkvQc81DvmGxKMA0GCSqG
+# SIb3DQEBAQUABIIBgKmDK0x+Gw1+tShCdiQ1pOQCMreIGWmBL9BVQn1t8ELOZ6FY
+# 3WmXg/Ou9h7p5Ffrci4iR71PDfT+pcGLDFcDWZfB0m4HMro6uJoJrDDv/Vg09x/2
+# UMaGsW6iQPPZc3re9zlGaPbiLR9jym1VRl2AqXN3++o5kL/u7WGITDdoJq+2VapJ
+# 1iweNROOgShTgmnE/7PcooS6n8Ce7TWBPfABraEIf9rclnTd/YxLMM/9zLVI8Gj+
+# 7oQv1TmKu3zU8yXkh8ppsMQVyzEM7l9GrQ3nj8pDlPNT/+NW+eiBHV5CTzIWk91I
+# CtOJVez5ifyKuYM8k4ycIxeNS7ffpPDNXaUVduSqsZrUatbiwus2J/0r7GuVfIbn
+# IgOYAwbKloI+SLTYjZm1vYaVFppKS/mafLscgRmOqdYVOeDULsS6finaSp2oR18b
+# Unz7idvpIjXuDkJXtfthR6rBDxtm+ep3hXY4PpqsgBjRxy6Hn7HSPbOr9VvM4wEV
+# q0hu9HBWYIfT9/0oUqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MTVaMC8GCSqGSIb3DQEJBDEiBCDva3Xep9q5CjyPiJu2GUcU5HdM9gZ5JB2TSFEH
-# zpiNnTANBgkqhkiG9w0BAQEFAASCAgCYrbrtdsnByFz5EVbpo+TpmSpdEmoFoPIF
-# h17kMzJDKK9Hbdcu5c31iIMYbJ5+Z+25VROQQdd+7BCrO6wyUmlvkPViCaJh/Vx6
-# BlSBbfjJZkT/qglnDITZangkDgUJP308zii/9TnWDwZi8wwypLQrwYx3V2WQm49x
-# FR6345BF2hJdQGIGPJ/YmvUqgrMLRuEIsBnQD9IAN5zAYIrqvbMjUkcMdcvvnSOV
-# i/6uhL5EQG7JTBlXR3HD4EPm92jiJ1MQi6vl4O8uwdpCofv7BuAlgnvqkjcjwmX3
-# 3asYicQlycR68jmORv6PTkUp43IaWo9NuFUsXy3juDKX1wvZ2c9TfvMzOQhZ+ZaK
-# rdpT/9q9a7Sc70eAF6NKhrZyXbWoWNurPJJDH+WN6/t9RLAJ7BtQQbvZR6bKO3gt
-# TEbBDwxzNt0LQ529MQO4utGM+knsm0dPlx//DLOf3pPKAAfWUH8b0QoBlapphqbR
-# PGwAezXBQ52Vcnea8gP7GW9AlqOePNGkgOBytdBTPb4I9Qy2jLEAFExH8siJ9mD1
-# 71HEuTp2sU12AiSHPMRyzm6gG4rSMZsvbhkMALHCvNn0U0PofeLQfZ+jmentrFvz
-# CPXLTdO2y7jUCgs3yRcOI6jIynH4FMCAJVRVl5q8pBX0YouBY1Z6+2VI56LW6kIf
-# Y0C9pLlvlw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTVaMC8GCSqGSIb3DQEJBDEiBCDM67NwC9udU/gnGoCvy04juMMf0bB1CBNyhdO/
+# z4a+UTANBgkqhkiG9w0BAQEFAASCAgA1FkWp7NgmAdFwSnu/Q2NcWKsH8ePSoGCH
+# mV+xK9kMEvgJ0/w9M5vnAb0wunUR7EM5L1W+3v3bwvZflj2OUWq8ITvf7qRkCk9d
+# OJkUqp5tGZJfP29ZiJwo3Lc6if1rJJ0T2ZrQg7xjkfNeoH2PHWBB82KXaeesOIf3
+# yM775ZPozbpjWS3djtyvU03M6LTnVmgfmMw+eph5Z84BnuBTmQK2p0trcOlzVe4s
+# Y6xbg/T+NYVRdEclvXTQy6qOdckZ9E9g4eKWytlv/k1P/rcn1u6s8FoCNiIqJCZU
+# Cd/9tmFNqTgjDuQyJFdBQEJ8/9qadt/niK1AZzSrHfhgT/7RVcDTUm/z8R2Jy1nn
+# jNxcIgky6OhnMmN3aEHZL77J1FECYt7OqLmhuf82e2xad/OJFL9mU9jwMhxkz1HW
+# D+D2z8jjWqzgY2380QnL7NNGodqvi/d4GNtnebIB03Ha86Zw07HcwHTFVpsSYHEJ
+# cfTRIzr8S+38IE66NgkLSZI24eqdz0JkQEuuQCXf1uE/kQaACTAZCAqN9zlTY7wk
+# +wrjd946cN3fYSkOHOs9JJ5/DbLfLVYRvXrrwxEz3pKV7OAUoPW3Lqs3aIIKHsLY
+# uhLCQVItVctNXWQegT9/uqmYwR2XWM+2Y+WoAn6RfGmiHZBOQMRhxNhnqkTUDFR0
+# fIIsDIjtDg==
 # SIG # End signature block

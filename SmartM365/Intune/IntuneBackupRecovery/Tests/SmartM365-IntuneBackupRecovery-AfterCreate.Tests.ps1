@@ -150,10 +150,11 @@ Describe 'Rollback of a creation reconciled as Created (journal of an older engi
     BeforeAll {
         $script:EspTarget = 'd0000024-0000-4000-8000-00000000b024_Windows10EnrollmentCompletionPageConfiguration'
         function New-ReconciledRun([string]$Outcome = 'Created', [switch]$ResumeConverted) {
-            Initialize-IbrFakeWritableGraph -Empty -Groups @() -Mutate { param($store) $store.Collections[$script:Key] = [ordered]@{}; $copy = [ordered]@{} + $script:Esp; $copy.id = $script:EspTarget; $copy.displayName = 'IBR-TEST - Contoso ESP'; $store.Collections[$script:Key][$script:EspTarget] = $copy }
+            Initialize-IbrFakeWritableGraph -Empty -Groups @() -Mutate { param($store) $store.Collections[$script:Key] = [ordered]@{}; $copy = [ordered]@{} + $script:Esp; $copy.id = $script:EspTarget; $copy.displayName = 'IBR-TEST - Contoso ESP'; $copy.createdDateTime = [datetime]::UtcNow.ToString('o'); $store.Collections[$script:Key][$script:EspTarget] = $copy }
             $folder = Join-Path $TestDrive ('legacy-' + [guid]::NewGuid().ToString('N'))
             [void](New-Item -ItemType Directory -Path $folder)
-            $common = @{ itemKey = 'EnrollmentStatusPage|' + $script:SourceId; typeKey = 'EnrollmentStatusPage'; sourceId = $script:SourceId; displayName = 'Contoso ESP'; endpoint = '/deviceManagement/deviceEnrollmentConfigurations' }
+            $common = @{ itemKey = 'EnrollmentStatusPage|' + $script:SourceId; typeKey = 'EnrollmentStatusPage'; sourceId = $script:SourceId; displayName = 'IBR-TEST - Contoso ESP'; endpoint = '/deviceManagement/deviceEnrollmentConfigurations' }
+            Save-IbrJsonFile -Path (Join-Path $folder 'plan.json') -InputObject ([pscustomobject]@{ targetTenantId = $script:TargetTenant; mode = 'MissingOnly'; items = @([pscustomobject]@{ key = $common.itemKey; typeKey = $common.typeKey; sourceId = $common.sourceId; displayName = $common.displayName; action = 'Create'; targetId = '' }) }) -Confirm:$false
             & (Get-Module SmartM365.IntuneBackupRecovery.Restore) {
                 param($folder, $common, $resume, $target)
                 $writer = New-IbrJournalWriter -RunFolder $folder -RunId (Split-Path -Path $folder -Leaf)
@@ -163,7 +164,7 @@ Describe 'Rollback of a creation reconciled as Created (journal of an older engi
             } $folder $common ([bool]$ResumeConverted) $script:EspTarget
             [void](Add-IbrCreateReconciliation -RunFolder $folder -Seq 1 -Outcome $Outcome -TargetId $(if ($Outcome -eq 'Created') { $script:EspTarget } else { '' }) -Evidence 'GET of the item on the test tenant' -Confirm:$false)
             if ($ResumeConverted) {
-                & (Get-Module SmartM365.IntuneBackupRecovery.Restore) { $m = $script:IbrResumeMark; [void](Add-IbrJournalEntry -Writer $m.writer -Data ($m.common + @{ operation = 'CREATE'; status = 'Succeeded'; targetId = $m.target; reversibility = 'ReversibleWithConfirmation'; refSeq = $m.started; message = 'Reconciled before resume.' })) }
+                & (Get-Module SmartM365.IntuneBackupRecovery.Restore) { $m = $script:IbrResumeMark; $m.writer.Seq = 3; [void](Add-IbrJournalEntry -Writer $m.writer -Data ($m.common + @{ operation = 'CREATE'; status = 'Succeeded'; targetId = $m.target; reversibility = 'ReversibleWithConfirmation'; refSeq = $m.started; message = 'Reconciled before resume.' })) }
             }
             return $folder
         }
@@ -230,8 +231,8 @@ Describe 'Enrollment Status Page priority given by Intune (probe24: setPriority 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCB/aEhF3P8ER3/N
-# arJkEVYgYVJLXIBIo3vFzBI5eqwuo6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDZqU5K/hEtmbpf
+# 6I6e5QQWJ+AThrAqrM/G0dAi4Q7SK6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -364,31 +365,31 @@ Describe 'Enrollment Status Page priority given by Intune (probe24: setPriority 
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIPs6gNGpK5XEDpUr21WNczHQ05Qm9dKTK7+/UozSkC5vMA0GCSqG
-# SIb3DQEBAQUABIIBgIvJfaUeC1YIH6Yga6jkyd7zYPNbVAyqPoKzV6UVRO38SAmh
-# OEyEiuXmqu8dVtvFxaB8wZDE1dm4Q0iwwlfdLi0GGJ7KlYBbF2TnO4CtHXY+9iZq
-# vOECJySrMy21mmIG3F5V2O28728iWeWHRYwK/vJnuGyEJ9dbgwmTU52tznq0bVcO
-# 3lcCFmyjJBsjp23x1oJpj5StEJ+Q4NAtb2kxNzNfEbHekuKBll5I6xOeTXNQzhho
-# LNMRGUFdRW+z67VGKDxFGP8q3aE5Nafqhvxhh/7qYs+h8MBPsr4X+5UXhllgcKTY
-# 95womqv82TjaHgqcsYMCmdeYYogFWpoJbp7XFWfjff5FDOApFfuUdshXt/yrQwH5
-# ZW+L4pvsqiXw28JCuss1RBu6zvsSjPjyd8i4YqYf51kDA3ge3/dV2wjGEpqTY/QI
-# f5D778S2htFU13MqEw1JrbVDjSEexenvmUXBfAERtTp4tQ+BwrsEs2MWsvZ/QdTh
-# h38XTu7wjAYm+O47vqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIB3M4dCNvri8I3LmpZzEy7C7q55tz4Dr5vBe7qPtiltPMA0GCSqG
+# SIb3DQEBAQUABIIBgBwfnAM0Unl81o6oWzYahJA6GpKwEmY9TK1SrrL/WbTRFTCg
+# oPafQlGYFsf9MKZQcEN31X4nxFiwtPB7Tw1w9H3EeieHkm4qi/0pFFCmy/JGQSUm
+# VU7jhWroHFeIxXx7jL0Ymn1plbeqMKe+eNGzOL3bC5kHkXdPaHpK7jDu1Ym1Flwx
+# 9yvIXIaSPKLGO5p6z+6K/4/sAgdkEvRTQNKQIfllSxm/QdkTa4jHBxnbsQzf+5nG
+# X2JQfTqFtOW2mgZdC0vi8mcHBzWDCtF5DFYxea/zLKpesXm63EWJWTQ0jkyw6HFR
+# 7yso7dvEpTCfEDdiV+2JcqIvwQ70vMevyZGvybetVr6pkFFUXdgiuCw44q/Bqe2U
+# dHAozNoDlZ/TkMmeeBRtsIE01B2ZkIS31kaOuafPIaLKzDz3EDOZMcQ2dsBvHMjq
+# OolLCJU9UzIOKTrf7bVPpwg8PS6JgrukSdKA1ZTNUOIetoEoylmgbp8xyAiITzJm
+# i9ab2roJt7x69y1MjKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDhaMC8GCSqGSIb3DQEJBDEiBCB4nzt0/PPm/7KNAo42qDWhifYXIxZGHsBkAHcT
-# RqU0azANBgkqhkiG9w0BAQEFAASCAgBHWJ7aHxSIxeYumz6c/BTxXGQizkNELVwf
-# U6Avs7z7z5BhfJoJqjsd4/g6dU12gYDXEqI18Mtguhxa1AAZyun+vOBB70a+kGRh
-# JDoZi1TmRCgUTBRY5qTL6J+fI19Gvak5Tw8Tin+4W2wDB/0BzUctlFtHaV49w1Re
-# hX18IjrcDSq4Sgu+6WYrPOzOZEpDnuXdUntRWewZb11o5SandQJzr5elbOXpJsQV
-# aVbYmHjbW4j6aoiX5SuQbLdtkkeYrSJ8Mxgp3z+FgFI8j6msTCdBmDto290A5y+O
-# 6SpQXf+DHrhbbzwrPMg9WzihV3T9c17ptESZDRfXVsJu5k7cX+gJabh8F8iNO39u
-# bPhwbOMdyphGJcC03isunT8ZJQ+tOKVRElwMR+opkKV3yzjuksbLqCwZv+i1rJpZ
-# 7yhkryJ8JZM8vwBkvCN2BjgC9KgVyEjIiKR/+emFw0uFSHoZovxvg0SlIpc2kJJv
-# NulX330QBAWXyRoPprLmn9C6YWVl/iqxx9SycZrc7UJGYCMtmJ4StynMT4bY01/r
-# 5w6qtqT/CuUd2nbqgK/T1D06fT3ull6EDQRWxIDlOWe20uxYLqaINzPT6TjveDKZ
-# rOrGW3o+x+DSG9TInwMTtKM+45KGj/2O6uipLJiT6bTu5bKsqHnMYHGI3UTgfErY
-# YMQiKZhZMA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTRaMC8GCSqGSIb3DQEJBDEiBCBoG3BoxsHFKH5DfHulDSBVq2EkDiXrfy0XwOfX
+# KpQGoTANBgkqhkiG9w0BAQEFAASCAgA4NcMJdUGIIC2jxYfvscneC1jVVQTxXIVZ
+# vREw5JOllvVBAAlMiHCWHiN0A2hEnlIcWSaFY1h97+g92sNnUSRJKMOqJhciLVot
+# hW1tpn6Lzr6ndUq7fGlYZrVwShiuyskILzYixHhatWLHK+uz+ZnAmo3WUMUxeCYO
+# gdSNfmd+Lh+oBEyQsijnpZJeltBFiu5FtF0orzj+WNR68oczmN+G8t+MxqtQwRFa
+# kdpwLAxave76yt9FGQHcVCQbVcBPI/ox91oIVE0fTqV0NX4PLg0porqG+AtIqp47
+# NwG/XhWqVxWIcK992CGYeZU3LCg8M8R/hcVksS0GaZs292/H89hcCUHYHPdZ7AIO
+# tyijub5eYN62JG7susqlyTd7TI6tT8W+49G7VsSwc3qbBl7nI2L3Xl3doB0ms4xo
+# sq12elTsnoMtb090wXa0DfYrTdwHfOryneBV4V/rdzZVrj4KDfUsqj7nWemG2IFb
+# 3ZXWcUJqE34T5j2+V8BFWhv9MGBk6uXi4tBbBeA56gwDDncmpaFUqblOlcDw2dgU
+# NCMWpzScwQW4LZokRil5I6CIbnZmA9CdPLj4JkpH8gowRIo32yHEH+NSSzgNBX9N
+# wMUJjuTnCcBgkwD040/opatNTZ7Va47oUxhNlhfvFm00R8WBwiP5O1NMFfd1gqTI
+# iANrYMDL/w==
 # SIG # End signature block

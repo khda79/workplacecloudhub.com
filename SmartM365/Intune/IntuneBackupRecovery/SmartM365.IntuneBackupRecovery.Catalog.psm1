@@ -502,6 +502,42 @@ function Get-IbrTypeReadEndpoint {
     return $paths
 }
 
+function Assert-IbrTypeEndpoint {
+    <#
+    .SYNOPSIS
+        Stops when an address read from a backup or a journal is not one of the endpoints the
+        catalog gives for the type: those files are not signed, so their content is not trusted
+        to choose where a request goes.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$Type, [AllowEmptyString()][AllowNull()][string]$Endpoint)
+    if ($Endpoint -cin @($Type.endpoints | ForEach-Object { [string]$_.path })) { return }
+    throw ("The Graph address '{0}' is not an address of type {1} in the catalog. Nothing is sent to it." -f $Endpoint, $Type.key)
+}
+
+function Get-IbrGraphDestination {
+    <#
+    .SYNOPSIS
+        Graph addresses the tool may use, for Set-IbrGraphDestination: the endpoints of the
+        catalog types (read and write), the templates that create endpoint security intents,
+        and the lists that are only read (tenant name, groups, setting and template definitions).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$Catalog)
+    $write = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($type in @($Catalog.types)) {
+        foreach ($endpoint in @($type.endpoints)) { [void]$write.Add(('/{0}{1}' -f [string]$type.api, [string]$endpoint.path)) }
+        $restore = $type.PSObject.Properties['restore']
+        if ($null -ne $restore -and $null -ne $restore.Value) {
+            $createPath = $restore.Value.PSObject.Properties['createPath']
+            if ($null -ne $createPath -and $createPath.Value) { [void]$write.Add(('/{0}{1}' -f [string]$type.api, [string]$createPath.Value)) }
+        }
+    }
+    [void]$write.Add('/beta/deviceManagement/templates')
+    $read = @($write) + @('/v1.0/organization', '/v1.0/groups') + @('configurationSettings', 'complianceSettings', 'configurationPolicyTemplates', 'groupPolicyDefinitions' | ForEach-Object { '/beta/deviceManagement/' + $_ })
+    return [pscustomobject]@{ Read = [string[]]$read; Write = [string[]]@($write) }
+}
+
 function Get-IbrRequiredReadPermission {
     <#
     .SYNOPSIS
@@ -520,15 +556,15 @@ function Get-IbrRequiredReadPermission {
 
 Export-ModuleMember -Function @(
     'Test-IbrCatalog', 'Import-IbrCatalog', 'Select-IbrCatalogType', 'Test-IbrPartitionMatch',
-    'Get-IbrExclusionReason', 'Get-IbrItemFlag', 'Get-IbrEndpointGroup', 'Get-IbrTypeReadEndpoint', 'Get-IbrRequiredReadPermission',
+    'Get-IbrExclusionReason', 'Get-IbrItemFlag', 'Get-IbrEndpointGroup', 'Get-IbrTypeReadEndpoint', 'Assert-IbrTypeEndpoint', 'Get-IbrGraphDestination', 'Get-IbrRequiredReadPermission',
     'Test-IbrRestoreSpec', 'Test-IbrAppContentNotBackedUp', 'Get-IbrContentAppType', 'Get-IbrRequiredWritePermission'
 )
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCArUmyDqbwAFT/u
-# orz9bSvuTi8hrmKwlfT9sHJdng8dHqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCPwOxVk7DB9Vc0
+# FHnvez7+JsGLSiuIGbYoGeS7uqgaI6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -661,31 +697,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIMgFy5ANMDhHMMh4i+Tdij2HGToBV+VLaDt7IT0lQ6SOMA0GCSqG
-# SIb3DQEBAQUABIIBgIJ69n/qJj49aHk0g1BLzJs/9Chd0l3MsCYPFD+AQCY/xRIb
-# oiMI30vfPqey1Ki3/GiosyYnfwjN8CkhDpR7QLh1BUjYQVgXRYLjC4n8Qp3dR0yi
-# 5mENdRgf4ROR2s1lILZg/kqFq2/zDA1/p8tcTT4WxopFV31GpYbiGML5gc9JP+Kc
-# 3trIN96/u9ZNq0l6TxMTmAZ86Tv0BKaLXgJxm3sS4bS0lkMQvPYNqOctO3bDDS78
-# v5+3D3FCH5nGhQ7tXT+tGwXN6atsxrBWh8iNRvAPdLOUb4xowBkW/bmyIJ3mshsU
-# pNfzwk7hLi7L/7I1donGuiBeu42Ts4X0k5PdxtRXpkoEvMS14+v7aO9WaJUXpzDT
-# hRHRNaHx/DlO1fTYbpcfeZ5sQkcoRncBbI0wZuVQHiUKlIoU2Gy9CBuVe8PmJFhu
-# 2bgBdWnXBXgjrdHlJciUNrWCwiM1TJxzfleyKBt4TfQKZ8cGcmhlo4dOFVk/ZBDB
-# UI3hN0bXMZtDrTKMY6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIOI2d5cWp3ekKQ/fim8OhtfrgeMwADZNr6b2d0aFkVdQMA0GCSqG
+# SIb3DQEBAQUABIIBgFa7TWMWb8BmEisLRO9ehxXRCl7DowmaUN7j0ctN+wJ6lH/U
+# 6SVYL0th1JqJWJm8aEIFeM6nuXLtCEJZkET7guI2uwHWeWJh2tWOoD0X1o2KR3S7
+# u4JNGku9LVgRv8x8vDRoNEeoW4Hmu9/fxRpf/zB+f/hdFURXTia7e78SGLRudogX
+# iENiMqzuX4A8eC3GJtWfge4ln1ZriG0ukN7BeqlzmjMQQUSfrQL8ObEd1kPH2ors
+# Hn5XnNVmLQGQyuAuyJl8Ngoo29eUb794TfWqy+zKvptxq8/IUdY57S9JMR+AaPIo
+# LfCquULTbpvTddNZbv8BpBOQx5T2D0SYsuHEuQ9DyKettQOdzZXGalp1/uUeM9hW
+# kYNSP4WUDHJauqSXfhBwJJT1tzoLzam3ttPgmf5t3v0ljV8ynWQyeJsKtdcYWsJb
+# O5eQc4UXFhqgP3Dwbt/Rh2q/KXXYsrdAXlIijS8LQxltk5R735QdYxP8b3SuO57W
+# w92XJzDCni0Kkom9tKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDZaMC8GCSqGSIb3DQEJBDEiBCB2bvEw4Vez9XUVGydQ4TGewSjJP3SpQgOGPS6+
-# 3DcpYzANBgkqhkiG9w0BAQEFAASCAgCSA//PftnWzbPi+Aw88q4twK+tzfC3XgSk
-# h2+9F+OlUk2+L6WNAxedzq3/seBPH+mtaUcfAtY4y0vBdcurvppFRHCoprqLUpEL
-# bmBcJ4cih6MIbXO74829p5on8eT3ZvkYU2HSv8VqbWfV3/pF1fMrEtpsbj1rS+PF
-# q6uwy6IqmSJZ8PL8L11p1sBbe2a0DYZXt3t4qhO8eYngviHhm2+956OPzxRrYr+d
-# 2FP0HnFXb+2NeI8F6+9/08I/aph3SJR3LHYeeBu2ouqerOdc2NG8BcAQZWNRQBst
-# MVbHIGdWzL3Wm3Xanwy+9DTUP+E+CRvygoak1B5oLyjiRzzEYOGh6O0SBl9pAeLU
-# CX3Fs/FKCfpTNTgRHACtjEVoE0RitIFKT6cBFuqT4QikEzYnVj19Ubd9Fvo0oD87
-# MVKiY6AfvMoTwxmEc6pMxr5NfET5TJPbUNoubsUOZgvN1odM0m6mdeoG2jEhrlTa
-# oDp4SmyEzoo84UDZFubJM6lSJfsp6F0ckSZ3xPN9d7+QiqV2cYOGCFPBdVo3fHhV
-# VZD/1SOl+XUiUBSGKoGIYWw5DfB3vLY4tQ9HW8lg5plAr6aJxqW1Wj7bpTRV+YYZ
-# S0GP6ndJyT7WBkZIH8ET8VxNWWTmaxpb3DCJj2sF4IFKyjyWeKsyqXPTtI2qMu7u
-# vMHtZFTaRg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTNaMC8GCSqGSIb3DQEJBDEiBCAXGvU3SDfjZWytp5URZh2km0wW8RgIckYWU8fc
+# N1Z3ZTANBgkqhkiG9w0BAQEFAASCAgAFWaeLDKMmz0S3/p5uZ+KGr0KgSOpHRKYU
+# PWzhnTbmwfTmfEMdyv2z/B1uwrJUuJO3p5f6DWz5JPwkcrRuyPQgjf/SPv0eXIs4
+# NfhYPg65jPQmb8XGB+ab2Q1R5gTTVesOy6uNn1oMqZujBU5YX1AT0V1ARrnQsTLu
+# LRF1v0qwAnbydFUglwnZtH9rA6pxuqjvtYS//+UgmuhUIJoQ093TxJWU83fdNabR
+# UI3SIaJQ8y6olUL1a3Fx9xTpHrVTneh3qcJmmHigeKQNnikbPkYAT56YItyE3Ffq
+# H1w+AP7KMUxa80dOBoWcuuxKuKWuALn5I1xWzuF3UrfXgXZ38xU4xH/zVLkIBSJ/
+# EVjr9YsVk675OorzVCjtpkBYYaTuNMQ9QVhx33TWE9O5f7Ys2B62GGYCFWwUNfrE
+# S4Qd5flLI9fh12h0TobD5HH4fb1SsWBSuEdt7cfnEWjKsM+GAosq98IehLxEQZaq
+# qb/ctd6CAfqa89coSxzgcUcE8aBuvlMnNgzB63m5H5zoRLj/S5RUvlqJtU/qbuK+
+# WrIL0ZOXnHFSHSv0EEg3rR9fCoGrY++U9a4We8UUNAVko20C6Ta53rJI0oXrLzZ8
+# mZ3DHswGKWjAbN5CbKApzYlLofEQYeGSo05VPmI59B3OuVlz1zrGrk9GC1H6Gpl4
+# eNcNVDhW/Q==
 # SIG # End signature block

@@ -48,7 +48,8 @@ function Import-IbrRestoreSource {
     <#
     .SYNOPSIS
         Loads a backup for a restore. The whole backup is refused when its manifest cannot be
-        used; an item whose files are damaged or that does not pass the item checks is Blocked.
+        used; an item whose files are damaged, not in the manifest or that does not pass the item
+        checks is Blocked. A file that is not in the manifest is never read.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][psobject]$Catalog)
@@ -60,15 +61,16 @@ function Import-IbrRestoreSource {
     $schemaErrors = @($integrity.Errors | Where-Object { $_ -like 'Backup schema version*' })
     if ($schemaErrors.Count -gt 0) { throw ($schemaErrors -join ' ') }
     $badFiles = [Collections.Generic.HashSet[string]]::new([string[]]@($integrity.BadFiles), [StringComparer]::OrdinalIgnoreCase)
+    $listedFiles = [Collections.Generic.HashSet[string]]::new([string[]]@($integrity.ListedFiles), [StringComparer]::OrdinalIgnoreCase)
 
     $references = $null
     $referencesPath = Join-Path $resolved 'references.json'
-    if ((Test-Path -LiteralPath $referencesPath -PathType Leaf) -and -not $badFiles.Contains('references.json')) { $references = Read-IbrJsonFile -Path $referencesPath }
+    if ((Test-Path -LiteralPath $referencesPath -PathType Leaf) -and $listedFiles.Contains('references.json') -and -not $badFiles.Contains('references.json')) { $references = Read-IbrJsonFile -Path $referencesPath }
 
     # Secret values (only in encrypted backups made with "Include secrets"). Kept in memory only.
     $secretsByKey = @{}
     $secretsPath = Join-Path $resolved 'secrets.json'
-    if ((Test-Path -LiteralPath $secretsPath -PathType Leaf) -and -not $badFiles.Contains('secrets.json')) {
+    if ((Test-Path -LiteralPath $secretsPath -PathType Leaf) -and $listedFiles.Contains('secrets.json') -and -not $badFiles.Contains('secrets.json')) {
         foreach ($entry in @((Read-IbrJsonFile -Path $secretsPath).items)) { $secretsByKey[('{0}|{1}' -f $entry.typeKey, $entry.sourceId)] = @($entry.secrets) }
     }
 
@@ -92,7 +94,14 @@ function Import-IbrRestoreSource {
                 Secrets     = $null
                 Problems    = [Collections.Generic.List[string]]::new()
             }
-            if ($badFiles.Contains($relative)) { $record.Problems.Add('The file is missing or was changed after the backup (hash mismatch).') }
+            if (-not $listedFiles.Contains($relative)) {
+                $record.Problems.Add('The file is not listed in the manifest of the backup: it is refused and was not read.')
+                $record.Key = '{0}|{1}' -f $typeKey, $relative
+                $items.Add($record)
+                continue
+            }
+            $changed = $badFiles.Contains($relative)
+            if ($changed) { $record.Problems.Add('The file is missing or was changed after the backup (hash mismatch).') }
             try { $record.Envelope = Read-IbrJsonFile -Path $file.FullName }
             catch { $record.Problems.Add('The file cannot be read: ' + $_.Exception.Message) }
             if ($null -ne $record.Envelope) {
@@ -117,13 +126,15 @@ function Import-IbrRestoreSource {
                 if ($assignmentsFile) {
                     $assignmentsRelative = Get-IbrRelativePath -Root $resolved -Path (Join-Path $folder $assignmentsFile)
                     if ($badFiles.Contains($assignmentsRelative)) { $record.Problems.Add('The assignments file is missing or was changed after the backup.') }
+                    elseif (-not $listedFiles.Contains($assignmentsRelative)) { $record.Problems.Add('The assignments file is not listed in the manifest of the backup: it is refused and was not read.') }
                     else {
                         try { $record.Assignments = @((Read-IbrJsonFile -Path (Join-Path $folder $assignmentsFile)).assignments) }
                         catch { $record.Problems.Add('The assignments file cannot be read: ' + $_.Exception.Message) }
                     }
                 }
             }
-            $record.Key = '{0}|{1}' -f $typeKey, $(if ($record.SourceId) { $record.SourceId } else { $relative })
+            # The id read in a changed file is not trusted: the file name is the key, so it cannot take the place of another object.
+            $record.Key = '{0}|{1}' -f $typeKey, $(if ($record.SourceId -and -not $changed) { $record.SourceId } else { $relative })
             if ($secretsByKey.ContainsKey($record.Key)) { $record.Secrets = $secretsByKey[$record.Key] }
             $items.Add($record)
         }
@@ -138,19 +149,28 @@ function Import-IbrRestoreSource {
     }
 }
 
+function Write-IbrIntegrityFinding {
+    param([Parameter(Mandatory = $true)][psobject]$Integrity)
+    foreach ($message in @($Integrity.Warnings)) { Write-IbrLog $message -Level WARN }
+    foreach ($message in @($Integrity.Errors)) { Write-IbrLog $message -Level ERROR }
+    if (-not $Integrity.Valid) { Write-IbrLog 'The backup does not pass its integrity check: the objects concerned are blocked, the others can be restored.' -Level WARN }
+}
+
 function Open-IbrBackupSource {
     <#
     .SYNOPSIS
         Loads a backup folder or an encrypted archive for a restore, a comparison or the explorer.
         An archive is authenticated, extracted to a temporary folder, loaded in memory, then the
         plaintext copy is overwritten and removed before the function returns. Path stays the
-        archive path; Encrypted tells which kind was opened.
+        archive path; Encrypted tells which kind was opened. The findings of the integrity check
+        are logged, for the command line and the window.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][psobject]$Catalog, [AllowNull()][psobject]$Protection)
     if (-not (Test-IbrArchivePath -Path $Path)) {
         $source = Import-IbrRestoreSource -Path $Path -Catalog $Catalog
         $source | Add-Member -NotePropertyName Encrypted -NotePropertyValue $false -Force
+        Write-IbrIntegrityFinding -Integrity $source.Integrity
         return $source
     }
     $archive = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
@@ -162,6 +182,7 @@ function Open-IbrBackupSource {
         $source.Path = $archive
         $source | Add-Member -NotePropertyName Encrypted -NotePropertyValue $true -Force
         Write-IbrLog ("Encrypted backup opened: {0} ({1} objects)" -f $archive, @($source.Items).Count)
+        Write-IbrIntegrityFinding -Integrity $source.Integrity
         return $source
     }
     finally { if (Test-Path -LiteralPath $temp) { Remove-IbrPlainFolder -Path $temp } }
@@ -572,6 +593,159 @@ function Remove-IbrRestoredAssignment {
     [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Succeeded' }))
 }
 
+function Read-IbrRollbackPlan {
+    # Saved plan of a run, or $null: without it no operation of the run is rolled back (Assert-IbrRollbackOperation).
+    param([Parameter(Mandatory = $true)][string]$RunFolder)
+    $path = Join-Path $RunFolder $script:IbrPlanName
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    try { return (Read-IbrJsonFile -Path $path) } catch { Write-IbrLog ('Plan not readable: ' + $_.Exception.Message) -Level WARN; return $null }
+}
+
+function Assert-IbrRollbackOperation {
+    <#
+    .SYNOPSIS
+        Stops when an operation of the journal does not match the saved plan and the rest of the
+        journal of its run: other run, other object, type or name, target that is not the one of
+        the plan, creation without its Started entry, creation of an object that the plan knew
+        before the run, two entries for the same thing. Returns the plan item. Nothing is read
+        from the tenant. The run folder is not signed: this finds what does not fit together.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][psobject]$Entry,
+        [AllowEmptyCollection()][object[]]$Journal = @(),
+        [AllowNull()][psobject]$Plan,
+        [Parameter(Mandatory = $true)][string]$RunId,
+        [Parameter(Mandatory = $true)][psobject]$Type
+    )
+    $text = { param($Name) [string](Get-IbrObjectPropertyOrDefault $Entry $Name '') }
+    $refuse = { param($Why) throw ('Rollback of the operation seq {0} refused: {1} Nothing is written for it.' -f (& $text 'seq'), $Why) }
+    $targetId = & $text 'targetId'
+    $itemKey = & $text 'itemKey'
+    $operation = & $text 'operation'
+    if ($targetId -cnotmatch '^[A-Za-z0-9_.~=:-]+$' -or $targetId -in @('.', '..')) { & $refuse ("the target id '{0}' of the journal is not an object id." -f $targetId) }
+    if ((& $text 'runId') -cne $RunId) { & $refuse ("the journal entry belongs to the run '{0}', not to this run folder." -f (& $text 'runId')) }
+    if (@($Journal | Where-Object { [string]$_.seq -eq [string]$Entry.seq }).Count -ne 1) { & $refuse 'the journal holds several entries with this number.' }
+    if ($null -eq $Plan) { & $refuse 'the run folder has no readable plan.json to compare with.' }
+    $planItems = @($Plan.items | Where-Object { [string]$_.key -ceq $itemKey })
+    if (-not $itemKey -or $planItems.Count -ne 1) { & $refuse ("the plan holds {0} object(s) '{1}', not one." -f $planItems.Count, $itemKey) }
+    $planItem = $planItems[0]
+    if ([string]$planItem.typeKey -cne [string]$Type.key) { & $refuse 'the type is not the one of the plan.' }
+    foreach ($name in @('sourceId', 'displayName')) { if ([string]$planItem.$name -cne (& $text $name)) { & $refuse ("{0} is not the one of the plan ('{1}' in the plan, '{2}' in the journal)." -f $name, $planItem.$name, (& $text $name)) } }
+    $creations = @($Journal | Where-Object { [string]$_.operation -eq 'CREATE' -and [string]$_.status -eq 'Succeeded' })
+    if ($operation -eq 'CREATE') {
+        if ([string]$planItem.action -ne 'Create') { & $refuse ("the plan does not create this object (action {0}): it existed before the run." -f $planItem.action) }
+        if (@($Plan.items | Where-Object { [string]$_.targetId -eq $targetId }).Count -gt 0) { & $refuse 'the plan already knew this target object: it existed before the run.' }
+        if (@($creations | Where-Object { [string]$_.itemKey -ceq $itemKey -or [string]$_.targetId -eq $targetId }).Count -ne 1) { & $refuse 'the journal holds several creations of this object or of this target id.' }
+        $started = @(Get-IbrRollbackCreateStart -Entry $Entry -Journal $Journal)
+        if ($started.Count -ne 1) { & $refuse 'the journal does not hold the start of this creation.' }
+    }
+    elseif ([string]$planItem.action -eq 'Create') {
+        if (@($creations | Where-Object { [string]$_.itemKey -ceq $itemKey -and [string]$_.targetId -ceq $targetId }).Count -ne 1) { & $refuse 'the target is not the object this run created.' }
+    }
+    elseif ([string]$planItem.targetId -cne $targetId) { & $refuse ("the target is not the one of the plan ('{0}')." -f $planItem.targetId) }
+    elseif ([string]$planItem.action -notin @($(if ($operation -eq 'ASSIGN') { 'Update'; 'Assign' } else { 'Update' }))) { & $refuse ("the plan does not make this change (action {0})." -f $planItem.action) }
+    return $planItem
+}
+
+function Get-IbrRollbackCreateStart {
+    # CREATE Started entry that a creation of the journal answers (refSeq).
+    param([Parameter(Mandatory = $true)][psobject]$Entry, [AllowEmptyCollection()][object[]]$Journal = @())
+    $ref = [string](Get-IbrObjectPropertyOrDefault $Entry 'refSeq' '')
+    if (-not $ref) { return }
+    $Journal | Where-Object { [string]$_.seq -eq $ref -and [int]$_.seq -lt [int]$Entry.seq -and [string]$_.operation -eq 'CREATE' -and [string]$_.status -eq 'Started' -and [string]$_.itemKey -ceq [string]$Entry.itemKey }
+}
+
+function Assert-IbrCreatedObject {
+    <#
+    .SYNOPSIS
+        Stops when the real object about to be deleted is not the one the run created: id, exact
+        name (plan, with the suffix of a copy), type, and creation date when Graph gives one
+        (within the creation recorded by the journal, 15 minutes of clock difference allowed).
+        An object renamed since the restore is kept: it has to be checked by hand.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$Entry, [AllowEmptyCollection()][object[]]$Journal = @(), [Parameter(Mandatory = $true)][psobject]$Plan, [Parameter(Mandatory = $true)][psobject]$PlanItem, [Parameter(Mandatory = $true)][psobject]$Type, [Parameter(Mandatory = $true)][psobject]$State)
+    $body = $State.Body
+    $name = Get-IbrObjectDisplayName $body
+    $refuse = { param($Why) throw ("The object '{0}' ({1}) is kept: {2} Check it in the tenant and delete it by hand if needed." -f $name, $Entry.targetId, $Why) }
+    if ((Get-IbrPropertyText $body 'id') -ne [string]$Entry.targetId) { & $refuse 'the tenant answered with another id.' }
+    $expected = [string]$PlanItem.displayName + $(if ([string]$Plan.mode -eq 'Copy') { [string](Get-IbrObjectPropertyOrDefault $Plan 'copySuffix' '') } else { '' })
+    if (-not (Test-IbrExactName $expected $name)) { & $refuse ("the restore created an object named '{0}'." -f $expected) }
+    # Types that share a Graph collection. A property Graph leaves out of the answer proves nothing either way.
+    $partition = Get-IbrObjectPropertyOrDefault $Type 'partition' $null
+    if ($null -ne $partition -and (Get-IbrPropertyText $body ([string]$partition.path)) -and -not (Test-IbrPartitionMatch -Type $Type -Item $body)) { & $refuse ('it is not an object of type {0}.' -f $Type.key) }
+    $created = ConvertTo-IbrRollbackTime (Get-IbrObjectPropertyOrDefault $body 'createdDateTime' $null)
+    # Some types give no creation date, or the year 1: nothing to compare then.
+    if ($null -eq $created -or $created.Year -lt 2000) { return }
+    $from = ConvertTo-IbrRollbackTime (Get-IbrObjectPropertyOrDefault @(Get-IbrRollbackCreateStart -Entry $Entry -Journal $Journal)[0] 'timeUtc' $null)
+    $to = ConvertTo-IbrRollbackTime (Get-IbrObjectPropertyOrDefault $Entry 'timeUtc' $null)
+    if ($null -eq $from -or $null -eq $to) { & $refuse 'the journal does not say when the run created it.' }
+    if ($created -lt $from.AddMinutes(-15) -or $created -gt $to.AddMinutes(15)) { & $refuse ('it was created on {0:yyyy-MM-dd HH:mm} UTC, not during this run ({1:yyyy-MM-dd HH:mm} UTC).' -f $created.UtcDateTime, $from.UtcDateTime) }
+}
+
+function ConvertTo-IbrRollbackTime {
+    param([AllowNull()]$Value)
+    if ($null -eq $Value -or [string]$Value -eq '') { return $null }
+    if ($Value -is [datetime]) { return [datetimeoffset]$(if ($Value.Kind -eq [DateTimeKind]::Unspecified) { [datetime]::SpecifyKind($Value, [DateTimeKind]::Utc) } else { $Value }) }
+    $parsed = [datetimeoffset]::MinValue
+    if ([datetimeoffset]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsed)) { return $parsed }
+    return $null
+}
+
+function Read-IbrRollbackSnapshot {
+    <#
+    .SYNOPSIS
+        State of an object or of its assignments before a run, saved in the snapshot folder of the
+        run. Only a file placed directly in that folder is read: no absolute path, no path that
+        goes up, no link. The file must be the one of the operation: number, type, target id and
+        Graph address. Anything else stops, before a request.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$RunFolder, [Parameter(Mandatory = $true)][psobject]$Entry)
+    $relative = [string](Get-IbrObjectPropertyOrDefault $Entry 'snapshotFile' '')
+    $refuse = { param($Why) throw ("The state file '{0}' of the operation seq {1} is refused: {2} Nothing is written back from it." -f $relative, $Entry.seq, $Why) }
+    if ($relative -cnotmatch ('^' + [regex]::Escape($script:IbrSnapshotFolder) + '/(?<name>[^/\\:*?"<>|\x00-\x1F]+\.json)$')) { & $refuse 'it is not a file of the snapshot folder of the run.' }
+    $name = $Matches['name']
+    $number = [int](Get-IbrObjectPropertyOrDefault $Entry 'refSeq' $Entry.seq)
+    if (-not $name.StartsWith(('{0:D4}-{1}-' -f $number, $Entry.typeKey), [StringComparison]::Ordinal)) { & $refuse 'it is the state file of another operation.' }
+    $folder = Join-Path $RunFolder $script:IbrSnapshotFolder
+    $path = Join-Path $folder $name
+    foreach ($place in @($folder, $path)) {
+        $found = Get-Item -LiteralPath $place -Force -ErrorAction Ignore
+        if ($null -eq $found) { & $refuse 'it is missing.' }
+        # LinkType is empty for a normal file, cloud placeholders (OneDrive) included.
+        if ($found.LinkType) { & $refuse ('it is reached through a link ({0}).' -f $found.LinkType) }
+    }
+    $snapshot = Read-IbrJsonFile -Path $path
+    foreach ($field in @('typeKey', 'targetId', 'endpoint')) {
+        if ([string](Get-IbrObjectPropertyOrDefault $snapshot $field '') -cne [string](Get-IbrObjectPropertyOrDefault $Entry $field '')) { & $refuse ('its {0} is not the one of the operation.' -f $field) }
+    }
+    $object = Get-IbrObjectPropertyOrDefault $snapshot 'object' $null
+    # The assignments of an object just created are saved without the object: it had none.
+    if ($null -eq $object -and [string]$Entry.operation -ne 'ASSIGN') { & $refuse 'it holds no object.' }
+    $id = if ($null -ne $object) { Get-IbrPropertyText $object 'id' } else { '' }
+    if ($id -and $id -ne [string]$Entry.targetId) { & $refuse 'it holds another object.' }
+    return $snapshot
+}
+
+function Get-IbrRollbackFingerprint {
+    <#
+    .SYNOPSIS
+        SHA-256 of a rollback preview: operations, real objects as read, state files and writes.
+        Two previews with the same value plan the same rollback on the same tenant state.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyCollection()][object[]]$Preview = @())
+    return (Get-IbrRollbackHash ([pscustomobject]@{ items = @($Preview) }))
+}
+
+function Get-IbrRollbackHash {
+    param($Value)
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes((ConvertTo-IbrJson -InputObject $Value -Compress))))
+}
+
 function Get-IbrRollbackPreview {
     <#
     .SYNOPSIS
@@ -588,6 +762,7 @@ function Get-IbrRollbackPreview {
         if (-not $check.Valid) { throw ('Rollback selection refused: ' + ($check.Problems -join ' ')) }
     }
     $journal = @(Get-IbrRollbackJournal -RunFolder $folder)
+    $plan = Read-IbrRollbackPlan -RunFolder $folder
     $rolledBack = [Collections.Generic.HashSet[int]]::new()
     foreach ($entry in $journal) { if ([string]$entry.operation -like 'ROLLBACK_*' -and [string]$entry.status -eq 'Succeeded' -and $entry.PSObject.Properties['refSeq']) { [void]$rolledBack.Add([int]$entry.refSeq) } }
     $createSeqOf = @{}
@@ -598,7 +773,9 @@ function Get-IbrRollbackPreview {
         $entrySeq = [int]$entry.seq
         $operation = [string]$entry.operation
         $preview = [pscustomobject][ordered]@{
-            seq = $entrySeq; operation = $operation; typeKey = [string]$entry.typeKey; displayName = [string]$entry.displayName; targetId = [string]$entry.targetId
+            seq = $entrySeq; operation = $operation; typeKey = [string]$entry.typeKey; displayName = [string]$entry.displayName
+            # Real name read in the tenant (displayName is the one of the journal), and what the reads gave (for Get-IbrRollbackFingerprint).
+            targetName = ''; evidence = ''; targetId = [string]$entry.targetId
             status = ''; changes = [Collections.Generic.List[string]]::new(); writes = [Collections.Generic.List[string]]::new(); message = ''
         }
         $results.Add($preview)
@@ -613,12 +790,18 @@ function Get-IbrRollbackPreview {
         try {
             $type = @($Catalog.types | Where-Object { $_.key -eq [string]$entry.typeKey }) | Select-Object -First 1
             if ($null -eq $type) { throw 'Type not in the catalog.' }
+            Assert-IbrTypeEndpoint -Type $type -Endpoint ([string]$entry.endpoint)
+            $planItem = Assert-IbrRollbackOperation -Entry $entry -Journal $journal -Plan $plan -RunId (Split-Path -Path $folder -Leaf) -Type $type
+            $snapshot = if ($operation -ne 'CREATE') { Read-IbrRollbackSnapshot -RunFolder $folder -Entry $entry } else { $null }
             $path = '/{0}{1}/{2}' -f [string]$type.api, [string]$entry.endpoint, [string]$entry.targetId
             $state = Get-IbrTargetObjectState -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId)
+            if ($null -ne $state) { $preview.targetName = Get-IbrObjectDisplayName $state.Body }
+            $preview.evidence = Get-IbrRollbackHash ([pscustomobject]@{ body = $(if ($null -ne $state) { $state.Body }); assignments = @($(if ($null -ne $state) { $state.Assignments | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-IbrJson -InputObject $_ -Compress } | Sort-Object })); snapshot = $snapshot })
             switch ($operation) {
                 'CREATE' {
                     [void]$deleted.Add([string]$entry.targetId)
                     if ($null -eq $state) { $preview.status = 'NoChange'; $preview.message = 'The object no longer exists.'; continue }
+                    Assert-IbrCreatedObject -Entry $entry -Journal $journal -Plan $plan -PlanItem $planItem -Type $type -State $state
                     if (Test-IbrUnassignBeforeDelete -Type $type) {
                         $perAssignment = Get-IbrPerAssignmentPath -Type $type
                         foreach ($assignment in @(Get-IbrRestoredAssignment -TargetId ([string]$entry.targetId) -Journal $journal -Current @($state.Assignments))) {
@@ -631,7 +814,6 @@ function Get-IbrRollbackPreview {
                 }
                 'UPDATE' {
                     if ($null -eq $state) { throw 'The target object no longer exists.' }
-                    $snapshot = Read-IbrJsonFile -Path (Join-Path $folder ([string]$entry.snapshotFile))
                     foreach ($difference in @(Get-IbrRestoreDifference -Type $type -ExpectedObject $snapshot.object -ActualObject $state.Body)) { $preview.changes.Add(('{0} ({1})' -f $difference.path, $difference.kind)) }
                     if ($preview.changes.Count -gt 0) {
                         $preview.writes.Add(('{0} {1}' -f $(if ([string](Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $type) 'update' 'PATCH') -eq 'PUT') { 'PUT' } else { 'PATCH' }), $path))
@@ -642,7 +824,6 @@ function Get-IbrRollbackPreview {
                 }
                 'ASSIGN' {
                     if ($null -eq $state) { throw 'The target object no longer exists.' }
-                    $snapshot = Read-IbrJsonFile -Path (Join-Path $folder ([string]$entry.snapshotFile))
                     $previous = @($snapshot.assignments | Where-Object { $null -ne $_ })
                     $current = @($state.Assignments | Where-Object { $null -ne $_ })
                     $previousKeys = @($previous | ForEach-Object { Get-IbrAssignmentKey -Assignment $_ })
@@ -950,7 +1131,7 @@ function New-IbrRestorePlan {
     foreach ($pair in $byKey.Values) {
         if ($null -eq $pair.Source.Type) { continue }
         $selfKey = '{0}|{1}' -f $pair.Source.Type.referenceKind, $pair.Source.SourceId
-        $referenceKeys = @(Get-IbrObjectPropertyOrDefault $pair.Source.Envelope.ibr 'references' @() | Where-Object { $null -ne $_ } | ForEach-Object { '{0}|{1}' -f $_.kind, $_.id })
+        $referenceKeys = @($(if ($null -ne $pair.Source.Envelope) { Get-IbrObjectPropertyOrDefault $pair.Source.Envelope.ibr 'references' @() }) | Where-Object { $null -ne $_ } | ForEach-Object { '{0}|{1}' -f $_.kind, $_.id })
         foreach ($key in @($(if ($Mode -ne 'Copy') { $selfKey })) + $referenceKeys) { if ($key -and -not $confirmations.ContainsKey($key)) { $confirmations[$key] = Confirm-IbrMapEntry -Map $Map -Key $key } }
     }
 
@@ -1509,6 +1690,181 @@ function Test-IbrRestoredItemWithRetry {
 
 #region Execution
 
+function Assert-IbrRestorableItem {
+    # Stops when an item to write is not a usable object of the backup (missing, failed check, address not of its type).
+    param([Parameter(Mandatory = $true)][psobject]$PlanItem, [AllowNull()][psobject]$SourceItem)
+    $label = '{0} {1}' -f $PlanItem.typeKey, $PlanItem.displayName
+    if ($null -eq $SourceItem -or $null -eq $SourceItem.Type -or [string]$SourceItem.TypeKey -ne [string]$PlanItem.typeKey) { throw ('{0}: the object of the plan is not in the backup. Nothing was written.' -f $label) }
+    if ($SourceItem.Problems.Count -gt 0) { throw ('{0}: the object does not pass the checks of the backup ({1}). Nothing was written.' -f $label, ($SourceItem.Problems -join ' ')) }
+    Assert-IbrTypeEndpoint -Type $SourceItem.Type -Endpoint (Get-IbrPropertyText $SourceItem.Envelope 'ibr.endpoint')
+}
+
+function Find-IbrInterruptedCreate {
+    # Objects of the target that can be the one whose creation was interrupted (GET only).
+    param([Parameter(Mandatory = $true)][psobject]$Catalog, [Parameter(Mandatory = $true)][psobject]$Type, [Parameter(Mandatory = $true)]$Object)
+    $inventory = Get-IbrTargetInventory -Catalog $Catalog -Types @($Type)
+    $value = Get-IbrMatchValue -InputObject $Object -MatchKey @($Type.matchKey)
+    $found = @($inventory.Items[[string]$Type.key] | Where-Object { $value -and (Get-IbrMatchValue -InputObject $_ -MatchKey @($Type.matchKey)) -eq $value })
+    # A name that differs by letter case or spaces is another object: adopted here, a rollback would delete it.
+    if ($found.Count -eq 1 -and -not (Test-IbrExactName (Get-IbrObjectDisplayName $Object) (Get-IbrObjectDisplayName $found[0]))) { $found = @() }
+    # A deleted object can still be listed: it is not the one whose creation was interrupted.
+    return @($found | Where-Object { (Test-IbrListedObject -Type $Type -Object $_).state -ne 'Deleted' })
+}
+
+function Assert-IbrResumablePlan {
+    <#
+    .SYNOPSIS
+        Checks of a saved plan before a resume, the same as for a new one: same target tenant,
+        environment and backup, validation mode only on a Test tenant, and each object to write
+        in the backup, with an action and a validated level that allow it. plan.json is not
+        signed: what it says is checked again, never taken as an approval.
+    #>
+    param([Parameter(Mandatory = $true)][psobject]$Plan, [Parameter(Mandatory = $true)][psobject]$Source, [Parameter(Mandatory = $true)][psobject]$Map, [Parameter(Mandatory = $true)][string]$TargetEnvironment)
+    $stop = { param($Text) throw ('Resume refused: {0} Nothing was written.' -f $Text) }
+    if ([string]$Plan.targetTenantId -ne [string]$Map.TargetTenantId) { & $stop 'the saved plan is for another target tenant.' }
+    if ([string]$Plan.sourceTenantId -ne [string]$Source.Manifest.tenantId) { & $stop 'the saved plan and the backup have a different source tenant.' }
+    if ([string]$Plan.backupCreatedUtc -ne [string]$Source.Manifest.createdUtc) { & $stop 'the backup is not the one the plan was built from.' }
+    if ([string]$Plan.targetEnvironment -ne $TargetEnvironment) { & $stop ("the plan was built for a tenant profile with Environment={0}, the profile now says Environment={1}. Build a new plan." -f $Plan.targetEnvironment, $TargetEnvironment) }
+    $validationMode = [bool](Get-IbrObjectPropertyOrDefault $Plan 'allowUnvalidatedTypes' $false)
+    if ($validationMode -and $TargetEnvironment -ne 'Test') { & $stop 'validation mode is allowed only for a tenant profile with Environment=Test.' }
+    $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($item in @($Plan.items)) {
+        $label = '{0} {1}' -f $item.typeKey, $item.displayName
+        if (-not $keys.Add([string]$item.key)) { & $stop ('{0} is twice in the saved plan.' -f $label) }
+        if ([string]$item.action -notin ($script:IbrWriteActions + @('Skip', 'Blocked'))) { & $stop ('{0}: the action {1} is not allowed.' -f $label, $item.action) }
+        if ([string]$item.action -notin $script:IbrWriteActions) { continue }
+        $sourceItem = @($Source.Items | Where-Object { $_.Key -eq $item.key }) | Select-Object -First 1
+        Assert-IbrRestorableItem -PlanItem $item -SourceItem $sourceItem
+        $needed = if ([string]$item.action -eq 'Assign') { 'AssignOnly' } else { [string]$item.action }
+        if ($needed -notin @(Get-IbrAllowedAction -Type $sourceItem.Type)) { & $stop ('{0}: the action {1} is not allowed for this type.' -f $label, $item.action) }
+        if ([string]$item.action -ne 'Create' -and [string]$item.targetId -notmatch '^[A-Za-z0-9_.\-]+$') { & $stop ('{0}: the saved plan has no usable target id for the action {1}.' -f $label, $item.action) }
+        if ([string]$sourceItem.Type.supportValidated -eq 'None' -and -not $validationMode) { & $stop ('the restore of {0} has not been validated on a real tenant yet.' -f $item.typeKey) }
+    }
+}
+
+function Get-IbrResumeCreateState {
+    # What the journal proves about the creation of one object: None, Done, NotCreated or Unknown (same rules as the resume).
+    param([object[]]$Journal = @(), [Parameter(Mandatory = $true)][string]$Key)
+    $own = @($Journal | Where-Object { [string]$_.itemKey -eq $Key -and [string]$_.operation -eq 'CREATE' })
+    $done = @($own | Where-Object { [string]$_.status -eq 'Succeeded' }) | Select-Object -Last 1
+    if ($null -ne $done) { return [pscustomobject]@{ State = 'Done'; TargetId = [string]$done.targetId } }
+    $started = @($own | Where-Object { [string]$_.status -eq 'Started' }) | Select-Object -Last 1
+    if ($null -eq $started) { return [pscustomobject]@{ State = 'None'; TargetId = '' } }
+    $linked = @($Journal | Where-Object { $_.PSObject.Properties['refSeq'] -and [string]$_.refSeq -eq [string]$started.seq })
+    $reconciled = @($linked | Where-Object { [string]$_.operation -eq 'RECONCILE_CREATE' }) | Select-Object -Last 1
+    if ($null -ne $reconciled -and [string]$reconciled.status -eq 'Created') { return [pscustomobject]@{ State = 'Done'; TargetId = [string]$reconciled.targetId } }
+    $notCreated = ($null -ne $reconciled -and [string]$reconciled.status -eq 'NotCreated') -or
+    @($linked | Where-Object { [string]$_.operation -eq 'CREATE' -and [string]$_.status -eq 'Failed' -and $_.PSObject.Properties['createResult'] -and [string]$_.createResult -eq 'NotCreated' }).Count -gt 0
+    return [pscustomobject]@{ State = $(if ($notCreated) { 'NotCreated' } else { 'Unknown' }); TargetId = '' }
+}
+
+function Get-IbrResumePreview {
+    <#
+    .SYNOPSIS
+        Dry run of a resume, GET only, for the command line and the window: checks the saved plan
+        (Assert-IbrResumablePlan), keeps what the journal does not show as done, and gives the same
+        preview, setting check and write patterns as a first restore. Returns Items (preview, an
+        Unresolved creation is reported and never sent again), Writes (Allowed and Create, for
+        Set-IbrGraphWritePolicy), Failed (items whose preview failed) and Fingerprint (two
+        previews with the same one show the same changes).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][psobject]$Plan,
+        [Parameter(Mandatory = $true)][psobject]$Source,
+        [Parameter(Mandatory = $true)][psobject]$Catalog,
+        [Parameter(Mandatory = $true)][psobject]$Map,
+        [Parameter(Mandatory = $true)][string]$RunFolder,
+        [Parameter(Mandatory = $true)][ValidateSet('Test', 'Production')][string]$TargetEnvironment
+    )
+    Assert-IbrResumablePlan -Plan $Plan -Source $Source -Map $Map -TargetEnvironment $TargetEnvironment
+    $journal = @(Read-IbrRestoreJournal -RunFolder $RunFolder)
+    $remaining = [Collections.Generic.List[object]]::new()
+    $notRun = [Collections.Generic.List[object]]::new()
+    $extra = [Collections.Generic.List[object]]::new()
+    $stopped = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $toCreate = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $report = {
+        param($Item, $Status, $Message)
+        [void]$stopped.Add([string]$Item.key)
+        $notRun.Add([pscustomobject][ordered]@{
+                key = [string]$Item.key; typeKey = [string]$Item.typeKey; displayName = [string]$Item.displayName; action = [string]$Item.action; targetId = [string]$Item.targetId; status = $Status
+                objectChanges = @(); assignmentsAdded = @(); assignmentsChanged = @(); assignmentsRemoved = @(); assignmentsKept = @(); writes = @(); limitations = @(); message = $Message
+            })
+    }
+    foreach ($planItem in @($Plan.items | Where-Object { $_.action -in $script:IbrWriteActions } | Sort-Object order)) {
+        if (@($planItem.dependsOn | Where-Object { $_ -and $stopped.Contains([string]$_) }).Count -gt 0) { & $report $planItem 'Skipped' 'An object it depends on cannot be restored.'; continue }
+        $sourceItem = @($Source.Items | Where-Object { $_.Key -eq $planItem.key }) | Select-Object -First 1
+        $type = $sourceItem.Type
+        $succeeded = @($journal | Where-Object { [string]$_.itemKey -eq [string]$planItem.key -and [string]$_.status -eq 'Succeeded' } | ForEach-Object { [string]$_.operation })
+        $item = $planItem.PSObject.Copy()
+        if ([string]$planItem.action -eq 'Create') {
+            $state = Get-IbrResumeCreateState -Journal $journal -Key ([string]$planItem.key)
+            $targetId = [string]$state.TargetId
+            if ($state.State -eq 'Unknown') {
+                $object = Get-IbrMappedObject -Envelope $sourceItem.Envelope -Type $type -Map $Map
+                if ([string]$Plan.mode -eq 'Copy') {
+                    $nameProperty = if ($object.PSObject.Properties['displayName']) { 'displayName' } else { 'name' }
+                    if ($object.PSObject.Properties[$nameProperty]) { $object.$nameProperty = [string]$object.$nameProperty + [string]$Plan.copySuffix }
+                }
+                $found = @(Find-IbrInterruptedCreate -Catalog $Catalog -Type $type -Object $object)
+                if ($found.Count -ne 1) { & $report $planItem 'Unresolved' 'Its creation was interrupted and its outcome is unknown: it is not created again. Check the target, then record the outcome with Add-IbrCreateReconciliation.'; continue }
+                $targetId = Get-IbrPropertyText $found[0] 'id'
+            }
+            if ($targetId) {
+                # Created before the interruption: only what comes after the creation is left.
+                if ([string]$Plan.mode -ne 'Copy') { Set-IbrCreatedInRun -Map $Map -Kind ([string]$type.referenceKind) -SourceId ([string]$planItem.sourceId) -TargetId $targetId -TargetName ([string]$planItem.displayName) -TargetType ([string]$type.key) -Confirm:$false }
+                $item.action = 'Assign'
+                $item.targetId = $targetId
+            }
+            else { [void]$toCreate.Add([string]$planItem.key) }
+        }
+        elseif ([string]$planItem.action -eq 'Update' -and 'UPDATE' -in $succeeded) { $item.action = 'Assign' }
+        if ('ASSIGN' -in $succeeded) { $item.assign = $false }
+        if ([string]$item.action -ne 'Assign' -or $item.assign) { $remaining.Add($item) }
+        $root = '/{0}{1}/{2}' -f [string]$type.api, [string]$sourceItem.Envelope.ibr.endpoint, [string]$item.targetId
+        # Assignments that name an object still to be created: the preview cannot compare them yet, their write is announced.
+        if ($item.assign -and [string]$item.action -ne 'Create' -and @($planItem.dependsOn | Where-Object { $_ -and $toCreate.Contains([string]$_) }).Count -gt 0) {
+            $perAssignment = Get-IbrPerAssignmentPath -Type $type
+            $extra.Add([pscustomobject]@{ Item = $item; Write = ('POST {0}/{1}' -f $root, $(if ($perAssignment) { $perAssignment } else { 'assign' })) })
+        }
+        # App relationships are written last, once every object exists.
+        if ([string]$planItem.action -in @('Create', 'Update') -and [string]$item.action -ne 'Create' -and 'RELATIONSHIP' -notin $succeeded -and (Test-IbrAdapterHook -Type $type -Hook 'Deferred') -and
+            @($sourceItem.Envelope.ibr.references | Where-Object { (Test-IbrDeferredReferencePath -Path ([string]$_.path) -Type $type) -and -not ([string]$_.path).StartsWith('navigation:') }).Count -gt 0) {
+            $extra.Add([pscustomobject]@{ Item = $item; Write = ('POST {0}/updateRelationships' -f $root) })
+        }
+    }
+    $left = $Plan.PSObject.Copy()
+    $left.items = $remaining.ToArray()
+    $items = [Collections.Generic.List[object]]::new()
+    foreach ($entry in @(Get-IbrPlanChangePreview -Plan $left -Source $Source -Map $Map)) { $items.Add($entry) }
+    $writes = Get-IbrPlanWritePattern -Plan $left -Source $Source -Preview $items.ToArray()
+    $allowed = [Collections.Generic.List[string]]::new([string[]]@($writes.Allowed))
+    foreach ($entry in $extra) {
+        $shown = @($items | Where-Object { $_.key -eq [string]$entry.Item.key }) | Select-Object -First 1
+        if ($null -eq $shown) {
+            & $report $entry.Item 'WillWrite' ''
+            [void]$stopped.Remove([string]$entry.Item.key)
+            $shown = $notRun[$notRun.Count - 1]
+            $shown.writes = [Collections.Generic.List[string]]::new()
+        }
+        if ($shown.status -in @('Error', 'TargetMissing')) { continue }
+        if ($entry.Write -notin @($shown.writes)) { $shown.writes.Add($entry.Write) }
+        $shown.status = 'WillWrite'
+        $allowed.Add('^' + [regex]::Escape($entry.Write) + '$')
+    }
+    foreach ($entry in $notRun) { $items.Add($entry) }
+    # Same last check as a first restore: every Settings Catalog setting still to write is known by the target tenant.
+    Assert-IbrSettingDefinition -Plan $left -Source $Source
+    $text = ConvertTo-IbrJson -InputObject ([pscustomobject]@{ plan = $left; items = $items.ToArray(); writes = @($allowed) }) -Compress
+    return [pscustomobject]@{
+        Items       = $items.ToArray()
+        Writes      = [pscustomobject]@{ Allowed = @($allowed | Select-Object -Unique); Create = $writes.Create }
+        Failed      = @($items | Where-Object { $_.status -in @('Error', 'TargetMissing') })
+        Fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text)))
+    }
+}
+
 function Invoke-IbrRestorePlan {
     <#
     .SYNOPSIS
@@ -1545,6 +1901,12 @@ function Invoke-IbrRestorePlan {
     else {
         $runId = New-IbrRunId -Timestamp $Timestamp
         $runFolder = Join-Path (Join-Path $RunRoot (Get-IbrSafeFileName -Name $Plan.targetTenantId -MaxLength 120)) $runId
+    }
+    # Before anything is written, whatever the plan or the saved plan says: each object to write is in the backup,
+    # passed its checks (file hash, manifest) and names an address of its type.
+    foreach ($planItem in @($Plan.items | Where-Object { $_.action -in $script:IbrWriteActions })) {
+        $sourceItem = @($Source.Items | Where-Object { $_.Key -eq $planItem.key }) | Select-Object -First 1
+        Assert-IbrRestorableItem -PlanItem $planItem -SourceItem $sourceItem
     }
     if (-not $PSCmdlet.ShouldProcess($Plan.targetTenantId, ("Restore {0} object(s)" -f @($Plan.items | Where-Object { $_.action -in $script:IbrWriteActions }).Count))) { return $null }
     [IO.Directory]::CreateDirectory($runFolder) | Out-Null
@@ -1612,13 +1974,7 @@ function Invoke-IbrRestorePlan {
                     elseif (@($linked | Where-Object { [string]$_.operation -eq 'CREATE' -and [string]$_.status -eq 'Failed' -and $_.PSObject.Properties['createResult'] -and [string]$_.createResult -eq 'NotCreated' }).Count -gt 0) { $provenNotCreated = $true }
                 }
                 if (-not $targetId -and $done.ContainsKey('CREATE|Started') -and -not $done.ContainsKey('CREATE|Succeeded') -and -not $provenNotCreated) {
-                    $inventory = Get-IbrTargetInventory -Catalog $Catalog -Types @($type)
-                    $value = Get-IbrMatchValue -InputObject $object -MatchKey @($type.matchKey)
-                    $found = @($inventory.Items[[string]$type.key] | Where-Object { $value -and (Get-IbrMatchValue -InputObject $_ -MatchKey @($type.matchKey)) -eq $value })
-                    # A name that differs by letter case or spaces is another object: adopted here, a rollback would delete it.
-                    if ($found.Count -eq 1 -and -not (Test-IbrExactName (Get-IbrObjectDisplayName $object) (Get-IbrObjectDisplayName $found[0]))) { $found = @() }
-                    # A deleted object can still be listed: it is not the one whose creation was interrupted.
-                    $found = @($found | Where-Object { (Test-IbrListedObject -Type $type -Object $_).state -ne 'Deleted' })
+                    $found = @(Find-IbrInterruptedCreate -Catalog $Catalog -Type $type -Object $object)
                     if ($found.Count -eq 1) {
                         $targetId = Get-IbrPropertyText $found[0] 'id'
                         [void](Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'CREATE'; status = 'Succeeded'; targetId = $targetId; reversibility = 'ReversibleWithConfirmation'; refSeq = [int]$done['CREATE|Started'].seq; message = 'Found in the target on resume (created before the interruption).' }))
@@ -1870,7 +2226,8 @@ function Invoke-IbrRestoreRollback {
     <#
     .SYNOPSIS
         Rolls back a restore run from its journal, newest operation first: objects created by
-        the run are deleted (confirmation per object), updated objects and assignments are put
+        the run are deleted (confirmation per object, after a new read that proves the object is
+        the one the run created: Assert-IbrCreatedObject), updated objects and assignments are put
         back from their snapshots. Relationships are listed for a manual check.
         Each rolled back operation is verified by reading the target again: a deleted object
         must be gone, a put back object must match its snapshot, put back assignments must
@@ -1897,6 +2254,7 @@ function Invoke-IbrRestoreRollback {
         if (-not $check.Valid) { throw ('Rollback selection refused: ' + ($check.Problems -join ' ')) }
     }
     $journal = @(Get-IbrRollbackJournal -RunFolder $folder)
+    $plan = Read-IbrRollbackPlan -RunFolder $folder
     $writer = New-IbrJournalWriter -RunFolder $folder -RunId $runId
     $rolledBack = [Collections.Generic.HashSet[int]]::new()
     foreach ($entry in $journal) { if ([string]$entry.operation -like 'ROLLBACK_*' -and [string]$entry.status -eq 'Succeeded' -and $entry.PSObject.Properties['refSeq']) { [void]$rolledBack.Add([int]$entry.refSeq) } }
@@ -1921,32 +2279,50 @@ function Invoke-IbrRestoreRollback {
         # An update or assignment of an object created by the run whose deletion is not part of this rollback is put back from its snapshot (never NotNeeded without an undo).
         $type = @($Catalog.types | Where-Object { $_.key -eq [string]$entry.typeKey }) | Select-Object -First 1
         if ($null -eq $type) { $outcome.status = 'Failed'; $outcome.message = 'Type not in the catalog.'; continue }
+        try { Assert-IbrTypeEndpoint -Type $type -Endpoint ([string]$entry.endpoint) } catch { $outcome.status = 'Failed'; $outcome.message = $_.Exception.Message; continue }
         $common = @{ itemKey = [string]$entry.itemKey; typeKey = [string]$entry.typeKey; sourceId = [string]$entry.sourceId; displayName = [string]$entry.displayName; endpoint = [string]$entry.endpoint; targetId = [string]$entry.targetId; refSeq = $entrySeq }
         if ($operation -eq 'RELATIONSHIP') { $outcome.status = 'ManualOnly'; $outcome.message = 'App relationships are not rolled back automatically: check them in the target.'; continue }
+        # Before the confirmation, whatever the preview said: the operation fits the plan, its state file is its own, and an object to delete is really the one the run created.
+        $snapshot = $null; $realName = ''
+        try {
+            $planItem = Assert-IbrRollbackOperation -Entry $entry -Journal $journal -Plan $plan -RunId $runId -Type $type
+            if ($operation -ne 'CREATE') { $snapshot = Read-IbrRollbackSnapshot -RunFolder $folder -Entry $entry }
+            else {
+                $real = Get-IbrTargetObjectState -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId)
+                if ($null -ne $real) {
+                    $realName = Get-IbrObjectDisplayName $real.Body
+                    Assert-IbrCreatedObject -Entry $entry -Journal $journal -Plan $plan -PlanItem $planItem -Type $type -State $real
+                }
+            }
+        }
+        catch { $outcome.status = 'Failed'; $outcome.message = $_.Exception.Message; Write-IbrLog $outcome.message -Level ERROR; continue }
         $description = switch ($operation) { 'CREATE' { 'Delete the object created by the restore' } 'UPDATE' { 'Put back the object as it was before the restore' } default { 'Put back the assignments as they were before the restore' } }
-        if (-not $PSCmdlet.ShouldProcess(('{0} {1} ({2})' -f $entry.typeKey, $entry.displayName, $entry.targetId), $description)) { $outcome.status = 'NotConfirmed'; continue }
+        if (-not $PSCmdlet.ShouldProcess(('{0} {1} ({2})' -f $entry.typeKey, $(if ($realName) { $realName } else { $entry.displayName }), $entry.targetId), $description)) { $outcome.status = 'NotConfirmed'; continue }
         $rollbackOperation = 'ROLLBACK_' + $operation
         [void](Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = $rollbackOperation; status = 'Started' }))
         try {
             switch ($operation) {
                 'CREATE' {
-                    if (Test-IbrUnassignBeforeDelete -Type $type) {
-                        $unassignWaits = [int[]]@(for ($index = 1; $index -lt $VerifyAttempts; $index++) { $VerifyDelaySeconds })
-                        Remove-IbrRestoredAssignment -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal -Writer $writer -Common $common -ReadWait $unassignWaits
+                    # Read again: the confirmation can wait. An object that is no longer there gets no DELETE.
+                    $real = Get-IbrTargetObjectState -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId)
+                    if ($null -ne $real) {
+                        Assert-IbrCreatedObject -Entry $entry -Journal $journal -Plan $plan -PlanItem $planItem -Type $type -State $real
+                        if (Test-IbrUnassignBeforeDelete -Type $type) {
+                            $unassignWaits = [int[]]@(for ($index = 1; $index -lt $VerifyAttempts; $index++) { $VerifyDelaySeconds })
+                            Remove-IbrRestoredAssignment -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal -Writer $writer -Common $common -ReadWait $unassignWaits
+                        }
+                        try { Remove-IbrTargetObject -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Confirm:$false }
+                        catch { if ((Get-IbrGraphErrorStatus -ErrorRecord $_) -ne 404) { throw } }
                     }
-                    try { Remove-IbrTargetObject -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Confirm:$false }
-                    catch { if ((Get-IbrGraphErrorStatus -ErrorRecord $_) -ne 404) { throw } }
                     [void]$deleted.Add([string]$entry.targetId)
                 }
                 'UPDATE' {
-                    $snapshot = Read-IbrJsonFile -Path (Join-Path $folder ([string]$entry.snapshotFile))
                     $envelope = [pscustomobject]@{ ibr = [pscustomobject]@{ typeKey = $type.key; sourceId = [string]$entry.targetId; references = @(); navigationReferences = @(); flags = @(); secretsNotExported = @() }; object = $snapshot.object }
                     $context = @{ MapId = { param($Kind, $Id) [void]$Kind; $Id }; Limitations = [Collections.Generic.List[string]]::new(); Object = $snapshot.object }
                     $body = ConvertTo-IbrWriteBody -InputObject $snapshot.object -Type $type -Operation Update -EndpointPath ([string]$entry.endpoint)
                     Update-IbrTargetObject -Type $type -Body $body -Envelope $envelope -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Context $context -Confirm:$false
                 }
                 'ASSIGN' {
-                    $snapshot = Read-IbrJsonFile -Path (Join-Path $folder ([string]$entry.snapshotFile))
                     $current = Get-IbrTargetObjectState -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId)
                     if ($null -eq $current) { throw 'The target object no longer exists.' }
                     $previousAssignments = @($snapshot.assignments | Where-Object { $null -ne $_ })
@@ -2236,7 +2612,7 @@ function Get-IbrRestoreRunList {
 
 Export-ModuleMember -Function @(
     'Get-IbrPlanWritePattern', 'Test-IbrSettingDefinitionAvailability', 'Assert-IbrSettingDefinition', 'Get-IbrDocumentedRestorePath',
-    'Get-IbrPlanChangePreview', 'Get-IbrPlanAssignmentNote', 'Get-IbrRollbackPreview', 'Get-IbrRollbackWritePattern', 'Get-IbrRollbackSelectionModel', 'Test-IbrRollbackSelection',
+    'Get-IbrPlanChangePreview', 'Get-IbrResumePreview', 'Get-IbrPlanAssignmentNote', 'Get-IbrRollbackPreview', 'Get-IbrRollbackFingerprint', 'Read-IbrRollbackSnapshot', 'Get-IbrRollbackWritePattern', 'Get-IbrRollbackSelectionModel', 'Test-IbrRollbackSelection',
     'Import-IbrRestoreSource', 'New-IbrRestorePlan', 'Invoke-IbrRestorePlan', 'Invoke-IbrRestoreRollback',
     'Read-IbrRestoreJournal', 'Get-IbrMappedObject', 'Get-IbrRestoreDifference', 'Test-IbrRestoredItem', 'Test-IbrCollectionODataType',
     'Get-IbrRollbackVerificationState', 'Add-IbrRollbackReconciliation', 'Add-IbrCreateReconciliation', 'Get-IbrRestoreRunList', 'Open-IbrBackupSource'
@@ -2245,8 +2621,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCA/3mDjHp861aAu
-# 0PhW5eXmEDDXFsWSU5OoHto+iOLeIqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBi9dMjTigVEcBL
+# lnClzUgiSt6WgBrRjpwl8Xpnryzre6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -2379,31 +2755,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEICyA3jV+IoYJjIs75SFfbMhxBTIDbV1tYsYzSyJfzFH7MA0GCSqG
-# SIb3DQEBAQUABIIBgAFshXD+cYMSLvGLfa7zbm5Mvb3gSMUHTaBpo08szITZVNpr
-# QxAK3pFfAektksGM9IvBIsfSsVt9xNKftjAuqnGu6bHHS0E7CfcKdmmEq7LlKkRv
-# /pnMtDRMUJm2K/DHyOAXP1elPl+VwZNDUyqrL30BJdgtZmS+gUWUFimnNZOH7ae7
-# ymBQpuwwpbwiT3jv0nFy1MTfn691UoZWHWS4+JbxVTztB4D0sgMB2Wth64z1Ws5q
-# MER7dOp+Lk2xZPzdSkHRVVqArcaRUeLNiRdhZ4HABPUSGiYQFPePxrdw9SMpz88R
-# MY16OVXCFixsPJvF7mUuwlNx4WMsR1HaGRYYJ3UFAlB8seDfxThHubBrbETrtjnX
-# kb5NZh13OpawjKJPi5d2LWtwg6tCROMSsZOKITNeUBBCWDH5LU2WmiALgRCVpinQ
-# eG+gQUqHRVau8zag07Gt+AQDIGptwKhYBEkE1Xyzfog9oU085KcS47i840RrttSb
-# V2XzQjTNxsb2vzvL2qGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIMXSShLFpv8XgCCuS5RZMufglJZNCcy9Kj+VTZSUE91LMA0GCSqG
+# SIb3DQEBAQUABIIBgJni+FuUJE6Ba+N2IkGrcNwrMC3kKpKXHDM3BlbZXrWqhGKZ
+# 6s9CFuSondWVgghcqzOOVptBkRjBhJQCpDCM6n8HZ/MgnX9/3j92Y++qDsR9pT34
+# 9cn8GJYngyIC9aEK+f91j0W4guPnqKzPMB4RozJXHWLy17gSJpRzsg55hKIA/PIh
+# 6PZGs5xPrl0EPEB+7H6UqmIIYv2I6A3KxIZfXs1b/rpOGWoYCvteJvYWhe/6RNXX
+# DwbymaaSpONqULbCGAZYTjbvCFx8U9ffQL03Kjpx9NL5qUG3yoUICBinUKITve5h
+# PoIsRpW9bhcVc0cpUD5AQdZLgXBvsH9RJkUNjwL/tGNctmawVJRvohoxY6qJxEWt
+# vD/PsRnO39N7Ra4CnNFQn9eFBPMSsK2ZGpYnavxtM+4yd2yjNuubTDQJZKjSDe+/
+# y3JFLAxMWVL2sdnjG8O5XrbgThLwW85kGdSN4deUEqlN1ddnEYWwLEWEjQJ1woGg
+# pZZg7CXfMEujNumceKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDdaMC8GCSqGSIb3DQEJBDEiBCAvp15OkDsQZo9yxPaR7OaSEgzYN2QA1YIBqS/k
-# pMxz8jANBgkqhkiG9w0BAQEFAASCAgCb8YKvSD9PeQS58qwH5B66+FYmxa3aMjDD
-# Efih4kEmhv3GM7eozuaj+AeLcpxElUsf433brJsT4VbA7qNLvBHvLAgIxqzr+egc
-# N5fm99T1qiz2QF+lTgo5OnHKDCtWTOINu6x6YrDF1TL4K/ZkcwWWBq64VgAJYVwb
-# 1E+cr+Kod3XynnwpRsSjsIXbRio8B8ZApPhXFWofv8FOoyK76YWAVnRqXSM0Ds0P
-# V4IrAKnVvQGIPF6qRqb5CfmZXX/lAMyfzn4kEAH1HUqWLLbXxReSPI6uagqWMO88
-# FdhRU8zwW7t6ved6IIKvF4O4K5bOxV/0Vnsw1+v+htnI8vhwR1zcvKzT3ktob8XX
-# AEtNLhBMKjXLybanOBO87gra/dmov6ncgeJ5B8ry7UQ79crOiMQXZEwkFSpMeQMb
-# 9M6OL4y+pqlqA2OpaSWqvkrsloEYBGYkr602iTbZWw5uc5X9AGXZhsgeZ4zfiS6W
-# b8u6ywdTSk3SKv8IWBdqP8vDWJLX2M17NlDWQo2+hgX7KMU7QDndE5tkfmLxEu+5
-# 9GFicANKoCPmTbeUTkNU86RjHPDXKXtExa/wsajqZkLIBTTg6LtBLawowButKi1L
-# gOoCNZ51CXEadxmQk4Uv6giPkgjOrtUDOTAqiwtiUTa49VY4VcI5nbNHxWxwvzJH
-# H//fw5G5kg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTRaMC8GCSqGSIb3DQEJBDEiBCDeP+Ffj/4LYq/HwBLERyXTTPzEg6xB9Aemha6F
+# q+RknDANBgkqhkiG9w0BAQEFAASCAgApnt+iRuCJStw2H3eCaol6UBDrVV6S0o7b
+# 0RXaQ0sIiwxDk1KFc5AieZKznA3Cyg80CADA2qKwQzmGVVHUeruCLKko2N2/zspo
+# SpU16msOY93cu5QSggvUSeNZoGiBWuDj/RZYc/1E9YY66+wkOHmN1XfkTCYjgQRp
+# 0LG2nLr4D0dhb2En/4WvVEdDolu8PuTxsB7yTZLPSoxaRGU+G8dLcjcAYYW7dZqG
+# 2KNIJ2kVwxLbrewNcycXCVlxwx6tAdI1w0/VMCGsv3u/y10MlW062ZLxa37Oxw7c
+# Rg+FHMNcNZSyHnFkHZ4r+fG6KZ0Y8c2HTJj78GqXN26Vsa2sqlvPCyBuJVL2DbrK
+# T8fFakm0QF2p3xcwstzjxiYGFTG5exwfUaGlkAEHtuwvmvHoa+jFYlLXH1CKgYG7
+# EEJHV8wDebq3X3VpL2x1JfbJm0+iW+LbvPHMxmUCMyaSMSSmvO2t/18hO/aQXfXl
+# t5EieXEOXgfB8foz2F+w7cf1QH9eNGJaYF38jH8AX/ZICx3RVf1m7PJo/MuP90A4
+# JDZppHos4CDMVHmYmJoy3PkOtmmsQAwGcslqyzeMyE83OTZstEUbcowfYAp8+COv
+# C3IBPx2AjQ5PpApTMl2rWXCND8fYAxaiCTGuMB3EiXcI6aSyxK2l9TJ+TKAsxHsR
+# XYCpZEBDJw==
 # SIG # End signature block

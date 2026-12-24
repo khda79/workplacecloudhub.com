@@ -601,13 +601,14 @@ function Test-IbrLiveRollbackResult {
                 $row.live = if ($absent.Absent) { 'Verified' } else { 'Failed' }
                 continue
             }
+            $snapshotEntry = $original
             $snapshotFile = if ($original.PSObject.Properties['snapshotFile']) { [string]$original.snapshotFile } else { '' }
             if (-not $snapshotFile -and $original.PSObject.Properties['refSeq']) {
                 $started = @($journal | Where-Object { [int]$_.seq -eq [int]$original.refSeq }) | Select-Object -First 1
-                if ($null -ne $started -and $started.PSObject.Properties['snapshotFile']) { $snapshotFile = [string]$started.snapshotFile }
+                if ($null -ne $started -and $started.PSObject.Properties['snapshotFile']) { $snapshotFile = [string]$started.snapshotFile; $snapshotEntry = $started }
             }
             if (-not $snapshotFile) { throw 'No snapshot recorded for this operation.' }
-            $snapshot = Read-IbrJsonFile -Path (Join-Path $folder $snapshotFile)
+            $snapshot = Read-IbrRollbackSnapshot -RunFolder $folder -Entry $snapshotEntry
             $current = Get-IbrTargetObjectState -Type $type -EndpointPath $endpoint -TargetId $targetId
             if ($null -eq $current) { $row.details.Add('the object no longer exists'); $row.live = 'Failed'; continue }
             if ([string]$state.operation -eq 'ROLLBACK_UPDATE') {
@@ -1386,8 +1387,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDIKRgciZXgm/vA
-# YyJhgG3gcIv0jlOjGwHhP1IMx5RV/KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBkJ8zkeqEVkmIN
+# dOnU1azvFrz6RLust4sdwJN7wfVMe6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1520,31 +1521,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIMEWz4tDC1DCDigVDuiWHAjkDRif7WzALsdXNdIw3AqHMA0GCSqG
-# SIb3DQEBAQUABIIBgBBqPM/agGT1okVNNymCcs01Gqq1PTSVCp0og06utFWmOBQM
-# 0eiP7AEABMjnOJU9WTT2+pLrWCADKraVHuhl5fA0PniDAIh8KaGA96w5oF+CKTw1
-# 6hy6Ibfo4vknbaggTTTTrcdrLpFZeWyddamzIms10IVC/GV6ddIcsXkkGLrrFYhq
-# fKCQ0cLiZUNorLLaPD3mCasFQo7mSpag9SNEV947dkFWT85wq0o9ldWwfHzjwikP
-# z11ydGzGyrOtUkmYIllUmMY2fwH0gkbxUhC0LHr7VcuvxmoJnghh759y8u/Tnuhp
-# r0/kZkBt6mb3SXNBTq3E8ZNCxPSK1hvpT5LIKCuP1sVbuj2Sb4dX2WTR/Jlz/MS8
-# hBzJ1knA0jdVN0YYxGKf1e2KEfHhEqkVy3rDs+YZK4DKaHkushWdVekFN+sxcTsG
-# jn7hDlJmz31dxxjo/8ZBT+6fX0kRMoh7P7Yp7rZByDuWLJrEzcakShPiO38XWgsR
-# E9qF8y0S2o1AXpg3u6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIIj/IwC8hXC4W8mV0S2Tq1rcIvz4UWb0E4sg7PKPP754MA0GCSqG
+# SIb3DQEBAQUABIIBgHesZEpZa1unKEQGHp1AoJPN4Ht3gQRzGjSJmrs+WOtdIcwQ
+# CYSANVLZDQGvmOSFKEX90RoEWF/4F66jCY6PHVxO0nuKIk8mdeKjsKhWJ2Zmzcbt
+# g7+yjPWG0eHyBxSGb3BvzIiJ+PedmDgHITHcZRP1s6aJ1ud+SvgTvHDuySkyvwtL
+# 3PpLQMJV69eJVb/miDYa+oNH66u2Pg0XkR0YwSd0qjySR1Hqx5LeIb9XKJNd1X8h
+# 080uUv96qXc+XJut5wjCqNKETPk0rVifS8wI7lWq7A25vUUrn47rkOH2Jgs8E0Li
+# IvCODSxzHuajTTSuhtq7xo5DgdmqNGQWTSMbbtY5xiJDi0XCaLSzOVRxzNCYFIGq
+# 9MRaXBKwwF4V2vmmQks5Xt+JiSZxL8uUfPAFsCoggXfnNZ60pM9juYYkpCPSVUrB
+# 5XA4VBpvhYS16+OzrYAZ4FhkiL7kgxVYEBImK/YW++NdopgI+5+uZw5vmkViUec/
+# cn4R75aZ5L/yG/5/H6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MThaMC8GCSqGSIb3DQEJBDEiBCCwIaD2pM8bZiHfrepAtpvzPn9dGVPslgBFUOVa
-# g68uITANBgkqhkiG9w0BAQEFAASCAgA87qE6Y+CF4WGiVci/10ncI6uonmaCdnpE
-# d3jp6atcsEFKvQ3F/emuZgHpFAEGdiiBKTz9+KhXcZuJdFL8wbG8TFoX/nOvjOch
-# dloGOx8PFKQFRuOe5zbUCbzrk6bEp7wOyU9bgp7jQpTqJ2Z8x3Oq/0OatTMPw6jO
-# DBHAyNMANapvyEcH8hvb9aOZUCA3rmBKWygoOTXCKonh5YMF4htFa0oaD9jICuJr
-# duUQPwgy/hdYHo7nPzf01NSsdbaB9//s6JQ7LDCepNsudMtqkmJHDzsVLl/xaTnV
-# DstlSOMHBoSXvrmAWbiKQLVkeGnD1KG+D9H0CuWe084YJbqDfKC75qMkVe0a1xv/
-# UINTW3qO04SC5YImLkrM+dkHenJb7UB+w25z+HP2Pbs57fkyuiEU/rTHnk7jYyl/
-# KWlQPzxmTry9ji4T6+lQv6aC5h94/ewqIo+oGcwHpdXKqqob7eMj4pPqP2ImpytI
-# 3ayu8OL0Wx/qFalULCfnlukgPc/V810ILaHfRcXiYlv6/Z1MdLzJFLmfHkVK2ekr
-# M/gfzMYEif1rDly08i+GJVF6FhONJENNNyHbkpaOx5pXwRf7zCEYBR6XUQxKQqQK
-# PaPql79uOauB5q3X1+WwEG28tQ2k4opnlhNhhLcdd1KbNLAosEr2h5h1hRMx3mBd
-# Yk0bl0FKEQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTZaMC8GCSqGSIb3DQEJBDEiBCBrD9LPotj+upMjVre0eWuC3CWqEN8pduxzdJUC
+# pTH9zDANBgkqhkiG9w0BAQEFAASCAgBFXGvpKyNqY5saSvl4/quyLNjgd29H/Adc
+# 8jtv7WZM1stp8l2GVI+QQmqIbWUhq1r7a3QSASLyuQN/G/XPrtUUPDtCwsYHYUQG
+# +B+oEq9ZALrTRE7LPXVbdDwc7jIWxv9N/mzJEvmJsAse9rfJOb4awT1YTXTwcb1E
+# N0Elxv7x65Igod93BTMW81SA7YwJUX0FN9aaSojhJ5utG42z3LceUmqNbk2msDqp
+# D4dcRO5INGwlnHtEakm39A3PCwKJkX+50dViIABu1yuCCZvKapbXTlv1DXnRtnXV
+# PzPrnmNZ9tFxQB8PXOn/w1fKhegUivHdZ1cSQ3XvtTqOOHuikZ2ObzYFO24F0C+9
+# 2Fzbu1kkWIGl86aNJnI1Q1D6grv6oZ+nkMt02e1aFPH0LBQk7htwHIUzskuyBdYi
+# EmofyZaXYne3Z77tAmmLC6IclN3Uw0HYyzBBfb9MYYOB/MsxwNtvKoRLx0Pj2po1
+# 1llAq3x85rXJpCUpzcxgs7byXZGBW2ug8jIvViVkZ2wUYMMwzg14P6mzUcJl3Ium
+# okSZHYFiSQaL3NBnPGmbYWRWEVPPnLHHMWWorBbXxgCr8ozF+EH8wVjcu0NNAPSO
+# owiqGmD2LQKp1QaWjS8X+7aOCaBaT+2XvpcEzHkIgDWor3CauoIyv+UYkkXWofhN
+# 2Swwpu96Gg==
 # SIG # End signature block

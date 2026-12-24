@@ -34,6 +34,10 @@ $script:IbrApplicationWrite = $null
 $script:IbrGraphRequestJournal = $null
 $script:IbrGraphWritePolicy = $null
 $script:IbrGraphTransport = $null
+# The only server a request may go to: the sign-in token is valid there and is never sent elsewhere.
+$script:IbrGraphHost = 'graph.microsoft.com'
+# Addresses of the catalog a request may use (Set-IbrGraphDestination); $null = only the server is checked.
+$script:IbrGraphDestination = $null
 $script:IbrGraphSettings = @{
     BaseUri         = 'https://graph.microsoft.com/beta'
     V1BaseUri       = 'https://graph.microsoft.com/v1.0'
@@ -59,6 +63,9 @@ function Set-IbrGraphSettings {
         [ValidateRange(-1.0, 10.0)][double]$SleepMultiplier = -1.0
     )
 
+    foreach ($base in @($BaseUri, $V1BaseUri)) {
+        if ($base -and $base.TrimEnd('/') -notmatch ('^https://' + [regex]::Escape($script:IbrGraphHost) + '/(beta|v1\.0)$')) { throw ("Graph address '{0}' refused: only https://{1}/beta and https://{1}/v1.0 are allowed." -f $base, $script:IbrGraphHost) }
+    }
     if ($BaseUri) { $script:IbrGraphSettings.BaseUri = $BaseUri.TrimEnd('/') }
     if ($V1BaseUri) { $script:IbrGraphSettings.V1BaseUri = $V1BaseUri.TrimEnd('/') }
     if ($MaxRetries -ge 0) { $script:IbrGraphSettings.MaxRetries = $MaxRetries }
@@ -174,6 +181,8 @@ function Invoke-IbrGraphRawRequest {
         [AllowNull()][string]$Body
     )
 
+    # Checked again where the request leaves, whatever called this function.
+    Assert-IbrGraphUri -Uri $Uri -Method $Method
     $entry = $null
     if ($null -ne $script:IbrGraphRequestJournal) {
         $parsed = [Uri]$Uri
@@ -594,14 +603,67 @@ function Get-IbrRetryDelaySeconds {
     return [Math]::Min(60, [Math]::Pow(2, $Attempt))
 }
 
+function Set-IbrGraphDestination {
+    <#
+    .SYNOPSIS
+        Limits every request, reads included, to the addresses of the catalog
+        (Get-IbrGraphDestination): Read and Write lists of paths with their Graph version; an
+        address below a listed one is allowed. $null removes the list: the server and the Graph
+        version are still checked.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param([AllowNull()][psobject]$Destination)
+    if (-not $PSCmdlet.ShouldProcess('Graph requests', 'Set the allowed addresses')) { return }
+    if ($null -eq $Destination) { $script:IbrGraphDestination = $null; return }
+    if (@($Destination.Read).Count -eq 0 -or @($Destination.Write).Count -eq 0) { throw 'The list of allowed Graph addresses is empty.' }
+    $script:IbrGraphDestination = [pscustomobject]@{ Read = [string[]]@($Destination.Read); Write = [string[]]@($Destination.Write) }
+}
+
+function Assert-IbrGraphUri {
+    <#
+    .SYNOPSIS
+        Last check of an address before a request: https, the Microsoft Graph server, its usual
+        port, no user name, a known Graph version, no path that goes up, and an address of the
+        catalog when Set-IbrGraphDestination gave the list. The address can come from a backup,
+        a journal or a Graph answer (next page): anything else is refused, and nothing is sent,
+        so the sign-in token never leaves for another server.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Uri, [string]$Method = '')
+    $problem = ''
+    $parsed = $null
+    if (-not [Uri]::TryCreate($Uri, [UriKind]::Absolute, [ref]$parsed)) { $problem = 'it is not a valid address' }
+    elseif ($parsed.Scheme -cne 'https' -or $parsed.Host -ne $script:IbrGraphHost -or -not $parsed.IsDefaultPort -or $parsed.UserInfo) { $problem = 'it is not the Microsoft Graph server' }
+    else {
+        # The text itself, before [Uri] resolves the segments that go up; the query is not a path.
+        $path = ($Uri -split '[?#]', 2)[0]
+        $segments = @([Uri]::UnescapeDataString($path) -split '[/\\]')
+        if ($path.Contains('\') -or $path.Substring(8).Contains('//') -or @($segments | Where-Object { $_ -in @('.', '..') }).Count -gt 0) { $problem = 'its path is not a plain Graph path' }
+        elseif ($parsed.AbsolutePath -cnotmatch '^/(beta|v1\.0)/.') { $problem = 'it is not a known Graph version' }
+        elseif ($null -ne $script:IbrGraphDestination) {
+            $allowed = if ($Method -and $Method -ne 'GET') { $script:IbrGraphDestination.Write } else { $script:IbrGraphDestination.Read }
+            $asked = $parsed.AbsolutePath.TrimEnd('/')
+            if (@($allowed | Where-Object { $asked -eq $_ -or $asked.StartsWith($_ + '/', [StringComparison]::OrdinalIgnoreCase) }).Count -eq 0) { $problem = 'it is not an address of the catalog' }
+        }
+    }
+    if (-not $problem) { return }
+    # The query and a user name can hold a value: only the server and the path are shown.
+    $shown = if ($null -ne $parsed) { '{0}://{1}{2}' -f $parsed.Scheme, $parsed.Host, $parsed.AbsolutePath } else { '(not readable)' }
+    throw (New-IbrGraphRequestException -Message ("Graph address {0} refused: {1}. Nothing was sent." -f $shown, $problem) -StatusCode 0 -NotSent -Method $Method)
+}
+
 function Resolve-IbrGraphUri {
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory = $true)][string]$Uri, [ValidateSet('beta', 'v1.0')][string]$Api = 'beta')
+    param([Parameter(Mandatory = $true)][string]$Uri, [ValidateSet('beta', 'v1.0')][string]$Api = 'beta', [string]$Method = '')
 
-    if ($Uri -match '^https://') { return $Uri }
-    $base = if ($Api -eq 'v1.0') { $script:IbrGraphSettings.V1BaseUri } else { $script:IbrGraphSettings.BaseUri }
-    return $base + '/' + $Uri.TrimStart('/')
+    $full = if ($Uri -match '^[A-Za-z][A-Za-z0-9+.-]*://') { $Uri }
+    else {
+        $base = if ($Api -eq 'v1.0') { $script:IbrGraphSettings.V1BaseUri } else { $script:IbrGraphSettings.BaseUri }
+        $base + '/' + $Uri.TrimStart('/')
+    }
+    Assert-IbrGraphUri -Uri $full -Method $Method
+    return $full
 }
 
 function New-IbrGraphRequestException {
@@ -646,7 +708,7 @@ function Invoke-IbrGraphRequest {
             throw (New-IbrGraphRequestException -Message ("[{0}] {1} refused: the current Graph session is not the application and tenant checked at the sign-in. Nothing was written." -f $Step, $Method) -StatusCode 0 -NotSent)
         }
     }
-    $fullUri = Resolve-IbrGraphUri -Uri $Uri -Api $Api
+    $fullUri = Resolve-IbrGraphUri -Uri $Uri -Api $Api -Method $Method
     $policy = $script:IbrGraphWritePolicy
     if ($null -ne $policy -and $Method -ne 'GET') {
         $key = '{0} {1}' -f $Method, ([Uri]$fullUri).AbsolutePath
@@ -804,7 +866,7 @@ function Test-IbrGraphObjectNotFound {
 #endregion
 
 Export-ModuleMember -Function @(
-    'Set-IbrGraphSettings', 'Get-IbrGraphSettings', 'Set-IbrGraphTransport', 'Get-IbrGraphTransport', 'Start-IbrGraphRequestJournal', 'Stop-IbrGraphRequestJournal', 'Get-IbrGraphRequestJournal', 'Set-IbrGraphWritePolicy', 'Get-IbrGraphWritePolicyState',
+    'Set-IbrGraphSettings', 'Get-IbrGraphSettings', 'Set-IbrGraphDestination', 'Set-IbrGraphTransport', 'Get-IbrGraphTransport', 'Start-IbrGraphRequestJournal', 'Stop-IbrGraphRequestJournal', 'Get-IbrGraphRequestJournal', 'Set-IbrGraphWritePolicy', 'Get-IbrGraphWritePolicyState',
     'Assert-IbrGraphModule', 'Get-IbrGraphContext', 'Test-IbrAuthCertificate', 'Get-IbrGraphSessionMode', 'Set-IbrGraphSessionMode', 'New-IbrAuthException', 'Resolve-IbrSignInMode', 'Disconnect-IbrGraph', 'Connect-IbrGraph',
     'Get-IbrHttpErrorInfo', 'Format-IbrGraphErrorDiagnostic', 'Get-IbrJsonPropertyName', 'Get-IbrRetryDelaySeconds', 'Resolve-IbrGraphUri', 'Invoke-IbrGraphRequest',
     'Get-IbrGraphCollection', 'Get-IbrGraphErrorStatus', 'Get-IbrGraphWriteAnswerCount', 'Test-IbrGraphCreateNotDone', 'Test-IbrGraphObjectNotFound'
@@ -813,8 +875,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDnEBboLZl/Q7zQ
-# 6q7XXiql7Ov0VX4N4KyblaZtdxUfUKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDAvZco7yj48dHp
+# ZVyizftomKo4f1P80fH21GFBut+SOaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -947,31 +1009,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEILF3xoKSiCBdx4XmpAA9Ft0P+HBDAv2G3eAu9GTOv6QmMA0GCSqG
-# SIb3DQEBAQUABIIBgBtGH/bssSodobjkGfUmXqqC3N7AaN1OIwDvvaD6zcyUDFtD
-# lAOWkkMJzwpjt9aTGqNBFKbauvOP7mkJRhuap9EVdCGXtl9PW5tPvDiNt0Q4PmY2
-# n2gM/7AnY7633NONgGpqnESeIT6xhVRrG09iwdLzjqALONQheJF6eKbJLouOJ2pC
-# Mws+ek6yTZuM3pI5jSCYwoUFeuYFHouwJ7UUHJvEs3zCaEHwwOngfmyq7OMYNj+c
-# zd9Jo8ZXBZFH9HJZgxHB5cAdvvc4Dr3dvC8DoWs9RQ9pEPc06OgpZf28+BWjjB66
-# wuejELe/58C1D4foDE3kvklKuwveEhR+HF0ozZEIKXQwzZ1CLvMhsyYzyu5O71Oj
-# CpVDdfHuN771EI29m/6/Pv/cF3zfLt0+mY/QKp9X63gFpBVWpNia01Ij/pi1Cyen
-# 0bVX+0q26ps5J4t38Ks4Wga7wRDKRe1xmP90g6fTeTfydG0XN49JPEogOjhwyND0
-# qNo8junw+ngu/rDMV6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIAualu0tRISqbYAVv+X4q7adYyPUQLHeinhvLgAH6mAJMA0GCSqG
+# SIb3DQEBAQUABIIBgI5dYW+hxpD12+hyfKUd4MYnOM1Q1aRlUorzf0bo5hhKoxy9
+# b6hROJno33JtG1jVtyZS6mthBY6qPLTEIq8WpCGZ7AF4t2WMYlyLejbqTrqezFnZ
+# MFPzh+2wcU0RQ5eet404FZTpvCG/uMiKnvC/MiZopyc6g2j46+EzDl/50Ocivc6l
+# NFF/MSCBtAyf3ZmR09PYLsAR8+Bppdmv2gEt4+i0HpdZxfUVHLkKrizzPLHamAaq
+# PJWW8DZv33Jx8WF+uoKWo7n4rjbfTrifJXyLJCldXrVpxr5/lnjK11QQL9cpcVvW
+# k8TFy1+rDchedOENUTSHH4tqs2DIk2PEECZ6vfv4Orxu9KNZwORWFSbhkOdiwsmu
+# 1e3dG3oNH2atFndvhe2+eN0xstMwLyWnLoj9VNyYYdGA7PmP7/l2nFxpLDZSE373
+# +zc4p6tFRq9PYfMFXJ3EX6KWMWIwVMPNlKLjWtmAScPU03C4+hS5o9WxC1/+NK0V
+# cOnZDaXzthhh4kfFs6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDdaMC8GCSqGSIb3DQEJBDEiBCDdBwQzY48uRyH7flVJDiyKGb+x775jDc8TRBTe
-# 01TSGTANBgkqhkiG9w0BAQEFAASCAgAo4e9Uc7XI5j24djkUB+mFNq/b7OP6IaWq
-# YMBww0Rjg8DIEvusg18QlPWIMmqyIi1islhPcAh/QuAFO9XRORWDJXEQJofHWvmm
-# A9TITPRpFIBNMKEnYHYEhPhW1tuM/w7vIZIRgerwA6DAaCL6UYdfyPH/zV/KzzHo
-# p5M4v6CO4e7E5dgWppiXhVeJtUCNuT8QGDhi+IkHCHMYvZL//5eC+DU8iTppxPQh
-# st1XBKH16eoCkKqrMyUPPSV1dtHSsRYJtlbg7I+mkDzxXsH/txkgQw58aYGLfseG
-# Tl3wFHsw9gATR7LYwTLNBDxuEtctTifbbUdxYlofdWqVYc9DH3lDvnNbLouob1LP
-# MR3OYwIbFMKQMQgtuDlxde6LM/dn/K3685pU2F1X+GX7KvjIOwWXh42+xvairtB8
-# TOaIf/TAq70e3PYuDzFsT+mfWf4uebNqPOTMy7iHyU5d0ajgezs358fm8uHLU4Zo
-# QtSgWtqjglpBV4xB8BtfMTP/vWCn9MOQPidlLMam6fZMn3PBjfTQq9AsWPuqAWNx
-# prDZqh5xOleaFp6WXcY5nVlB6Q4e61BC6bzQhtpiZG+GLEsEY9nWjsL1CyaLbjNE
-# dWt/l/5tfX+s0FwgqBpsXtbj4O2V+xGVpqt9fFDCyZCi7bRJIDatorwUcYzbQX6l
-# tpd3gHGuNg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTNaMC8GCSqGSIb3DQEJBDEiBCC6a5l+/58cJlLJi+DgOrFwmVrSfei2aSj8PxCG
+# PtsfBTANBgkqhkiG9w0BAQEFAASCAgCIt34dm2EGqA/ZKEcSx6Thh3kR8O+TxZCu
+# P1xL8sJHNxPK3XJETgnflqjj4dTcvIqW5O0sMlYL1grljFSNKCF+J70bw0+Vo4SD
+# FiWL44AwepIR1pUnsYTKZPPknpbNMul+akEpQUnG5YcNFqz++uJxgrpJDrbwoJFn
+# kctYD5e1fRy+jfF0BgohvXO90tzWGdFcudIszxCeqFvClT2UUmK2Bqe75Hfop4Lv
+# K05Do4ZDK8XPi1rCyBoW2qrj8kLkQqd7NFpolcXPGjaRE4z+A1ZkSbls7cuQ9aDx
+# 6Do5y2E4/UleSMWUFFnikQnJTm7cE01YZ72RenLNuCCLsRe4FVrEp3P+h4+qJoWf
+# rh2pYZ1TtW9dLF5TKJcFzMc4SPqHrGpVMsJIDdR5VwrVbXmSuIC/+Mq6p7DFhRu1
+# P/5cCC+5EQ6be4Bn4ZVGbzTRHLBHMnhhkbMH6GYggM7NpCcBuYmlfIpz79I4uIhm
+# R2pX7X0ay7VrCJsSOR3ALBOrIUgcz2c8op/6c1j+7hwMJUQjH85/QKcXnfs8LP3w
+# d/PKtrCGJUHXhcosIVckcRUvjlI/Oe4luocxFDAGuD7j38mazqdNQZyBbeBtXkU6
+# DVB2KvzpxhlDTqsHg+/DFKgN8k5+XSYTBddhs3XUoUgl9ox1U7pHhfspzbs7CpxX
+# NvtjEsUn7A==
 # SIG # End signature block

@@ -173,7 +173,8 @@ function New-IbrFakeStoredItem {
     if (-not $script:IbrFakeStore.Collections.ContainsKey($CollectionKey)) { $script:IbrFakeStore.Collections[$CollectionKey] = [ordered]@{} }
     $item = Copy-IbrFakeValue $Body
     $item['id'] = [guid]::NewGuid().ToString()
-    $item['createdDateTime'] = '2026-12-18T12:00:00Z'
+    # Like Graph: the real creation time, which the rollback compares with the journal.
+    $item['createdDateTime'] = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
     $item['lastModifiedDateTime'] = '2026-12-18T12:00:00Z'
     if ($CollectionKey -like '* /deviceManagement/deviceEnrollmentConfigurations') {
         # Like Intune (probe24): a new enrollment configuration gets the next priority of its kind, whatever the body says.
@@ -495,8 +496,8 @@ function Get-IbrFakeChild {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAzZxQmB2x/sMBn
-# GLPJy0zliTcQW5JhHescBX3Wye4bc6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDj2lR1K5QwBA66
+# DqwcVjnicmH7wYI3QaiwNEyI3Qt9w6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -629,31 +630,31 @@ function Get-IbrFakeChild {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIGOBFmnLe6Y95qS9JQLeVFMnWRmEIc3tsy3Hc68TB0N7MA0GCSqG
-# SIb3DQEBAQUABIIBgITrRxefGWPr7MIX8NSstZCcIhhg0En31jHMILwpjz45aWdN
-# Dc1/8sFrj9JiWAoGv41g9xGvzCcf0Il/ZxlmdwlSEP11FgJwl35lKPkyJo1ngpJk
-# wauC97LvXOTEH0Amn7Jc697v19ZHNhxKMY3tH+Vra76ZlNgKGMVc70xmYMJwBtzT
-# vwnSPLxAh16Q+sx/cCBqVrfjXeDFnJGt5Cn3f/V9L1KlBjPU2X1+E4lb8olFFkTB
-# oeL8PJCBlrCtg+RR0CUGdYAMK+dbyoZ1pJOwoYQWSyL3gQ1HHkGrJMGOGiY1kx3k
-# C6BMgvdH2D7FoNtBEB/qMmvqXF8ulRhSc2S9mL/2/o9bUQAQJhPOzed0fdoEZu4Q
-# gJiK6jeJgEI/8NNBDO1GqK/MpvL/uf61mTw/3lzlQ2stNZY5JHaF+FaOQPJYy8WC
-# e1nZXkHgdxE/OqStcyhtc0kQ6WPwqqw1ek+uuBkfsBzzSKDFz5fZG1oXpwjKtUKH
-# lDJhtY05NH6SFaWDUKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEINycky2Dg10kNyunTu1DFyVD7Ougt7U/MHHB8+Jnw3O6MA0GCSqG
+# SIb3DQEBAQUABIIBgKGETy9mCtcUNOC3FGKQaoRjnLKMEZciOVNLw3xfNmpeBMM1
+# fU/N3/dMuPGIMKjECXLb1qRhVErWqzArRROzeAVbMFFZ/pNmSZMGr0v3+AwGeRnX
+# tZPPjmw3YJctAPkOhhS3bNFsk2zOTFUgJ3CIqs5qryZMmHD/8tYliFwxZm/WVoz6
+# TF0t4+HzLNoSCK0oUvI80t9j9OwtIO+5A/M7OHXuEuO//0Gf7PK6ou+/mMy76ShR
+# TbpvxZoSLFn2C+yv86mIcVfokfGlu216QD2DnC0uks4d1eWe/ipeoNdNs15AJ3C5
+# qzjWnHbZASR00yZQfX8oFfO+xQdaGsNVEgCEhoCFUp6h7Q+6jb9Ef50aP1JaAxpe
+# CpNpYR9nqDMFos8gctFlYaXduMA3xfm6QR7Tnayysz98GmvZPbWNrJdtVpp9PHhm
+# Zn4AldtVYMufk2c2UUfhyauwH4I4hqZHbvny6DPhfcpleaBT/gyYwPGakiXV3JBg
+# u9WTDqtNsgdG97D/w6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MTVaMC8GCSqGSIb3DQEJBDEiBCC/Zi4pj1uX/3J7oQ5pCCiUVpqTY8T+s2Wk0DoX
-# AojoRjANBgkqhkiG9w0BAQEFAASCAgB27+Robikk//lIbqD8Zv+d2+eoEbAiBgAu
-# FEe+Q1BztqfQj9fQe7H/3d0PrQwdluhCzjHw2eOQ7zeYnzV/pBc7i3037laOU+Qw
-# bmY+G4tsh/cFkx+OXVRoOhVCxvpWiDS68ukrUCpuuUSf/Gs5n9yYKU/qzmFoJ+dV
-# JJTc448tLwWU4fl0/bjOkov/YKrARytWMZg2aT617S27Rs8+lS0CBHB/nY45BSdW
-# mCXleofC5GKYF2XUUbqSFbTanE5O1jkdMCsWmGPYEL9d5+PiKTLgXEQMrGc0nawO
-# xSYPylLr1diKZsWB98YGzII9jf9YLLXzBYUvkUnjSAkCb7yjkMgfNDNcXp3iIF6S
-# Hk8HCxp7v+Fn5YK5q05Gansn9Sv9r+YiNcoqK95CJygdY9LjfSmI7WoraVISC0SB
-# GU/7kbAJTs3Jj8/gq1RKmnl4iGAhJIx1wTY65rXT3YfQxP03ZLPWcIuDPdzNqXz3
-# pa9O0T/ccyzQZRiaBbN31CEkNZq5pUZgbYk8A6LJ/WBymVV2J/4ZhxcxvoSZhKkL
-# DTjOWzCT56c1vGLfGMCBW+oHVq/uXdtn716cOtYo0f33BeRGJYH7/Acbt+gx0me+
-# M3CQzO715wTbANb7M0Vb6U64PXUk8h8c9bpwvSg8jHZswY1vE3KeZVUGdTVEpaLp
-# MdgvFGgqqw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTVaMC8GCSqGSIb3DQEJBDEiBCCGSa7uDKLF7wrEw5GmSIOSa9dDU1HD6Toqt13h
+# 0fjyjjANBgkqhkiG9w0BAQEFAASCAgANsnRrWEqHgnd0UK3R52vKK7CN+kLcZ26H
+# J5yNXlbOUNBqeRRLVmuqXCtdJNAc2y7goaq5IQF7+OCCePR0rrH0NdIHzLHf0+QI
+# Y6R5AulZkvcHhkuc8yzYz4NMibDX1xE2j5xGrZMAriLM4hpBn1/PZxJ08OmWpPUN
+# qviHFoDNTO3wYm4xjv3859QhGk8ljrMXJFUgY1NkY/khdhkBFVyXk39FdhDxQdSt
+# LJCuz8pwb6fl2qdl6fbv8F6uxyTHoF+CJBsECBSyZeFPW0i+zhxBqWtgJBrqdWv0
+# GsbOX9zylXIRo0bDZ+9yjgUWROMsEaAJbp6w2P42ppGZi5E7i3frHJIlwNHK5zNd
+# UW3mZ0sp5AQA0KOw864j5WtIWczCOFirZvkzzrXaRCOO9/Xr7iztpAHDXi6lZu4s
+# 1DwA6ZN+XkDCLTp8KYWPrCd+UcdadaZ/N/MGGQO/RR04IKmtsBDnyiZkUaZLUals
+# ndP+1Ur37766SFrJNzPu17W4G9zfzCavPMRMG8jt18dGLgPMihMyyZUwdfa+MyBL
+# 9oECJftPVBz9tXy+fZ/TRBmps9DhMo1a6E3WU5LleGRigvf+NnC5fg5osAsEF6kg
+# SfbwxDJQZF6QTYWXB6GR22batr/1olu6DiGoFeiVSJ39wrP/HSJPTZtPS2TbTbJk
+# g+S9o/wKAg==
 # SIG # End signature block

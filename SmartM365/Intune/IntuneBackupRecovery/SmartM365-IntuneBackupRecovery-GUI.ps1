@@ -94,6 +94,7 @@ $script:State = @{
     PlanSourcePath = ''
     LastRun      = $null
     Runs         = @()
+    ResumePreview = $null
     ErrorCount   = 0
     Smoke        = $null
     DemoRoot     = ''
@@ -223,7 +224,7 @@ function Initialize-IbrGuiWorker {
     $runspace.Open()
     $runspace.SessionStateProxy.SetVariable('IbrGuiLogQueue', $script:LogQueue)
     # State kept by the worker between operations (catalog, opened backup, map, plan).
-    $runspace.SessionStateProxy.SetVariable('IbrGuiWorker', [hashtable]::Synchronized(@{ Catalog = $null; Demo = $false; Source = $null; Map = $null; Plan = $null }))
+    $runspace.SessionStateProxy.SetVariable('IbrGuiWorker', [hashtable]::Synchronized(@{ Catalog = $null; Demo = $false; Source = $null; Map = $null; Plan = $null; Resume = $null }))
     $initialize = [PowerShell]::Create()
     $initialize.Runspace = $runspace
     [void]$initialize.AddScript({
@@ -235,6 +236,8 @@ function Initialize-IbrGuiWorker {
             Set-IbrLogSink -Sink { param($line, $level) [void]$level; $IbrGuiLogQueue.Enqueue($line) } -Console $false
             Set-IbrGraphSettings -BaseUri ([string]$GraphSettings.BaseUri) -V1BaseUri ([string]$GraphSettings.V1BaseUri) -MaxRetries ([int]$GraphSettings.MaxRetries)
             $IbrGuiWorker.Catalog = Import-IbrCatalog -Path (Join-Path $AppRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
+            # Every Graph request, reads included, stays on the addresses of the catalog.
+            Set-IbrGraphDestination -Destination (Get-IbrGraphDestination -Catalog $IbrGuiWorker.Catalog) -Confirm:$false
             $IbrGuiWorker.Demo = [bool]$DemoMode
             if ($DemoMode) {
                 Set-IbrGraphSettings -BaseUri 'https://graph.microsoft.com/beta' -V1BaseUri 'https://graph.microsoft.com/v1.0' -MaxRetries 1 -SleepMultiplier 0
@@ -327,7 +330,7 @@ function Set-IbrGuiBusy {
     $u.OperationProgress.IsIndeterminate = $Busy
     $u.OperationProgress.Visibility = $(if ($Busy) { 'Visible' } else { 'Hidden' })
     if ($Busy) { Set-IbrGuiStatus ($Title + '...') }
-    foreach ($name in @('ConnectButton', 'DisconnectButton', 'StartBackupButton', 'LoadBackupButton', 'VerifyBackupButton', 'CompareBackupButton', 'BuildPlanButton', 'RunRestoreButton', 'PreviewRollbackButton', 'RollbackButton', 'ResumeRunButton', 'TenantCombo')) {
+    foreach ($name in @('ConnectButton', 'DisconnectButton', 'StartBackupButton', 'LoadBackupButton', 'VerifyBackupButton', 'CompareBackupButton', 'BuildPlanButton', 'RunRestoreButton', 'PreviewRollbackButton', 'RollbackButton', 'PreviewResumeButton', 'ResumeRunButton', 'TenantCombo')) {
         $u[$name].IsEnabled = -not $Busy
     }
     if (-not $Busy) { Update-IbrGuiCommandState }
@@ -368,10 +371,13 @@ function Update-IbrGuiCommandState {
     $u.RunRestoreButton.IsEnabled = $writes -and $null -ne $script:State.Plan -and (([int]$script:State.Plan.summary.Create + [int]$script:State.Plan.summary.Update + [int]$script:State.Plan.summary.Assign) -gt 0)
     $u.PreviewRollbackButton.IsEnabled = $connected -and $null -ne $u.RunsGrid.SelectedItem -and $null -ne $script:State.RollbackCheck -and $script:State.RollbackCheck.Valid
     $u.RollbackButton.IsEnabled = $writes -and $null -ne $u.RunsGrid.SelectedItem -and (Test-IbrGuiRollbackPreviewCurrent)
-    $u.ResumeRunButton.IsEnabled = $writes -and $null -ne $u.RunsGrid.SelectedItem
+    $u.PreviewResumeButton.IsEnabled = $writes -and $null -ne $u.RunsGrid.SelectedItem
+    $u.ResumeRunButton.IsEnabled = $writes -and (Test-IbrGuiResumePreviewCurrent)
     $isTest = $null -ne $script:State.Profile -and $script:State.Profile.Environment -eq 'Test'
     $u.ValidationModeCheck.IsEnabled = $isTest
     if (-not $isTest) { $u.ValidationModeCheck.IsChecked = $false }
+    $u.RollbackProductionCheck.Visibility = $(if ($null -ne $script:State.Profile -and $script:State.Profile.Environment -eq 'Production') { 'Visible' } else { 'Collapsed' })
+    $u.ResumeProductionCheck.Visibility = $(if ($null -ne $script:State.Profile -and $script:State.Profile.Environment -eq 'Production') { 'Visible' } else { 'Collapsed' })
     $u.ProductionConfirmPanel.Visibility = $(if ($null -ne $script:State.Profile -and $script:State.Profile.Environment -eq 'Production') { 'Visible' } else { 'Collapsed' })
 }
 
@@ -639,7 +645,7 @@ function Invoke-IbrGuiBackup {
             $registry = Get-IbrRegistryExpectedObject -RunRoot ([string]$RegistryRuns) -TenantId ([string]$Connection.TenantId)
             $result = Invoke-IbrBackup -Catalog $IbrGuiWorker.Catalog -Types $types -BackupRoot $Root -TenantId $Connection.TenantId -TenantDisplayName ([string]$Connection.DisplayName) -Identity ([string]$Connection.Identity) -MaxFileNameLength $MaxFileNameLength -WriteContentFiles $WriteContentFiles -Protection $Protection -IncludeSecrets:$IncludeSecrets -Registry $registry -IntuneServiceRelease $Release
             $check = Test-IbrBackupPathIntegrity -Path $result.Path -Protection $Protection
-            return [pscustomobject]@{ Path = $result.Path; Status = $result.Status; Valid = $check.Valid; Errors = @($check.Errors); Manifest = $result.Manifest; Encrypted = [bool]$result.Encrypted }
+            return [pscustomobject]@{ Path = $result.Path; Status = $result.Status; Valid = $check.Valid; Errors = @($check.Errors); Warnings = @($check.Warnings); Manifest = $result.Manifest; Encrypted = [bool]$result.Encrypted }
         } -OnSuccess {
             param($Result, $Context)
             $objects = 0
@@ -651,6 +657,7 @@ function Invoke-IbrGuiBackup {
             $script:Ui.BackupResultText.Text = ("Status: {0}   Integrity: {1}   Objects: {2}   Types: {3}{4}{5}`n{6}{7}" -f $Result.Status, $(if ($Result.Valid) { 'valid' } else { 'INVALID' }), $objects, @($Result.Manifest.types).Count, $(if ($failedTypes.Count) { '   Failed types: ' + ($failedTypes -join ', ') } else { '' }), $encryptionText, $Result.Path, $limitationText)
             foreach ($type in $limitedTypes) { foreach ($limitation in @($type.limitations)) { Write-IbrLog ('{0}: known limitation for {1} object(s): {2}' -f $type.key, $type.limitedItems, $limitation) -Level WARN } }
             $script:State.LastBackupPath = $Result.Path
+            foreach ($message in $Result.Warnings) { Write-IbrLog $message -Level WARN }
             if (-not $Result.Valid) { foreach ($message in $Result.Errors) { Write-IbrGuiError $message } }
             Update-IbrGuiBackupList
             if ($Context.Then) { & $Context.Then }
@@ -684,15 +691,17 @@ function Invoke-IbrGuiLoadBackup {
             foreach ($item in @($IbrGuiWorker.Source.Items)) { $details[[string]$item.Key] = [pscustomobject]@{ File = [string]$item.File; Envelope = $item.Envelope; Assignments = $item.Assignments } }
             $rows = foreach ($item in @($IbrGuiWorker.Source.Items)) {
                 $type = @($IbrGuiWorker.Catalog.types | Where-Object { $_.key -eq $item.TypeKey })[0]
+                # A refused file has no content: the object is listed with its problem.
+                $info = if ($null -ne $item.Envelope) { $item.Envelope.ibr } else { [pscustomobject]@{ references = @(); warnings = @(); secretsNotExported = @() } }
                 [pscustomobject][ordered]@{
                     Domain      = $(if ($type) { [string]$type.domain } else { '' })
                     Type        = [string]$item.TypeKey
                     Name        = [string]$item.DisplayName
                     Id          = [string]$item.SourceId
                     Assignments = @($item.Assignments).Count
-                    References  = @($item.Envelope.ibr.references).Count
-                    Warnings    = @(@($item.Envelope.ibr.warnings) + @($item.Envelope.ibr.secretsNotExported) + @(Get-IbrObjectPropertyOrDefault $item.Envelope.ibr 'limitations' @()) | Where-Object { $_ }).Count
-                    Limited     = @(Get-IbrObjectPropertyOrDefault $item.Envelope.ibr 'limitations' @() | Where-Object { $_ }).Count -gt 0
+                    References  = @($info.references).Count
+                    Warnings    = @(@($info.warnings) + @($info.secretsNotExported) + @(Get-IbrObjectPropertyOrDefault $info 'limitations' @()) | Where-Object { $_ }).Count
+                    Limited     = @(Get-IbrObjectPropertyOrDefault $info 'limitations' @() | Where-Object { $_ }).Count -gt 0
                     Problems    = (@($item.Problems) -join ' | ')
                     Key         = [string]$item.Key
                 }
@@ -708,7 +717,11 @@ function Invoke-IbrGuiLoadBackup {
             Update-IbrGuiExplorerFilter
             $problems = @($Result.Rows | Where-Object { $_.Problems }).Count
             $limited = @($Result.Rows | Where-Object { $_.Limited }).Count
-            $script:Ui.SourceSummaryText.Text = ("{0} object(s) from tenant {1}. {2}{3}" -f @($Result.Rows).Count, $Result.TenantId, ($(if ($problems) { "$problems object(s) fail the integrity check and cannot be restored." } else { 'Integrity check passed.' }) + $(if ($limited) { " $limited object(s) saved without their content (known limitation): never restored automatically, keep the original files." } else { '' })), $(if ($Result.Encrypted) { ' Encrypted backup (authenticated); secret values included: {0}.' -f $Result.SecretValues } else { '' }))
+            # Each finding of the integrity check is in the log; the summary never says that the check passed when it did not.
+            $integrityText = if (-not $Result.Integrity.Valid) { 'Integrity check FAILED: {0} finding(s), see the Log.' -f @($Result.Integrity.Errors).Count } elseif (@($Result.Integrity.Warnings).Count) { 'Integrity check passed with {0} warning(s), see the Log.' -f @($Result.Integrity.Warnings).Count } else { 'Integrity check passed (hashes only, the manifest is not signed).' }
+            if ($problems) { $integrityText += " $problems object(s) do not pass the checks and cannot be restored." }
+            $script:Ui.SourceSummaryText.ToolTip = (@(@($Result.Integrity.Errors) + @($Result.Integrity.Warnings) | Select-Object -First 15) + @([string]$Result.Integrity.Note)) -join "`n"
+            $script:Ui.SourceSummaryText.Text = ("{0} object(s) from tenant {1}. {2}{3}" -f @($Result.Rows).Count, $Result.TenantId, ($integrityText + $(if ($limited) { " $limited object(s) saved without their content (known limitation): never restored automatically, keep the original files." } else { '' })), $(if ($Result.Encrypted) { ' Encrypted backup (authenticated); secret values included: {0}.' -f $Result.SecretValues } else { '' }))
             $script:Ui.RestoreSourceText.Text = $Result.Path
             $script:State.Plan = $null
             Set-IbrGuiPlan $null
@@ -758,13 +771,15 @@ function Invoke-IbrGuiVerifyBackup {
     [void](Start-IbrGuiJob -Title 'Verify backup' -Context @{ Then = $Then } -Arguments @($path, $protection) -Script {
             param($Path, $Protection)
             $check = Test-IbrBackupPathIntegrity -Path $Path -Protection $Protection
-            return [pscustomobject]@{ Valid = [bool]$check.Valid; Errors = @($check.Errors); Warnings = @($check.Warnings); Encrypted = (Test-IbrArchivePath -Path $Path) }
+            return [pscustomobject]@{ Valid = [bool]$check.Valid; Errors = @($check.Errors); Warnings = @($check.Warnings); Note = [string]$check.Note; Encrypted = (Test-IbrArchivePath -Path $Path) }
         } -OnSuccess {
             param($Check, $Context)
             foreach ($message in $Check.Warnings) { Write-IbrLog $message -Level WARN }
             foreach ($message in $Check.Errors) { Write-IbrLog $message -Level ERROR }
             $prefix = if ($Check.Encrypted) { 'Every chunk of the archive was authenticated (AES-256-GCM). ' } else { '' }
-            $text = if ($Check.Valid) { $prefix + 'The backup is valid: every file matches its SHA256 hash.' } else { "The backup is NOT valid:`n`n" + (@($Check.Errors | Select-Object -First 10) -join "`n") }
+            $text = if ($Check.Valid) { $prefix + 'The backup is valid: every file is in the manifest and matches its SHA256 hash.' } else { "The backup is NOT valid:`n`n" + (@($Check.Errors | Select-Object -First 10) -join "`n") }
+            if (@($Check.Warnings).Count) { $text += "`n`nWarnings:`n" + (@($Check.Warnings | Select-Object -First 10) -join "`n") }
+            $text += "`n`n" + $Check.Note
             Write-IbrLog $text
             [void](Show-IbrGuiMessage -Text $text -Icon $(if ($Check.Valid) { 'Information' } else { 'Error' }))
             if ($Context.Then) { & $Context.Then }
@@ -884,7 +899,7 @@ function Invoke-IbrGuiBuildPlan {
             $source = $IbrGuiWorker.Source
             $catalog = $IbrGuiWorker.Catalog
             $mapping = if ($Options.MappingFile) { Import-IbrMappingFile -Path $Options.MappingFile -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TargetTenantId } else { $null }
-            $kinds = @($source.Items | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
+            $kinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
             $types = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) -or $_.referenceKind -in $kinds })
             $inventory = Get-IbrTargetInventory -Catalog $catalog -Types $types
             foreach ($key in $inventory.Errors.Keys) { Write-IbrLog ("Target inventory of {0} failed: {1}" -f $key, $inventory.Errors[$key]) -Level WARN }
@@ -1026,15 +1041,16 @@ function Show-IbrGuiRunDetail {
     #>
     param($RollbackResult)
     $run = $script:Ui.RunsGrid.SelectedItem
-    $script:State.RollbackPreview = $null
+    Clear-IbrGuiRollbackPreview
     $script:State.RollbackCheck = $null
+    Clear-IbrGuiResumePreview
     if ($null -eq $run) { $script:Ui.RollbackGrid.ItemsSource = $null; $script:RollbackTable = $null; $script:Ui.RollbackSelectionText.Text = ''; Update-IbrGuiCommandState; return }
     $table = [Data.DataTable]::new('Rollback')
     [void]$table.Columns.Add('Selected', [bool])
     [void]$table.Columns.Add('Selectable', [bool])
     [void]$table.Columns.Add('Seq', [int])
     [void]$table.Columns.Add('CoveredBy', [int])
-    foreach ($name in @('Operation', 'Type', 'Name', 'Rollback', 'Depends', 'State', 'Preview', 'Writes', 'Result', 'Verification')) { [void]$table.Columns.Add($name, [string]) }
+    foreach ($name in @('Operation', 'Type', 'Name', 'RealName', 'Rollback', 'Depends', 'State', 'Preview', 'Writes', 'Result', 'Verification')) { [void]$table.Columns.Add($name, [string]) }
     $model = @(Get-IbrRollbackSelectionModel -RunFolder ([string]$run.Folder))
     foreach ($item in $model) {
         $row = $table.NewRow()
@@ -1090,13 +1106,21 @@ function Update-IbrGuiRollbackSelection {
         }
     }
     finally { $script:RollbackUpdating = $false }
-    $script:State.RollbackPreview = $null
+    Clear-IbrGuiRollbackPreview
     $check = Test-IbrRollbackSelection -Model $script:RollbackModel -Seq ([int[]]@($table.Rows | Where-Object { [bool]$_['Selected'] } | ForEach-Object { [int]$_['Seq'] }))
     $covered = @($table.Rows | Where-Object { -not [bool]$_['Selectable'] -and [int]$_['CoveredBy'] -gt 0 -and [string]$_['State'] -eq '' } | ForEach-Object { '#' + $_['Seq'] })
     $script:State.RollbackCheck = $check
     $lines = @(@($check.Problems) + @($check.Notes) + @($(if ($covered.Count) { 'Undone by a ticked deletion (no write): {0}.' -f ($covered -join ', ') })))
     $script:Ui.RollbackSelectionText.Text = $(if ($check.Valid) { (@(('{0} operation(s) selected. Run the dry run before the rollback.' -f @($check.Seq).Count)) + $lines) -join ' ' } else { $lines -join ' ' })
     Update-IbrGuiCommandState
+}
+
+function Clear-IbrGuiRollbackPreview {
+    # The confirmations go with the dry run they were given for.
+    $script:State.RollbackPreview = $null
+    $script:Ui.RollbackConfirmPanel.Visibility = 'Collapsed'
+    $script:Ui.RollbackConfirmTenantBox.Text = ''
+    $script:Ui.RollbackProductionCheck.IsChecked = $false
 }
 
 function Invoke-IbrGuiRollbackPreview {
@@ -1115,25 +1139,40 @@ function Invoke-IbrGuiRollbackPreview {
     $check = $script:State.RollbackCheck
     if (-not $check.Valid) { [void](Show-IbrGuiMessage -Text ("The selection cannot be rolled back:`n`n{0}" -f ($check.Problems -join "`n")) -Icon Warning); return }
     $seqs = [int[]]@($check.Seq)
-    [void](Start-IbrGuiJob -Title 'Rollback dry run' -Context @{ Then = $Then; Folder = [string]$run.Folder; Seq = $seqs } -Arguments @([string]$run.Folder, $seqs) -Script {
+    Start-IbrGuiRollbackPreviewJob -Title 'Rollback dry run' -Context @{ Then = $Then; Folder = [string]$run.Folder; Seq = $seqs; TenantId = [string]$script:State.Connection.TenantId; Profile = [string]$script:State.Profile.Name } -OnSuccess {
+        param($Result, $Context)
+        Set-IbrGuiRollbackPreview -Context $Context -Preview $Result
+        if ($Context.Then) { & $Context.Then }
+    }
+}
+
+function Start-IbrGuiRollbackPreviewJob {
+    # Reads the tenant for a rollback of Context.Seq; no write is allowed while it runs.
+    param([Parameter(Mandatory = $true)][string]$Title, [Parameter(Mandatory = $true)][hashtable]$Context, [Parameter(Mandatory = $true)][scriptblock]$OnSuccess)
+    [void](Start-IbrGuiJob -Title $Title -Context $Context -Arguments @([string]$Context.Folder, [int[]]@($Context.Seq)) -Script {
             param($Folder, $Seqs)
-            $preview = @(Get-IbrRollbackPreview -RunFolder $Folder -Catalog $IbrGuiWorker.Catalog -Seq $Seqs)
-            return [pscustomobject]@{ Items = $preview; Writes = @(Get-IbrRollbackWritePattern -Preview $preview) }
-        } -OnSuccess {
-            param($Result, $Context)
-            Set-IbrGuiRollbackPreview -Folder $Context.Folder -Seq $Context.Seq -Preview $Result
-            if ($Context.Then) { & $Context.Then }
+            Set-IbrGraphWritePolicy -AllowedPattern @('^$') -Confirm:$false
+            try { $preview = @(Get-IbrRollbackPreview -RunFolder $Folder -Catalog $IbrGuiWorker.Catalog -Seq $Seqs) }
+            finally { Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false }
+            return [pscustomobject]@{ Items = $preview; Writes = @(Get-IbrRollbackWritePattern -Preview $preview); Fingerprint = (Get-IbrRollbackFingerprint -Preview $preview) }
+        } -OnSuccess $OnSuccess -OnFailure {
+            param($Message, $Context)
+            [void]$Context
+            Clear-IbrGuiRollbackPreview
+            Update-IbrGuiCommandState
+            [void](Show-IbrGuiMessage -Text $Message -Icon Error)
         })
 }
 
 function Set-IbrGuiRollbackPreview {
-    param([Parameter(Mandatory = $true)][string]$Folder, [int[]]$Seq = @(), [Parameter(Mandatory = $true)]$Preview)
+    param([Parameter(Mandatory = $true)][hashtable]$Context, [Parameter(Mandatory = $true)]$Preview)
     $items = @($Preview.Items)
     $script:RollbackUpdating = $true
     try {
         foreach ($row in $script:RollbackTable.Rows) {
             $item = @($items | Where-Object { [int]$_.seq -eq [int]$row['Seq'] })[0]
             if ($null -eq $item) { continue }
+            $row['RealName'] = [string]$item.targetName
             $row['Preview'] = (@([string]$item.status) + @($item.changes) + @($(if ($item.message) { [string]$item.message })) | Where-Object { $_ }) -join ': '
             $row['Writes'] = (@($item.writes) -join ' ; ')
         }
@@ -1141,8 +1180,9 @@ function Set-IbrGuiRollbackPreview {
     finally { $script:RollbackUpdating = $false }
     $errors = @($items | Where-Object { [string]$_.status -eq 'Error' })
     $writes = @($items | ForEach-Object { @($_.writes) })
-    $script:State.RollbackPreview = $(if ($errors.Count -eq 0) { @{ Folder = $Folder; Seq = @($Seq); Items = $items; Patterns = @($Preview.Writes); Writes = $writes } } else { $null })
-    $script:Ui.RollbackSelectionText.Text = $(if ($errors.Count) { 'The dry run failed for {0} operation(s): the rollback is not available.' -f $errors.Count } else { 'Dry run: {0} operation(s) to undo, {1} Graph write(s), {2} not needed. Nothing was written.' -f @($items | Where-Object status -eq 'WillWrite').Count, $writes.Count, @($items | Where-Object status -eq 'NotNeeded').Count })
+    $script:State.RollbackPreview = $(if ($errors.Count -eq 0) { @{ Folder = $Context.Folder; Seq = @($Context.Seq); TenantId = $Context.TenantId; Profile = $Context.Profile; Items = $items; Patterns = @($Preview.Writes); Writes = $writes; Fingerprint = [string]$Preview.Fingerprint } } else { $null })
+    $script:Ui.RollbackConfirmPanel.Visibility = $(if ($errors.Count -eq 0) { 'Visible' } else { 'Collapsed' })
+    $script:Ui.RollbackSelectionText.Text = $(if ($errors.Count) { 'The dry run refused or failed for {0} operation(s): the rollback is not available. Untick them or check them by hand. {1}' -f $errors.Count, $errors[0].message } else { 'Dry run: {0} operation(s) to undo, {1} Graph write(s), {2} not needed. Nothing was written.' -f @($items | Where-Object status -eq 'WillWrite').Count, $writes.Count, @($items | Where-Object status -eq 'NotNeeded').Count })
     Write-IbrLog $script:Ui.RollbackSelectionText.Text
     Update-IbrGuiCommandState
 }
@@ -1150,36 +1190,90 @@ function Set-IbrGuiRollbackPreview {
 function Test-IbrGuiRollbackPreviewCurrent {
     <#
     .SYNOPSIS
-        True when the dry run shown is the dry run of the run and selection as they are now.
+        True when the dry run shown is the dry run of the run and selection as they are now, for
+        the tenant and the profile connected now.
     #>
     $preview = $script:State.RollbackPreview
     $run = $script:Ui.RunsGrid.SelectedItem
-    if ($null -eq $preview -or $null -eq $run -or $null -eq $script:State.RollbackCheck -or -not $script:State.RollbackCheck.Valid) { return $false }
+    if ($null -eq $preview -or $null -eq $run -or $null -eq $script:State.RollbackCheck -or -not $script:State.RollbackCheck.Valid -or $null -eq $script:State.Connection) { return $false }
+    if ([string]$preview.TenantId -ne [string]$script:State.Connection.TenantId -or [string]$preview.Profile -ne [string]$script:State.Profile.Name) { return $false }
     return ([string]$preview.Folder -eq [string]$run.Folder -and ((@($preview.Seq) -join ',') -eq (@($script:State.RollbackCheck.Seq) -join ',')))
+}
+
+function Confirm-IbrGuiRollbackTarget {
+    # Same confirmations as a restore and a resume: typed tenant id, Production box.
+    $connection = $script:State.Connection
+    if (([string]$script:Ui.RollbackConfirmTenantBox.Text).Trim() -ne [string]$connection.TenantId) {
+        [void](Show-IbrGuiMessage -Text ("To confirm, type the id of the target tenant in 'Confirm target tenant id':`n{0}" -f $connection.TenantId) -Icon Warning)
+        return $false
+    }
+    if ($script:State.Profile.Environment -eq 'Production' -and -not [bool]$script:Ui.RollbackProductionCheck.IsChecked) {
+        [void](Show-IbrGuiMessage -Text 'The target is a Production tenant: tick the production confirmation first.' -Icon Warning)
+        return $false
+    }
+    return $true
+}
+
+function Test-IbrGuiRollbackReady {
+    # A run selected, a profile and a sign-in that can write, the tenant of the run, a current dry run, the confirmations.
+    $run = $script:Ui.RunsGrid.SelectedItem
+    if ($null -eq $run) { [void](Show-IbrGuiMessage -Text 'Select a restore run.' -Icon Warning); return $false }
+    if (-not (Test-IbrGuiWriteReady)) { return $false }
+    if ([string]$run.TargetTenantId -ne [string]$script:State.Connection.TenantId) { [void](Show-IbrGuiMessage -Text ("This run wrote to tenant {0}; you are connected to {1}." -f $run.TargetTenantId, $script:State.Connection.TenantId) -Icon Warning); return $false }
+    if (-not (Test-IbrGuiRollbackPreviewCurrent)) { [void](Show-IbrGuiMessage -Text 'Run the dry run of this selection first: the rollback sends only the writes it lists.' -Icon Warning); return $false }
+    if (-not (Confirm-IbrGuiRollbackTarget)) { Write-IbrLog 'Rollback not confirmed: nothing was written.'; return $false }
+    return $true
 }
 
 function Invoke-IbrGuiRollback {
     <#
     .SYNOPSIS
-        Rolls back the ticked operations after their dry run: the Graph write policy allows only
-        the writes the dry run listed, then is removed.
+        Rolls back the ticked operations after their dry run and the typed confirmations. The dry
+        run is made again and shown first: when it is not the one that was confirmed, the
+        rollback stops there and the new one has to be confirmed.
     #>
     param([scriptblock]$Then)
+    if (-not (Test-IbrGuiRollbackReady)) { return }
+    $shown = $script:State.RollbackPreview
+    Start-IbrGuiRollbackPreviewJob -Title 'Rollback check' -Context @{ Then = $Then; Folder = $shown.Folder; Seq = $shown.Seq; TenantId = $shown.TenantId; Profile = $shown.Profile; Fingerprint = $shown.Fingerprint } -OnSuccess {
+        param($Result, $Context)
+        Set-IbrGuiRollbackPreview -Context $Context -Preview $Result
+        if ([string]$Result.Fingerprint -ne [string]$Context.Fingerprint) {
+            $script:Ui.RollbackConfirmTenantBox.Text = ''
+            $script:Ui.RollbackProductionCheck.IsChecked = $false
+            Write-IbrLog 'Rollback stopped: the run or the tenant changed since the dry run. Nothing was written.' -Level WARN
+            [void](Show-IbrGuiMessage -Text 'The run or the tenant changed since the dry run: the rollback is stopped and nothing was written. The new dry run is shown: check it, then confirm again.' -Icon Warning)
+            return
+        }
+        Invoke-IbrGuiRollbackWrite -Then $Context.Then
+    }
+}
+
+function Invoke-IbrGuiRollbackWrite {
+    <#
+    .SYNOPSIS
+        Last question, with the real names, then the rollback: the dry run is made once more just
+        before the first write and must be the one shown; the Graph write policy allows only its
+        writes, then is removed.
+    #>
+    param([scriptblock]$Then)
+    if (-not (Test-IbrGuiRollbackReady)) { return }
     $run = $script:Ui.RunsGrid.SelectedItem
-    if ($null -eq $run) { [void](Show-IbrGuiMessage -Text 'Select a restore run.' -Icon Warning); return }
-    if (-not (Test-IbrGuiWriteReady)) { return }
-    if ([string]$run.TargetTenantId -ne [string]$script:State.Connection.TenantId) { [void](Show-IbrGuiMessage -Text ("This run wrote to tenant {0}; you are connected to {1}." -f $run.TargetTenantId, $script:State.Connection.TenantId) -Icon Warning); return }
-    if (-not (Test-IbrGuiRollbackPreviewCurrent)) { [void](Show-IbrGuiMessage -Text 'Run the dry run of this selection first: the rollback sends only the writes it lists.' -Icon Warning); return }
     $preview = $script:State.RollbackPreview
-    $deletes = @($preview.Writes | Where-Object { $_ -like 'DELETE *' }).Count
-    $text = "Roll back {0} operation(s) of run {1} on tenant {2}?`n`nGraph writes from the dry run: {3} (deletions: {4})`nNot needed (undone by a deletion): {5}`n`n{6}" -f @($preview.Seq).Count, $run.RunId, $run.TargetTenantId, @($preview.Writes).Count, $deletes, @($preview.Items | Where-Object status -eq 'NotNeeded').Count, (@($preview.Writes) -join "`n")
+    $lines = @($preview.Items | Where-Object status -eq 'WillWrite' | ForEach-Object { "{0} {1} '{2}': {3}" -f $(switch ($_.operation) { 'CREATE' { 'Delete' } 'UPDATE' { 'Put back' } default { 'Put back the assignments of' } }), $_.typeKey, $_.targetName, (@($_.writes) -join ' ; ') })
+    $deletes = @($preview.Items | Where-Object { $_.status -eq 'WillWrite' -and $_.operation -eq 'CREATE' }).Count
+    $text = "Roll back {0} operation(s) of run {1} on tenant {2} ({3})?`n`nGraph writes from the dry run: {4} (objects deleted: {5})`nNot needed (undone by a deletion): {6}`n`n{7}" -f @($preview.Seq).Count, $run.RunId, $run.TargetTenantId, $script:State.Profile.Environment, @($preview.Writes).Count, $deletes, @($preview.Items | Where-Object status -eq 'NotNeeded').Count, ((@($lines | Select-Object -First 20) -join "`n") + $(if ($lines.Count -gt 20) { "`n... ({0} more in the list)" -f ($lines.Count - 20) } else { '' }))
     if ((Show-IbrGuiMessage -Text $text -Icon Warning -Buttons YesNo) -ne 'Yes') { Write-IbrLog 'Rollback not confirmed: nothing was written.'; return }
-    $patterns = @($preview.Patterns)
-    if ($patterns.Count -eq 0) { $patterns = @('^$') }
-    [void](Start-IbrGuiJob -Title 'Rollback' -Context @{ Then = $Then } -Arguments @([string]$run.Folder, [int[]]@($preview.Seq), [string[]]$patterns) -Script {
-            param($Folder, $Seqs, $Patterns)
-            Set-IbrGraphWritePolicy -AllowedPattern $Patterns -Confirm:$false
+    [void](Start-IbrGuiJob -Title 'Rollback' -Context @{ Then = $Then } -Arguments @([string]$run.Folder, [int[]]@($preview.Seq), [string]$preview.Fingerprint) -Script {
+            param($Folder, $Seqs, $Fingerprint)
+            Set-IbrGraphWritePolicy -AllowedPattern @('^$') -Confirm:$false
             try {
+                $current = @(Get-IbrRollbackPreview -RunFolder $Folder -Catalog $IbrGuiWorker.Catalog -Seq $Seqs)
+                if ((Get-IbrRollbackFingerprint -Preview $current) -ne $Fingerprint) { throw 'The run or the tenant changed since the dry run: the rollback is stopped and nothing was written. Run the dry run again.' }
+                $Patterns = @(Get-IbrRollbackWritePattern -Preview $current)
+                if ($Patterns.Count -eq 0) { $Patterns = @('^$') }
+                Set-IbrGraphWritePolicy -AllowedPattern $Patterns -Confirm:$false
+                Write-IbrLog ('Write policy: only the writes of the rollback dry run are allowed ({0}).' -f ($Patterns -join ' ; '))
                 $result = Invoke-IbrRestoreRollback -RunFolder $Folder -Catalog $IbrGuiWorker.Catalog -Seq $Seqs -Confirm:$false
                 $policy = Get-IbrGraphWritePolicyState
                 return [pscustomobject]@{ Rollback = $result; Refused = @(if ($null -ne $policy) { $policy.Refused }) }
@@ -1197,6 +1291,12 @@ function Invoke-IbrGuiRollback {
             $script:Ui.RunsGrid.SelectedItem = @($script:State.Runs | Where-Object { $_.Folder -eq $selectedRun })[0]
             Show-IbrGuiRunDetail -RollbackResult $rollback
             if ($Context.Then) { & $Context.Then }
+        } -OnFailure {
+            param($Message, $Context)
+            [void]$Context
+            Clear-IbrGuiRollbackPreview
+            Update-IbrGuiCommandState
+            [void](Show-IbrGuiMessage -Text $Message -Icon Error)
         })
 }
 
@@ -1220,30 +1320,166 @@ function Set-IbrGuiRollbackResult {
     $script:Ui.RollbackSelectionText.Text = 'Last rollback: {0}. Rolled back {1}, verified {2}, not needed {3}, not selected {4}, failed {5}.' -f $Result.Status, @($Result.Items | Where-Object status -eq 'RolledBack').Count, @($Result.Items | Where-Object verification -eq 'Verified').Count, @($Result.Items | Where-Object status -eq 'NotNeeded').Count, @($Result.Items | Where-Object status -eq 'NotSelected').Count, @($Result.Items | Where-Object { $_.status -eq 'Failed' -or $_.verification -eq 'Failed' }).Count
 }
 
-function Invoke-IbrGuiResume {
+function Clear-IbrGuiResumePreview {
+    $script:State.ResumePreview = $null
+    $script:Ui.ResumePanel.Visibility = 'Collapsed'
+    $script:Ui.ResumePreviewBox.Text = ''
+    $script:Ui.ResumeConfirmTenantBox.Text = ''
+    $script:Ui.ResumeProductionCheck.IsChecked = $false
+}
+
+function Test-IbrGuiResumePreviewCurrent {
+    <#
+    .SYNOPSIS
+        True when the resume preview shown is the one of the selected run, for the tenant and the
+        profile connected now.
+    #>
+    $preview = $script:State.ResumePreview
     $run = $script:Ui.RunsGrid.SelectedItem
-    if ($null -eq $run) { [void](Show-IbrGuiMessage -Text 'Select a restore run.' -Icon Warning); return }
-    if (-not (Test-IbrGuiWriteReady)) { return }
-    if ([string]$run.TargetTenantId -ne [string]$script:State.Connection.TenantId) { [void](Show-IbrGuiMessage -Text ("This run wrote to tenant {0}; you are connected to {1}." -f $run.TargetTenantId, $script:State.Connection.TenantId) -Icon Warning); return }
-    if ((Show-IbrGuiMessage -Text ("Resume run {0}? Operations already done are not repeated." -f $run.RunId) -Icon Question -Buttons YesNo) -ne 'Yes') { return }
-    $runRoot = Get-IbrGuiRoot -Name RunRoot
+    if ($null -eq $preview -or $null -eq $run -or $null -eq $script:State.Connection) { return $false }
+    return ([string]$preview.Folder -eq [string]$run.Folder -and [string]$preview.TenantId -eq [string]$script:State.Connection.TenantId -and [string]$preview.Profile -eq [string]$script:State.Profile.Name)
+}
+
+function Test-IbrGuiResumeReady {
+    # Same first checks as a restore: a run selected, a profile and a sign-in that can write, the tenant of the run.
+    $run = $script:Ui.RunsGrid.SelectedItem
+    if ($null -eq $run) { [void](Show-IbrGuiMessage -Text 'Select a restore run.' -Icon Warning); return $false }
+    if (-not (Test-IbrGuiWriteReady)) { return $false }
+    if ([string]$run.TargetTenantId -ne [string]$script:State.Connection.TenantId) { [void](Show-IbrGuiMessage -Text ("This run wrote to tenant {0}; you are connected to {1}." -f $run.TargetTenantId, $script:State.Connection.TenantId) -Icon Warning); return $false }
+    return $true
+}
+
+function Invoke-IbrGuiResumePreview {
+    <#
+    .SYNOPSIS
+        Dry run of the resume of the selected run (GET only): the checks of the saved plan, what
+        is left to write and the Graph writes of the resume. The resume runs only after it.
+    #>
+    param([scriptblock]$Then)
+    Clear-IbrGuiResumePreview
+    if (-not (Test-IbrGuiResumeReady)) { return }
+    $run = $script:Ui.RunsGrid.SelectedItem
     $backupPath = [string](Read-IbrJsonFile -Path (Join-Path ([string]$run.Folder) 'plan.json')).backupPath
     $protection = Read-IbrGuiArchiveProtection -Path $backupPath
-    [void](Start-IbrGuiJob -Title 'Resume restore' -Arguments @([string]$run.Folder, $runRoot, $script:State.Connection.TenantId, $protection) -Script {
-            param($Folder, $RunRoot, $TenantId, $Protection)
-            $plan = Read-IbrJsonFile -Path (Join-Path $Folder 'plan.json')
-            $source = Open-IbrBackupSource -Path ([string]$plan.backupPath) -Catalog $IbrGuiWorker.Catalog -Protection $Protection
-            $mappingPath = Join-Path $Folder 'mapping.json'
-            $mapping = if (Test-Path -LiteralPath $mappingPath -PathType Leaf) { Import-IbrMappingFile -Path $mappingPath -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TenantId } else { $null }
-            $kinds = @($source.Items | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
-            $types = @($IbrGuiWorker.Catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) -or $_.referenceKind -in $kinds })
-            $map = New-IbrReferenceMap -Source $source -Catalog $IbrGuiWorker.Catalog -Inventory (Get-IbrTargetInventory -Catalog $IbrGuiWorker.Catalog -Types $types) -TargetTenantId $TenantId -MappingFile $mapping -RunRoot $RunRoot
-            return (Invoke-IbrRestorePlan -Plan $plan -Source $source -Catalog $IbrGuiWorker.Catalog -Map $map -RunRoot $RunRoot -ResumeRunFolder $Folder -Confirm:$false)
+    $connection = $script:State.Connection
+    [void](Start-IbrGuiJob -Title 'Resume preview' -Context @{ Then = $Then; Folder = [string]$run.Folder; TenantId = [string]$connection.TenantId; Profile = [string]$script:State.Profile.Name } -Arguments @([string]$run.Folder, (Get-IbrGuiRoot -Name RunRoot), [string]$connection.TenantId, [string]$script:State.Profile.Environment, $protection) -Script {
+            param($Folder, $RunRoot, $TenantId, $Environment, $Protection)
+            $IbrGuiWorker.Resume = $null
+            # The preview only reads: no write is allowed while it runs.
+            Set-IbrGraphWritePolicy -AllowedPattern @('^$') -Confirm:$false
+            try {
+                $plan = Read-IbrJsonFile -Path (Join-Path $Folder 'plan.json')
+                if ([string]$plan.targetTenantId -ne $TenantId) { throw 'The saved plan is for another target tenant. Nothing was written.' }
+                $source = Open-IbrBackupSource -Path ([string]$plan.backupPath) -Catalog $IbrGuiWorker.Catalog -Protection $Protection
+                $mappingPath = Join-Path $Folder 'mapping.json'
+                $mapping = if (Test-Path -LiteralPath $mappingPath -PathType Leaf) { Import-IbrMappingFile -Path $mappingPath -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TenantId } else { $null }
+                $kinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
+                $types = @($IbrGuiWorker.Catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) -or $_.referenceKind -in $kinds })
+                $map = New-IbrReferenceMap -Source $source -Catalog $IbrGuiWorker.Catalog -Inventory (Get-IbrTargetInventory -Catalog $IbrGuiWorker.Catalog -Types $types) -TargetTenantId $TenantId -MappingFile $mapping -RunRoot $RunRoot
+                $preview = Get-IbrResumePreview -Plan $plan -Source $source -Catalog $IbrGuiWorker.Catalog -Map $map -RunFolder $Folder -TargetEnvironment $Environment
+            }
+            finally { Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false }
+            $IbrGuiWorker.Resume = @{ Folder = $Folder; TenantId = $TenantId; Environment = $Environment; Source = $source; Mapping = $mapping; Types = $types; Fingerprint = $preview.Fingerprint }
+            return $preview
         } -OnSuccess {
-            param($Run)
+            param($Result, $Context)
+            Set-IbrGuiResumePreview -Preview $Result -Context $Context
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+function Set-IbrGuiResumePreview {
+    param([Parameter(Mandatory = $true)]$Preview, [Parameter(Mandatory = $true)][hashtable]$Context)
+    $items = @($Preview.Items)
+    $writes = @($items | ForEach-Object { @($_.writes) } | Where-Object { $_ })
+    $failed = @($Preview.Failed)
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add(('Resume preview: {0} object(s) to write, {1} Graph write(s), {2} not resumed, {3} error(s). Operations already done are not repeated. Nothing was written.' -f @($items | Where-Object status -eq 'WillWrite').Count, $writes.Count, @($items | Where-Object { $_.status -in @('Unresolved', 'Skipped') }).Count, $failed.Count))
+    foreach ($item in $items) {
+        $lines.Add(('{0} {1} {2}: {3}{4}' -f $item.action, $item.typeKey, $item.displayName, $item.status, $(if ($item.message) { ' - ' + $item.message } else { '' })))
+        foreach ($change in @($item.objectChanges)) { $lines.Add('    property: ' + $change) }
+        foreach ($label in @($item.assignmentsAdded)) { $lines.Add('    assignment added: ' + $label) }
+        foreach ($label in @($item.assignmentsChanged)) { $lines.Add('    assignment changed: ' + $label) }
+        foreach ($label in @($item.assignmentsRemoved)) { $lines.Add('    assignment removed: ' + $label) }
+        foreach ($label in @($item.assignmentsKept)) { $lines.Add('    assignment kept: ' + $label) }
+        foreach ($limitation in @($item.limitations)) { $lines.Add('    limitation: ' + $limitation) }
+        foreach ($write in @($item.writes)) { $lines.Add('    Graph write: ' + $write) }
+    }
+    if ($failed.Count -gt 0) { $lines.Add('The preview failed for some objects: the resume is not available.') }
+    $script:Ui.ResumePreviewBox.Text = $lines -join "`n"
+    $script:Ui.ResumePanel.Visibility = 'Visible'
+    $script:State.ResumePreview = $(if ($failed.Count -eq 0) { @{ Folder = $Context.Folder; TenantId = $Context.TenantId; Profile = $Context.Profile; Writes = $writes; Items = $items } } else { $null })
+    foreach ($line in $lines) { Write-IbrLog $line }
+    Update-IbrGuiCommandState
+}
+
+function Confirm-IbrGuiResume {
+    # Same confirmations as Confirm-IbrGuiRestore: typed tenant id, Production box, then the list of the writes.
+    $run = $script:Ui.RunsGrid.SelectedItem
+    $connection = $script:State.Connection
+    if (([string]$script:Ui.ResumeConfirmTenantBox.Text).Trim() -ne [string]$connection.TenantId) {
+        [void](Show-IbrGuiMessage -Text ("To confirm, type the id of the target tenant in 'Confirm target tenant id':`n{0}" -f $connection.TenantId) -Icon Warning)
+        return $false
+    }
+    if ($script:State.Profile.Environment -eq 'Production' -and -not [bool]$script:Ui.ResumeProductionCheck.IsChecked) {
+        [void](Show-IbrGuiMessage -Text 'The target is a Production tenant: tick the production confirmation first.' -Icon Warning)
+        return $false
+    }
+    $writes = @($script:State.ResumePreview.Writes)
+    $shown = (@($writes | Select-Object -First 20) -join "`n") + $(if ($writes.Count -gt 20) { "`n..." } else { '' })
+    $text = "Resume run {0} on tenant {1} ({2})?`n`nGraph writes from the preview: {3}`n{4}`n`nOperations already done are not repeated." -f $run.RunId, $connection.TenantId, $script:State.Profile.Environment, $writes.Count, $shown
+    return ((Show-IbrGuiMessage -Text $text -Icon Question -Buttons YesNo) -eq 'Yes')
+}
+
+function Invoke-IbrGuiResume {
+    <#
+    .SYNOPSIS
+        Resumes the selected run after its preview: the target is read again, the resume stops
+        when the changes are not the ones shown, and the Graph write policy allows only them.
+    #>
+    param([scriptblock]$Then)
+    if (-not (Test-IbrGuiResumeReady)) { return }
+    if (-not (Test-IbrGuiResumePreviewCurrent)) { [void](Show-IbrGuiMessage -Text 'Run the preview of this resume first: the resume sends only the writes it lists.' -Icon Warning); return }
+    if (-not (Confirm-IbrGuiResume)) { Write-IbrLog 'Resume not confirmed: nothing was written.'; return }
+    $run = $script:Ui.RunsGrid.SelectedItem
+    [void](Start-IbrGuiJob -Title 'Resume restore' -Context @{ Then = $Then } -Arguments @([string]$run.Folder, (Get-IbrGuiRoot -Name RunRoot), [string]$script:State.Connection.TenantId, [string]$script:State.Profile.Environment) -Script {
+            param($Folder, $RunRoot, $TenantId, $Environment)
+            $shown = $IbrGuiWorker.Resume
+            $IbrGuiWorker.Resume = $null
+            if ($null -eq $shown -or $shown.Folder -ne $Folder -or $shown.TenantId -ne $TenantId -or $shown.Environment -ne $Environment) { throw 'Run the preview of this resume first. Nothing was written.' }
+            $refused = @()
+            Set-IbrGraphWritePolicy -AllowedPattern @('^$') -Confirm:$false
+            try {
+                $source = $shown.Source
+                $plan = Read-IbrJsonFile -Path (Join-Path $Folder 'plan.json')
+                $map = New-IbrReferenceMap -Source $source -Catalog $IbrGuiWorker.Catalog -Inventory (Get-IbrTargetInventory -Catalog $IbrGuiWorker.Catalog -Types $shown.Types) -TargetTenantId $TenantId -MappingFile $shown.Mapping -RunRoot $RunRoot
+                $preview = Get-IbrResumePreview -Plan $plan -Source $source -Catalog $IbrGuiWorker.Catalog -Map $map -RunFolder $Folder -TargetEnvironment $Environment
+                if (@($preview.Failed).Count -gt 0) { throw ('The preview failed for {0} object(s): the resume is stopped and nothing was written.' -f @($preview.Failed).Count) }
+                if ($preview.Fingerprint -ne $shown.Fingerprint) { throw 'The run or the target changed since the preview: the resume is stopped and nothing was written. Run the preview again.' }
+                $patterns = @($preview.Writes.Allowed)
+                if ($patterns.Count -eq 0) { $patterns = @('^$') }
+                Set-IbrGraphWritePolicy -AllowedPattern $patterns -CreatePattern $preview.Writes.Create -Confirm:$false
+                Write-IbrLog ('Write policy: only the writes of the resume preview are allowed ({0}), and writes under the objects this run creates.' -f ($patterns -join ' ; '))
+                $run = Invoke-IbrRestorePlan -Plan $plan -Source $source -Catalog $IbrGuiWorker.Catalog -Map $map -RunRoot $RunRoot -ResumeRunFolder $Folder -Confirm:$false
+                $policy = Get-IbrGraphWritePolicyState
+                $refused = @(if ($null -ne $policy) { $policy.Refused })
+            }
+            finally { Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false }
+            return [pscustomobject]@{ Run = $run; Refused = $refused }
+        } -OnSuccess {
+            param($Result, $Context)
+            foreach ($entry in @($Result.Refused)) { Write-IbrGuiError ("Unexpected write refused, the resume was stopped: {0}" -f $entry) }
+            Clear-IbrGuiResumePreview
             $script:Ui.MainTabs.SelectedIndex = 2
-            Set-IbrGuiRunResult $Run
+            Set-IbrGuiRunResult $Result.Run
             Update-IbrGuiRunList
+            Update-IbrGuiCommandState
+            if ($Context.Then) { & $Context.Then }
+        } -OnFailure {
+            param($Message, $Context)
+            [void]$Message, $Context
+            Clear-IbrGuiResumePreview
+            Update-IbrGuiCommandState
         })
 }
 
@@ -1632,7 +1868,18 @@ $script:Xaml = @'
             <TabItem Header="Runs">
                 <Grid Margin="10">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="2*"/>
+                        <RowDefinition>
+                            <RowDefinition.Style>
+                                <Style TargetType="RowDefinition">
+                                    <Setter Property="Height" Value="2*"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Visibility, ElementName=ResumePanel}" Value="Visible">
+                                            <Setter Property="Height" Value="5*"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </RowDefinition.Style>
+                        </RowDefinition>
                         <RowDefinition Height="3*"/>
                     </Grid.RowDefinitions>
                     <Border Style="{StaticResource Card}">
@@ -1641,11 +1888,20 @@ $script:Xaml = @'
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                     <Button x:Name="RefreshRunsButton" Content="Refresh"/>
                                     <Button x:Name="OpenRunReportButton" Content="Open report"/>
+                                    <Button x:Name="PreviewResumeButton" Content="Preview resume" ToolTip="Reads only: shows what a resume of this run would still write."/>
                                     <Button x:Name="ResumeRunButton" Content="Resume" Margin="0"/>
                                 </StackPanel>
                                 <TextBlock Text="Restore runs" Style="{StaticResource SectionTitle}" Margin="0,0,12,0"/>
                                 <TextBlock x:Name="RunsCountText" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0"/>
                             </DockPanel>
+                            <StackPanel x:Name="ResumePanel" DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="Collapsed">
+                                <TextBox x:Name="ResumePreviewBox" IsReadOnly="True" Height="105" VerticalContentAlignment="Top" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock Text="Confirm target tenant id" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="ResumeConfirmTenantBox" Width="290" Margin="0,0,10,0"/>
+                                    <CheckBox x:Name="ResumeProductionCheck" Content="I confirm the resume on a Production tenant" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </StackPanel>
                             <DataGrid x:Name="RunsGrid" IsReadOnly="True">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Run" Binding="{Binding RunId}" Width="190"/>
@@ -1670,6 +1926,11 @@ $script:Xaml = @'
                                 <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" Text="Newest operation first. Created objects are deleted (with the changes made to them by the run); updated objects and assignments are put back from their snapshots. Relationships are listed for a manual check. A dry run of the selection comes before the rollback."/>
                             </DockPanel>
                             <TextBlock x:Name="RollbackSelectionText" DockPanel.Dock="Top" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <StackPanel x:Name="RollbackConfirmPanel" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
+                                <TextBlock Text="Confirm target tenant id" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox x:Name="RollbackConfirmTenantBox" Width="290" Margin="0,0,10,0"/>
+                                <CheckBox x:Name="RollbackProductionCheck" Content="I confirm the rollback on a Production tenant" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            </StackPanel>
                             <DataGrid x:Name="RollbackGrid">
                                 <DataGrid.Columns>
                                     <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="32">
@@ -1683,6 +1944,7 @@ $script:Xaml = @'
                                     <DataGridTextColumn Header="Operation" Binding="{Binding Operation}" IsReadOnly="True" Width="100"/>
                                     <DataGridTextColumn Header="Type" Binding="{Binding Type}" IsReadOnly="True" Width="180"/>
                                     <DataGridTextColumn Header="Name" Binding="{Binding Name}" IsReadOnly="True" Width="230"/>
+                                    <DataGridTextColumn Header="Name in the tenant" Binding="{Binding RealName}" IsReadOnly="True" Width="200"/>
                                     <DataGridTextColumn Header="Rollback" Binding="{Binding Rollback}" IsReadOnly="True" Width="200"/>
                                     <DataGridTextColumn Header="Dependencies" Binding="{Binding Depends}" IsReadOnly="True" Width="190"/>
                                     <DataGridTextColumn Header="State" Binding="{Binding State}" IsReadOnly="True" Width="150"/>
@@ -1784,6 +2046,7 @@ function Register-IbrGuiEventHandler {
     $u.RefreshRunsButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Runs' -ScriptBlock { Update-IbrGuiRunList } })
     $u.RunsGrid.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Run' -ScriptBlock { Show-IbrGuiRunDetail } })
     $u.OpenRunReportButton.Add_Click({ $run = $script:Ui.RunsGrid.SelectedItem; if ($run) { Open-IbrGuiPath (Join-Path $run.Folder 'report.html') } })
+    $u.PreviewResumeButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Resume preview' -ScriptBlock { Invoke-IbrGuiResumePreview } })
     $u.ResumeRunButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Resume' -ScriptBlock { Invoke-IbrGuiResume } })
     $u.PreviewRollbackButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Rollback dry run' -ScriptBlock { Invoke-IbrGuiRollbackPreview } })
     $u.RollbackButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Rollback' -ScriptBlock { Invoke-IbrGuiRollback } })
@@ -1852,8 +2115,10 @@ function Initialize-IbrGuiSmokeTest {
         $steps.Add(@{ Name = 'Connect to Demo-Fabrikam'; Check = { $null -eq $script:State.Connection }; Run = { $script:Ui.TenantCombo.SelectedItem = 'Demo-Fabrikam'; $script:Ui.RequestWriteCheck.IsChecked = $true; Invoke-IbrGuiConnect -Write } })
         $steps.Add(@{ Name = 'Build the plan'; Check = { $script:State.Connection.TenantId -eq '9b1e7c42-0d3a-4f6b-8e2c-5a7d9f1b3c80' }; Run = { $script:Ui.MainTabs.SelectedIndex = 2; $script:Ui.ValidationModeCheck.IsChecked = $true; Invoke-IbrGuiBuildPlan }; Capture = '04-restore-plan' })
         $steps.Add(@{ Name = 'Run the restore'; Check = { $null -ne $script:State.Plan -and [int]$script:State.Plan.summary.Create -gt 0 }; Run = { $script:Ui.ConfirmTenantBox.Text = $script:State.Connection.TenantId; Invoke-IbrGuiRestore }; Capture = '05-restore-result' })
+        $steps.Add(@{ Name = 'Preview the resume of the finished run'; Check = { $null -ne $script:State.LastRun -and [int]$script:State.LastRun.Report.counts.Failed -eq 0 }; Run = { $script:Ui.MainTabs.SelectedIndex = 3; Update-IbrGuiRunList; $script:Ui.RunsGrid.SelectedIndex = 0; if ($script:Ui.ResumeRunButton.IsEnabled) { throw 'The resume is available before its preview.' }; Invoke-IbrGuiResumePreview } })
+        $steps.Add(@{ Name = 'Resume the finished run (nothing left to write)'; Check = { (Test-IbrGuiResumePreviewCurrent) -and $script:Ui.ResumeRunButton.IsEnabled -and @($script:State.ResumePreview.Writes).Count -eq 0 }; Run = { $script:State.LastRun = $null; $script:Ui.ResumeConfirmTenantBox.Text = $script:State.Connection.TenantId; Invoke-IbrGuiResume } })
         $steps.Add(@{ Name = 'Dry run of the rollback'; Check = { $null -ne $script:State.LastRun -and [int]$script:State.LastRun.Report.counts.Failed -eq 0 -and [int]$script:State.LastRun.Report.validation.Failed -eq 0 }; Run = { $script:Ui.MainTabs.SelectedIndex = 3; Update-IbrGuiRunList; $script:Ui.RunsGrid.SelectedIndex = 0; Show-IbrGuiRunDetail; if ($script:Ui.RollbackButton.IsEnabled) { throw 'The rollback is available before its dry run.' }; if (@($script:RollbackTable.Rows | Where-Object { [int]$_['CoveredBy'] -gt 0 -and ([bool]$_['Selected'] -or [bool]$_['Selectable']) }).Count -gt 0) { throw 'A change undone by a ticked deletion can still be ticked.' }; Invoke-IbrGuiRollbackPreview } })
-        $steps.Add(@{ Name = 'Roll back the restore'; Check = { (Test-IbrGuiRollbackPreviewCurrent) -and $script:Ui.RollbackButton.IsEnabled -and @($script:State.RollbackPreview.Writes).Count -gt 0 }; Run = { Invoke-IbrGuiRollback }; Capture = '06-runs-rollback' })
+        $steps.Add(@{ Name = 'Roll back the restore'; Check = { (Test-IbrGuiRollbackPreviewCurrent) -and $script:Ui.RollbackButton.IsEnabled -and @($script:State.RollbackPreview.Writes).Count -gt 0 }; Run = { $script:Ui.RollbackConfirmTenantBox.Text = $script:State.Connection.TenantId; Invoke-IbrGuiRollback }; Capture = '06-runs-rollback' })
         $steps.Add(@{ Name = 'Check the rollback'; Check = { @($script:RollbackTable.Rows | Where-Object { [string]$_['State'] -eq '' }).Count -eq 0 -and [string]$script:State.LastRollback.Status -eq 'Completed' -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -eq 'Verified' }).Count -gt 0 -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -ne 'Verified' }).Count -eq 0 }; Run = { Write-IbrLog '[Smoke test] Every operation of the restore was rolled back.' } })
     }
     $script:State.Smoke = @{ Steps = $steps; Index = 0; Started = [datetime]::UtcNow; Done = $false; Failed = $false; Close = $null; PendingCapture = '' }
@@ -2021,8 +2286,8 @@ exit $exitCode
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCxYHa7ClqgsnwV
-# zhickxWI1t8Q+/Jsl8VYTuFJL0G2BaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAHTyjeMnLzBUJm
+# LBZWQmkFlJnTGTPO6KFT+n2cpOcJkKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -2155,31 +2420,31 @@ exit $exitCode
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIFnQB24vxZWisQI7b+r1fVw+iP2uEiYHa4GCD2qPO/MvMA0GCSqG
-# SIb3DQEBAQUABIIBgKuIRpZHEQVPAyGI2ND5a1Kf+LnsYUOaVdNSJKBuzRsmdi90
-# LdYBlbkTzg9HpTuQwIBL8Fz1Evu+etZGnz/hK9XnbdCmt0AekFVKW2/rQfltXXgs
-# hYP0sA7L85GUUMojjtbe1g3WXl8IkVOfBV9yDRjISW/23o3JNz3VWa4r74FhEi8r
-# eH/rtuSn/8m7isVKnKqUCV6FD84MR0JQ2zZ1caMT9ZyxEs33J52PPLkZVkhWcrhj
-# Pns0UepMhX9oLBg5uLn99ghL4Ih9imTdpck/RKRLCS6Q5w9ByOXhsSMCtHOV34nC
-# 9fpAeYwuupMhMuLskpYkf7GtjHTnHTWydjNTGk7C8vi7czstcQSvNjWQ31qIRwcu
-# xtMvKprypkGRo7kmj/ubhTQrfv3cY6tMkPjSNw2uqHuAievW134iO/Y7Lw6fwqoF
-# wLPE6+ZjI3h/ZA05iDV4OrWtyjAQ5Lf6PY+yBikKNWFgrINhUOh4dQ4HTCq8pJCl
-# LHANeN699XwEiypLXaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEINc7mUNt2TJ2FU0W9u9+Ngu8Z3W/yB/0NmM1ciSYdYkOMA0GCSqG
+# SIb3DQEBAQUABIIBgIeR15/NBIRDvIZ9DiKprmtrBdwYyUNwpZAOGCPeH8eDx1+7
+# 9JFNtVk5eJ5QEM16fiquNzAJlhnlOMaSZNPHKZoE3134YtpWspWoVaMnCPRtyEX/
+# a86T3zfGsgiRY6B0RAs8885xeZ1bMn4tiz/s8nhtMcS/n83WRT5ktmNhriTjdWU5
+# SASdDGeC3NpQDAfqjxxj0QC3C+M34mNoEwypvGI1DCaPW0sZqvSAfQAXDMc2Hhjf
+# utr8JJGEd4nAOC7DE44HCONRdO9iJP0n8dJ3s7BU1lNGGnJH5ncLKkycmRXsTJCc
+# ZbQtY550uFXKEPh3CHVW07e7OaNdMCGKuUFntP0Lm/Mr4mic8KVQySBsS69HOf1e
+# +H4aJN5sKhux7XvLpob1EKKFxsw/jUGgMsMcqpmI3VHC88PHrbZyrtHtauAnWnUM
+# RnutX0Lv/xGdqzxO2QKaxdLrL3nBPGeP/kqZ2IOFx/JdsyiLk/FG9arwXBcHpWC5
+# of7WS/n0mQxMdquBHKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwODAx
-# NTVaMC8GCSqGSIb3DQEJBDEiBCCM67uLfDLJlGtSlZ361f5OzeMpWG3uLTMnG9PF
-# hCtrhDANBgkqhkiG9w0BAQEFAASCAgA733yqqI+zptBXGp7bO0bTp7ZPEBlUVX8u
-# tn2ThAlW1fzgBZAeczGlly6X2sgq1ppnti+F8KoEulBz6GpMNHmC37LFn+IYEByw
-# cooFgKhBVRFZb9lNy86kPu0W9tTzT9rw8FK0Eq1BbSLCpD8JWsYA+GBjlr75sG8f
-# Afx2SF9Sf2PdM6HodmHsYjuWbleYsc4pIVsvS26xiv8jY12HJwi81T0iAv/uIX3n
-# AFxdI+LddFEFc/bV1zubhV+nLu0oevMxYTDjUJx9qZntGsIbv3ug9OW6Pu+w+oKs
-# Y57VF0fWQSc2dO1TgAPijBMIuPj2UGgRksUvZZoRMn4zDBDH/XT5bf3aV+11gZA8
-# PSuPLbz6okHvVZvn1vwa7BY89uCht3rhdYPUFLWRqRgG9gDj+x8vBhEUP1hWuQ/d
-# K/j75pCBfY0EQdQ7QU9fFy248bWVHGIUOlfmfLcm8NEsPbrTXbFMdQksAKfm2c7G
-# c0XXgCb2YLewpUWF3VUWIHm4G83tOFIGH3/ZGNbuhxdpoiCB71fb8ngErK7Pc5sD
-# gJV9C4XAXtv6seWCg0NCdndUBQNswRPMg4foKD/JeTgmKxR9X993svG3Yl1C3GUj
-# K0kU4Vth16jcmRMC31eDvw4D2JmAK3jydCFyC0OECkp8BWyjnK7uetjw+HYQGFp3
-# 3Nnttl5Nxw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTJaMC8GCSqGSIb3DQEJBDEiBCC1kSYIk518PslZj5b+CVgJeg3o0Cm/9iKW/UnM
+# t+aiQzANBgkqhkiG9w0BAQEFAASCAgB2rAnTJniKdkikrdeDUePg8eYJJ0RbjJzx
+# hBRdFfdWVjf8VMExB1PbLhSg6jYALsejqsw+CSh+2MJdl9tKvLt23UDJFkBGSmgn
+# TUB/E6n1qiCg0m3qvcqYb5PtuBhI6mX+1sVjzso3TLqTIPNZvzKg+Mm0GvAf2wuR
+# 0N5GLO6TIx+yx7+0SZBH7yK3R++E6Ng3Ygviq1w5kQuPHY2g1NfMowVA5RIXwW/6
+# PAfG2WEabIUpfeFJmq70yCpI1x62/t+Ldr+DtHdZnFye5SojjssJBKZZjKu2IY3k
+# 0iohRkzTTREq8ErOe62sMSN+s34sUq4apW80OGsIJOgrGoAVO7dAPHhK8s2HbuXn
+# FeaqxAjXkyuMTx8MW2bcm7TAuLbn3W20Gyz04kc35ySeSUBILxpqri414uqm2peM
+# Uii3vN/8lQOmO43ROGR5FB0B565wEuIJCruKQo6MR1UNmkXIBmRfYptq83wLBkT4
+# r7WuN/secrgv9L0SPS2f6tKZv9dHMHM2n45VLgbQe0vR4dim+xLdcI71NNl+924/
+# f+sF27dRYsynGgAusDZwKVR/K0X+P5GLjuk7C0Riow2y1fHkK4Espu+wGfOD2iV8
+# p+NdnWdSAlpmX5rA6EElbwiytcrHxHP2gQ9ev6n0PRt8iXv9cnzHPBLCWQJP+hzj
+# Tq5HWH2MfA==
 # SIG # End signature block

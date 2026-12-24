@@ -11,13 +11,13 @@ The application is standalone: copy the `IntuneBackupRecovery` folder anywhere a
 - **Backup** of 32 Intune object types (configuration, compliance, Settings Catalog, administrative templates, endpoint security, scripts and remediations, update rings, enrollment, apps and app protection, filters, scope tags...) with their assignments, read only. Every file is hashed (SHA256) in a manifest; values hidden by Graph are listed as missing secrets.
 - **Encryption**: optional AES-256-GCM archive (`.ibrenc`) protected by a password (PBKDF2-HMAC-SHA256, 600,000 iterations, random salt) or by a certificate (no password to keep, for scheduled backups). Archives are authenticated chunk by chunk before anything is extracted.
 - **Include secrets** (off by default, encrypted backups only): stores the secret values Graph really returns, today the encrypted OMA-URI values of custom profiles. They never appear in the window, the logs or the reports.
-- **Explorer**: backup list, integrity check, search and filters, object detail (JSON, references, assignments, notes).
+- **Explorer**: backup list, integrity check (damaged, missing or added files; the manifest is not signed, so it is not a proof against a deliberate change), search and filters, object detail (JSON, references, assignments, notes).
 - **Restore** to the same tenant or another one, after a reviewed plan:
   - modes `MissingOnly`, `MissingAndUpdate`, `Copy` (new objects with a suffix) and `AssignmentsOnly`; assignments `Merge` or `Replace`;
   - dependency order (scope tags and filters first, references rewritten to the target ids);
   - groups mapped by name, never created; ambiguous matches block the object; an editable mapping file pins any choice;
   - confirmation by typing the target tenant id, plus a production confirmation for `Environment=Production`;
-  - snapshot of every object changed, journal of every write, resume after an interruption;
+  - snapshot of every object changed, journal of every write, resume after an interruption (same checks, preview and confirmations as a first restore);
   - post-restore validation: each object read back and compared (Verified, Partial with documented limits, Failed).
 - **Rollback** of a restore run, fully or operation by operation, from its journal.
 - **Compare** two backups, or a backup with the live tenant: same, changed (paths of the differences), added, removed. Reports contain no property values.
@@ -147,6 +147,8 @@ Monitor the exit code: 3 usually means a certificate to renew; the log warns 30 
 - Types not validated on a real tenant are written only in validation mode on a `Test` profile.
 - A `BackupOnly` profile is never a restore target: plan, restore and rollback are refused before any connection.
 - Every change is journaled with a snapshot; a run can be resumed or rolled back.
+- A rollback deletes only an object the run created: the plan and the journal must agree, and the real object, read again just before the deletion, must have the expected id, type, name and (when Graph returns it) creation date. The state files are read only from the `snapshot` folder of the run. Any difference stops the operation; an object renamed since the restore is kept, to be deleted by hand.
+- A rollback asks for the same confirmations as a restore (typed target tenant id, Production confirmation), and the window stops when the run or the tenant changed since the dry run.
 - After a rollback each operation is verified by reading the target again. The journal keeps the operation and its verification apart: a delete that succeeded stays `ROLLBACK_CREATE Succeeded`, and a verification that fails or cannot read the target is recorded as `VERIFY_ROLLBACK_CREATE Failed`, never as a failed delete.
 - A deleted object counts as absent when Graph answers HTTP 404, or HTTP 400 with the exact error code `ResourceNotFound` on the read of that object by its id (Intune answers so just after a configuration policy is deleted). Any other HTTP 400, a read of a child collection or another id, and every write stay real errors.
 - When a later read-only check confirms a rollback whose verification failed, `Add-IbrRollbackReconciliation` appends one `VERIFY_ROLLBACK_* Verified` entry that names the failed one (`reconciles`); existing entries are never changed and the failure stays in the journal. `Get-IbrRollbackVerificationState` reads, from the journal only, the state of each rolled back operation: rollback result, last verification, failed verifications and reconciliation.

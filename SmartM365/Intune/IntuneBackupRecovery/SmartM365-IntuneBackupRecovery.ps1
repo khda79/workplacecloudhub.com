@@ -199,6 +199,8 @@ try {
     $catalog = Import-IbrCatalog -Path (Join-Path $appRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
     $missingAdapters = @($catalog.types | Where-Object { $_.adapter -notin (Get-IbrAdapterName) })
     if ($missingAdapters.Count -gt 0) { throw ('Adapters not registered: ' + (($missingAdapters | ForEach-Object adapter) -join ', ')) }
+    # Every Graph request, reads included, stays on the addresses of the catalog.
+    Set-IbrGraphDestination -Destination (Get-IbrGraphDestination -Catalog $catalog) -Confirm:$false
     Write-IbrLog ("Catalog {0}: {1} types, {2} adapters." -f $catalog.catalogVersion, @($catalog.types).Count, @(Get-IbrAdapterName).Count)
 
     switch ($Action) {
@@ -215,6 +217,7 @@ try {
             $check = Test-IbrBackupPathIntegrity -Path $BackupPath -Protection (Get-IbrCliReadProtection -Path $BackupPath)
             foreach ($message in $check.Warnings) { Write-IbrLog $message -Level WARN }
             foreach ($message in $check.Errors) { Write-IbrLog $message -Level ERROR }
+            Write-IbrLog $check.Note
             if ($check.Valid) { Write-IbrLog ("Backup is valid: {0}" -f $BackupPath) }
             else { Write-IbrLog ("Backup is NOT valid: {0}" -f $BackupPath) -Level ERROR; $exitCode = 2 }
         }
@@ -312,10 +315,9 @@ try {
             if ($Action -ne 'Rollback') {
                 if (-not $BackupPath) { throw "-BackupPath is required for -Action $Action." }
                 $source = Open-IbrBackupSource -Path $BackupPath -Catalog $catalog -Protection (Get-IbrCliReadProtection -Path $BackupPath)
-                foreach ($message in @($source.Integrity.Warnings) + @($source.Integrity.Errors)) { Write-IbrLog $message -Level WARN }
                 $selected = @(Select-IbrCatalogType -Catalog $catalog -Key $Type -Domain $Domain)
                 $restoreTypes = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) })
-                $referencedKinds = @($source.Items | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
+                $referencedKinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
                 $inventoryTypes = @($catalog.types | Where-Object { $_.key -in @($restoreTypes.key) -or $_.referenceKind -in $referencedKinds })
                 $scopes = @(Get-IbrRequiredReadPermission -Types $inventoryTypes) + @('Group.Read.All')
                 if ($Action -eq 'Restore') { $scopes += @(Get-IbrRequiredWritePermission -Types $restoreTypes) }
@@ -361,7 +363,7 @@ try {
                     # Dry run first, always (GET only): what the rollback would change and send.
                     $rollbackPreview = @(Get-IbrRollbackPreview -RunFolder $RunFolder -Catalog $catalog)
                     foreach ($item in $rollbackPreview) {
-                        Write-IbrLog ('Rollback preview seq {0} {1} {2} {3} ({4}): {5}{6}' -f $item.seq, $item.operation, $item.typeKey, $item.displayName, $item.targetId, $item.status, $(if ($item.message) { ' - ' + $item.message } else { '' })) -Level $(if ($item.status -eq 'Error') { 'ERROR' } else { 'INFO' })
+                        Write-IbrLog ('Rollback preview seq {0} {1} {2} {3} ({4}): {5}{6}' -f $item.seq, $item.operation, $item.typeKey, $(if ($item.targetName) { "'{0}' (name in the tenant)" -f $item.targetName } else { $item.displayName }), $item.targetId, $item.status, $(if ($item.message) { ' - ' + $item.message } else { '' })) -Level $(if ($item.status -eq 'Error') { 'ERROR' } else { 'INFO' })
                         foreach ($change in $item.changes) { Write-IbrLog ('    change: {0}' -f $change) }
                         foreach ($write in $item.writes) { Write-IbrLog ('    Graph write: {0}' -f $write) }
                     }
@@ -414,22 +416,23 @@ try {
                     Write-IbrLog ("{0,3} {1,-8} {2,-30} {3}{4}" -f $item.order, $item.action, $item.typeKey, $item.displayName, $(if ($notes) { ' - ' + $notes } else { '' }))
                 }
                 Write-IbrLog ("Plan: create={0}, update={1}, assign={2}, skip={3}, blocked={4}" -f $plan.summary.Create, $plan.summary.Update, $plan.summary.Assign, $plan.summary.Skip, $plan.summary.Blocked)
-                # Change preview (GET only): what each write item would change, and the writes it needs.
+                # Change preview (GET only): what each write item would change, and the writes it needs. A resume shows
+                # what is left, after the checks of the saved plan.
                 $changePreview = @()
-                if ($null -eq $resumePlan) {
-                    $changePreview = @(Get-IbrPlanChangePreview -Plan $plan -Source $source -Map $map)
-                    foreach ($item in $changePreview) {
-                        Write-IbrLog ('Change preview {0} {1} {2}: {3}{4}' -f $item.action, $item.typeKey, $item.displayName, $item.status, $(if ($item.message) { ' - ' + $item.message } else { '' })) -Level $(if ($item.status -in @('Error', 'TargetMissing')) { 'ERROR' } else { 'INFO' })
-                        foreach ($change in $item.objectChanges) { Write-IbrLog ('    property: {0}' -f $change) }
-                        foreach ($limitation in @($item.limitations)) { Write-IbrLog ('    limitation: {0}' -f $limitation) -Level WARN }
-                        foreach ($label in $item.assignmentsAdded) { Write-IbrLog ('    assignment added: {0}' -f $label) }
-                        foreach ($label in $item.assignmentsChanged) { Write-IbrLog ('    assignment changed: {0}' -f $label) }
-                        foreach ($label in $item.assignmentsRemoved) { Write-IbrLog ('    assignment removed: {0}' -f $label) }
-                        foreach ($label in $item.assignmentsKept) { Write-IbrLog ('    assignment kept: {0}' -f $label) }
-                        foreach ($write in $item.writes) { Write-IbrLog ('    Graph write: {0}' -f $write) }
-                    }
-                    Write-IbrLog ('Change preview: {0} object(s) to write, {1} already up to date, {2} Graph write(s).' -f @($changePreview | Where-Object status -eq 'WillWrite').Count, @($changePreview | Where-Object status -eq 'NoChange').Count, @($changePreview | ForEach-Object { @($_.writes) }).Count)
+                $resumePreview = $null
+                if ($null -ne $resumePlan) { $resumePreview = Get-IbrResumePreview -Plan $plan -Source $source -Catalog $catalog -Map $map -RunFolder $ResumeRunFolder -TargetEnvironment $tenantProfile.Environment }
+                $changePreview = @(if ($null -ne $resumePreview) { $resumePreview.Items } else { Get-IbrPlanChangePreview -Plan $plan -Source $source -Map $map })
+                foreach ($item in $changePreview) {
+                    Write-IbrLog ('Change preview {0} {1} {2}: {3}{4}' -f $item.action, $item.typeKey, $item.displayName, $item.status, $(if ($item.message) { ' - ' + $item.message } else { '' })) -Level $(if ($item.status -in @('Error', 'TargetMissing')) { 'ERROR' } else { 'INFO' })
+                    foreach ($change in $item.objectChanges) { Write-IbrLog ('    property: {0}' -f $change) }
+                    foreach ($limitation in @($item.limitations)) { Write-IbrLog ('    limitation: {0}' -f $limitation) -Level WARN }
+                    foreach ($label in $item.assignmentsAdded) { Write-IbrLog ('    assignment added: {0}' -f $label) }
+                    foreach ($label in $item.assignmentsChanged) { Write-IbrLog ('    assignment changed: {0}' -f $label) }
+                    foreach ($label in $item.assignmentsRemoved) { Write-IbrLog ('    assignment removed: {0}' -f $label) }
+                    foreach ($label in $item.assignmentsKept) { Write-IbrLog ('    assignment kept: {0}' -f $label) }
+                    foreach ($write in $item.writes) { Write-IbrLog ('    Graph write: {0}' -f $write) }
                 }
+                Write-IbrLog ('Change preview: {0} object(s) to write, {1} already up to date, {2} Graph write(s).' -f @($changePreview | Where-Object status -eq 'WillWrite').Count, @($changePreview | Where-Object status -eq 'NoChange').Count, @($changePreview | ForEach-Object { @($_.writes) }).Count)
                 if ($Action -eq 'Plan') {
                     $planFolder = Join-Path (Join-Path (Join-Path $runs (Get-IbrSafeFileName -Name $connection.TenantId -MaxLength 120)) 'plans') ([datetime]::UtcNow.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture))
                     [IO.Directory]::CreateDirectory($planFolder) | Out-Null
@@ -440,10 +443,10 @@ try {
                     break
                 }
                 if (@($changePreview | Where-Object { $_.status -in @('Error', 'TargetMissing') }).Count -gt 0) { throw 'The change preview failed for some objects: the restore is stopped and nothing was written.' }
-                # Before any write: every Settings Catalog setting must be known by the target tenant.
-                Assert-IbrSettingDefinition -Plan $plan -Source $source
+                # Before any write: every Settings Catalog setting must be known by the target tenant (the resume preview checked it).
+                if ($null -eq $resumePreview) { Assert-IbrSettingDefinition -Plan $plan -Source $source }
                 # Only the writes of the plan can be sent; the first other write stops every later one.
-                $writes = if ($changePreview.Count -gt 0) { Get-IbrPlanWritePattern -Plan $plan -Source $source -Preview $changePreview } else { Get-IbrPlanWritePattern -Plan $plan -Source $source }
+                $writes = if ($null -ne $resumePreview) { $resumePreview.Writes } elseif ($changePreview.Count -gt 0) { Get-IbrPlanWritePattern -Plan $plan -Source $source -Preview $changePreview } else { Get-IbrPlanWritePattern -Plan $plan -Source $source }
                 $writePatterns = @($writes.Allowed)
                 if ($writePatterns.Count -eq 0) { $writePatterns = @('^$') }
                 Set-IbrGraphWritePolicy -AllowedPattern $writePatterns -CreatePattern $writes.Create -Confirm:$false
@@ -484,8 +487,8 @@ exit $exitCode
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCKKAkr7pdInqIk
-# KJQxemnV7S/9t1bfueGLZI9Ak3h+YKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDreYVLcRyf8ONS
+# jD+e7LYxJ8SfTAjkOoSdgnjgWV/vTKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -618,31 +621,31 @@ exit $exitCode
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIOlNxQe9Bd+GbKcUIEU9ff+J+e/9n7/WGBPeRiMcwly6MA0GCSqG
-# SIb3DQEBAQUABIIBgFe8Dp63qe0vjtRJSWiijbY9WFlGy910lCYftB6KwmiJWi52
-# Md+yVz6s/IuVMrIJ+RvVdi/fr9r6ysfzChEnWcac/o4M3UfRZBbpmPdxzMQPOQpY
-# WNd6MgTJDHsiNzmThoJaCVNrOkrrZdPfe7sATTPFkIoeaef/AZk6j5QBINzYV5B/
-# Z7u/gUb8sxadPkpADa7pA9ZmXsBtzliG42dQRDzVC2BXsSGS0t9s4l4/OEllZUFS
-# pUXDZRKgxFJoDbYK2SsF4dE9UYtmMDerDHc8IQ+qJfWkliQqTktj15lKESJtjdbZ
-# hFdeGC2PbyEvaUs/b+hDf3VB6kVBxUPnBLep+Iy2nlJPXMHT/faYOoMYuueTQFbe
-# sqrsaeQAmuBmcB9q/qTZ/dZHYmEyrZhxw5Rwn2Qto1GUzVupstKFFIFlq2mueMrg
-# Oc6BtA7JAxrcTZhwrtGE0zjBsTtF0z7U670UKrLQmO/02MpmZ+UmrdfS0bMOvDAN
-# K273DBW/A+8kZXk/u6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEILFgM6IKUuw7jjL3PjgMVbAmwookPcBk5gUztLl7LQj3MA0GCSqG
+# SIb3DQEBAQUABIIBgG9EYF968Rwa+O7VGdYJ+27bO3wMLVVq8OnZEIO3sPvL8Ue3
+# xpiWgk/EkNnuTVdoTMWmyTzM5RA4Xb/KKXwVzGzVPYnrL/dR6xUlc6Kc0Jztw5Qz
+# tdHc7sUFVIsztuRXNDcsPRsaLucBStkP1C0cO9ME8ijDsC3NdctiWD6gY2M+joHB
+# e+pNi8ldcC3lkj3cNTqsyzh5vYg8Gyl3/UzJvBsd0xrDU1YX8I9yXbb5z9mVoCdz
+# TzpHPQQ270yAxzIu5u10qI9nFToHBdpeHWoDBOrdcNl76J6zdKK2OwLef6cpXrI3
+# fDZ7ODkI3vxvSpYxfoRplV2s4BH6aKsKY5/kQhRip2kgMAElD6WrZyvsbU7n7Mab
+# 1/ww04ok8iYxmwmCMwiTZxZ7bxIV8Z4lz3l0hgHHyUdsr0Mfv33FGjD6lie4Nt/R
+# wmVEN2Ux6AGlDXc/jr4JjC6SM1zyijIRmPoqULEabG07fjuAMIYgxOwo0Ffaavfy
+# q5jrFDCdPCBo8ZvVBKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDVaMC8GCSqGSIb3DQEJBDEiBCAQNw9YNjHJt/sc7f1AIzLbm3CczHKQTjQDm13H
-# PfVsbDANBgkqhkiG9w0BAQEFAASCAgCtGFZFlDrq0GFL6OtRGDwphTOpZEhypkwg
-# 62CQEslXr8sKXBTnHVkNtTTLyGMnWHAuoj9y+pdDD1htwPkuq8pX+MypumEOSv52
-# 83zoSZyzE8CMZNAFcx0BxyeDZ1UfPz0CfrgSV9g/qxX3xHWN5+G3zb3+tANAdfWX
-# 9OfDpmcWrIwXLsSKwbKuRJB+wrrAA4c79ikM31fZ6j2jk5U7iz8oEOj0HO1w6Iic
-# ZTZfIngNYqBrEBLJz3CZPE5cg0K+xx3ouOhtMmaXR6ITCEBRAxWsWyXgGglTTHcv
-# ciJqvmClI7/ISCy17LCk9aKtdA3htphOm951riUM3e2mOlIs38k5FNeGT/vjSMPV
-# 1+jUU7tBhUFKGlMoFgju7uky3C3PIfjC4BTDLOA4qr5IsKwlRu7fX1O/hQ8wFTot
-# ajrxvXsv4pyyK7UbeV1GWoS8S0aohK6PZfdLUNI7vi7w+Ugt+NqmIzszTmuvJteQ
-# 9jEsLe1w8B2XJNNzFyOpvGZ1olPVKcMuJFRtgdDgSIgaOvQQtUHQ/dBO1lHkKJJ5
-# WTR8+ijQok4E7WG55KnfDNtBZr7hZe3L3q/A7zFtinVeMcPHLu1xJC2p7Mqzp38y
-# f/ku8WfNCKeObE63zfsJLupyuubG9giJWmFcxffgnK4a9Qgp/8/oLPM3eniHaMAf
-# yS5onkeQSw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
+# MTNaMC8GCSqGSIb3DQEJBDEiBCA3qPV34MRyK4jy5Ca+zL1qe+nGfrGy+yZByr2Q
+# k0C37DANBgkqhkiG9w0BAQEFAASCAgBsSTB12nUvuEd51efUgNPQd+60ywUdZKJQ
+# zDfiey+TUwW9QkeffhTKk+dGIbSHJNQAWRdFfdgY9pI/yKOCZd73a5+/ZsRY8I7E
+# 8eq06XBsos4AneLdAgatrjH4k7axWDk8pXPFU0m7jGhJLfy52G4JMyZIkjJzeG8H
+# G1ycKlLRLY8wnYaicnOiK5bDjWeCrHap59Bahaj5SYRrATWsLG8Wq4cDKD+IG3BD
+# MzbxwMEOEEh3iuLt8s10KnsafD0v8J5lECMR/P6tim6rho+vc4HPgjxXMpDCipcd
+# 2LwuiivWFcqypUnMPtqmMMbCikQBsfsVYW4R3bgKqj5O/7TJxg+5pv7V47xCF1Fd
+# xClJV6xU5+oouesU7oW2EsU414cB+5LHLlRQG76ukV4g6HMkKMYpMtWkQcR0+xJO
+# YY1mu0Pz8YrB8sVPmZVAh5qhjNTrJy8xFhE0DaQVC0+ws9zAyyEhh5BQ78tJfL4U
+# o5HRRzUQUk7h8phjNWF/l9W9HlXq+Jqu0Lu0hCQR2SMmwLH2rTQ5N3tP+SWEjKTU
+# whqY2szML6dS9rMfa1j2W/IVZoEyeyLM84+WnKW3DINUr/OCgLMX4bbM+a2PhFGb
+# DThIfHhRyxgLYSRhSP5p2BdSkcD0/tDQ545yXyxHol5/Nw4zltG1aXbEdX64M083
+# mBkRvppVBA==
 # SIG # End signature block

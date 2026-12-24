@@ -336,7 +336,7 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 `winGetApp` (Microsoft Store new), `webApp`, `windowsWebApp`, `officeSuiteApp` (Microsoft 365 Apps), `windowsMicrosoftEdgeApp`, `macOSMicrosoftEdgeApp`, store links (`iosStoreApp`, `androidStoreApp`), built-in app references.
 
 - **Export**: list with `$filter` excluding store-synced types, then `GET /mobileApps/{id}?$expand=categories,assignments` (gets `largeIcon`), plus `/relationships` (dependencies and supersedence).
-- **Restore**: `POST /mobileApps` with the full `@odata.type`; categories through `$ref`; relationships after all apps exist (`POST /mobileApps/{id}/updateRelationships`).
+- **Restore**: `POST /mobileApps` with the full `@odata.type`; categories through `$ref`; relationships after all apps exist (`POST /mobileApps/{id}/updateRelationships`). Known limit of 0.3.0: on the update of an existing app the write policy refuses this request, because the dry run does not list it: the app ends `Partial` and the later writes of the run are refused. On a creation the relationships are restored but not listed in the preview.
 - **Assignments**: `POST /mobileApps/{id}/assign` (intent, settings, filters).
 - **References to remap**: categories, dependency and supersedence app IDs, `roleScopeTagIds`.
 - **Not restorable**: `winGetApp` creation is asynchronous (publishing state); the adapter waits for `publishingState = published` before assignment.
