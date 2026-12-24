@@ -3928,6 +3928,10 @@
         {
           "name": "Total Storage GB",
           "type": "double"
+        },
+        {
+          "name": "Mailbox Created Date",
+          "type": "dateTime"
         }
       ]
     },

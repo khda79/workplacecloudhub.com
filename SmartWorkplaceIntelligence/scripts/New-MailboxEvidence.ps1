@@ -45,6 +45,16 @@ function Convert-ToDateOrNull {
     return $null
 }
 
+function Convert-ToUtcDateText {
+    # Only the producer's ISO 8601 companion with an explicit offset is trusted. Display dates are ambiguous.
+    param([AllowNull()][object]$Value)
+    $text = ([string]$Value).Trim()
+    if ($text -notmatch '^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})$') { return '' }
+    $moment = [datetimeoffset]::MinValue
+    if (-not [datetimeoffset]::TryParse($text, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$moment)) { return '' }
+    return $moment.UtcDateTime.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+}
+
 function Convert-ToInvariantDecimalText {
     param([AllowNull()][object]$Value)
     if ($null -eq $Value) { return '' }
@@ -192,6 +202,7 @@ foreach ($mailbox in $exo) {
         'Risk Signal' = $risk[1]
         'Recommended Action' = $risk[2]
         'Evidence Status' = 'Observed'
+        'Mailbox Created Date' = Convert-ToUtcDateText $(if ($mailbox.PSObject.Properties['WhenMailboxCreatedIso8601']) { $mailbox.WhenMailboxCreatedIso8601 } else { '' })
     })
 }
 
@@ -235,6 +246,7 @@ foreach ($mailbox in $onPrem) {
         'Risk Signal' = $risk[1]
         'Recommended Action' = $risk[2]
         'Evidence Status' = 'Observed'
+        'Mailbox Created Date' = Convert-ToUtcDateText $(if ($mailbox.PSObject.Properties['WhenMailboxCreatedIso8601']) { $mailbox.WhenMailboxCreatedIso8601 } else { '' })
     })
 }
 
