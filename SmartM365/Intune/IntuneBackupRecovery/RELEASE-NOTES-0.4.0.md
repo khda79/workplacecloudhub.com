@@ -12,7 +12,7 @@ Use this preview on test tenants.
 | --- | --- |
 | Validated levels | unchanged: 13 types `Full`, 14 types `Partial`, 5 types `None` ([COVERAGE-MATRIX.md](COVERAGE-MATRIX.md)) |
 | Live validation | done with 0.3.0 on a test tenant, with fictitious objects. The windows of 0.4.0 were not used on a real tenant |
-| Tests of 0.4.0 | offline: Pester suite, scripted scenario of the three windows, mouse on screen in demonstration mode |
+| Tests of 0.4.0 | offline: Pester suite, scripted scenario of the three windows, and by hand on screen in demonstration mode: mouse in the three windows, keyboard and resizing of the panes in the viewer |
 | Limits of the restore | those of 0.3.0, all still valid: read the [limits of 0.3.0](RELEASE-NOTES-0.3.0.md#limits) before a restore |
 
 Backups made with 0.3.0 open in 0.4.0, and the other way round: the backup schema is still 3.
