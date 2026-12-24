@@ -20,15 +20,15 @@
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "Expected Mailboxes Not Protected"
+                  "Property": "Eligible Mailboxes Not Protected"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Expected Mailboxes Not Protected",
-              "nativeQueryRef": "Expected mailboxes unprotected",
-              "displayName": "Expected mailboxes unprotected"
+              "queryRef": "Backup Coverage Inventory.Eligible Mailboxes Not Protected",
+              "nativeQueryRef": "Eligible mailboxes unprotected",
+              "displayName": "Eligible mailboxes unprotected"
             }
           ]
         },
@@ -39,15 +39,15 @@
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "KPI Alert Details Expected Mailboxes Not Protected"
+                  "Property": "KPI Alert Details Eligible Mailboxes Not Protected"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.KPI Alert Details Expected Mailboxes Not Protected",
-              "nativeQueryRef": "Expected Mailboxes Not Protected · thresholds",
-              "displayName": "Expected Mailboxes Not Protected · thresholds"
+              "queryRef": "Backup Coverage Inventory.KPI Alert Details Eligible Mailboxes Not Protected",
+              "nativeQueryRef": "Eligible Mailboxes Not Protected · thresholds",
+              "displayName": "Eligible Mailboxes Not Protected · thresholds"
             }
           ]
         }
@@ -92,10 +92,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Backup Mailbox Evidence"
+                                      "Entity": "Backup Coverage Inventory"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Expected Mailboxes Not Protected"
+                                  "Property": "KPI Alert Level Eligible Mailboxes Not Protected"
                                 }
                               },
                               "Right": {
@@ -119,10 +119,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Backup Mailbox Evidence"
+                                      "Entity": "Backup Coverage Inventory"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Expected Mailboxes Not Protected"
+                                  "Property": "KPI Alert Level Eligible Mailboxes Not Protected"
                                 }
                               },
                               "Right": {
@@ -146,10 +146,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Backup Mailbox Evidence"
+                                      "Entity": "Backup Coverage Inventory"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Expected Mailboxes Not Protected"
+                                  "Property": "KPI Alert Level Eligible Mailboxes Not Protected"
                                 }
                               },
                               "Right": {
@@ -298,10 +298,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Backup Mailbox Evidence"
+                                      "Entity": "Backup Coverage Inventory"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Expected Mailboxes Not Protected"
+                                  "Property": "KPI Alert Level Eligible Mailboxes Not Protected"
                                 }
                               },
                               "Right": {
@@ -325,10 +325,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Backup Mailbox Evidence"
+                                      "Entity": "Backup Coverage Inventory"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Expected Mailboxes Not Protected"
+                                  "Property": "KPI Alert Level Eligible Mailboxes Not Protected"
                                 }
                               },
                               "Right": {
@@ -352,10 +352,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Backup Mailbox Evidence"
+                                      "Entity": "Backup Coverage Inventory"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Expected Mailboxes Not Protected"
+                                  "Property": "KPI Alert Level Eligible Mailboxes Not Protected"
                                 }
                               },
                               "Right": {
@@ -686,7 +686,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Expected mailboxes unprotected'"
+                  "Value": "'Eligible mailboxes unprotected'"
                 }
               }
             }

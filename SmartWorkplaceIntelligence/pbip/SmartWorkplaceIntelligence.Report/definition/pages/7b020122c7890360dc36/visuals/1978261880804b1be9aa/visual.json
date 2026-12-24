@@ -1324,5 +1324,58 @@
     },
     "drillFilterOtherVisuals": true
   },
-  "parentGroupName": "c694d12f1f166a4a80f3"
+  "parentGroupName": "c694d12f1f166a4a80f3",
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "fc248f0568a51fe3db38",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Windows Migration Evidence"
+              }
+            },
+            "Property": "Enabled corporate PC · Remaining Observed Windows 10"
+          }
+        },
+        "type": "Advanced",
+        "howCreated": "User",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "w",
+              "Entity": "Windows Migration Evidence",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "Comparison": {
+                  "ComparisonKind": 1,
+                  "Left": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Source": "w"
+                        }
+                      },
+                      "Property": "Enabled corporate PC · Remaining Observed Windows 10"
+                    }
+                  },
+                  "Right": {
+                    "Literal": {
+                      "Value": "0L"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
 }

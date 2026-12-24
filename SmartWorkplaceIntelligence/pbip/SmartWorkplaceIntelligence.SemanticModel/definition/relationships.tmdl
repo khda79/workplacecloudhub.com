@@ -746,3 +746,12 @@ relationship shared_conversion_domain
 relationship EndpointProtection_DailyDomain
 	fromColumn: 'Endpoint Protection Evidence'.'AD Domain'
 	toColumn: 'Daily Domain'.Domain
+
+relationship Backup_Coverage_Country
+	fromColumn: 'Backup Coverage Inventory'.Country
+	toColumn: 'Country Selection'.'Source Country'
+
+relationship a8e024b1-845c-49db-8b6c-5ad1c43fdfe6
+	joinOnDateBehavior: datePartOnly
+	fromColumn: 'Mailbox Exploration Inventory'.'Mailbox Created Date'
+	toColumn: LocalDateTable_3601ad33-c3f4-424f-9a64-8e8cbfd97382.Date

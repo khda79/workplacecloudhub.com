@@ -988,7 +988,7 @@ table 'Device Readiness Gap Evidence'
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Windows Condition Count' =
-			VAR _keys=SELECTCOLUMNS('Windows Migration Evidence',"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
+			VAR _keys=SELECTCOLUMNS(FILTER(SUMMARIZE('Windows Migration Evidence','Windows Migration Evidence'[Device Source ID],'Windows Migration Evidence'[Loaded Batch ID]),[Enabled corporate PC · Remaining Observed Windows 10]>0),"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
 			RETURN IF(COUNTROWS(_keys)=0,BLANK(),CALCULATE([Backlog Condition Count],KEEPFILTERS(TREATAS(_keys,'Device Readiness Gap Evidence'[Device Source ID],'Device Readiness Gap Evidence'[Loaded Batch ID])),REMOVEFILTERS('Readiness Reading'),TREATAS({"Windows 11 migration" },'Readiness Reading'[Reading])))
 		formatString: #,##0
 		displayFolder: Remediation Backlog
@@ -996,7 +996,7 @@ table 'Device Readiness Gap Evidence'
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Windows Row In Scope' =
-			VAR _keys=SELECTCOLUMNS('Windows Migration Evidence',"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
+			VAR _keys=SELECTCOLUMNS(FILTER(SUMMARIZE('Windows Migration Evidence','Windows Migration Evidence'[Device Source ID],'Windows Migration Evidence'[Loaded Batch ID]),[Enabled corporate PC · Remaining Observed Windows 10]>0),"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
 			RETURN IF(COUNTROWS(_keys)=0,BLANK(),CALCULATE([Backlog Device Row In Scope],KEEPFILTERS(TREATAS(_keys,'Device Readiness Gap Evidence'[Device Source ID],'Device Readiness Gap Evidence'[Loaded Batch ID])),REMOVEFILTERS('Readiness Reading'),TREATAS({"Windows 11 migration" },'Readiness Reading'[Reading])))
 		formatString: #,##0
 		displayFolder: Remediation Backlog
@@ -1004,7 +1004,7 @@ table 'Device Readiness Gap Evidence'
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Windows Entra Pending' =
-			VAR _keys=SELECTCOLUMNS('Windows Migration Evidence',"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
+			VAR _keys=SELECTCOLUMNS(FILTER(SUMMARIZE('Windows Migration Evidence','Windows Migration Evidence'[Device Source ID],'Windows Migration Evidence'[Loaded Batch ID]),[Enabled corporate PC · Remaining Observed Windows 10]>0),"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
 			RETURN IF(COUNTROWS(_keys)=0,BLANK(),CALCULATE([Backlog Entra Pending],KEEPFILTERS(TREATAS(_keys,'Device Readiness Gap Evidence'[Device Source ID],'Device Readiness Gap Evidence'[Loaded Batch ID])),REMOVEFILTERS('Readiness Reading'),TREATAS({"Windows 11 migration" },'Readiness Reading'[Reading])))
 		formatString: #,##0
 		displayFolder: Remediation Backlog
@@ -1012,7 +1012,7 @@ table 'Device Readiness Gap Evidence'
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Windows RAM Under 8' =
-			VAR _keys=SELECTCOLUMNS('Windows Migration Evidence',"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
+			VAR _keys=SELECTCOLUMNS(FILTER(SUMMARIZE('Windows Migration Evidence','Windows Migration Evidence'[Device Source ID],'Windows Migration Evidence'[Loaded Batch ID]),[Enabled corporate PC · Remaining Observed Windows 10]>0),"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
 			RETURN IF(COUNTROWS(_keys)=0,BLANK(),CALCULATE([Backlog RAM Under 8],KEEPFILTERS(TREATAS(_keys,'Device Readiness Gap Evidence'[Device Source ID],'Device Readiness Gap Evidence'[Loaded Batch ID])),REMOVEFILTERS('Readiness Reading'),TREATAS({"Windows 11 migration" },'Readiness Reading'[Reading])))
 		formatString: #,##0
 		displayFolder: Remediation Backlog
@@ -1020,7 +1020,7 @@ table 'Device Readiness Gap Evidence'
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Windows Third KPI' =
-			VAR _keys=SELECTCOLUMNS('Windows Migration Evidence',"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
+			VAR _keys=SELECTCOLUMNS(FILTER(SUMMARIZE('Windows Migration Evidence','Windows Migration Evidence'[Device Source ID],'Windows Migration Evidence'[Loaded Batch ID]),[Enabled corporate PC · Remaining Observed Windows 10]>0),"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
 			RETURN IF(COUNTROWS(_keys)=0,BLANK(),CALCULATE([Backlog Third KPI],KEEPFILTERS(TREATAS(_keys,'Device Readiness Gap Evidence'[Device Source ID],'Device Readiness Gap Evidence'[Loaded Batch ID])),REMOVEFILTERS('Readiness Reading'),TREATAS({"Windows 11 migration" },'Readiness Reading'[Reading])))
 		formatString: #,##0
 		displayFolder: Remediation Backlog
@@ -1028,7 +1028,7 @@ table 'Device Readiness Gap Evidence'
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Windows Condition State' =
-			VAR _keys=SELECTCOLUMNS('Windows Migration Evidence',"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
+			VAR _keys=SELECTCOLUMNS(FILTER(SUMMARIZE('Windows Migration Evidence','Windows Migration Evidence'[Device Source ID],'Windows Migration Evidence'[Loaded Batch ID]),[Enabled corporate PC · Remaining Observed Windows 10]>0),"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
 			RETURN IF(COUNTROWS(_keys)=0,BLANK(),CALCULATE([Backlog Device Condition State],KEEPFILTERS(TREATAS(_keys,'Device Readiness Gap Evidence'[Device Source ID],'Device Readiness Gap Evidence'[Loaded Batch ID])),REMOVEFILTERS('Readiness Reading'),TREATAS({"Windows 11 migration" },'Readiness Reading'[Reading])))
 		formatString: @
 		displayFolder: Remediation Backlog
@@ -1036,7 +1036,7 @@ table 'Device Readiness Gap Evidence'
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Windows Action' =
-			VAR _keys=SELECTCOLUMNS('Windows Migration Evidence',"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
+			VAR _keys=SELECTCOLUMNS(FILTER(SUMMARIZE('Windows Migration Evidence','Windows Migration Evidence'[Device Source ID],'Windows Migration Evidence'[Loaded Batch ID]),[Enabled corporate PC · Remaining Observed Windows 10]>0),"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
 			RETURN IF(COUNTROWS(_keys)=0,BLANK(),CALCULATE([Backlog Device Action],KEEPFILTERS(TREATAS(_keys,'Device Readiness Gap Evidence'[Device Source ID],'Device Readiness Gap Evidence'[Loaded Batch ID])),REMOVEFILTERS('Readiness Reading'),TREATAS({"Windows 11 migration" },'Readiness Reading'[Reading])))
 		formatString: @
 		displayFolder: Remediation Backlog
@@ -1044,7 +1044,7 @@ table 'Device Readiness Gap Evidence'
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Windows Evidence Note' =
-			VAR _keys=SELECTCOLUMNS('Windows Migration Evidence',"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
+			VAR _keys=SELECTCOLUMNS(FILTER(SUMMARIZE('Windows Migration Evidence','Windows Migration Evidence'[Device Source ID],'Windows Migration Evidence'[Loaded Batch ID]),[Enabled corporate PC · Remaining Observed Windows 10]>0),"K",'Windows Migration Evidence'[Device Source ID],"B",'Windows Migration Evidence'[Loaded Batch ID])
 			VAR _matched=CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),TREATAS(_keys,'Device Readiness Gap Evidence'[Device Source ID],'Device Readiness Gap Evidence'[Loaded Batch ID]))
 			RETURN IF(NOT(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1),"Device evidence unavailable",IF(_matched=0,"Native device link unresolved or no readiness evidence; no healthy-state claim","Windows 11 migration | native device context | prepared reboot days"))
 		formatString: @

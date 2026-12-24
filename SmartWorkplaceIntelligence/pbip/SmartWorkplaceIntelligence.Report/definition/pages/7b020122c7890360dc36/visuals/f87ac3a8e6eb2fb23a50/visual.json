@@ -3,9 +3,9 @@
   "name": "f87ac3a8e6eb2fb23a50",
   "position": {
     "x": 336,
-    "y": 440,
+    "y": 548,
     "z": 0,
-    "height": 560,
+    "height": 452,
     "width": 1552,
     "tabOrder": 6000
   },
@@ -1005,5 +1005,58 @@
     },
     "drillFilterOtherVisuals": true
   },
-  "parentGroupName": "d85268b5dc12f6005c09"
+  "parentGroupName": "d85268b5dc12f6005c09",
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "128470d853e004b57b9e",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Windows Migration Evidence"
+              }
+            },
+            "Property": "Enabled corporate PC · Remaining Observed Windows 10"
+          }
+        },
+        "type": "Advanced",
+        "howCreated": "User",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "w",
+              "Entity": "Windows Migration Evidence",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "Comparison": {
+                  "ComparisonKind": 1,
+                  "Left": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Source": "w"
+                        }
+                      },
+                      "Property": "Enabled corporate PC · Remaining Observed Windows 10"
+                    }
+                  },
+                  "Right": {
+                    "Literal": {
+                      "Value": "0L"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
 }

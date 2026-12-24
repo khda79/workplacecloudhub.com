@@ -250,5 +250,8 @@ ref table 'Shared Mailbox License Detail'
 ref table 'Mailbox Shared Conversion Evidence'
 ref table 'Device 360 Properties'
 ref table 'User 360 Mailbox Permissions'
+ref table 'Backup Coverage Inventory'
+ref table 'Backup Workload Status'
+ref table LocalDateTable_3601ad33-c3f4-424f-9a64-8e8cbfd97382
 
 ref cultureInfo en-US

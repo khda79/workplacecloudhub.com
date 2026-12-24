@@ -880,6 +880,42 @@ table 'Windows Migration Evidence'
 		displayFolder: Migration chart composition
 		lineageTag: d17e72e9-e446-473e-a667-4698c647e229
 
+	measure 'Migration Hardware incompatible · active <30D' =
+			IF(
+			    NOT ISBLANK([Enabled corporate PC · Hardware Incompatible Windows 10 Combined]),
+			    CALCULATE(
+			        [Enabled corporate PC · Windows 10 remaining active <30D],
+			        KEEPFILTERS('Windows Migration Evidence'[Migration Readiness Segment] = "Hardware incompatible")
+			    )
+			)
+		formatString: #,0
+		displayFolder: Migration planning
+		lineageTag: 65caff9c-15a4-4079-8f3d-29bb2547cdb0
+
+	measure 'Migration Eligibility unknown · active <30D' =
+			IF(
+			    NOT ISBLANK([Enabled corporate PC · Migration Windows 10 Eligibility Unknown]),
+			    CALCULATE(
+			        [Enabled corporate PC · Windows 10 remaining active <30D],
+			        KEEPFILTERS('Windows Migration Evidence'[Migration Readiness Segment] = "Eligibility unknown")
+			    )
+			)
+		formatString: #,0
+		displayFolder: Migration planning
+		lineageTag: 3daac90c-6950-468d-8df4-fe6f328be17d
+
+	measure 'Migration Eligibility conflicting · active <30D' =
+			IF(
+			    NOT ISBLANK([Enabled corporate PC · Migration Windows 10 Eligibility Conflicting]),
+			    CALCULATE(
+			        [Enabled corporate PC · Windows 10 remaining active <30D],
+			        KEEPFILTERS('Windows Migration Evidence'[Upgrade Eligibility] = "Already upgraded")
+			    )
+			)
+		formatString: #,0
+		displayFolder: Migration planning
+		lineageTag: d48eda24-fa81-4742-ac69-f229565bafed
+
 	/// Device Source ID from the frozen local evidence preparation; source and qualification are recorded in migration-provenance.json.
 	column 'Device Source ID'
 		dataType: string

@@ -334,6 +334,14 @@ table 'Mailbox Evidence'
 		summarizeBy: none
 		sourceColumn: Loaded Batch ID
 
+	/// Creation date (UTC) of the current mailbox. Blank when the prepared batch does not supply it.
+	column 'Mailbox Created Date'
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: 5ff07304-4ecc-5ec5-9a1e-ebb2fe110ef9
+		summarizeBy: none
+		sourceColumn: Mailbox Created Date
+
 	partition 'Mailbox Evidence Import' = m
 		mode: import
 		source =
@@ -353,9 +361,11 @@ table 'Mailbox Evidence'
 				    GetSharePointMigrationEvidence = Readers[GetSharePointMigrationEvidence],
 				    BusinessRows = (let
 				    Raw = Table.PromoteHeaders(Csv.Document(GetPreparedEvidenceFile("MailboxEvidence.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]), [PromoteAllScalars=true]),
-				    Selected = Table.SelectColumns(Raw, {"Mailbox Key", "Primary SMTP Address", "Display Name", "Country", "Hosting Location", "Exchange Version", "Mailbox Type", "Recipient Type", "Operational State", "Mailbox Size GB", "Archive State", "Archive Size GB", "Delegation Count", "Delegation Types", "Forwarding State", "Last Activity Date", "Hosting State", "Risk Priority", "Risk Signal", "Recommended Action", "Evidence Status", "Total Storage GB"}),
-				    Nulls = Table.ReplaceValue(Selected, "", null, Replacer.ReplaceValue, {"Mailbox Size GB", "Archive Size GB", "Delegation Count", "Last Activity Date", "Total Storage GB"}),
-				    Typed = Table.TransformColumnTypes(Nulls, {{"Mailbox Key", type text}, {"Primary SMTP Address", type text}, {"Display Name", type text}, {"Country", type text}, {"Hosting Location", type text}, {"Exchange Version", type text}, {"Mailbox Type", type text}, {"Recipient Type", type text}, {"Operational State", type text}, {"Mailbox Size GB", type number}, {"Archive State", type text}, {"Archive Size GB", type number}, {"Delegation Count", Int64.Type}, {"Delegation Types", type text}, {"Forwarding State", type text}, {"Last Activity Date", type datetime}, {"Hosting State", type text}, {"Risk Priority", type text}, {"Risk Signal", type text}, {"Recommended Action", type text}, {"Evidence Status", type text}, {"Total Storage GB", type number}}, "en-US")
+				    // Batches prepared before the creation date was added stay readable: the date is then blank.
+				    WithCreated = if Table.HasColumns(Raw, "Mailbox Created Date") then Raw else Table.AddColumn(Raw, "Mailbox Created Date", each null, type nullable text),
+				    Selected = Table.SelectColumns(WithCreated, {"Mailbox Key", "Primary SMTP Address", "Display Name", "Country", "Hosting Location", "Exchange Version", "Mailbox Type", "Recipient Type", "Operational State", "Mailbox Size GB", "Archive State", "Archive Size GB", "Delegation Count", "Delegation Types", "Forwarding State", "Last Activity Date", "Hosting State", "Risk Priority", "Risk Signal", "Recommended Action", "Evidence Status", "Total Storage GB", "Mailbox Created Date"}),
+				    Nulls = Table.ReplaceValue(Selected, "", null, Replacer.ReplaceValue, {"Mailbox Size GB", "Archive Size GB", "Delegation Count", "Last Activity Date", "Total Storage GB", "Mailbox Created Date"}),
+				    Typed = Table.TransformColumnTypes(Nulls, {{"Mailbox Key", type text}, {"Primary SMTP Address", type text}, {"Display Name", type text}, {"Country", type text}, {"Hosting Location", type text}, {"Exchange Version", type text}, {"Mailbox Type", type text}, {"Recipient Type", type text}, {"Operational State", type text}, {"Mailbox Size GB", type number}, {"Archive State", type text}, {"Archive Size GB", type number}, {"Delegation Count", Int64.Type}, {"Delegation Types", type text}, {"Forwarding State", type text}, {"Last Activity Date", type datetime}, {"Hosting State", type text}, {"Risk Priority", type text}, {"Risk Signal", type text}, {"Recommended Action", type text}, {"Evidence Status", type text}, {"Total Storage GB", type number}, {"Mailbox Created Date", type datetime}}, "en-US")
 				in
 				    Typed)
 				in

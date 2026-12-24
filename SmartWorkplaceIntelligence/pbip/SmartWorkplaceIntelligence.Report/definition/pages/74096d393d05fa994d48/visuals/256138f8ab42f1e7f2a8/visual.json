@@ -20,16 +20,16 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "Reconciliation State"
+                  "Property": "Cleanup Reason"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Reconciliation State",
-              "nativeQueryRef": "Reconciliation State",
+              "queryRef": "Backup Coverage Inventory.Cleanup Reason",
+              "nativeQueryRef": "Cleanup reason",
               "active": true,
-              "displayName": "Scope anomaly"
+              "displayName": "Cleanup reason"
             }
           ]
         },
@@ -40,15 +40,15 @@
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "Backup Evidence Records"
+                  "Property": "Backup Coverage Records"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Backup Evidence Records",
-              "nativeQueryRef": "Reconciliation records",
-              "displayName": "Reconciliation records"
+              "queryRef": "Backup Coverage Inventory.Backup Coverage Records",
+              "nativeQueryRef": "Mailboxes",
+              "displayName": "Mailboxes"
             }
           ]
         }
@@ -60,10 +60,10 @@
               "Measure": {
                 "Expression": {
                   "SourceRef": {
-                    "Entity": "Backup Mailbox Evidence"
+                    "Entity": "Backup Coverage Inventory"
                   }
                 },
-                "Property": "Backup Evidence Records"
+                "Property": "Backup Coverage Records"
               }
             },
             "direction": "Descending"
@@ -118,6 +118,13 @@
               "expr": {
                 "Literal": {
                   "Value": "false"
+                }
+              }
+            },
+            "maxMarginFactor": {
+              "expr": {
+                "Literal": {
+                  "Value": "45L"
                 }
               }
             }
@@ -305,7 +312,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Mailbox policy-scope anomalies'"
+                  "Value": "'Backup scope items to review'"
                 }
               }
             },
@@ -350,7 +357,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Outside expected scope and scope members without mailbox'"
+                  "Value": "'Protected or in scope without a current need'"
                 }
               }
             },
@@ -381,7 +388,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Mailbox policy-scope anomalies; Outside expected scope and scope members without mailbox'"
+                  "Value": "'Backup scope items to review'"
                 }
               }
             }
@@ -510,15 +517,15 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "Filter91174ce9f4c9d99394dc9640",
+        "name": "f75e4c80e3675df9550b",
         "field": {
           "Column": {
             "Expression": {
               "SourceRef": {
-                "Entity": "Backup Mailbox Evidence"
+                "Entity": "Backup Coverage Inventory"
               }
             },
-            "Property": "Reconciliation State"
+            "Property": "Cleanup Reason"
           }
         },
         "type": "Categorical",
@@ -526,43 +533,40 @@
           "Version": 2,
           "From": [
             {
-              "Name": "s",
-              "Entity": "Backup Mailbox Evidence",
+              "Name": "b",
+              "Entity": "Backup Coverage Inventory",
               "Type": 0
             }
           ],
           "Where": [
             {
               "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "s"
+                "Not": {
+                  "Expression": {
+                    "In": {
+                      "Expressions": [
+                        {
+                          "Column": {
+                            "Expression": {
+                              "SourceRef": {
+                                "Source": "b"
+                              }
+                            },
+                            "Property": "Cleanup Reason"
                           }
-                        },
-                        "Property": "Reconciliation State"
-                      }
+                        }
+                      ],
+                      "Values": [
+                        [
+                          {
+                            "Literal": {
+                              "Value": "'None'"
+                            }
+                          }
+                        ]
+                      ]
                     }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Protected outside expected scope'"
-                        }
-                      }
-                    ],
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Scope member without mailbox'"
-                        }
-                      }
-                    ]
-                  ]
+                  }
                 }
               }
             }

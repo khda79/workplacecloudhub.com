@@ -1,0 +1,358 @@
+/// One row per Exchange Online user, shared or room mailbox, reconciled by primary address with Microsoft 365 Backup evidence, plus protected units and policy-group members that have no Exchange Online mailbox. Calculated from loaded evidence only; no additional source.
+table 'Backup Coverage Inventory'
+	lineageTag: 71a4608d-67db-5423-9849-da0372f7972f
+
+	/// Records in the reconciled backup coverage inventory.
+	measure 'Backup Coverage Records' = COUNTROWS('Backup Coverage Inventory')
+		formatString: #,0
+		displayFolder: Backup | Coverage
+		lineageTag: a89a2528-a51d-533a-b70d-425e052f1ca5
+
+	/// Exchange Online user and shared mailboxes. Room and group mailboxes are not supported by Microsoft 365 Backup; on-premises mailboxes are out of scope.
+	measure 'Eligible Mailboxes' = CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Eligibility] = "Eligible"))
+		formatString: #,0
+		displayFolder: Backup | Coverage
+		lineageTag: 9f8be04a-6f9c-572e-958c-97633deec8c7
+
+	/// Eligible mailboxes with an observed protection unit; blank when protection evidence is unavailable.
+	measure 'Eligible Mailboxes Protected' = IF([Eligible Mailboxes] > 0, IF([Backup Protection Evidence Available], COALESCE(CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Eligibility] = "Eligible"), KEEPFILTERS('Backup Coverage Inventory'[Protection State] = "Protected")), 0)))
+		formatString: #,0
+		displayFolder: Backup | Coverage
+		lineageTag: c1e3afa0-1a0c-5167-ba6a-8aace3a55997
+
+	/// Share of eligible Exchange Online mailboxes with an observed protection unit.
+	measure 'Eligible Mailboxes Protected (%)' = DIVIDE([Eligible Mailboxes Protected], [Eligible Mailboxes])
+		formatString: 0.0%
+		displayFolder: Backup | Coverage
+		lineageTag: de265db5-aed9-5097-8191-db70f95633e2
+
+	/// Eligible Exchange Online mailboxes without an observed protection unit, whatever their age. The alert uses only those older than 7 days.
+	measure 'Eligible Mailboxes Not Protected' = IF([Eligible Mailboxes] > 0, IF([Backup Protection Evidence Available], COALESCE(CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Eligibility] = "Eligible"), KEEPFILTERS('Backup Coverage Inventory'[Protection State] = "Not protected")), 0)))
+		formatString: #,0
+		displayFolder: Backup | Coverage
+		lineageTag: 922a192d-b786-5214-8af2-2c50784ec301
+
+	/// Internal guard: at least one protected mailbox unit is loaded.
+	measure 'Backup Protection Evidence Available' = NOT ISEMPTY(CALCULATETABLE('Backup Mailbox Evidence', REMOVEFILTERS('Backup Mailbox Evidence'), 'Backup Mailbox Evidence'[Protection State] = "Protected"))
+		isHidden
+		displayFolder: Backup | Coverage
+		lineageTag: efd64e31-cf8e-5589-b33a-4ffb8a9d6cac
+
+	/// Protected user mailboxes whose directory account is disabled. Shared mailboxes are excluded because their account is disabled by design.
+	measure 'Disabled User Mailboxes Protected' = IF(COUNTROWS('Backup Coverage Inventory') > 0, COALESCE(CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Cleanup Reason] = "Disabled user mailbox still protected")), 0))
+		formatString: #,0
+		displayFolder: Backup | Cleanup
+		lineageTag: 3fc143dc-d4a6-5ea0-ae63-bf8de87770da
+
+	/// Protected units without a mailbox in the current Exchange Online inventory.
+	measure 'Protected Mailboxes Not In Inventory' = IF(COUNTROWS('Backup Coverage Inventory') > 0, COALESCE(CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Cleanup Reason] = "Protected, not in Exchange Online inventory")), 0))
+		formatString: #,0
+		displayFolder: Backup | Cleanup
+		lineageTag: 523d828f-8b96-506f-8dac-b9176a943a3f
+
+	/// Backup policy group members without a mailbox.
+	measure 'Policy Group Members Without Mailbox' = IF(COUNTROWS('Backup Coverage Inventory') > 0, COALESCE(CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Cleanup Reason] = "Policy group member without mailbox")), 0))
+		formatString: #,0
+		displayFolder: Backup | Cleanup
+		lineageTag: 87257aaf-a658-5d3b-813f-92380d3e06b7
+
+	/// Records with a backup scope cleanup reason.
+	measure 'Backup Scope Cleanup Records' = CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Cleanup Reason] <> "None"))
+		formatString: #,0
+		displayFolder: Backup | Cleanup
+		lineageTag: ac247d7b-ff4f-5919-92dd-312cbb896b81
+
+	/// Unprotected eligible mailboxes and reconciliation differences. Disabled accounts and unsupported rooms are reviewed separately.
+	measure 'Backup Coverage Items To Resolve' = [Eligible Mailboxes Not Protected] + [Protected Mailboxes Not In Inventory] + [Policy Group Members Without Mailbox]
+		formatString: #,0
+		displayFolder: Backup | Cleanup
+		lineageTag: 5a445999-9d71-517f-bb12-0dbdf903866e
+
+	/// Age in days of the protected mailbox inventory when the batch was prepared. Not affected by filters.
+	measure 'Backup Protection Evidence Age (days)' = CALCULATE(MAX('Backup Mailbox Evidence'[Protection Evidence Age Days]), REMOVEFILTERS('Backup Mailbox Evidence'))
+		formatString: #,0
+		displayFolder: Backup | Evidence
+		lineageTag: a57e3ced-5a18-50de-b4d3-e7d822902d97
+
+	/// Status codes: 0 normal, 2 critical, 3 unknown.
+	measure 'KPI Alert Level Eligible Mailboxes Not Protected' =
+			VAR _n = [Eligible Mailboxes Overdue For Protection]
+			RETURN SWITCH(TRUE(), ISBLANK(_n), 3, _n > 0, 2, 0)
+		formatString: 0
+		isHidden
+		displayFolder: Presentation | KPI alerts
+		lineageTag: 45682255-edf8-5635-bc02-e3f979ab9801
+
+	/// User-visible threshold explanation.
+	measure 'KPI Alert Details Eligible Mailboxes Not Protected' = SWITCH([KPI Alert Level Eligible Mailboxes Not Protected], 0, "Normal", 2, "Critical", "Unknown") & " | Created more than 7 days ago and still not protected: " & FORMAT([Eligible Mailboxes Overdue For Protection], "#,0") & " (unknown creation date: " & FORMAT([Eligible Mailboxes Not Protected Unknown Creation Date], "#,0") & "). Created in the last 7 days: " & FORMAT([Eligible Mailboxes Recently Created Not Protected], "#,0") & ". Red only for mailboxes older than 7 days or without a creation date. Protection evidence age: " & COALESCE(FORMAT([Backup Protection Evidence Age (days)], "#,0"), "unknown") & " days; more recent protection is not visible yet. Rooms are excluded."
+		formatString: @
+		isHidden
+		displayFolder: Presentation | KPI alerts
+		lineageTag: 9e5c2cc1-f3ce-51c3-b8cf-73f188ae4b26
+
+	/// Status codes: 0 normal, 1 attention above 30 days, 3 unknown.
+	measure 'KPI Alert Level Backup Protection Evidence Age' =
+			VAR _d = [Backup Protection Evidence Age (days)]
+			RETURN SWITCH(TRUE(), ISBLANK(_d), 3, _d > 30, 1, 0)
+		formatString: 0
+		isHidden
+		displayFolder: Presentation | KPI alerts
+		lineageTag: 79f7d084-7b8e-5788-88ba-23e1dd29e7b8
+
+	/// Eligible mailboxes created more than 7 days before the data was prepared and still without an observed protection unit. An unknown creation date is counted, so a gap is never hidden.
+	measure 'Eligible Mailboxes Overdue For Protection' = IF(NOT ISBLANK([Eligible Mailboxes Not Protected]), COALESCE(CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Protection Delay] IN {"More than 7 days", "Unknown creation date"})), 0))
+		formatString: #,0
+		displayFolder: Backup | Coverage
+		lineageTag: f3164ed8-c9a3-5c72-bffd-cf2d0f814a0e
+
+	/// Eligible unprotected mailboxes created 7 days or less before the data was prepared. Normal onboarding delay; no alert.
+	measure 'Eligible Mailboxes Recently Created Not Protected' = IF(NOT ISBLANK([Eligible Mailboxes Not Protected]), COALESCE(CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Protection Delay] IN {"7 days or less"})), 0))
+		formatString: #,0
+		displayFolder: Backup | Coverage
+		lineageTag: adaaeec8-b147-5b47-95b6-9385e9402ff2
+
+	/// Eligible unprotected mailboxes without a creation date in the prepared evidence.
+	measure 'Eligible Mailboxes Not Protected Unknown Creation Date' = IF(NOT ISBLANK([Eligible Mailboxes Not Protected]), COALESCE(CALCULATE(COUNTROWS('Backup Coverage Inventory'), KEEPFILTERS('Backup Coverage Inventory'[Protection Delay] IN {"Unknown creation date"})), 0))
+		formatString: #,0
+		displayFolder: Backup | Coverage
+		lineageTag: 523cc204-826c-5441-8dee-f1c9685ddcf9
+
+	/// Mailbox key, or backup entity key when no mailbox exists.
+	column 'Coverage Key'
+		dataType: string
+		isHidden
+		isAvailableInMdx: false
+		lineageTag: 8aa9cf64-d5d7-5a3c-b53c-cdaba5dc522c
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Coverage Key]
+
+	column 'Display Name'
+		dataType: string
+		isAvailableInMdx: false
+		lineageTag: 6db21019-f75a-57d5-b27c-31194369ba19
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Display Name]
+
+	column 'Primary Address'
+		dataType: string
+		isAvailableInMdx: false
+		lineageTag: 4b05cbe1-72dc-5985-9033-9751bf53cf1e
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Primary Address]
+
+	/// User, Shared, Room or Unknown.
+	column 'Mailbox Type'
+		dataType: string
+		lineageTag: 6fb93145-5912-5cd4-8527-35b7cdddc603
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Mailbox Type]
+
+	/// Backup policy group state first, then Entra state from the mailbox inventory.
+	column 'Account State'
+		dataType: string
+		lineageTag: 0cb1218e-31b8-5322-a155-aaea60d582a8
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Account State]
+
+	/// Source country value; relationship key to the shared country slicer.
+	column Country
+		dataType: string
+		isHidden
+		lineageTag: a21f855a-b401-59e1-bc4b-76fcd8be6589
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Country]
+
+	column 'Mailbox Size GB'
+		dataType: double
+		formatString: #,0.00
+		lineageTag: c116a614-4f84-594b-8dc0-521a25ff6b5b
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Mailbox Size GB]
+
+	/// Eligible, Not supported, or No Exchange Online mailbox.
+	column Eligibility
+		dataType: string
+		lineageTag: 7d5a1f27-5659-5b56-9bb2-bcba6ebc1b3b
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Eligibility]
+
+	/// Protected, Not protected, Not supported, Not applicable, or Unknown.
+	column 'Protection State'
+		dataType: string
+		lineageTag: 2db60543-f39f-5f57-8e91-8b7337c9de5d
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Protection State]
+
+	/// Membership of the expected backup policy group.
+	column 'Policy Group State'
+		dataType: string
+		lineageTag: d95016fa-c422-57fc-b8d8-340ec4bd1884
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Policy Group State]
+
+	/// Why an eligible mailbox has no protection unit.
+	column 'Protection Gap'
+		dataType: string
+		lineageTag: 49d3e8fa-a5f5-53ce-8405-c1233f7edb26
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Protection Gap]
+
+	/// Scope cleanup reason; None when no cleanup is needed.
+	column 'Cleanup Reason'
+		dataType: string
+		lineageTag: cb6f1d08-9c1e-5926-9bd7-b1a66582487b
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Cleanup Reason]
+
+	column 'Recommended Action'
+		dataType: string
+		lineageTag: a6b8deae-2ce8-58b6-bf8b-d9aff589f030
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Recommended Action]
+
+	column 'Protection Snapshot Date'
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: 2fd1ea88-e4c2-5a6a-bef0-374c3f9a5e19
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Protection Snapshot Date]
+
+	/// Shared English country label.
+	column 'Country Name' = COALESCE(LOOKUPVALUE('Country Selection'[Country], 'Country Selection'[Source Country], 'Backup Coverage Inventory'[Country]), "Unknown")
+		dataType: string
+		lineageTag: b40c132e-0227-545f-b97f-60e010a80166
+		dataCategory: Country
+		summarizeBy: none
+
+	/// Mailbox creation date (UTC); blank when unknown.
+	column 'Mailbox Created Date'
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: 1625944d-4793-51b6-860b-f9d49d0b86d0
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Mailbox Created Date]
+
+	/// Days between mailbox creation and the preparation of the backup evidence.
+	column 'Mailbox Age Days'
+		dataType: int64
+		formatString: #,0
+		lineageTag: 4548a37a-a713-5915-aa01-b06cf848bbff
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Mailbox Age Days]
+
+	/// For unprotected eligible mailboxes: More than 7 days, 7 days or less, or Unknown creation date. None otherwise.
+	column 'Protection Delay'
+		dataType: string
+		lineageTag: 313d0c7d-d184-53a7-a69b-ab5b188a91bb
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Protection Delay]
+
+	partition 'Backup Coverage Inventory' = calculated
+		mode: import
+		source =
+				VAR _hasProtection = NOT ISEMPTY(FILTER('Backup Mailbox Evidence', 'Backup Mailbox Evidence'[Protection State] = "Protected"))
+				// Preparation date of the backup evidence: ages do not move when an old batch is opened later.
+				VAR _asOf = MAXX(FILTER('Backup Mailbox Evidence', 'Backup Mailbox Evidence'[Protection State] = "Protected" && NOT ISBLANK('Backup Mailbox Evidence'[Protection Snapshot Date]) && NOT ISBLANK('Backup Mailbox Evidence'[Protection Evidence Age Days])), 'Backup Mailbox Evidence'[Protection Snapshot Date] + 'Backup Mailbox Evidence'[Protection Evidence Age Days])
+				VAR _online =
+				    SELECTCOLUMNS(
+				        FILTER('Mailbox Exploration Inventory', 'Mailbox Exploration Inventory'[Hosting Location] = "Exchange Online" && 'Mailbox Exploration Inventory'[Mailbox Type] IN {"UserMailbox", "SharedMailbox", "RoomMailbox"}),
+				        "Coverage Key", 'Mailbox Exploration Inventory'[Mailbox Key],
+				        "Display Name", 'Mailbox Exploration Inventory'[Display Name],
+				        "Primary Address", 'Mailbox Exploration Inventory'[Primary SMTP Address],
+				        "Mailbox Type", SWITCH('Mailbox Exploration Inventory'[Mailbox Type], "UserMailbox", "User", "SharedMailbox", "Shared", "Room"),
+				        "Country", COALESCE('Mailbox Exploration Inventory'[Country], "Unknown"),
+				        "Mailbox Size GB", 'Mailbox Exploration Inventory'[Mailbox Size GB],
+				        "_entra", 'Mailbox Exploration Inventory'[Entra Account State],
+				        "_state", LOOKUPVALUE('Backup Mailbox Evidence'[Reconciliation State], 'Backup Mailbox Evidence'[Primary Address], 'Mailbox Exploration Inventory'[Primary SMTP Address], BLANK()),
+				        "_account", LOOKUPVALUE('Backup Mailbox Evidence'[Account State], 'Backup Mailbox Evidence'[Primary Address], 'Mailbox Exploration Inventory'[Primary SMTP Address], BLANK()),
+				        "_snapshot", LOOKUPVALUE('Backup Mailbox Evidence'[Protection Snapshot Date], 'Backup Mailbox Evidence'[Primary Address], 'Mailbox Exploration Inventory'[Primary SMTP Address], BLANK()),
+				        "_created", LOOKUPVALUE('Mailbox Evidence'[Mailbox Created Date], 'Mailbox Evidence'[Primary SMTP Address], 'Mailbox Exploration Inventory'[Primary SMTP Address], 'Mailbox Evidence'[Hosting Location], "Exchange Online", BLANK())
+				    )
+				VAR _orphans =
+				    SELECTCOLUMNS(
+				        FILTER('Backup Mailbox Evidence', ISBLANK(LOOKUPVALUE('Mailbox Exploration Inventory'[Hosting Location], 'Mailbox Exploration Inventory'[Primary SMTP Address], 'Backup Mailbox Evidence'[Primary Address], 'Mailbox Exploration Inventory'[Hosting Location], "Exchange Online", BLANK()))),
+				        "Coverage Key", 'Backup Mailbox Evidence'[Backup Entity Key],
+				        "Display Name", 'Backup Mailbox Evidence'[Display Name],
+				        "Primary Address", 'Backup Mailbox Evidence'[Primary Address],
+				        "Mailbox Type", SWITCH('Backup Mailbox Evidence'[Mailbox Type], "user", "User", "shared", "Shared", "UserMailbox", "User", "SharedMailbox", "Shared", "RoomMailbox", "Room", "Unknown"),
+				        "Country", "Unknown",
+				        "Mailbox Size GB", CONVERT(BLANK(), DOUBLE),
+				        "_entra", BLANK(),
+				        "_state", IF('Backup Mailbox Evidence'[Protection State] = "Protected", "Protected without mailbox", 'Backup Mailbox Evidence'[Reconciliation State]),
+				        "_account", 'Backup Mailbox Evidence'[Account State],
+				        "_snapshot", 'Backup Mailbox Evidence'[Protection Snapshot Date],
+				        "_created", CONVERT(BLANK(), DATETIME)
+				    )
+				VAR _step1 =
+				    ADDCOLUMNS(
+				        UNION(_online, _orphans),
+				        "Account State", SWITCH(TRUE(), [_account] IN {"Enabled", "Disabled"}, [_account], [_entra] IN {"Enabled", "Disabled"}, [_entra], "Unknown"),
+				        "Eligibility", SWITCH(TRUE(), [_state] IN {"Protected without mailbox", "Scope member without mailbox"}, "No Exchange Online mailbox", [Mailbox Type] = "Room", "Not supported", "Eligible"),
+				        "Protection State", SWITCH(TRUE(), [_state] IN {"Expected and protected", "Protected outside expected scope", "Protected without mailbox"}, "Protected", [_state] = "Scope member without mailbox", "Not applicable", [Mailbox Type] = "Room", "Not supported", NOT _hasProtection || [_state] = "Protection inventory unavailable", "Unknown", "Not protected"),
+				        "Policy Group State", SWITCH(TRUE(), [_state] IN {"Expected and protected", "Expected not protected", "Scope member without mailbox", "Protection inventory unavailable"}, "In policy group", "Not in policy group")
+				    )
+				VAR _step2 =
+				    ADDCOLUMNS(
+				        _step1,
+				        "Mailbox Age Days", IF(NOT ISBLANK([_created]) && NOT ISBLANK(_asOf), MAX(0, DATEDIFF([_created], _asOf, DAY))),
+				        "Protection Gap", IF([Eligibility] = "Eligible" && [Protection State] = "Not protected", IF([Policy Group State] = "In policy group", "In policy group, no protection unit", "Not in policy group"), "None"),
+				        "Cleanup Reason", SWITCH(TRUE(),
+				            [_state] = "Protected without mailbox", "Protected, not in Exchange Online inventory",
+				            [_state] = "Scope member without mailbox", "Policy group member without mailbox",
+				            [Mailbox Type] = "Room" && [Policy Group State] = "In policy group", "Room mailbox in policy group (not supported)",
+				            [Protection State] = "Protected" && [Mailbox Type] = "User" && [Account State] = "Disabled", "Disabled user mailbox still protected",
+				            [Protection State] = "Protected" && [Policy Group State] = "Not in policy group", "Protected outside the policy group",
+				            "None")
+				    )
+				VAR _step3 =
+				    ADDCOLUMNS(
+				        _step2,
+				        "Protection Delay", SWITCH(TRUE(), [Protection Gap] = "None", "None", ISBLANK([Mailbox Age Days]), "Unknown creation date", [Mailbox Age Days] > 7, "More than 7 days", "7 days or less")
+				    )
+				RETURN
+				    SELECTCOLUMNS(
+				        _step3,
+				        "Coverage Key", [Coverage Key],
+				        "Display Name", [Display Name],
+				        "Primary Address", [Primary Address],
+				        "Mailbox Type", [Mailbox Type],
+				        "Account State", [Account State],
+				        "Country", [Country],
+				        "Mailbox Size GB", [Mailbox Size GB],
+				        "Eligibility", [Eligibility],
+				        "Protection State", [Protection State],
+				        "Policy Group State", [Policy Group State],
+				        "Protection Gap", [Protection Gap],
+				        "Cleanup Reason", [Cleanup Reason],
+				        "Recommended Action", SWITCH(TRUE(),
+				            [Protection Gap] = "In policy group, no protection unit", "Check the protection unit status in Microsoft 365 Backup.",
+				            [Protection Gap] = "Not in policy group" && [Mailbox Type] = "Shared", "Add the shared mailbox directly to the policy; group membership is not enough.",
+				            [Protection Gap] = "Not in policy group", "Add the mailbox to the backup policy group, then confirm its protection unit.",
+				            [Cleanup Reason] = "Protected, not in Exchange Online inventory", "Confirm whether the mailbox was deleted or moved, then review its protection unit.",
+				            [Cleanup Reason] = "Policy group member without mailbox", "Remove the member from the policy group or confirm its mailbox.",
+				            [Cleanup Reason] = "Room mailbox in policy group (not supported)", "Remove the room from the policy group; Microsoft 365 Backup does not support it.",
+				            [Cleanup Reason] = "Disabled user mailbox still protected", "Confirm retention needs, then remove obsolete mailboxes from the policy.",
+				            [Cleanup Reason] = "Protected outside the policy group", "Confirm intent and align the policy group.",
+				            "No action"),
+				        "Protection Snapshot Date", [_snapshot],
+				        "Mailbox Created Date", [_created],
+				        "Mailbox Age Days", [Mailbox Age Days],
+				        "Protection Delay", [Protection Delay]
+				    )

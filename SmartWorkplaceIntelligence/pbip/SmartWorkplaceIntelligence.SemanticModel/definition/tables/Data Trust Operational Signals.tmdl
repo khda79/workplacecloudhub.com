@@ -3,13 +3,13 @@ table 'Data Trust Operational Signals'
 	lineageTag: d96dfdc2-f474-40fc-82b4-85a23f73bb2e
 
 	/// Affected source, entity, or workload count for the selected data-trust signal.
-	measure 'Data Trust Signal Affected' = VAR _s = SELECTEDVALUE('Data Trust Operational Signals'[Signal Sort]) RETURN SWITCH(_s, 1, [Sources Requiring Refresh], 2, [Blocked Sources], 3, [Schema Issue Sources], 4, [Unexpected Empty Sources], 5, [Entra Devices in Hardware ID Conflicts], 6, [AD-to-Intune Unmatched Devices], 7, [Entra Device Removal Candidates], 8, [Backup Workload Evidence Gaps], 9, [Backup Policy Scope Anomalies], 10, [Identity Conflicts], 11, [Missing Activity Evidence])
+	measure 'Data Trust Signal Affected' = VAR _s = SELECTEDVALUE('Data Trust Operational Signals'[Signal Sort]) RETURN SWITCH(_s, 1, [Sources Requiring Refresh], 2, [Blocked Sources], 3, [Schema Issue Sources], 4, [Unexpected Empty Sources], 5, [Entra Devices in Hardware ID Conflicts], 6, [AD-to-Intune Unmatched Devices], 7, [Entra Device Removal Candidates], 8, [Backup Workload Evidence Gaps], 9, [Backup Coverage Items To Resolve], 10, [Identity Conflicts], 11, [Missing Activity Evidence])
 		formatString: #,0
 		displayFolder: Data Trust | Signals
 		lineageTag: 1fde8941-bea3-480c-bd2d-44d2305f2bec
 
 	/// Relevant covered source or entity population for the selected data-trust signal.
-	measure 'Data Trust Signal Covered' = VAR _s = SELECTEDVALUE('Data Trust Operational Signals'[Signal Sort]) RETURN SWITCH(_s, 1, [Evidence Sources], 2, [Evidence Sources], 3, [Evidence Sources], 4, [Evidence Sources], 5, CALCULATE([Covered Devices], 'Device Operational Signals'[Signal Sort] = 12), 6, [Managed Devices], 7, CALCULATE([Covered Devices], 'Device Operational Signals'[Signal Sort] = 13), 8, 3, 9, [Expected Policy Scope Members], 10, [Eligible AD Identities], 11, [Enabled Workforce Accounts])
+	measure 'Data Trust Signal Covered' = VAR _s = SELECTEDVALUE('Data Trust Operational Signals'[Signal Sort]) RETURN SWITCH(_s, 1, [Evidence Sources], 2, [Evidence Sources], 3, [Evidence Sources], 4, [Evidence Sources], 5, CALCULATE([Covered Devices], 'Device Operational Signals'[Signal Sort] = 12), 6, [Managed Devices], 7, CALCULATE([Covered Devices], 'Device Operational Signals'[Signal Sort] = 13), 8, 3, 9, [Backup Coverage Records], 10, [Eligible AD Identities], 11, [Enabled Workforce Accounts])
 		formatString: #,0
 		displayFolder: Data Trust | Signals
 		lineageTag: 71a7fea3-5fa8-4108-8b21-bb0a33c43768

@@ -548,8 +548,28 @@
                       "Property": "Snapshot Date"
                     }
                   },
-                  "LowerBound": {"DateSpan":{"Expression":{"DateAdd":{"Expression":{"Now":{}},"Amount":-90,"TimeUnit":0}},"TimeUnit":0}},
-                  "UpperBound": {"DateSpan":{"Expression":{"Now":{}},"TimeUnit":0}}
+                  "LowerBound": {
+                    "DateSpan": {
+                      "Expression": {
+                        "DateAdd": {
+                          "Expression": {
+                            "Now": {}
+                          },
+                          "Amount": -90,
+                          "TimeUnit": 0
+                        }
+                      },
+                      "TimeUnit": 0
+                    }
+                  },
+                  "UpperBound": {
+                    "DateSpan": {
+                      "Expression": {
+                        "Now": {}
+                      },
+                      "TimeUnit": 0
+                    }
+                  }
                 }
               }
             }

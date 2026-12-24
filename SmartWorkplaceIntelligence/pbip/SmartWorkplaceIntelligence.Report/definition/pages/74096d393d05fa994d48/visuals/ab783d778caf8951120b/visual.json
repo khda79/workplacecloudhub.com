@@ -19,7 +19,7 @@
               {
                 "textRuns": [
                   {
-                    "value": "Coverage is assessed only for the reconciled expected mailbox policy scope. SharePoint / OneDrive eligibility is unknown. No qualified trend history.",
+                    "value": "Coverage is assessed for Exchange Online user and shared mailboxes; rooms are not supported. SharePoint / OneDrive eligibility is unknown. No qualified trend history.",
                     "textStyle": {
                       "fontFamily": "Segoe UI",
                       "fontSize": "11pt",
@@ -42,7 +42,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Coverage is assessed only for the reconciled expected mailbox policy scope. SharePoint / OneDrive eligibility is unknown. No qualified trend history.'"
+                  "Value": "'Coverage is assessed for Exchange Online user and shared mailboxes; rooms are not supported. SharePoint / OneDrive eligibility is unknown. No qualified trend history.'"
                 }
               }
             }

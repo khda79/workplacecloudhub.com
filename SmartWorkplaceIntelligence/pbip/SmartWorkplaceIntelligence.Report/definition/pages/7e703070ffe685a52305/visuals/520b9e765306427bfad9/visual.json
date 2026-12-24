@@ -10,7 +10,7 @@
     "tabOrder": 2000
   },
   "visualGroup": {
-    "displayName": "Backup workload details",
+    "displayName": "Mailbox inventory",
     "groupMode": "ScaleMode"
   },
   "isHidden": true

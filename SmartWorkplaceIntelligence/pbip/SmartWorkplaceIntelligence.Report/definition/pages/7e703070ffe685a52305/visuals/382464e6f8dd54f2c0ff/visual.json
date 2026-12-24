@@ -10,7 +10,7 @@
     "tabOrder": 1000
   },
   "visualGroup": {
-    "displayName": "Scope reconciliation",
+    "displayName": "Scope cleanup",
     "groupMode": "ScaleMode"
   },
   "isHidden": true

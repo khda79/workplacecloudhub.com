@@ -1,0 +1,76 @@
+/// Microsoft 365 Backup protection units observed per workload, taken from the governed source inventory in Data Trust Evidence.
+table 'Backup Workload Status'
+	lineageTag: e13ba1d5-658a-5796-a0de-a3de664a7345
+
+	/// Workloads with at least one observed protection unit, out of Exchange, SharePoint and OneDrive. Presence of units, not full coverage.
+	measure 'Backup Workloads Protected' =
+			VAR _all = CALCULATE(COUNTROWS('Backup Workload Status'), REMOVEFILTERS('Backup Workload Status'))
+			VAR _ok = CALCULATE(COUNTROWS('Backup Workload Status'), REMOVEFILTERS('Backup Workload Status'), 'Backup Workload Status'[Protected Units] > 0)
+			RETURN IF(_all > 0, COALESCE(_ok, 0) & " / " & _all)
+		formatString: @
+		displayFolder: Backup | Coverage
+		lineageTag: 105dbb34-6da9-51d0-b41b-5f3106c0fe1f
+
+	column Workload
+		dataType: string
+		lineageTag: 1cfce745-2484-5ec5-870e-7bfd40933d64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Workload]
+
+	column 'Protected Units'
+		dataType: int64
+		formatString: #,0
+		lineageTag: eafc72f8-c36f-5a5e-b5aa-163365e0f6c8
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Protected Units]
+
+	column Status
+		dataType: string
+		lineageTag: fa39aed7-01e6-521b-a634-4b7da2ffd883
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Status]
+
+	column 'Snapshot Date'
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: 179958be-90c0-53a3-a9f5-c853c97be701
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Snapshot Date]
+
+	column 'Evidence Age Days'
+		dataType: int64
+		formatString: #,0
+		lineageTag: f5b9e79a-0dc7-547e-8089-d98b531b0fc8
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Evidence Age Days]
+
+	column Freshness
+		dataType: string
+		lineageTag: 6a3d5f67-267f-5720-b0a4-081dad9d3b42
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Freshness]
+
+	partition 'Backup Workload Status' = calculated
+		mode: import
+		source =
+				VAR _rows =
+				    ADDCOLUMNS(
+				        FILTER('Data Trust Evidence', 'Data Trust Evidence'[File Name] IN {"M365_Backup_ProtectedMailboxes.csv", "M365_Backup_ProtectedSharePointSites.csv", "M365_Backup_ProtectedOneDriveAccounts.csv"}),
+				        "_workload", SWITCH('Data Trust Evidence'[File Name], "M365_Backup_ProtectedMailboxes.csv", "Exchange Online", "M365_Backup_ProtectedSharePointSites.csv", "SharePoint", "OneDrive")
+				    )
+				RETURN
+				    SELECTCOLUMNS(
+				        _rows,
+				        "Workload", [_workload],
+				        "Protected Units", 'Data Trust Evidence'[Row Count],
+				        "Status", SWITCH(TRUE(), ISBLANK('Data Trust Evidence'[Row Count]), "Not measured", 'Data Trust Evidence'[Row Count] > 0, "Protection active", "No protection observed"),
+				        "Snapshot Date", 'Data Trust Evidence'[Snapshot Date],
+				        "Evidence Age Days", 'Data Trust Evidence'[Evidence Age Days],
+				        "Freshness", 'Data Trust Evidence'[Freshness State]
+				    )

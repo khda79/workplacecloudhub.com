@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "35772230cbff868b43b5",
   "position": {
-    "x": 1544,
+    "x": 1712,
     "y": 8,
     "z": 35000,
     "height": 80,
-    "width": 160,
+    "width": 176,
     "tabOrder": 5000
   },
   "visual": {
@@ -124,7 +124,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Filter workforce and devices by country.'"
+                  "Value": "'Filter mailboxes by country.'"
                 }
               }
             }

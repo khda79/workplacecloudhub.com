@@ -89,8 +89,10 @@ table 'Mailbox Exploration Inventory'
 	column 'Mailbox Size GB'
 		dataType: double
 		lineageTag: 340f18e0-3a13-43c0-8960-d8b5138f015a
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: Mailbox Size GB
+
+		annotation SummarizationSetBy = Automatic
 
 	column 'Archive State'
 		dataType: string
@@ -101,14 +103,18 @@ table 'Mailbox Exploration Inventory'
 	column 'Archive Size GB'
 		dataType: double
 		lineageTag: 5f6475e5-23cf-4918-880d-19da2bd35a58
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: Archive Size GB
+
+		annotation SummarizationSetBy = Automatic
 
 	column 'Delegation Count'
 		dataType: int64
 		lineageTag: cc170f91-c8ea-46b5-b00c-78bb6308eb96
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: Delegation Count
+
+		annotation SummarizationSetBy = Automatic
 
 	column 'Delegation Types'
 		dataType: string
@@ -161,8 +167,10 @@ table 'Mailbox Exploration Inventory'
 	column 'Total Storage GB'
 		dataType: double
 		lineageTag: f6605410-9717-4401-b04d-44c99f290227
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: Total Storage GB
+
+		annotation SummarizationSetBy = Automatic
 
 	column 'Loaded Batch ID'
 		dataType: string
@@ -365,6 +373,9 @@ table 'Mailbox Exploration Inventory'
 		dataType: string
 		isHidden
 		lineageTag: e83e2b82-71db-4e27-b6ad-c10e5d7076a5
+		summarizeBy: none
+
+		annotation SummarizationSetBy = Automatic
 
 	/// Raw observed AD account type via unique same-batch native identity; Unknown when not qualified.
 	column 'AD Account Type'
@@ -378,6 +389,20 @@ table 'Mailbox Exploration Inventory'
 		dataType: string
 		lineageTag: 32868445-6bbd-4b83-85c9-507b3bc53a52
 		summarizeBy: none
+
+	column 'Mailbox Created Date'
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 8a1e9c53-6075-4ef5-a3c3-19008b7ff8ed
+		summarizeBy: none
+		sourceColumn: Mailbox Created Date
+
+		variation Variation
+			isDefault
+			relationship: a8e024b1-845c-49db-8b6c-5ad1c43fdfe6
+			defaultHierarchy: LocalDateTable_3601ad33-c3f4-424f-9a64-8e8cbfd97382.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
 
 	partition 'Mailbox Exploration Inventory' = m
 		mode: import

@@ -20,14 +20,14 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
                   "Property": "Protection State"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Protection State",
-              "nativeQueryRef": "Protection State",
+              "queryRef": "Backup Coverage Inventory.Protection State",
+              "nativeQueryRef": "Protection state",
               "active": true,
               "displayName": "Protection state"
             }
@@ -40,15 +40,15 @@
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "Backup Evidence Records"
+                  "Property": "Backup Coverage Records"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Backup Evidence Records",
-              "nativeQueryRef": "Expected mailbox records",
-              "displayName": "Expected mailbox records"
+              "queryRef": "Backup Coverage Inventory.Backup Coverage Records",
+              "nativeQueryRef": "Mailboxes",
+              "displayName": "Mailboxes"
             }
           ]
         }
@@ -60,10 +60,10 @@
               "Measure": {
                 "Expression": {
                   "SourceRef": {
-                    "Entity": "Backup Mailbox Evidence"
+                    "Entity": "Backup Coverage Inventory"
                   }
                 },
-                "Property": "Backup Evidence Records"
+                "Property": "Backup Coverage Records"
               }
             },
             "direction": "Descending"
@@ -305,7 +305,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Expected mailboxes: protected vs unprotected'"
+                  "Value": "'Eligible mailboxes: protected vs unprotected'"
                 }
               }
             },
@@ -350,7 +350,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Reconciled expected mailbox policy scope only'"
+                  "Value": "'Exchange Online user and shared mailboxes'"
                 }
               }
             },
@@ -381,7 +381,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Expected mailboxes: protected vs unprotected; Reconciled expected mailbox policy scope only'"
+                  "Value": "'Eligible mailboxes: protected vs unprotected'"
                 }
               }
             }
@@ -510,15 +510,15 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "Filterf4da155f79982145e683fcaf",
+        "name": "a3062a025318d6949258",
         "field": {
           "Column": {
             "Expression": {
               "SourceRef": {
-                "Entity": "Backup Mailbox Evidence"
+                "Entity": "Backup Coverage Inventory"
               }
             },
-            "Property": "Reconciliation State"
+            "Property": "Eligibility"
           }
         },
         "type": "Categorical",
@@ -526,8 +526,8 @@
           "Version": 2,
           "From": [
             {
-              "Name": "s",
-              "Entity": "Backup Mailbox Evidence",
+              "Name": "b",
+              "Entity": "Backup Coverage Inventory",
               "Type": 0
             }
           ],
@@ -540,10 +540,10 @@
                       "Column": {
                         "Expression": {
                           "SourceRef": {
-                            "Source": "s"
+                            "Source": "b"
                           }
                         },
-                        "Property": "Reconciliation State"
+                        "Property": "Eligibility"
                       }
                     }
                   ],
@@ -551,14 +551,7 @@
                     [
                       {
                         "Literal": {
-                          "Value": "'Expected and protected'"
-                        }
-                      }
-                    ],
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Expected not protected'"
+                          "Value": "'Eligible'"
                         }
                       }
                     ]

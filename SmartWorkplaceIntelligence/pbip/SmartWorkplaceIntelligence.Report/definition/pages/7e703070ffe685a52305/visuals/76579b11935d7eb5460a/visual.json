@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "76579b11935d7eb5460a",
   "position": {
-    "x": 1523.2,
+    "x": 1430,
     "y": 248,
     "z": 90047,
     "height": 48,
-    "width": 364.8,
+    "width": 458,
     "tabOrder": 90047
   },
   "visual": {
@@ -45,7 +45,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Backup workload details'"
+                  "Value": "'Mailbox inventory'"
                 }
               }
             },
@@ -95,7 +95,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Backup workload details'"
+                  "Value": "'Mailbox inventory'"
                 }
               }
             },
@@ -148,7 +148,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Backup workload details'"
+                  "Value": "'Mailbox inventory'"
                 }
               }
             },
@@ -201,7 +201,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Backup workload details'"
+                  "Value": "'Mailbox inventory'"
                 }
               }
             },
@@ -254,7 +254,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Backup workload details'"
+                  "Value": "'Mailbox inventory'"
                 }
               }
             },
@@ -544,7 +544,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Backup workload details'"
+                  "Value": "'Mailbox inventory'"
                 }
               }
             }

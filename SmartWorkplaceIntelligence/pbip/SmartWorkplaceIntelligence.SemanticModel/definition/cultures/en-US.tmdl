@@ -6565,16 +6565,6 @@ cultureInfo en-US
 			            "State": "Generated",
 			            "Weight": 0.873
 			          }
-			        },
-			        {
-			          "Expected mailbox coverage (%)": {
-			            "State": "Suggested",
-			            "Source": {
-			              "Type": "External",
-			              "Agent": "PowerBI.VisualColumnRename"
-			            },
-			            "Weight": 0.9
-			          }
 			        }
 			      ],
 			      "Units": [
@@ -6594,16 +6584,6 @@ cultureInfo en-US
 			        {
 			          "expected mailboxes not protected": {
 			            "State": "Generated"
-			          }
-			        },
-			        {
-			          "Expected mailboxes unprotected": {
-			            "State": "Suggested",
-			            "Source": {
-			              "Type": "External",
-			              "Agent": "PowerBI.VisualColumnRename"
-			            },
-			            "Weight": 0.9
 			          }
 			        }
 			      ]
@@ -10058,16 +10038,6 @@ cultureInfo en-US
 			          "reconciliation state": {
 			            "State": "Generated"
 			          }
-			        },
-			        {
-			          "Scope anomaly": {
-			            "State": "Suggested",
-			            "Source": {
-			              "Type": "External",
-			              "Agent": "PowerBI.VisualColumnRename"
-			            },
-			            "Weight": 0.9
-			          }
 			        }
 			      ]
 			    },
@@ -10095,26 +10065,6 @@ cultureInfo en-US
 			          "evidence records": {
 			            "State": "Generated",
 			            "Weight": 0.97
-			          }
-			        },
-			        {
-			          "Reconciliation records": {
-			            "State": "Suggested",
-			            "Source": {
-			              "Type": "External",
-			              "Agent": "PowerBI.VisualColumnRename"
-			            },
-			            "Weight": 0.9
-			          }
-			        },
-			        {
-			          "Expected mailbox records": {
-			            "State": "Suggested",
-			            "Source": {
-			              "Type": "External",
-			              "Agent": "PowerBI.VisualColumnRename"
-			            },
-			            "Weight": 0.9
 			          }
 			        }
 			      ]
@@ -10191,16 +10141,6 @@ cultureInfo en-US
 			        {
 			          "protected outside expected scope": {
 			            "State": "Generated"
-			          }
-			        },
-			        {
-			          "Protected outside scope": {
-			            "State": "Suggested",
-			            "Source": {
-			              "Type": "External",
-			              "Agent": "PowerBI.VisualColumnRename"
-			            },
-			            "Weight": 0.9
 			          }
 			        }
 			      ]
@@ -26233,16 +26173,6 @@ cultureInfo en-US
 			        {
 			          "KPI alert details expected mailboxes not protected": {
 			            "State": "Generated"
-			          }
-			        },
-			        {
-			          "Expected Mailboxes Not Protected · thresholds": {
-			            "State": "Suggested",
-			            "Source": {
-			              "Type": "External",
-			              "Agent": "PowerBI.VisualColumnRename"
-			            },
-			            "Weight": 0.9
 			          }
 			        }
 			      ]
@@ -141689,6 +141619,789 @@ cultureInfo en-US
 			      "Terms": [
 			        {
 			          "Permissions": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "windows_migration_evidence.migration_hardware_incompatible__active_30d": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Windows Migration Evidence",
+			          "ConceptualProperty": "Migration Hardware incompatible · active <30D"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Hardware incompatible": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "windows_migration_evidence.migration_eligibility_unknown__active_30d": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Windows Migration Evidence",
+			          "ConceptualProperty": "Migration Eligibility unknown · active <30D"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Eligibility unknown": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "windows_migration_evidence.migration_eligibility_conflicting__active_30d": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Windows Migration Evidence",
+			          "ConceptualProperty": "Migration Eligibility conflicting · active <30D"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Eligibility conflicting": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.cleanup_reason": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Cleanup Reason"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Cleanup reason": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Reason": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.backup_coverage_records": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Backup Coverage Records"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Mailboxes": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.eligible_mailboxes_not_protected": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Eligible Mailboxes Not Protected"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Eligible mailboxes unprotected": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Not protected": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Eligible mailboxes not protected": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.kpi_alert_details_eligible_mailboxes_not_protected": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "KPI Alert Details Eligible Mailboxes Not Protected"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Eligible Mailboxes Not Protected · thresholds": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.eligible_mailboxes": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Eligible Mailboxes"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Eligible mailboxes": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Eligible": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.eligible_mailboxes_protected": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Eligible Mailboxes Protected"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Protected eligible mailboxes": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Protected": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.protected_mailboxes_not_in_inventory": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Protected Mailboxes Not In Inventory"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Protected, not in Exchange Online": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.eligible_mailboxes_protected_": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Eligible Mailboxes Protected (%)"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Eligible mailbox coverage (%)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Protected (%)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Eligible mailboxes protected (%)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.protection_state": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Protection State"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Protection state": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Protection": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.disabled_user_mailboxes_protected": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Disabled User Mailboxes Protected"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Disabled user mailboxes still protected": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.backup_scope_cleanup_records": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Backup Scope Cleanup Records"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Mailboxes": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.country_name": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Country Name"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Country": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.display_name": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Display Name"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Mailbox": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.primary_address": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Primary Address"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Primary address": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.mailbox_type": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Mailbox Type"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Type": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Mailbox type": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.account_state": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Account State"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Account": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.policy_group_state": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Policy Group State"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Policy group": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.mailbox_size_gb": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Mailbox Size GB"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Size (GB)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.protection_snapshot_date": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Protection Snapshot Date"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Evidence date": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.recommended_action": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Recommended Action"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Recommended action": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.protection_gap": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Protection Gap"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Reason": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.backup_protection_evidence_age_days": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Backup Protection Evidence Age (days)"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Protection evidence age (days)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_workload_status.protected_units": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Workload Status",
+			          "ConceptualProperty": "Protected Units"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Protected units": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_workload_status.snapshot_date": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Workload Status",
+			          "ConceptualProperty": "Snapshot Date"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Evidence date": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_workload_status.evidence_age_days": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Workload Status",
+			          "ConceptualProperty": "Evidence Age Days"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Age (days)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_workload_status.backup_workloads_protected": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Workload Status",
+			          "ConceptualProperty": "Backup Workloads Protected"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Workloads with active protection": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.mailbox_created_date": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Mailbox Created Date"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Created": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.mailbox_age_days": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Mailbox Age Days"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Age (days)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.protection_delay": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Protection Delay"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Delay": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "backup_coverage_inventory.eligible_mailboxes_overdue_for_protection": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Backup Coverage Inventory",
+			          "ConceptualProperty": "Eligible Mailboxes Overdue For Protection"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Not protected > 7 days": {
 			            "State": "Suggested",
 			            "Source": {
 			              "Type": "External",

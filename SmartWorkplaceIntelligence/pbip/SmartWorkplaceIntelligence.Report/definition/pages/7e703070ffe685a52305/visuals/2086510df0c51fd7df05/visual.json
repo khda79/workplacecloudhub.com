@@ -10,7 +10,7 @@
     "tabOrder": 0
   },
   "visualGroup": {
-    "displayName": "Unprotected mailboxes",
+    "displayName": "Mailboxes to protect",
     "groupMode": "ScaleMode"
   },
   "isHidden": true

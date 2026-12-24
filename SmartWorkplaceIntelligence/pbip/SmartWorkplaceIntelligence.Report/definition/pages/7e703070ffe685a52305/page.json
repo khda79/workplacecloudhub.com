@@ -13,10 +13,10 @@
           "Column": {
             "Expression": {
               "SourceRef": {
-                "Entity": "Backup Mailbox Evidence"
+                "Entity": "Backup Coverage Inventory"
               }
             },
-            "Property": "Backup Entity Key"
+            "Property": "Coverage Key"
           }
         },
         "type": "Categorical",
@@ -35,10 +35,10 @@
           "Column": {
             "Expression": {
               "SourceRef": {
-                "Entity": "Backup Mailbox Evidence"
+                "Entity": "Backup Coverage Inventory"
               }
             },
-            "Property": "Backup Entity Key"
+            "Property": "Coverage Key"
           }
         }
       }

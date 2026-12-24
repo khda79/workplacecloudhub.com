@@ -20,60 +20,60 @@
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "Expected Mailboxes"
+                  "Property": "Eligible Mailboxes"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Expected Mailboxes",
-              "nativeQueryRef": "Expected mailboxes",
-              "displayName": "Expected mailboxes"
+              "queryRef": "Backup Coverage Inventory.Eligible Mailboxes",
+              "nativeQueryRef": "Eligible mailboxes",
+              "displayName": "Eligible mailboxes"
             },
             {
               "field": {
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "Protected Expected Mailboxes"
+                  "Property": "Eligible Mailboxes Protected"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Protected Expected Mailboxes",
-              "nativeQueryRef": "Protected expected mailboxes",
-              "displayName": "Protected expected mailboxes"
+              "queryRef": "Backup Coverage Inventory.Eligible Mailboxes Protected",
+              "nativeQueryRef": "Protected eligible mailboxes",
+              "displayName": "Protected eligible mailboxes"
             },
             {
               "field": {
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "Protected Outside Expected Scope"
+                  "Property": "Protected Mailboxes Not In Inventory"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Protected Outside Expected Scope",
-              "nativeQueryRef": "Protected outside scope",
-              "displayName": "Protected outside scope"
+              "queryRef": "Backup Coverage Inventory.Protected Mailboxes Not In Inventory",
+              "nativeQueryRef": "Protected, not in Exchange Online",
+              "displayName": "Protected, not in Exchange Online"
             },
             {
               "field": {
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Backup Mailbox Evidence"
+                      "Entity": "Backup Coverage Inventory"
                     }
                   },
-                  "Property": "Expected Mailboxes Protected (%)"
+                  "Property": "Eligible Mailboxes Protected (%)"
                 }
               },
-              "queryRef": "Backup Mailbox Evidence.Expected Mailboxes Protected (%)",
-              "nativeQueryRef": "Expected mailbox coverage (%)",
-              "displayName": "Expected mailbox coverage (%)"
+              "queryRef": "Backup Coverage Inventory.Eligible Mailboxes Protected (%)",
+              "nativeQueryRef": "Eligible mailbox coverage (%)",
+              "displayName": "Eligible mailbox coverage (%)"
             },
             {
               "field": {
@@ -555,7 +555,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Coverage is assessed only for the reconciled expected mailbox policy scope. SharePoint / OneDrive eligibility is unknown. No qualified trend history.'"
+                  "Value": "'Coverage of Exchange Online user and shared mailboxes. Rooms are not supported by Microsoft 365 Backup. No qualified trend history.'"
                 }
               }
             }

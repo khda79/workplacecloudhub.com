@@ -12,6 +12,5 @@
   "visualGroup": {
     "displayName": "AD domains",
     "groupMode": "ScaleMode"
-  },
-  "isHidden": true
+  }
 }

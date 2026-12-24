@@ -6,7 +6,7 @@
     "y": 248,
     "z": 90040,
     "height": 48,
-    "width": 364.8,
+    "width": 458,
     "tabOrder": 90040
   },
   "visual": {
@@ -45,7 +45,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Protection inventory'"
+                  "Value": "'Coverage'"
                 }
               }
             },
@@ -95,7 +95,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Protection inventory'"
+                  "Value": "'Coverage'"
                 }
               }
             },
@@ -148,7 +148,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Protection inventory'"
+                  "Value": "'Coverage'"
                 }
               }
             },
@@ -201,7 +201,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Protection inventory'"
+                  "Value": "'Coverage'"
                 }
               }
             },
@@ -254,7 +254,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Protection inventory'"
+                  "Value": "'Coverage'"
                 }
               }
             },
@@ -544,7 +544,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Protection inventory'"
+                  "Value": "'Coverage'"
                 }
               }
             }
