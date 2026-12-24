@@ -14,6 +14,7 @@ Use these local launchers for website screenshots and presentations. Every demo 
 | Exchange User Notifications | `Exchange/ExchangeUserNotifications/Start-SmartM365-ExchangeUserNotifications-Demo.cmd` | All three campaigns and every shipped language template; summary email preview |
 | Intune Remediation | `Intune/Remediation/Start-SmartM365-IntuneRemediation-Demo.cmd` | Local/cloud packages, script editors, simulated lifecycle and execution CSV |
 | Intune Packager | `Intune/IntunePackager/Start-SmartM365-IntunePackager-Demo.cmd` | Package definition form, MSI/PSADT detection, dry-run payloads and simulated publication |
+| Intune Backup & Recovery | `Intune/IntuneBackupRecovery/Start-SmartM365-IntuneBackupRecovery-Demo.cmd` | Two simulated tenants: encrypted backup, explorer, comparison, cross-tenant restore plan, restore and rollback |
 | SharePoint Migration | `SharePointMigration/Start-SmartM365-SharePointMigration-Demo.cmd` | All eight panels, batch view, new migration wizard, farm window and eight HTML views |
 
 Six report-producing applications are covered: Orchestrator, Endpoint Diagnostics Analyzer, the two LOT launchers, Exchange Migration Readiness and SharePoint Migration. Notifications also exports its email templates as HTML previews.

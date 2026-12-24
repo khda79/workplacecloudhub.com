@@ -95,6 +95,13 @@ SmartFinOps/**
 !/SmartM365/Intune/Remediation/GUI/WorkplaceCloudHub-lockup-WPF.png
 !/SmartM365/Intune/IntunePackager/WorkplaceCloudHub.ico
 !/SmartM365/Intune/IntunePackager/WorkplaceCloudHub-lockup-WPF.png
+!/SmartM365/Intune/IntuneBackupRecovery/Catalog/SmartM365.IntuneBackupRecovery.Catalog.json
+!/SmartM365/Intune/IntuneBackupRecovery/Tests/Fixtures/FakeTenant.json
+!/SmartM365/Intune/IntuneBackupRecovery/Tools/TestPrerequisites/SmartM365.IntuneBackupRecovery.TestPrerequisites.json
+!/SmartM365/Intune/IntuneBackupRecovery/WorkplaceCloudHub.ico
+!/SmartM365/Intune/IntuneBackupRecovery/WorkplaceCloudHub-lockup-WPF.png
+# Local working documents of Intune Backup & Recovery: never committed (after the *.md and *.ps1 exceptions above).
+/SmartM365/Intune/IntuneBackupRecovery/Internal/
 !/SmartM365/Exchange/ExchangeUserNotifications/WorkplaceCloudHub.ico
 !/SmartM365/Exchange/ExchangeUserNotifications/WorkplaceCloudHub-lockup-WPF.png
 !/SmartM365/SharePointMigration/WorkplaceCloudHub.ico

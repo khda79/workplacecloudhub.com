@@ -1,0 +1,288 @@
+#Requires -Version 7.5
+<#
+.SYNOPSIS
+    Regenerates the local DemoAssets of Smart Intune Backup & Recovery from the offline demo.
+
+.DESCRIPTION
+    Runs the GUI demonstration scenario (-Demo -SmokeTest -CaptureFolder): two simulated tenants
+    built from fictional data, no Graph request, nothing written outside temporary folders.
+    The window is rendered after each main step (encrypted backup, explorer, comparison,
+    restore plan, restore result, rollback) and the demonstration reports are copied.
+
+    Output: DemoAssets\<date>\ with GUI\, Reports\, Website\ (captures renamed for the site),
+    index.html, SHA256SUMS.txt and manifest.json.txt (capture date, tool version, source hashes,
+    asset hashes). DemoAssets\index.html and manifest.json.txt point to the newest set; older
+    sets are kept. DemoAssets is ignored by Git: never stage it or publish it in a release.
+
+    The temporary demonstration folder is created under the public documents folder so the
+    captured paths show no user or computer name.
+
+.VERSION
+    0.3.0
+
+.NOTES
+    Author: https://github.com/khda79/workplacecloudhub.com
+
+.EXAMPLE
+    pwsh -NoProfile -File .\Release\SmartM365-IntuneBackupRecovery-New-DemoAssets.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$CaptureDate = (Get-Date -Format 'yyyy-MM-dd'),
+    [switch]$Force
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$packageRoot = Split-Path -Parent $PSScriptRoot
+$guiPath = Join-Path $packageRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'
+$assetRoot = Join-Path $packageRoot 'DemoAssets'
+$setRoot = Join-Path $assetRoot $CaptureDate
+if ((Test-Path -LiteralPath $setRoot) -and -not $Force) { throw "DemoAssets set already exists (use -Force to replace): $setRoot" }
+if (Test-Path -LiteralPath $setRoot) { Remove-Item -LiteralPath $setRoot -Recurse -Force }
+$guiFolder = Join-Path $setRoot 'GUI'
+[void][IO.Directory]::CreateDirectory($guiFolder)
+
+$neutralTemp = Join-Path ([Environment]::GetFolderPath('CommonDocuments')) 'SmartM365-Demo'
+[void][IO.Directory]::CreateDirectory($neutralTemp)
+$previousTemp = $env:TEMP
+$previousTmp = $env:TMP
+try {
+    $env:TEMP = $neutralTemp
+    $env:TMP = $neutralTemp
+    $pwsh = (Get-Process -Id $PID).Path
+    & $pwsh -NoProfile -STA -ExecutionPolicy Bypass -File $guiPath -Demo -SmokeTest -CaptureFolder $guiFolder | Out-Null
+    $exitCode = $LASTEXITCODE
+}
+finally {
+    $env:TEMP = $previousTemp
+    $env:TMP = $previousTmp
+    if ((Test-Path -LiteralPath $neutralTemp) -and -not @(Get-ChildItem -LiteralPath $neutralTemp -Force).Count) { Remove-Item -LiteralPath $neutralTemp -Force }
+}
+if ($exitCode -ne 0) { throw "The demonstration scenario failed (exit code $exitCode). See the GUI log." }
+
+$reportSource = Join-Path $guiFolder 'Reports'
+if (Test-Path -LiteralPath $reportSource) { Move-Item -LiteralPath $reportSource -Destination (Join-Path $setRoot 'Reports') }
+
+$website = [ordered]@{
+    '01-backup-encrypted.png'  = 'smart-intune-backup-recovery-demo.png'
+    '02-backup-explorer.png'   = 'smart-intune-backup-recovery-demo-explorer.png'
+    '04-restore-plan.png'      = 'smart-intune-backup-recovery-demo-restore-plan.png'
+    '05-restore-result.png'    = 'smart-intune-backup-recovery-demo-restore-result.png'
+    '06-runs-rollback.png'     = 'smart-intune-backup-recovery-demo-rollback.png'
+}
+$websiteFolder = Join-Path $setRoot 'Website'
+[void][IO.Directory]::CreateDirectory($websiteFolder)
+foreach ($name in $website.Keys) {
+    $source = Join-Path $guiFolder $name
+    if (-not (Test-Path -LiteralPath $source)) { throw "Capture missing: $name" }
+    Copy-Item -LiteralPath $source -Destination (Join-Path $websiteFolder $website[$name])
+}
+
+# The captures must not show a user profile path or this computer's name.
+$forbidden = @($env:USERNAME, $env:COMPUTERNAME) | Where-Object { $_ }
+foreach ($report in @(Get-ChildItem -LiteralPath $setRoot -Recurse -Filter '*.html' -File)) {
+    $text = [IO.File]::ReadAllText($report.FullName)
+    foreach ($word in $forbidden) { if ($text.IndexOf($word, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "Report $($report.Name) contains a local name." } }
+}
+
+$files = @(Get-ChildItem -LiteralPath $setRoot -Recurse -File | Sort-Object FullName)
+$hashes = foreach ($file in $files) {
+    [ordered]@{ path = $file.FullName.Substring($setRoot.Length + 1).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(); bytes = $file.Length }
+}
+$sourceFiles = @($guiPath, (Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1'), (Join-Path $packageRoot 'Tests\Fixtures\FakeTenant.json'))
+Import-Module (Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+$tool = Get-IbrToolInfo
+$manifest = [ordered]@{
+    product        = 'Smart Intune Backup & Recovery'
+    tool_version   = $tool.ToolVersion
+    capture_date   = $CaptureDate
+    captured_utc   = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+    capture_method = 'WPF render tree of the GUI demonstration scenario (-Demo -SmokeTest -CaptureFolder): simulated tenants Contoso (demo) and Fabrikam (demo) built from the anonymized fixture; no Graph request.'
+    sources        = @(foreach ($source in $sourceFiles) { [ordered]@{ path = $source.Substring($packageRoot.Length + 1).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() } })
+    files          = @($hashes)
+}
+$json = $manifest | ConvertTo-Json -Depth 5
+[IO.File]::WriteAllText((Join-Path $setRoot 'manifest.json.txt'), $json, [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $setRoot 'SHA256SUMS.txt'), ((@($hashes | ForEach-Object { '{0}  {1}' -f $_.sha256, $_.path }) -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+
+$title = 'Smart Intune Backup &amp; Recovery DEMO'
+$tiles = foreach ($file in @(Get-ChildItem -LiteralPath $guiFolder -Filter '*.png' | Sort-Object Name)) {
+    '<figure><img src="GUI/{0}" alt="{0}"><figcaption>{0}</figcaption></figure>' -f $file.Name
+}
+$reportLinks = foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $setRoot 'Reports') -Filter '*.html' -ErrorAction SilentlyContinue | Sort-Object Name)) {
+    '<li><a href="Reports/{0}">{0}</a></li>' -f $file.Name
+}
+$style = '<style>body{font:16px Segoe UI;background:#f5f8fb;color:#0f2a44;margin:24px}figure{margin:0 0 28px}img{max-width:100%;border:1px solid #c8d6e5}</style>'
+$page = '<!doctype html><meta charset="utf-8"><title>{0}</title>{1}<h1>{0} {2}</h1><p>DEMO mode with fictional sample data. No tenant was connected. Captured {3}.</p>{4}<h2>Reports</h2><ul>{5}</ul>' -f $title, $style, $tool.ToolVersion, $CaptureDate, ($tiles -join ''), ($reportLinks -join '')
+[IO.File]::WriteAllText((Join-Path $setRoot 'index.html'), $page, [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $assetRoot 'index.html'), ('<!doctype html><meta charset="utf-8"><title>{0}</title><p><a href="{1}/index.html">Current set: {1}</a></p>' -f $title, $CaptureDate), [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $assetRoot 'manifest.json.txt'), $json, [Text.UTF8Encoding]::new($false))
+Write-Output ('DemoAssets {0}: {1} file(s) in {2}' -f $CaptureDate, $files.Count, $setRoot)
+
+# SIG # Begin signature block
+# MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
+# BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDWozVuM9O84Kd9
+# X1VGo6k7Oralja9K+M7ouFonBO/TAaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
+# b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
+# ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
+# VQQDDBV3b3JrcGxhY2VjbG91ZGh1Yi5jb20xLDAqBgkqhkiG9w0BCQEWHWNvbnRh
+# Y3RAd29ya3BsYWNlY2xvdWRodWIuY29tMIIBojANBgkqhkiG9w0BAQEFAAOCAY8A
+# MIIBigKCAYEAse6XztERSyHn9DVqj8Rdv0qjc5owqvgAIGaYxBmfiQuoM48Fo4Xt
+# 1ovi9brLUtf55G4XgthNPCoanxfCRRg30IVRxaDfdPXJzYmgsM5tXlsuNU49lE7E
+# PJk3+jEOgSCt8NKzmVPKpNRG0NmK0a8wm12cceYZOZlSYE0+ZtT6wy5PQQjMUqIx
+# XnGjt4H0nfgZZa7D4FyARKOVg/Xr9sUq5jIn3zszvg4jjeb4b0DKJtfbHukhWc2Y
+# oVFgswxVBXCWIaBnfF/cjqMfK/CaToT2trVb4hG4qcQ31s1nR4keoRaOw/vyd6ap
+# rEtCsT22N/Jx0dz7fIo1tVyvIaVcHdN9LW3chn0en0OKZ6Ke1OH9wf2prl4KA6Ww
+# VzrAZrOlXTAItdK7D9kKO/HeJd4PZvO53oy1LdmMGLSz3OLB9e5q7yo8rfqi5Ka9
+# KzM2CrSzz1yphn/H90wz7Q2pm4FIlWdcj86A/0kmhYg+5Wqqbg1drrPXu4nEBwWN
+# /dzoGtKZKHTdAgMBAAGjgZYwgZMwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoG
+# CCsGAQUFBwMDMD8GA1UdEQQ4MDaBHWNvbnRhY3RAd29ya3BsYWNlY2xvdWRodWIu
+# Y29tghV3b3JrcGxhY2VjbG91ZGh1Yi5jb20wDAYDVR0TAQH/BAIwADAdBgNVHQ4E
+# FgQUXIOOADQM78XfPAncirgCECedg9gwDQYJKoZIhvcNAQELBQADggGBADhZUB2R
+# 5J/Jw030xodhEWeCQ0vnJRaiEsjOxuArQREKH3lCrQ3UsUVl292d6LnQUSTH/jF7
+# rovEZ+JN2GQ/LCrXRaCuwCEGZKzlSEbtYWhfwDyj6GpIPq8Y4SeXyjdq4/rrI1bm
+# iTK4Sq7EoBlGJuX6l2nfvx1tTioSr11FoDfllJR7EYawRj9hBFJ0gG0b2SuYZMgW
+# gaDKefcnJDmOwcRNAZUII0ss8EeyANukWSkNN5ILZ+iKDpQgZxgDLPTiRguCyx45
+# PI5wrVTjV/pR7IrtSIfq8UladlrSZJyyDn3NV2ATvIZ6wNxbTmPFcE0uMg/EYzwd
+# Tek+CgXL3TxUKeldJM4YDWPimNBRhOPXzBDiOQIj6WNswt/KM1oDLnA00CNtciPN
+# dn+dXlneMvTEUah9wyt8o8tkLpoBw+KN+Bq/K0O1qPtS7umi70l45pPiej+mwbwq
+# ztcaoVD7a8ggHP1Vdp/rnafM4GtyCAE6b7U9Yzgvp1/a1kh7XffmqVhRRjCCBY0w
+# ggR1oAMCAQICEA6bGI750C3n79tQ4ghAGFowDQYJKoZIhvcNAQEMBQAwZTELMAkG
+# A1UEBhMCVVMxFTATBgNVBAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRp
+# Z2ljZXJ0LmNvbTEkMCIGA1UEAxMbRGlnaUNlcnQgQXNzdXJlZCBJRCBSb290IENB
+# MB4XDTIyMDgwMTAwMDAwMFoXDTMxMTEwOTIzNTk1OVowYjELMAkGA1UEBhMCVVMx
+# FTATBgNVBAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRpZ2ljZXJ0LmNv
+# bTEhMB8GA1UEAxMYRGlnaUNlcnQgVHJ1c3RlZCBSb290IEc0MIICIjANBgkqhkiG
+# 9w0BAQEFAAOCAg8AMIICCgKCAgEAv+aQc2jeu+RdSjwwIjBpM+zCpyUuySE98orY
+# WcLhKac9WKt2ms2uexuEDcQwH/MbpDgW61bGl20dq7J58soR0uRf1gU8Ug9SH8ae
+# FaV+vp+pVxZZVXKvaJNwwrK6dZlqczKU0RBEEC7fgvMHhOZ0O21x4i0MG+4g1ckg
+# HWMpLc7sXk7Ik/ghYZs06wXGXuxbGrzryc/NrDRAX7F6Zu53yEioZldXn1RYjgwr
+# t0+nMNlW7sp7XeOtyU9e5TXnMcvak17cjo+A2raRmECQecN4x7axxLVqGDgDEI3Y
+# 1DekLgV9iPWCPhCRcKtVgkEy19sEcypukQF8IUzUvK4bA3VdeGbZOjFEmjNAvwjX
+# WkmkwuapoGfdpCe8oU85tRFYF/ckXEaPZPfBaYh2mHY9WV1CdoeJl2l6SPDgohIb
+# Zpp0yt5LHucOY67m1O+SkjqePdwA5EUlibaaRBkrfsCUtNJhbesz2cXfSwQAzH0c
+# lcOP9yGyshG3u3/y1YxwLEFgqrFjGESVGnZifvaAsPvoZKYz0YkH4b235kOkGLim
+# dwHhD5QMIR2yVCkliWzlDlJRR3S+Jqy2QXXeeqxfjT/JvNNBERJb5RBQ6zHFynIW
+# IgnffEx1P2PsIV/EIFFrb7GrhotPwtZFX50g/KEexcCPorF+CiaZ9eRpL5gdLfXZ
+# qbId5RsCAwEAAaOCATowggE2MA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFOzX
+# 44LScV1kTN8uZz/nupiuHA9PMB8GA1UdIwQYMBaAFEXroq/0ksuCMS1Ri6enIZ3z
+# bcgPMA4GA1UdDwEB/wQEAwIBhjB5BggrBgEFBQcBAQRtMGswJAYIKwYBBQUHMAGG
+# GGh0dHA6Ly9vY3NwLmRpZ2ljZXJ0LmNvbTBDBggrBgEFBQcwAoY3aHR0cDovL2Nh
+# Y2VydHMuZGlnaWNlcnQuY29tL0RpZ2lDZXJ0QXNzdXJlZElEUm9vdENBLmNydDBF
+# BgNVHR8EPjA8MDqgOKA2hjRodHRwOi8vY3JsMy5kaWdpY2VydC5jb20vRGlnaUNl
+# cnRBc3N1cmVkSURSb290Q0EuY3JsMBEGA1UdIAQKMAgwBgYEVR0gADANBgkqhkiG
+# 9w0BAQwFAAOCAQEAcKC/Q1xV5zhfoKN0Gz22Ftf3v1cHvZqsoYcs7IVeqRq7IviH
+# GmlUIu2kiHdtvRoU9BNKei8ttzjv9P+Aufih9/Jy3iS8UgPITtAq3votVs/59Pes
+# MHqai7Je1M/RQ0SbQyHrlnKhSLSZy51PpwYDE3cnRNTnf+hZqPC/Lwum6fI0POz3
+# A8eHqNJMQBk1RmppVLC4oVaO7KTVPeix3P0c2PR3WlxUjG/voVA9/HYJaISfb8rb
+# II01YBwCA8sgsKxYoA5AY8WYIsGyWfVVa88nq2x2zm8jLfR+cWojayL/ErhULSd+
+# 2DrZ8LaHlv1b0VysGMNNn3O3AamfV6peKOK5lDCCBrQwggScoAMCAQICEA3HrFcF
+# /yGZLkBDIgw6SYYwDQYJKoZIhvcNAQELBQAwYjELMAkGA1UEBhMCVVMxFTATBgNV
+# BAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRpZ2ljZXJ0LmNvbTEhMB8G
+# A1UEAxMYRGlnaUNlcnQgVHJ1c3RlZCBSb290IEc0MB4XDTI1MDUwNzAwMDAwMFoX
+# DTM4MDExNDIzNTk1OVowaTELMAkGA1UEBhMCVVMxFzAVBgNVBAoTDkRpZ2lDZXJ0
+# LCBJbmMuMUEwPwYDVQQDEzhEaWdpQ2VydCBUcnVzdGVkIEc0IFRpbWVTdGFtcGlu
+# ZyBSU0E0MDk2IFNIQTI1NiAyMDI1IENBMTCCAiIwDQYJKoZIhvcNAQEBBQADggIP
+# ADCCAgoCggIBALR4MdMKmEFyvjxGwBysddujRmh0tFEXnU2tjQ2UtZmWgyxU7UNq
+# EY81FzJsQqr5G7A6c+Gh/qm8Xi4aPCOo2N8S9SLrC6Kbltqn7SWCWgzbNfiR+2fk
+# HUiljNOqnIVD/gG3SYDEAd4dg2dDGpeZGKe+42DFUF0mR/vtLa4+gKPsYfwEu7EE
+# bkC9+0F2w4QJLVSTEG8yAR2CQWIM1iI5PHg62IVwxKSpO0XaF9DPfNBKS7Zazch8
+# NF5vp7eaZ2CVNxpqumzTCNSOxm+SAWSuIr21Qomb+zzQWKhxKTVVgtmUPAW35xUU
+# FREmDrMxSNlr/NsJyUXzdtFUUt4aS4CEeIY8y9IaaGBpPNXKFifinT7zL2gdFpBP
+# 9qh8SdLnEut/GcalNeJQ55IuwnKCgs+nrpuQNfVmUB5KlCX3ZA4x5HHKS+rqBvKW
+# xdCyQEEGcbLe1b8Aw4wJkhU1JrPsFfxW1gaou30yZ46t4Y9F20HHfIY4/6vHespY
+# MQmUiote8ladjS/nJ0+k6MvqzfpzPDOy5y6gqztiT96Fv/9bH7mQyogxG9QEPHrP
+# V6/7umw052AkyiLA6tQbZl1KhBtTasySkuJDpsZGKdlsjg4u70EwgWbVRSX1Wd4+
+# zoFpp4Ra+MlKM2baoD6x0VR4RjSpWM8o5a6D8bpfm4CLKczsG7ZrIGNTAgMBAAGj
+# ggFdMIIBWTASBgNVHRMBAf8ECDAGAQH/AgEAMB0GA1UdDgQWBBTvb1NK6eQGfHrK
+# 4pBW9i/USezLTjAfBgNVHSMEGDAWgBTs1+OC0nFdZEzfLmc/57qYrhwPTzAOBgNV
+# HQ8BAf8EBAMCAYYwEwYDVR0lBAwwCgYIKwYBBQUHAwgwdwYIKwYBBQUHAQEEazBp
+# MCQGCCsGAQUFBzABhhhodHRwOi8vb2NzcC5kaWdpY2VydC5jb20wQQYIKwYBBQUH
+# MAKGNWh0dHA6Ly9jYWNlcnRzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydFRydXN0ZWRS
+# b290RzQuY3J0MEMGA1UdHwQ8MDowOKA2oDSGMmh0dHA6Ly9jcmwzLmRpZ2ljZXJ0
+# LmNvbS9EaWdpQ2VydFRydXN0ZWRSb290RzQuY3JsMCAGA1UdIAQZMBcwCAYGZ4EM
+# AQQCMAsGCWCGSAGG/WwHATANBgkqhkiG9w0BAQsFAAOCAgEAF877FoAc/gc9EXZx
+# ML2+C8i1NKZ/zdCHxYgaMH9Pw5tcBnPw6O6FTGNpoV2V4wzSUGvI9NAzaoQk97fr
+# PBtIj+ZLzdp+yXdhOP4hCFATuNT+ReOPK0mCefSG+tXqGpYZ3essBS3q8nL2UwM+
+# NMvEuBd/2vmdYxDCvwzJv2sRUoKEfJ+nN57mQfQXwcAEGCvRR2qKtntujB71WPYA
+# gwPyWLKu6RnaID/B0ba2H3LUiwDRAXx1Neq9ydOal95CHfmTnM4I+ZI2rVQfjXQA
+# 1WSjjf4J2a7jLzWGNqNX+DF0SQzHU0pTi4dBwp9nEC8EAqoxW6q17r0z0noDjs6+
+# BFo+z7bKSBwZXTRNivYuve3L2oiKNqetRHdqfMTCW/NmKLJ9M+MtucVGyOxiDf06
+# VXxyKkOirv6o02OoXN4bFzK0vlNMsvhlqgF2puE6FndlENSmE+9JGYxOGLS/D284
+# NHNboDGcmWXfwXRy4kbu4QFhOm0xJuF2EZAOk5eCkhSxZON3rGlHqhpB/8MluDez
+# ooIs8CVnrpHMiD2wL40mm53+/j7tFaxYKIqL0Q4ssd8xHZnIn/7GELH3IdvG2XlM
+# 9q7WP/UwgOkw/HQtyRN62JK4S1C8uw3PdBunvAZapsiI5YKdvlarEvf8EA+8hcpS
+# M9LHJmyrxaFtoza2zNaQ9k+5t1wwggbtMIIE1aADAgECAhAIT9wzT35FTtvDD4/5
+# khg1MA0GCSqGSIb3DQEBCwUAMGkxCzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdp
+# Q2VydCwgSW5jLjFBMD8GA1UEAxM4RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3Rh
+# bXBpbmcgUlNBNDA5NiBTSEEyNTYgMjAyNSBDQTEwHhcNMjYwODA1MDAwMDAwWhcN
+# MzcxMTA0MjM1OTU5WjBjMQswCQYDVQQGEwJVUzEXMBUGA1UEChMORGlnaUNlcnQs
+# IEluYy4xOzA5BgNVBAMTMkRpZ2lDZXJ0IFNIQTI1NiBSU0E0MDk2IFRpbWVzdGFt
+# cCBSZXNwb25kZXIgMjAyNiAxMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKC
+# AgEAtnum8sn+zUr41JtMZbP9OMYw+HwJDpG5xkIu/lqcfNYmMX81YmsUiHLbh9yk
+# peWBGKTLhYBrAN9Tdg/QEzG32XcObmgIblnr0CoQ3WSAeDZ6nH6X6VkFyYkJw3QB
+# JREwvm4UhLzSxmwPA7cFKRTEOMsmEEj6qJk/dqLEAL+oQYuOwE2UuiX1Vnul8YRe
+# IyWd4kgLn9gq6LNXM0UplkR6jL/QHxmb6fMoGBJYbnaUI7XD6cKDpekK2SVMld4i
+# DbzeHDtOaaxldH5IxuNusQ69nd8/ZXEiB5Hbxj3RlK13cX1W4DlFXKdv/CEhM8Cj
+# 1vvlmvhNroyPdRGbbpBlgyf8Wdu5N6ByhFwURn0U6ozlPoxN22v+fviUhP+6DR54
+# 7OZnpBMWDfei1f5sVGwiiW/KQTWOK97g+4RJpPzPNV4VYMAwO2jM2Aty2QYPVmOQ
+# TJm0msuXnJrSbl2gf9JylpkJlWXqk1Q4LJsxz+TELoQCZIljbgvTJgoPU2R12ydv
+# 8i1UqL/adelA0y7U9Pmmtbze9Xx3rtajC5SzQd1jgfwAwsa90v9YcSPdmeoyoBBA
+# /27cCL237l5DTYYPDLQ4ON3OLTGWnvRb6jDrf/T75gMRfUzSLCBQfBusm9+mSWRl
+# C/Df6S/e9Q8i13CuhzOT2Jx+V/nlbXM4QoBwlUAhelwwJT0CAwEAAaOCAZUwggGR
+# MAwGA1UdEwEB/wQCMAAwHQYDVR0OBBYEFBTJY4owLtRK+26U8+bjQH717M3iMB8G
+# A1UdIwQYMBaAFO9vU0rp5AZ8esrikFb2L9RJ7MtOMA4GA1UdDwEB/wQEAwIHgDAW
+# BgNVHSUBAf8EDDAKBggrBgEFBQcDCDCBlQYIKwYBBQUHAQEEgYgwgYUwJAYIKwYB
+# BQUHMAGGGGh0dHA6Ly9vY3NwLmRpZ2ljZXJ0LmNvbTBdBggrBgEFBQcwAoZRaHR0
+# cDovL2NhY2VydHMuZGlnaWNlcnQuY29tL0RpZ2lDZXJ0VHJ1c3RlZEc0VGltZVN0
+# YW1waW5nUlNBNDA5NlNIQTI1NjIwMjVDQTEuY3J0MF8GA1UdHwRYMFYwVKBSoFCG
+# Tmh0dHA6Ly9jcmwzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydFRydXN0ZWRHNFRpbWVT
+# dGFtcGluZ1JTQTQwOTZTSEEyNTYyMDI1Q0ExLmNybDAgBgNVHSAEGTAXMAgGBmeB
+# DAEEAjALBglghkgBhv1sBwEwDQYJKoZIhvcNAQELBQADggIBAI3FOmEenVIK35ms
+# CYB+fShAsWvSYvLBItoNdAgQ2jIqrGsVsluXMJU/+mRebBc52s6lbKAvOVPXaizm
+# KkMLLflEEKDZQx4CkS2t8aHPjkXha3hYZ010htFa3dhNgmalH5vuWvh3tTCf4frT
+# S7gPtGc4Z/xaPhQ2AB1mR8eEe/WbH0RWHvVIl6VwQ3+g5FKNfN2N/DWJkf13w2H+
+# 2GfqEfbd35Ww8CvoYBjLNIDTadcPWdgsjsiOaK/7EsKJgLjUNIVgvcaFOLLQ/Glr
+# A+0ZHJoFUbOr5SJN8zykPspXIXlpDJY/gqFUZRROeab9GVgmhbdOJcD/63RhxPah
+# FUGbckRONqMe6DYAv6/mOG0pWd3cPStsdcS7buj5DyniwRY8yooMH6ptx5vpP/pZ
+# zBPBeZD2U4IsthyxB5Jaa8qrOkB5z160TXiM5ADMspZ0TfD9MJoq0tFpFPssKRFh
+# WeEDYPvcUuN7U7lvcdHl4ezQ3NT/7Ffs1sR1yh/LRbdZ3B3Vc6q2WmD8mDC0p9kz
+# l2o73iVtS946IkEj7FkRsZGww1teYxERROC745xrtjvcw9ZyyUjHZWGRIpJeMNsP
+# quCDf0fkyHtB+J4AiNZqCQk23rxh+KbpyMTNVKItJ5l92Svl20U9NbqMBOVYl1h5
+# 4NEYLJq1/xHWFKPNK903zJZA9P2DMYIFvjCCBboCAQEwYjBOMR4wHAYDVQQDDBV3
+# b3JrcGxhY2VjbG91ZGh1Yi5jb20xLDAqBgkqhkiG9w0BCQEWHWNvbnRhY3RAd29y
+# a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
+# AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
+# CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
+# hvcNAQkEMSIEIKHiajY8DolN4J6LY+Vs4j2p6J5acPUgpSNAvq0chIzVMA0GCSqG
+# SIb3DQEBAQUABIIBgDa5dDFTAJKVq0AzzcPmlHMeCWY8UDDKIAQ2W+fk3zNK0uxP
+# /2y9b9Afu6AyFIsx8YB254NYc4I18cky3XDqdeMx/mEcpWDunKQxzmOgCyX94wP3
+# RrgDmpN9rAYkdC6lZWtwfoqp9uYXd3jvtbAwGSiw0/CqXpVUeI0DwnZurLwt8Hrz
+# SeDxCHyBjDDO4bkvGzP4xaTkzrH7J9wOKH2jNZCuQa3y3kZRp7DculGUiT0yxYMn
+# FH+7hD6dUHKK0viSUvaVJKC96VEYkgTaf+TwRR90OP61lpWDClzHicFFsyIL7z6T
+# iOQ7B8lxSAsz+5VI3b7GBUXDHSvkEuv9EnW0Ns7aXgaFRaxMqH/7MSvwPNKXb+0S
+# CHYaaeLiYIcZvZqNaxJ1n23UR8Scph5/RVAXWfnpL5DsNlDLQFOwNo3CXqii1lrj
+# T4dAt6wRDPUoDVacyj3JJLPffzu8+EfpPzssRUuAQ2tZpqpnjMC2LYx3FDdJtbV7
+# n3SpmwTT8yO7rP9blaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
+# RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
+# MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
+# MDVaMC8GCSqGSIb3DQEJBDEiBCDxfomCtYpK7WVBYag2ZAMrdeoHhKiO9ytR3PCt
+# FXqnmTANBgkqhkiG9w0BAQEFAASCAgCDLibF2QElPaSvDTUqjM2ohMqOQEzCDi0g
+# 6sv4L1fP/k79BesXwXRVIqcWbhUQ7QkM8rNGFSADpagBrfqAs+xpCitksfV3e9js
+# Cqw4bz5xr7c9yBfxe3zRDjImarpFmW5dsjpop0iBHsm+09XhyNAW4K82o+RB6W64
+# LWeCkRk1WwCMRsSur2pejD4IP6LTCuMQ1D1YhByx5jgZ+9uq6GSJypL4+XW9ZYc7
+# 1wb2XSBRxu9R0D/Thkso2rCv1lVYseKR2V0/jKoDhHyFvQWKdHywTPAYeHV0IlC2
+# gGCRcDa+etDfZA1YMShHDzqqUyO2ZGiodIk+bS7T4FnI5iCARWPjTYlURy8xTyOB
+# E0Hl7NKpyWzELABUHv48a7OpKn1VMlpbB2pRpaWW0x6BL1sRFwAPUFC+ZJto+NgB
+# zu2ah/PMadtYgjh7UxKRPGZZAoQfp2uVFdERFRllV4lMDdCNUSKO/0S8RdYY3F9Z
+# ScIKq7n0gGuej8XL5EIUNdl0naeBQ1wUocO7yFW73eNB2MQ7uWbF1S6HNo4729Y8
+# cvGuuURT/W67mwdha3ANQdgGnjvoi+9oUDW9cz8i+AjczjWZtD/A+Crrz/5ZpZu3
+# m4LArnxbXUNs/5HgvTzgaTeCitZiO9wISAr+2+VVSHiJ3ek9hACbVoTSeh9Mewvf
+# jGPq8rJyAQ==
+# SIG # End signature block

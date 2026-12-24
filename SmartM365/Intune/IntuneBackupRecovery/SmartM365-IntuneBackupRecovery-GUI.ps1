@@ -1,0 +1,2185 @@
+#Requires -Version 7.5
+<#
+.SYNOPSIS
+    Smart Intune Backup & Recovery - WPF interface.
+
+.DESCRIPTION
+    Backs up the Intune configuration of a tenant, explores the backups, plans and runs a
+    restore to the same or another tenant, rolls a restore back and compares backups (with each
+    other or with the tenant). Backups can be encrypted (AES-256-GCM, password or certificate),
+    with the secret values Graph returns ("Include secrets"). The window only calls the
+    engine modules used by the command line (SmartM365-IntuneBackupRecovery.ps1).
+
+    Graph sign-in, backups, plans, restores and rollbacks run in a background runspace; the
+    window stays responsive and shows the log.
+
+    -Demo opens the window on two simulated tenants (Demo-Contoso, Demo-Fabrikam) built from the
+    anonymized test fixture: no request leaves the computer.
+    -ValidateOnly builds the window without showing it and exits.
+    -SmokeTest shows the window and closes it automatically; with -Demo it first runs a full
+    scenario (encrypted backup with secrets, open, verify, compare with the tenant, plan,
+    restore to the other tenant, rollback) through the same functions
+    as the buttons. Exit code 0 when no error was logged.
+    -CaptureFolder (with -Demo -SmokeTest) saves a PNG of the window after the main steps of the
+    scenario, and the demonstration comparison and restore reports, into that folder.
+
+.VERSION
+    0.3.0
+
+.NOTES
+    Author: https://github.com/khda79/workplacecloudhub.com
+
+.EXAMPLE
+    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-GUI.ps1 -Tenant test
+
+.EXAMPLE
+    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-GUI.ps1 -Demo
+#>
+[CmdletBinding()]
+param(
+    [string]$Tenant = '',
+    [string]$ConfigPath = '',
+    [switch]$Demo,
+    [switch]$ValidateOnly,
+    [switch]$SmokeTest,
+    [string]$CaptureFolder = ''
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$script:AppRoot = $PSScriptRoot
+$script:ModuleFiles = @(
+    'SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1',
+    'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1',
+    'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1',
+    'SmartM365.IntuneBackupRecovery.Compare.psm1'
+)
+
+if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) {
+    # WPF requires STA: relaunch this script in an STA PowerShell process with the same arguments.
+    $quote = { param($value) '"' + ([string]$value).Replace('"', '\"') + '"' }
+    $arguments = '-NoProfile -STA -ExecutionPolicy Bypass -File {0}' -f (& $quote $PSCommandPath)
+    if ($Tenant) { $arguments += ' -Tenant ' + (& $quote $Tenant) }
+    if ($ConfigPath) { $arguments += ' -ConfigPath ' + (& $quote $ConfigPath) }
+    if ($Demo) { $arguments += ' -Demo' }
+    if ($SmokeTest) { $arguments += ' -SmokeTest' }
+    if ($CaptureFolder) { $arguments += ' -CaptureFolder ' + (& $quote $CaptureFolder) }
+    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -PassThru -Wait:$SmokeTest
+    if ($SmokeTest) { exit $process.ExitCode }
+    return
+}
+
+foreach ($moduleFile in $script:ModuleFiles) { Import-Module (Join-Path $script:AppRoot $moduleFile) -Force }
+
+$script:Tool = Get-IbrToolInfo
+$script:LogQueue = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+$script:Ui = @{}
+$script:State = @{
+    Config       = $null
+    Catalog      = $null
+    Worker       = $null
+    Job          = $null
+    Connection   = $null
+    Profile      = $null
+    Splash       = $null
+    Backups      = @()
+    SourcePath   = ''
+    SourceRows   = @()
+    SourceItems  = @{}
+    LastCompare  = ''
+    LastCompareSummary = $null
+    SmokePassword = $null
+    Plan         = $null
+    PlanSourcePath = ''
+    LastRun      = $null
+    Runs         = @()
+    ErrorCount   = 0
+    Smoke        = $null
+    DemoRoot     = ''
+}
+
+#region Helpers
+
+function Write-IbrGuiError {
+    param([Parameter(Mandatory = $true)][string]$Message)
+    $script:State.ErrorCount++
+    Write-IbrLog $Message -Level ERROR
+}
+
+function Show-IbrGuiMessage {
+    <#
+    .SYNOPSIS
+        Message box owned by the window. During -SmokeTest no box is shown: the text is logged
+        and the default answer (Yes / OK) is returned.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Text, [ValidateSet('Information', 'Warning', 'Error', 'Question')][string]$Icon = 'Information', [ValidateSet('OK', 'YesNo')][string]$Buttons = 'OK')
+    if ($SmokeTest) {
+        Write-IbrLog ('[Smoke test] Message: ' + ($Text -replace '\s+', ' '))
+        return $(if ($Buttons -eq 'YesNo') { 'Yes' } else { 'OK' })
+    }
+    $owner = $script:Ui['Window']
+    $title = $script:Tool.ToolName
+    if ($owner) { return [string][Windows.MessageBox]::Show($owner, $Text, $title, $Buttons, $Icon) }
+    return [string][Windows.MessageBox]::Show($Text, $title, $Buttons, $Icon)
+}
+
+function Set-IbrGuiStatus { param([string]$Text) $script:Ui.StatusText.Text = $Text }
+
+function Update-IbrGuiLogPanel {
+    $line = $null
+    $added = $false
+    while ($script:LogQueue.TryDequeue([ref]$line)) {
+        $script:Ui.LogTextBox.AppendText($line + [Environment]::NewLine)
+        $added = $true
+    }
+    if ($added) { $script:Ui.LogTextBox.ScrollToEnd() }
+}
+
+function Get-IbrGuiInnermostException {
+    param([AllowNull()]$ErrorObject)
+    $exception = if ($ErrorObject -is [Management.Automation.ErrorRecord]) { $ErrorObject.Exception } else { $ErrorObject }
+    for ($depth = 0; $depth -lt 10 -and $null -ne $exception; $depth++) {
+        if ($exception -is [Management.Automation.MethodInvocationException] -and $exception.InnerException) { $exception = $exception.InnerException; continue }
+        if ($exception -is [Management.Automation.ActionPreferenceStopException] -and $exception.ErrorRecord -and $exception.ErrorRecord.Exception -and -not [object]::ReferenceEquals($exception.ErrorRecord.Exception, $exception)) { $exception = $exception.ErrorRecord.Exception; continue }
+        break
+    }
+    return $exception
+}
+
+function Invoke-IbrGuiGuarded {
+    <#
+    .SYNOPSIS
+        Runs a UI callback; an exception is logged instead of closing the window.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Context, [Parameter(Mandatory = $true)][scriptblock]$ScriptBlock, [object[]]$Arguments = @())
+    try { & $ScriptBlock @Arguments }
+    catch {
+        Write-IbrGuiError ("{0} failed: {1}" -f $Context, $_.Exception.Message)
+        Write-IbrLog ("Error location: {0}" -f $_.ScriptStackTrace) -Level ERROR -FileOnly
+        try { Set-IbrGuiStatus ($Context + ' failed') } catch { Write-Verbose 'Status bar unavailable.' }
+    }
+}
+
+function ConvertTo-IbrGuiItems {
+    <#
+    .SYNOPSIS
+        Array without $null entries for an ItemsSource (WPF fails on $null rows).
+    #>
+    param([AllowNull()]$Items)
+    return , [object[]]@(@($Items) | Where-Object { $null -ne $_ })
+}
+
+function Select-IbrGuiFolder {
+    param([string]$Title, [string]$Initial = '')
+    if ($SmokeTest) { return '' }
+    $dialog = [Microsoft.Win32.OpenFolderDialog]::new()
+    $dialog.Title = $Title
+    if ($Initial -and (Test-Path -LiteralPath $Initial -PathType Container)) { $dialog.InitialDirectory = $Initial }
+    if ($dialog.ShowDialog($script:Ui.Window)) { return $dialog.FolderName }
+    return ''
+}
+
+function Select-IbrGuiFile {
+    param([string]$Title, [string]$Filter, [switch]$Save, [string]$FileName = '')
+    if ($SmokeTest) { return '' }
+    $dialog = if ($Save) { [Microsoft.Win32.SaveFileDialog]::new() } else { [Microsoft.Win32.OpenFileDialog]::new() }
+    $dialog.Title = $Title
+    $dialog.Filter = $Filter
+    if ($FileName) { $dialog.FileName = $FileName }
+    if ($dialog.ShowDialog($script:Ui.Window)) { return $dialog.FileName }
+    return ''
+}
+
+function Open-IbrGuiPath {
+    param([string]$Path)
+    if (-not $Path -or $SmokeTest) { return }
+    if (Test-Path -LiteralPath $Path -PathType Container) { Start-Process explorer.exe -ArgumentList ('"{0}"' -f $Path) }
+    elseif (Test-Path -LiteralPath $Path -PathType Leaf) { Start-Process -FilePath $Path }
+}
+
+function Get-IbrGuiRoot {
+    <#
+    .SYNOPSIS
+        Resolves the backup or run root; in demonstration mode both live in a temporary folder.
+    #>
+    param([ValidateSet('BackupRoot', 'RunRoot')][string]$Name)
+    if ($Demo) { return (Join-Path $script:State.DemoRoot $Name) }
+    $value = [string]$script:State.Config.Paths.$Name
+    $path = Resolve-IbrPath -Path $value -BaseDirectory $script:AppRoot
+    if (-not $path) { throw "Configuration error: Paths.$Name is empty." }
+    if (Test-IbrPathInside -Path $path -Parent $script:AppRoot) { throw "Paths.$Name '$path' is inside the application folder. Choose a folder outside it." }
+    return $path
+}
+
+#endregion
+
+#region Background worker
+
+function Initialize-IbrGuiWorker {
+    $runspace = [Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+    $runspace.ApartmentState = [Threading.ApartmentState]::STA
+    $runspace.ThreadOptions = [Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+    $runspace.Open()
+    $runspace.SessionStateProxy.SetVariable('IbrGuiLogQueue', $script:LogQueue)
+    # State kept by the worker between operations (catalog, opened backup, map, plan).
+    $runspace.SessionStateProxy.SetVariable('IbrGuiWorker', [hashtable]::Synchronized(@{ Catalog = $null; Demo = $false; Source = $null; Map = $null; Plan = $null }))
+    $initialize = [PowerShell]::Create()
+    $initialize.Runspace = $runspace
+    [void]$initialize.AddScript({
+            param($AppRoot, $ModuleFiles, $LogPath, $GraphSettings, $DemoMode)
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference = 'Stop'
+            foreach ($file in $ModuleFiles) { Import-Module (Join-Path $AppRoot $file) -Force }
+            Set-IbrLogPath -Path $LogPath
+            Set-IbrLogSink -Sink { param($line, $level) [void]$level; $IbrGuiLogQueue.Enqueue($line) } -Console $false
+            Set-IbrGraphSettings -BaseUri ([string]$GraphSettings.BaseUri) -V1BaseUri ([string]$GraphSettings.V1BaseUri) -MaxRetries ([int]$GraphSettings.MaxRetries)
+            $IbrGuiWorker.Catalog = Import-IbrCatalog -Path (Join-Path $AppRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
+            $IbrGuiWorker.Demo = [bool]$DemoMode
+            if ($DemoMode) {
+                Set-IbrGraphSettings -BaseUri 'https://graph.microsoft.com/beta' -V1BaseUri 'https://graph.microsoft.com/v1.0' -MaxRetries 1 -SleepMultiplier 0
+                . (Join-Path $AppRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1')
+                Initialize-IbrDemoTenant
+            }
+        }.ToString()).AddArgument($script:AppRoot).AddArgument($script:ModuleFiles).AddArgument((Get-IbrLogPath)).AddArgument($script:State.Config.Graph).AddArgument([bool]$Demo)
+    try {
+        [void]$initialize.Invoke()
+        if ($initialize.HadErrors -and $initialize.Streams.Error.Count -gt 0) { throw $initialize.Streams.Error[0].Exception }
+    }
+    finally { $initialize.Dispose() }
+    $script:State.Worker = $runspace
+}
+
+function Stop-IbrGuiWorker {
+    $runspace = $script:State.Worker
+    if ($null -eq $runspace) { return }
+    if ($script:State.Job) {
+        try { $script:State.Job.PowerShell.Stop() } catch { Write-Verbose 'The running operation could not be stopped.' }
+        $script:State.Job = $null
+    }
+    if ($script:State.Connection -and -not $Demo) {
+        $disconnect = [PowerShell]::Create()
+        $disconnect.Runspace = $runspace
+        [void]$disconnect.AddScript('Disconnect-IbrGraph')
+        try { $handle = $disconnect.BeginInvoke(); [void]$handle.AsyncWaitHandle.WaitOne(10000) } catch { Write-Verbose 'Disconnect failed.' } finally { $disconnect.Dispose() }
+    }
+    $runspace.Close()
+    $runspace.Dispose()
+    $script:State.Worker = $null
+}
+
+function Start-IbrGuiJob {
+    <#
+    .SYNOPSIS
+        Runs a script in the background runspace; OnSuccess and OnFailure run on the UI thread.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Title,
+        [Parameter(Mandatory = $true)][scriptblock]$Script,
+        [object[]]$Arguments = @(),
+        [hashtable]$Context = @{},
+        [scriptblock]$OnSuccess,
+        [scriptblock]$OnFailure
+    )
+    if ($script:State.Job) { Write-IbrLog ("'{0}' is still running: wait until it ends." -f $script:State.Job.Title) -Level WARN; return $false }
+    $powerShell = [PowerShell]::Create()
+    $powerShell.Runspace = $script:State.Worker
+    [void]$powerShell.AddScript($Script.ToString())
+    foreach ($argument in $Arguments) { [void]$powerShell.AddArgument($argument) }
+    $script:State.Job = @{ PowerShell = $powerShell; Handle = $powerShell.BeginInvoke(); Title = $Title; Context = $Context; OnSuccess = $OnSuccess; OnFailure = $OnFailure }
+    Set-IbrGuiBusy $true $Title
+    return $true
+}
+
+function Complete-IbrGuiJob {
+    $job = $script:State.Job
+    if (-not $job -or -not $job.Handle.IsCompleted) { return }
+    $script:State.Job = $null
+    $output = $null
+    $failure = $null
+    try {
+        $output = $job.PowerShell.EndInvoke($job.Handle)
+        if ($job.PowerShell.HadErrors -and $job.PowerShell.Streams.Error.Count -gt 0) { $failure = $job.PowerShell.Streams.Error[0] }
+    }
+    catch { $failure = $_ }
+    finally { $job.PowerShell.Dispose() }
+    Update-IbrGuiLogPanel
+    Set-IbrGuiBusy $false
+
+    if ($failure) {
+        $inner = Get-IbrGuiInnermostException $failure
+        Write-IbrGuiError ("{0} failed: {1}" -f $job.Title, $inner.Message)
+        $record = if ($inner -is [Management.Automation.IContainsErrorRecord]) { $inner.ErrorRecord } else { $failure }
+        if ($record -is [Management.Automation.ErrorRecord]) { Write-IbrLog ("Error location: {0}" -f $record.ScriptStackTrace) -Level ERROR -FileOnly }
+        Set-IbrGuiStatus ($job.Title + ' failed')
+        if ($job.OnFailure) { Invoke-IbrGuiGuarded -Context ($job.Title + ' result') -ScriptBlock $job.OnFailure -Arguments @($inner.Message, $job.Context) }
+        else { [void](Show-IbrGuiMessage -Text ("{0} failed:`n`n{1}" -f $job.Title, $inner.Message) -Icon Error) }
+        return
+    }
+    $result = if ($null -eq $output -or $output.Count -eq 0) { $null } else { $output[$output.Count - 1] }
+    Set-IbrGuiStatus ($job.Title + ' completed')
+    if ($job.OnSuccess) { Invoke-IbrGuiGuarded -Context ($job.Title + ' result') -ScriptBlock $job.OnSuccess -Arguments @($result, $job.Context) }
+}
+
+function Set-IbrGuiBusy {
+    param([bool]$Busy, [string]$Title = '')
+    $u = $script:Ui
+    $u.OperationProgress.IsIndeterminate = $Busy
+    $u.OperationProgress.Visibility = $(if ($Busy) { 'Visible' } else { 'Hidden' })
+    if ($Busy) { Set-IbrGuiStatus ($Title + '...') }
+    foreach ($name in @('ConnectButton', 'DisconnectButton', 'StartBackupButton', 'LoadBackupButton', 'VerifyBackupButton', 'CompareBackupButton', 'BuildPlanButton', 'RunRestoreButton', 'PreviewRollbackButton', 'RollbackButton', 'ResumeRunButton', 'TenantCombo')) {
+        $u[$name].IsEnabled = -not $Busy
+    }
+    if (-not $Busy) { Update-IbrGuiCommandState }
+}
+
+#endregion
+
+#region Connection
+
+function Update-IbrGuiConnectionStatus {
+    $u = $script:Ui
+    $connection = $script:State.Connection
+    if ($null -eq $connection) {
+        $u.ConnectionStatusText.Text = 'Not connected'
+        $u.EnvironmentBadge.Visibility = 'Collapsed'
+    }
+    else {
+        $u.ConnectionStatusText.Text = '{0} - {1}' -f $script:State.Profile.Name, $connection.TenantId
+        $u.EnvironmentBadge.Visibility = 'Visible'
+        $u.EnvironmentText.Text = [string]$script:State.Profile.Environment + $(if ((Get-IbrTenantProfileUsage -TenantProfile $script:State.Profile) -eq 'BackupOnly') { ' - backup only' } else { '' })
+        if ((Test-IbrTenantProfileEncryptionRequired -TenantProfile $script:State.Profile) -and [string]$u.EncryptionCombo.SelectedItem -eq 'None') { $u.EncryptionCombo.SelectedItem = 'Password' }
+        $u.EnvironmentBadge.Background = $(if ($script:State.Profile.Environment -eq 'Production') { '#C42B1C' } else { '#107C10' })
+    }
+    Update-IbrGuiCommandState
+}
+
+function Update-IbrGuiCommandState {
+    $u = $script:Ui
+    if ($script:State.Job) { return }
+    $connected = $null -ne $script:State.Connection
+    $u.ConnectButton.IsEnabled = -not $connected
+    $u.DisconnectButton.IsEnabled = $connected
+    $u.TenantCombo.IsEnabled = -not $connected
+    $u.StartBackupButton.IsEnabled = $connected
+    $u.BuildPlanButton.IsEnabled = $connected -and [bool]$script:State.SourcePath
+    $writes = $connected -and $null -ne $script:State.Profile -and -not (Test-IbrTenantProfileWritable -TenantProfile $script:State.Profile)
+    $u.BuildPlanButton.IsEnabled = $u.BuildPlanButton.IsEnabled -and (Get-IbrTenantProfileUsage -TenantProfile $script:State.Profile) -ne 'BackupOnly'
+    $u.RunRestoreButton.IsEnabled = $writes -and $null -ne $script:State.Plan -and (([int]$script:State.Plan.summary.Create + [int]$script:State.Plan.summary.Update + [int]$script:State.Plan.summary.Assign) -gt 0)
+    $u.PreviewRollbackButton.IsEnabled = $connected -and $null -ne $u.RunsGrid.SelectedItem -and $null -ne $script:State.RollbackCheck -and $script:State.RollbackCheck.Valid
+    $u.RollbackButton.IsEnabled = $writes -and $null -ne $u.RunsGrid.SelectedItem -and (Test-IbrGuiRollbackPreviewCurrent)
+    $u.ResumeRunButton.IsEnabled = $writes -and $null -ne $u.RunsGrid.SelectedItem
+    $isTest = $null -ne $script:State.Profile -and $script:State.Profile.Environment -eq 'Test'
+    $u.ValidationModeCheck.IsEnabled = $isTest
+    if (-not $isTest) { $u.ValidationModeCheck.IsChecked = $false }
+    $u.ProductionConfirmPanel.Visibility = $(if ($null -ne $script:State.Profile -and $script:State.Profile.Environment -eq 'Production') { 'Visible' } else { 'Collapsed' })
+}
+
+function Get-IbrGuiScope {
+    <#
+    .SYNOPSIS
+        Permissions requested at sign-in: read for every catalog type, plus write for restore
+        when the profile allows writes (delegated) and -Write is given.
+    #>
+    param([switch]$Write)
+    $types = @($script:State.Catalog.types)
+    $scopes = @(Get-IbrRequiredReadPermission -Types $types) + @('Group.Read.All')
+    if ($Write) { $scopes += @(Get-IbrRequiredWritePermission -Types $types) }
+    return @($scopes | Select-Object -Unique)
+}
+
+function Invoke-IbrGuiConnect {
+    param([switch]$Write, [scriptblock]$Then)
+    $name = [string]$script:Ui.TenantCombo.SelectedItem
+    if (-not $name) { [void](Show-IbrGuiMessage -Text 'Select a tenant profile.' -Icon Warning); return }
+    $tenantProfile = Get-IbrTenantProfile -Config $script:State.Config -Tenant $name
+    $writable = -not (Test-IbrTenantProfileWritable -TenantProfile $tenantProfile)
+    $wantWrite = $writable -and ($Write -or [bool]$script:Ui.RequestWriteCheck.IsChecked)
+    $scopes = Get-IbrGuiScope -Write:$wantWrite
+    if (-not $Demo -and -not $SmokeTest) {
+        $script:Ui.SignInBanner.Visibility = 'Visible'
+        $script:Ui.SignInBannerText.Text = ("Sign in to the tenant of profile '{0}' in the browser window that opens. Permissions: {1}" -f $name, ($scopes -join ', '))
+    }
+    [void](Start-IbrGuiJob -Title ('Connect to ' + $name) -Context @{ Profile = $tenantProfile; Then = $Then; Write = $wantWrite } -Arguments @($tenantProfile, $scopes, $name) -Script {
+            param($TenantProfile, $Scopes, $Name)
+            if ($IbrGuiWorker.Demo) { return (Connect-IbrDemoTenant -Name $Name -Scopes $Scopes) }
+            $connection = Connect-IbrGraph -TenantProfile $TenantProfile -Scopes $Scopes
+            $displayName = ''
+            try { $displayName = [string](@((Invoke-IbrGraphRequest -Method GET -Uri '/organization?$select=id,displayName' -Api 'v1.0' -Step 'Organization').value)[0].displayName) }
+            catch { Write-IbrLog ('Tenant display name not read: ' + $_.Exception.Message) -Level WARN }
+            $connection | Add-Member -NotePropertyName DisplayName -NotePropertyValue $displayName -Force
+            return $connection
+        } -OnSuccess {
+            param($Connection, $Context)
+            $script:Ui.SignInBanner.Visibility = 'Collapsed'
+            $script:State.Connection = $Connection
+            $script:State.Profile = $Context.Profile
+            $script:State.Connection | Add-Member -NotePropertyName WriteRequested -NotePropertyValue ([bool]$Context.Write) -Force
+            Write-IbrLog ("Connected to {0} ({1}) as {2}." -f $(if ($Connection.DisplayName) { $Connection.DisplayName } else { 'tenant' }), $Connection.TenantId, $Connection.Identity)
+            $script:State.Plan = $null
+            Set-IbrGuiPlan $null
+            Update-IbrGuiConnectionStatus
+            if ($Context.Then) { & $Context.Then }
+        } -OnFailure {
+            param($Message)
+            $script:Ui.SignInBanner.Visibility = 'Collapsed'
+            [void](Show-IbrGuiMessage -Text ("Sign-in failed:`n`n{0}" -f $Message) -Icon Error)
+        })
+}
+
+function Invoke-IbrGuiDisconnect {
+    param([scriptblock]$Then)
+    [void](Start-IbrGuiJob -Title 'Disconnect' -Context @{ Then = $Then } -Script {
+            if (-not $IbrGuiWorker.Demo) { Disconnect-IbrGraph }
+        } -OnSuccess {
+            param($Result, $Context)
+            [void]$Result
+            $script:State.Connection = $null
+            $script:State.Profile = $null
+            $script:State.Plan = $null
+            Set-IbrGuiPlan $null
+            Write-IbrLog 'Disconnected.'
+            Update-IbrGuiConnectionStatus
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+function Test-IbrGuiWriteReady {
+    <#
+    .SYNOPSIS
+        Checks that the session can write: delegated profile, write permissions granted.
+    #>
+    $connection = $script:State.Connection
+    if ($null -eq $connection) { [void](Show-IbrGuiMessage -Text 'Connect to the target tenant first.' -Icon Warning); return $false }
+    $notWritable = Test-IbrTenantProfileWritable -TenantProfile $script:State.Profile
+    if ($notWritable) { [void](Show-IbrGuiMessage -Text $notWritable -Icon Warning); return $false }
+    if ($Demo) { return $true }
+    $needed = @(Get-IbrRequiredWritePermission -Types @($script:State.Catalog.types) | Where-Object { $_ -like '*.ReadWrite.All' })
+    $missing = @($needed | Where-Object { $_ -notin @($connection.Scopes) })
+    if ($missing.Count -gt 0) {
+        $answer = Show-IbrGuiMessage -Text ("The current sign-in did not grant the write permissions:`n{0}`n`nSign in again with write permissions?" -f ($missing -join ', ')) -Icon Question -Buttons YesNo
+        if ($answer -eq 'Yes') { Invoke-IbrGuiDisconnect -Then { Invoke-IbrGuiConnect -Write } }
+        return $false
+    }
+    return $true
+}
+
+#endregion
+
+#region Backup tab
+
+function Initialize-IbrGuiTypeTable {
+    $table = [Data.DataTable]::new('Types')
+    [void]$table.Columns.Add('Selected', [bool])
+    [void]$table.Columns.Add('MatrixId', [int])
+    foreach ($name in @('Domain', 'Key', 'Name', 'Target', 'Validated', 'Api')) { [void]$table.Columns.Add($name, [string]) }
+    foreach ($type in @($script:State.Catalog.types | Sort-Object matrixId)) {
+        $row = $table.NewRow()
+        $row['Selected'] = $true
+        $row['MatrixId'] = [int]$type.matrixId
+        $row['Domain'] = [string]$type.domain
+        $row['Key'] = [string]$type.key
+        $row['Name'] = [string]$type.displayName
+        $row['Target'] = [string]$type.supportTarget
+        $row['Validated'] = [string]$type.supportValidated
+        $row['Api'] = [string]$type.api
+        $table.Rows.Add($row)
+    }
+    $script:TypeTable = $table
+    $script:Ui.TypesGrid.ItemsSource = $table.DefaultView
+    $script:Ui.DomainFilterCombo.ItemsSource = @('All domains') + @($script:State.Catalog.types | ForEach-Object domain | Sort-Object -Unique)
+    $script:Ui.DomainFilterCombo.SelectedIndex = 0
+}
+
+function Set-IbrGuiTypeSelection {
+    param([bool]$Selected, [string]$Domain = '')
+    foreach ($row in $script:TypeTable.Rows) {
+        if (-not $Domain -or [string]$row['Domain'] -eq $Domain) { $row['Selected'] = $Selected }
+    }
+}
+
+function Get-IbrGuiSelectedTypeKey {
+    [void]$script:Ui.TypesGrid.CommitEdit()
+    return @($script:TypeTable.Rows | Where-Object { [bool]$_['Selected'] } | ForEach-Object { [string]$_['Key'] })
+}
+
+function Update-IbrGuiTenantSelection {
+    <#
+    .SYNOPSIS
+        Shows what the selected tenant profile is for and allows write permissions only for
+        profiles that can be restored to.
+    #>
+    $u = $script:Ui
+    $name = [string]$u.TenantCombo.SelectedItem
+    if (-not $name) { return }
+    try { $tenantProfile = Get-IbrTenantProfile -Config $script:State.Config -Tenant $name }
+    catch { $u.TenantCombo.ToolTip = $_.Exception.Message; return }
+    $writable = -not (Test-IbrTenantProfileWritable -TenantProfile $tenantProfile)
+    $u.RequestWriteCheck.IsEnabled = $writable
+    if (-not $writable) { $u.RequestWriteCheck.IsChecked = $false }
+    $role = if ($tenantProfile.Usage -eq 'BackupOnly') { 'backup source only (read only, never restored to)' } elseif ($writable) { 'backup source and restore target' } else { 'backup source (certificate sign-in, read only)' }
+    $text = '{0}: {1}, {2}, {3} sign-in{4}' -f $name, $tenantProfile.Environment, $role, $tenantProfile.AuthMode, $(if ($tenantProfile.RequireEncryption) { ', encrypted backups only' } else { '' })
+    if ($tenantProfile.Description) { $text += ". " + $tenantProfile.Description }
+    $u.TenantCombo.ToolTip = $text
+    # Default encryption of the profile: never None for Production or RequireEncryption profiles.
+    try { $u.EncryptionCombo.SelectedItem = (Resolve-IbrBackupEncryption -Config $script:State.Config -TenantProfile $tenantProfile).Kind } catch { $u.EncryptionCombo.SelectedItem = 'Password' }
+    # Intune service release of the profile (entered by hand from the Tenant status page): a default, editable.
+    $u.IntuneReleaseBox.Text = [string]$tenantProfile.IntuneServiceRelease
+    $u.TargetIntuneReleaseBox.Text = [string]$tenantProfile.IntuneServiceRelease
+}
+
+function Get-IbrGuiIntuneRelease {
+    <#
+    .SYNOPSIS
+        Intune service release typed in a GUI box ('' = the profile value, else Unknown). Throws
+        on a value that is not 4 digits, before any job starts.
+    #>
+    param([string]$Text)
+    $typed = ([string]$Text).Trim()
+    $profileValue = if ($null -ne $script:State.Profile) { [string]$script:State.Profile.IntuneServiceRelease } else { '' }
+    # The profile value keeps its checked date; a different typed value is dated now.
+    if ($typed -and $typed -ne $profileValue) { return (Resolve-IbrIntuneServiceRelease -Release $typed) }
+    if (-not $typed) { return (New-IbrIntuneServiceRelease -Release '') }
+    return (Resolve-IbrIntuneServiceRelease -TenantProfile $script:State.Profile)
+}
+
+function Update-IbrGuiEncryptionState {
+    $u = $script:Ui
+    $kind = [string]$u.EncryptionCombo.SelectedItem
+    $u.PasswordPanel.Visibility = $(if ($kind -eq 'Password') { 'Visible' } else { 'Collapsed' })
+    $u.CertificatePanel.Visibility = $(if ($kind -eq 'Certificate') { 'Visible' } else { 'Collapsed' })
+    $u.IncludeSecretsCheck.IsEnabled = $kind -in @('Password', 'Certificate')
+    if (-not $u.IncludeSecretsCheck.IsEnabled) { $u.IncludeSecretsCheck.IsChecked = $false }
+}
+
+function Get-IbrGuiBackupProtection {
+    <#
+    .SYNOPSIS
+        Protection of a new backup from the Backup tab. The password is read from the password
+        boxes as a SecureString and never kept in the window state.
+    #>
+    $u = $script:Ui
+    switch ([string]$u.EncryptionCombo.SelectedItem) {
+        'Password' {
+            $first = $u.BackupPasswordBox.SecurePassword
+            $second = $u.BackupPasswordConfirmBox.SecurePassword
+            if ($first.Length -eq 0) { throw 'Type the archive password twice.' }
+            if (-not (Test-IbrSecureStringEqual -First $first -Second $second)) { throw 'The two passwords are different.' }
+            $protection = New-IbrPasswordProtection -Password $first
+            # The window keeps no copy of the password once the backup has its own.
+            $u.BackupPasswordBox.Clear()
+            $u.BackupPasswordConfirmBox.Clear()
+            return $protection
+        }
+        'Certificate' {
+            $thumbprint = ([string]$u.EncryptionThumbprintBox.Text).Trim()
+            if (-not $thumbprint) { throw 'Type the thumbprint of the encryption certificate.' }
+            return (New-IbrCertificateProtection -Thumbprint $thumbprint)
+        }
+        default { return $null }
+    }
+}
+
+function Read-IbrGuiArchiveProtection {
+    <#
+    .SYNOPSIS
+        Key to open an archive: nothing for a folder or a certificate archive (the certificate is
+        found in the store), the password asked in a dialog for a password archive.
+    #>
+    param([string]$Path)
+    if (-not (Test-IbrArchivePath -Path $Path)) { return $null }
+    $header = Read-IbrArchiveHeader -Path $Path
+    if ([string]$header.protection.kind -ne 'Password') { return $null }
+    if ($SmokeTest -and $null -ne $script:State.SmokePassword) { return [pscustomobject]@{ Kind = 'Password'; Password = $script:State.SmokePassword; Iterations = 0 } }
+    $dialog = [Windows.Window]::new()
+    $dialog.Title = 'Encrypted backup'
+    $dialog.SizeToContent = 'WidthAndHeight'
+    $dialog.WindowStartupLocation = 'CenterOwner'
+    $dialog.ResizeMode = 'NoResize'
+    $dialog.Owner = $script:Ui.Window
+    $panel = [Windows.Controls.StackPanel]::new()
+    $panel.Margin = '16'
+    $label = [Windows.Controls.TextBlock]::new()
+    $label.Text = ('Password of {0}' -f (Split-Path -Path $Path -Leaf))
+    $label.Margin = '0,0,0,8'
+    $box = [Windows.Controls.PasswordBox]::new()
+    $box.Width = 320
+    $box.Padding = '4'
+    $buttons = [Windows.Controls.StackPanel]::new()
+    $buttons.Orientation = 'Horizontal'
+    $buttons.HorizontalAlignment = 'Right'
+    $buttons.Margin = '0,12,0,0'
+    $ok = [Windows.Controls.Button]::new(); $ok.Content = 'Open'; $ok.IsDefault = $true; $ok.Width = 80; $ok.Margin = '0,0,8,0'
+    $cancel = [Windows.Controls.Button]::new(); $cancel.Content = 'Cancel'; $cancel.IsCancel = $true; $cancel.Width = 80
+    $ok.Add_Click({ $dialog.DialogResult = $true }.GetNewClosure())
+    [void]$buttons.Children.Add($ok); [void]$buttons.Children.Add($cancel)
+    [void]$panel.Children.Add($label); [void]$panel.Children.Add($box); [void]$panel.Children.Add($buttons)
+    $dialog.Content = $panel
+    [void]$box.Focus()
+    if (-not $dialog.ShowDialog()) { throw 'Opening the encrypted backup was canceled.' }
+    return [pscustomobject]@{ Kind = 'Password'; Password = $box.SecurePassword.Copy(); Iterations = 0 }
+}
+
+function Invoke-IbrGuiBackup {
+    param([scriptblock]$Then)
+    if ($null -eq $script:State.Connection) { [void](Show-IbrGuiMessage -Text 'Connect to the tenant to back up first.' -Icon Warning); return }
+    $keys = @(Get-IbrGuiSelectedTypeKey)
+    if ($keys.Count -eq 0) { [void](Show-IbrGuiMessage -Text 'Select at least one type.' -Icon Warning); return }
+    $root = if ($script:Ui.BackupRootBox.Text) { $script:Ui.BackupRootBox.Text } else { Get-IbrGuiRoot -Name BackupRoot }
+    if (Test-IbrPathInside -Path $root -Parent $script:AppRoot) { [void](Show-IbrGuiMessage -Text 'The backup folder must be outside the application folder.' -Icon Warning); return }
+    $config = $script:State.Config
+    $protection = Get-IbrGuiBackupProtection
+    if ((Test-IbrTenantProfileEncryptionRequired -TenantProfile $script:State.Profile) -and $null -eq $protection) { [void](Show-IbrGuiMessage -Text ("Tenant profile '{0}' requires encrypted backups: choose Password or Certificate encryption." -f $script:State.Profile.Name) -Icon Warning); return }
+    $includeSecrets = [bool]$script:Ui.IncludeSecretsCheck.IsChecked -and $null -ne $protection
+    try { $release = Get-IbrGuiIntuneRelease -Text $script:Ui.IntuneReleaseBox.Text } catch { [void](Show-IbrGuiMessage -Text $_.Exception.Message -Icon Warning); return }
+    $registryRuns = Get-IbrGuiRoot -Name RunRoot
+    [void](Start-IbrGuiJob -Title 'Backup' -Context @{ Then = $Then } -Arguments @($keys, $root, $script:State.Connection, [int]$config.Backup.MaxFileNameLength, [bool]$config.Backup.WriteContentFiles, $protection, $includeSecrets, $registryRuns, $release) -Script {
+            param($Keys, $Root, $Connection, $MaxFileNameLength, $WriteContentFiles, $Protection, $IncludeSecrets, $RegistryRuns, $Release)
+            $types = @(Select-IbrCatalogType -Catalog $IbrGuiWorker.Catalog -Key $Keys)
+            $registry = Get-IbrRegistryExpectedObject -RunRoot ([string]$RegistryRuns) -TenantId ([string]$Connection.TenantId)
+            $result = Invoke-IbrBackup -Catalog $IbrGuiWorker.Catalog -Types $types -BackupRoot $Root -TenantId $Connection.TenantId -TenantDisplayName ([string]$Connection.DisplayName) -Identity ([string]$Connection.Identity) -MaxFileNameLength $MaxFileNameLength -WriteContentFiles $WriteContentFiles -Protection $Protection -IncludeSecrets:$IncludeSecrets -Registry $registry -IntuneServiceRelease $Release
+            $check = Test-IbrBackupPathIntegrity -Path $result.Path -Protection $Protection
+            return [pscustomobject]@{ Path = $result.Path; Status = $result.Status; Valid = $check.Valid; Errors = @($check.Errors); Manifest = $result.Manifest; Encrypted = [bool]$result.Encrypted }
+        } -OnSuccess {
+            param($Result, $Context)
+            $objects = 0
+            foreach ($type in @($Result.Manifest.types)) { $objects += [int]$type.count }
+            $failedTypes = @($Result.Manifest.types | Where-Object { $_.status -eq 'Failed' } | ForEach-Object key)
+            $limitedTypes = @($Result.Manifest.types | Where-Object { [int](Get-IbrObjectPropertyOrDefault $_ 'limitedItems' 0) -gt 0 })
+            $limitationText = if ($limitedTypes.Count) { "`nKnown limitations (content not in the backup, keep the original files): " + (($limitedTypes | ForEach-Object { '{0} ({1})' -f $_.key, $_.limitedItems }) -join ', ') } else { '' }
+            $encryptionText = if ($Result.Encrypted) { '   Encrypted: {0}, secret values: {1}' -f $Result.Manifest.encryption.protection, $Result.Manifest.secretValues } else { '   Not encrypted' }
+            $script:Ui.BackupResultText.Text = ("Status: {0}   Integrity: {1}   Objects: {2}   Types: {3}{4}{5}`n{6}{7}" -f $Result.Status, $(if ($Result.Valid) { 'valid' } else { 'INVALID' }), $objects, @($Result.Manifest.types).Count, $(if ($failedTypes.Count) { '   Failed types: ' + ($failedTypes -join ', ') } else { '' }), $encryptionText, $Result.Path, $limitationText)
+            foreach ($type in $limitedTypes) { foreach ($limitation in @($type.limitations)) { Write-IbrLog ('{0}: known limitation for {1} object(s): {2}' -f $type.key, $type.limitedItems, $limitation) -Level WARN } }
+            $script:State.LastBackupPath = $Result.Path
+            if (-not $Result.Valid) { foreach ($message in $Result.Errors) { Write-IbrGuiError $message } }
+            Update-IbrGuiBackupList
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+#endregion
+
+#region Backups tab
+
+function Update-IbrGuiBackupList {
+    $root = if ($script:Ui.BackupRootBox.Text) { $script:Ui.BackupRootBox.Text } else { Get-IbrGuiRoot -Name BackupRoot }
+    $script:State.Backups = @(Get-IbrBackupList -BackupRoot $root)
+    $script:Ui.BackupsGrid.ItemsSource = ConvertTo-IbrGuiItems $script:State.Backups
+    $script:Ui.BackupsCountText.Text = '{0} backup(s) in {1}' -f $script:State.Backups.Count, $root
+}
+
+function Invoke-IbrGuiLoadBackup {
+    param([string]$Path = '', [scriptblock]$Then)
+    if (-not $Path) {
+        $selected = $script:Ui.BackupsGrid.SelectedItem
+        if ($null -eq $selected) { [void](Show-IbrGuiMessage -Text 'Select a backup in the list.' -Icon Warning); return }
+        $Path = [string]$selected.Path
+    }
+    $protection = Read-IbrGuiArchiveProtection -Path $Path
+    [void](Start-IbrGuiJob -Title 'Open backup' -Context @{ Path = $Path; Then = $Then } -Arguments @($Path, $protection) -Script {
+            param($Path, $Protection)
+            $IbrGuiWorker.Source = Open-IbrBackupSource -Path $Path -Catalog $IbrGuiWorker.Catalog -Protection $Protection
+            # Explorer detail: object, notes and assignments only. Secret values stay in the worker.
+            $details = @{}
+            foreach ($item in @($IbrGuiWorker.Source.Items)) { $details[[string]$item.Key] = [pscustomobject]@{ File = [string]$item.File; Envelope = $item.Envelope; Assignments = $item.Assignments } }
+            $rows = foreach ($item in @($IbrGuiWorker.Source.Items)) {
+                $type = @($IbrGuiWorker.Catalog.types | Where-Object { $_.key -eq $item.TypeKey })[0]
+                [pscustomobject][ordered]@{
+                    Domain      = $(if ($type) { [string]$type.domain } else { '' })
+                    Type        = [string]$item.TypeKey
+                    Name        = [string]$item.DisplayName
+                    Id          = [string]$item.SourceId
+                    Assignments = @($item.Assignments).Count
+                    References  = @($item.Envelope.ibr.references).Count
+                    Warnings    = @(@($item.Envelope.ibr.warnings) + @($item.Envelope.ibr.secretsNotExported) + @(Get-IbrObjectPropertyOrDefault $item.Envelope.ibr 'limitations' @()) | Where-Object { $_ }).Count
+                    Limited     = @(Get-IbrObjectPropertyOrDefault $item.Envelope.ibr 'limitations' @() | Where-Object { $_ }).Count -gt 0
+                    Problems    = (@($item.Problems) -join ' | ')
+                    Key         = [string]$item.Key
+                }
+            }
+            return [pscustomobject]@{ Path = $IbrGuiWorker.Source.Path; TenantId = [string]$IbrGuiWorker.Source.Manifest.tenantId; Rows = @($rows); Integrity = $IbrGuiWorker.Source.Integrity; Details = $details; Encrypted = [bool]$IbrGuiWorker.Source.Encrypted; SecretValues = [int](Get-IbrObjectPropertyOrDefault $IbrGuiWorker.Source.Manifest 'secretValues' 0) }
+        } -OnSuccess {
+            param($Result, $Context)
+            $script:State.SourcePath = $Result.Path
+            $script:State.SourceRows = @($Result.Rows)
+            $script:State.SourceItems = $Result.Details
+            $script:Ui.ExplorerTypeCombo.ItemsSource = @('All types') + @($Result.Rows | ForEach-Object Type | Sort-Object -Unique)
+            $script:Ui.ExplorerTypeCombo.SelectedIndex = 0
+            Update-IbrGuiExplorerFilter
+            $problems = @($Result.Rows | Where-Object { $_.Problems }).Count
+            $limited = @($Result.Rows | Where-Object { $_.Limited }).Count
+            $script:Ui.SourceSummaryText.Text = ("{0} object(s) from tenant {1}. {2}{3}" -f @($Result.Rows).Count, $Result.TenantId, ($(if ($problems) { "$problems object(s) fail the integrity check and cannot be restored." } else { 'Integrity check passed.' }) + $(if ($limited) { " $limited object(s) saved without their content (known limitation): never restored automatically, keep the original files." } else { '' })), $(if ($Result.Encrypted) { ' Encrypted backup (authenticated); secret values included: {0}.' -f $Result.SecretValues } else { '' }))
+            $script:Ui.RestoreSourceText.Text = $Result.Path
+            $script:State.Plan = $null
+            Set-IbrGuiPlan $null
+            Write-IbrLog ("Backup opened: {0}" -f $Result.Path)
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+function Update-IbrGuiExplorerFilter {
+    $text = [string]$script:Ui.ExplorerSearchBox.Text
+    $type = [string]$script:Ui.ExplorerTypeCombo.SelectedItem
+    $rows = @($script:State.SourceRows | Where-Object {
+            (-not $type -or $type -eq 'All types' -or $_.Type -eq $type) -and (-not $text -or $_.Name -like "*$text*" -or $_.Id -like "*$text*" -or $_.Type -like "*$text*")
+        })
+    $script:Ui.ExplorerGrid.ItemsSource = ConvertTo-IbrGuiItems $rows
+    $script:Ui.ExplorerCountText.Text = '{0} / {1} object(s)' -f $rows.Count, @($script:State.SourceRows).Count
+}
+
+function Show-IbrGuiExplorerDetail {
+    $row = $script:Ui.ExplorerGrid.SelectedItem
+    if ($null -eq $row -or -not $script:State.SourcePath) { $script:Ui.ObjectDetailBox.Text = ''; return }
+    $detail = $script:State.SourceItems[[string]$row.Key]
+    if ($null -eq $detail -or $null -eq $detail.Envelope) { $script:Ui.ObjectDetailBox.Text = '(object file not readable)'; return }
+    $envelope = $detail.Envelope
+    $text = [Text.StringBuilder]::new()
+    [void]$text.AppendLine(('File: {0}' -f $detail.File))
+    foreach ($note in @(Get-IbrObjectPropertyOrDefault $envelope.ibr 'limitations' @())) { if ($note) { [void]$text.AppendLine('Known limitation (not restored automatically): ' + $note) } }
+    foreach ($note in @($envelope.ibr.warnings) + @($envelope.ibr.secretsNotExported)) { if ($note) { [void]$text.AppendLine('Note: ' + $note) } }
+    foreach ($note in @(Get-IbrObjectPropertyOrDefault $envelope.ibr 'secretsIncluded' @())) { if ($note) { [void]$text.AppendLine('Secret value in the encrypted backup (not shown): ' + $note) } }
+    foreach ($reference in @($envelope.ibr.references)) { [void]$text.AppendLine(('Reference: {0} {1} at {2}' -f $reference.kind, $reference.id, $reference.path)) }
+    [void]$text.AppendLine()
+    [void]$text.AppendLine((ConvertTo-IbrJson -InputObject $envelope.object))
+    if ($null -ne $detail.Assignments) {
+        [void]$text.AppendLine()
+        [void]$text.AppendLine('Assignments:')
+        [void]$text.AppendLine((ConvertTo-IbrJson -InputObject @($detail.Assignments)))
+    }
+    $script:Ui.ObjectDetailBox.Text = $text.ToString()
+}
+
+function Invoke-IbrGuiVerifyBackup {
+    param([scriptblock]$Then)
+    $selected = $script:Ui.BackupsGrid.SelectedItem
+    if ($null -eq $selected) { [void](Show-IbrGuiMessage -Text 'Select a backup in the list.' -Icon Warning); return }
+    $path = [string]$selected.Path
+    $protection = Read-IbrGuiArchiveProtection -Path $path
+    [void](Start-IbrGuiJob -Title 'Verify backup' -Context @{ Then = $Then } -Arguments @($path, $protection) -Script {
+            param($Path, $Protection)
+            $check = Test-IbrBackupPathIntegrity -Path $Path -Protection $Protection
+            return [pscustomobject]@{ Valid = [bool]$check.Valid; Errors = @($check.Errors); Warnings = @($check.Warnings); Encrypted = (Test-IbrArchivePath -Path $Path) }
+        } -OnSuccess {
+            param($Check, $Context)
+            foreach ($message in $Check.Warnings) { Write-IbrLog $message -Level WARN }
+            foreach ($message in $Check.Errors) { Write-IbrLog $message -Level ERROR }
+            $prefix = if ($Check.Encrypted) { 'Every chunk of the archive was authenticated (AES-256-GCM). ' } else { '' }
+            $text = if ($Check.Valid) { $prefix + 'The backup is valid: every file matches its SHA256 hash.' } else { "The backup is NOT valid:`n`n" + (@($Check.Errors | Select-Object -First 10) -join "`n") }
+            Write-IbrLog $text
+            [void](Show-IbrGuiMessage -Text $text -Icon $(if ($Check.Valid) { 'Information' } else { 'Error' }))
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+function Invoke-IbrGuiCompare {
+    <#
+    .SYNOPSIS
+        Two backups selected: compares them (older one as reference). One backup selected and a
+        connected tenant: compares the backup with the tenant (read through a temporary,
+        unencrypted backup removed afterwards). Writes compare.json and compare.html.
+    #>
+    param([scriptblock]$Then)
+    $selected = @($script:Ui.BackupsGrid.SelectedItems | Sort-Object CreatedUtc)
+    if ($selected.Count -eq 0 -or $selected.Count -gt 2) { [void](Show-IbrGuiMessage -Text 'Select two backups to compare them, or one backup to compare it with the connected tenant.' -Icon Warning); return }
+    if ($selected.Count -eq 1 -and $null -eq $script:State.Connection) { [void](Show-IbrGuiMessage -Text 'Connect to a tenant to compare the backup with it, or select a second backup.' -Icon Warning); return }
+    $reference = [string]$selected[0].Path
+    $difference = if ($selected.Count -eq 2) { [string]$selected[1].Path } else { '' }
+    $referenceProtection = Read-IbrGuiArchiveProtection -Path $reference
+    $differenceProtection = if ($difference) { Read-IbrGuiArchiveProtection -Path $difference } else { $null }
+    $runRoot = Get-IbrGuiRoot -Name RunRoot
+    $connection = $script:State.Connection
+    [void](Start-IbrGuiJob -Title 'Compare' -Context @{ Then = $Then } -Arguments @($reference, $referenceProtection, $difference, $differenceProtection, $runRoot, $connection) -Script {
+            param($Reference, $ReferenceProtection, $Difference, $DifferenceProtection, $RunRoot, $Connection)
+            $catalog = $IbrGuiWorker.Catalog
+            $left = Open-IbrBackupSource -Path $Reference -Catalog $catalog -Protection $ReferenceProtection
+            if ($Difference) {
+                $right = Open-IbrBackupSource -Path $Difference -Catalog $catalog -Protection $DifferenceProtection
+                $labels = @('Older backup', 'Newer backup')
+            }
+            else {
+                $types = @($catalog.types | Where-Object { $_.key -in @($left.Items.TypeKey) })
+                $temp = Join-Path ([IO.Path]::GetTempPath()) ('SmartM365-IBR-Compare-' + [guid]::NewGuid().ToString('N'))
+                try {
+                    $live = Invoke-IbrBackup -Catalog $catalog -Types $types -BackupRoot $temp -TenantId $Connection.TenantId -Identity ([string]$Connection.Identity) -WriteContentFiles $false -Registry (Get-IbrRegistryExpectedObject -RunRoot ([string]$RunRoot) -TenantId ([string]$Connection.TenantId))
+                    $right = Open-IbrBackupSource -Path $live.Path -Catalog $catalog
+                    $right.Path = 'tenant ' + $Connection.TenantId
+                }
+                finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force } }
+                $labels = @('Backup', 'Tenant')
+            }
+            $comparison = Compare-IbrBackupSource -Reference $left -Difference $right -Catalog $catalog -ReferenceLabel $labels[0] -DifferenceLabel $labels[1]
+            $folder = Join-Path (Join-Path (Join-Path $RunRoot (Get-IbrSafeFileName -Name ([string]$left.Manifest.tenantId) -MaxLength 120)) 'compare') ([datetime]::UtcNow.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture))
+            $report = Save-IbrCompareReport -Comparison $comparison -Folder $folder -Confirm:$false
+            foreach ($item in @($comparison.items | Where-Object { $_.status -ne 'Same' })) { Write-IbrLog ("Compare: {0} {1} {2} {3}" -f $item.status, $item.typeKey, $item.displayName, ((@($item.differences) | Select-Object -First 3) -join '; ')) }
+            return [pscustomobject]@{ Summary = $comparison.summary; Html = $report.Html; Labels = $labels; Notes = @($comparison.notes) }
+        } -OnSuccess {
+            param($Result, $Context)
+            $script:State.LastCompare = $Result.Html
+            $script:State.LastCompareSummary = $Result.Summary
+            $script:Ui.OpenCompareButton.IsEnabled = $true
+            $summary = $Result.Summary
+            $text = "Same: {0}`nChanged: {1}`nOnly in {2}: {3}`nOnly in {4}: {5}{6}`n`nReport: {7}" -f $summary.Same, $summary.Changed, $Result.Labels[0], $summary.OnlyInReference, $Result.Labels[1], $summary.OnlyInDifference, $(if ($Result.Notes.Count) { "`n`n" + ($Result.Notes -join "`n") } else { '' }), $Result.Html
+            Write-IbrLog ('Comparison: ' + ($text -replace "`n", '; '))
+            [void](Show-IbrGuiMessage -Text $text -Icon Information)
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+#endregion
+
+#region Restore tab
+
+function Set-IbrGuiPlan {
+    param($Result)
+    $u = $script:Ui
+    if ($null -eq $Result) {
+        $script:State.Plan = $null
+        $u.PlanGrid.ItemsSource = $null
+        $u.MappingGrid.ItemsSource = $null
+        $u.PlanSummaryText.Text = 'No plan. Open a backup, connect to the target tenant and build a plan.'
+        $u.RestoreResultGrid.ItemsSource = $null
+        Update-IbrGuiCommandState
+        return
+    }
+    $script:State.Plan = $Result.Plan
+    $planRows = foreach ($item in @($Result.Plan.items)) {
+        [pscustomobject][ordered]@{
+            Order = $item.order; Action = $item.action; Type = $item.typeKey; Name = $item.displayName; Match = $item.match
+            Assign = $(if ($item.assign) { 'Yes' } else { '' }); Notes = (@(@($item.reasons) + @($Result.AssignmentNotes[[string]$item.key]) + @($item.limitations) | Where-Object { $_ }) -join ' | ')
+        }
+    }
+    $u.PlanGrid.ItemsSource = ConvertTo-IbrGuiItems @($planRows | Sort-Object { if ($_.Order -gt 0) { [int]$_.Order } else { 100000 } }, Type, Name)
+    $u.MappingGrid.ItemsSource = ConvertTo-IbrGuiItems @($Result.Mapping | Where-Object { $_.kind -in @('Group', 'AssignmentFilter', 'ScopeTag', 'App') -or $_.status -ne 'Mapped' })
+    $summary = $Result.Plan.summary
+    $u.PlanSummaryText.Text = ("Target {0}   Mode {1}   Create {2}   Update {3}   Assign {4}   Skip {5}   Blocked {6}" -f $Result.Plan.targetTenantId, $Result.Plan.mode, $summary.Create, $summary.Update, $summary.Assign, $summary.Skip, $summary.Blocked)
+    $releaseCheck = $Result.Plan.intuneServiceRelease
+    if ($null -ne $releaseCheck) { $u.PlanSummaryText.Text += ('   Intune release: {0}' -f $(if ($releaseCheck.comparison -eq 'Different') { 'DIFFERENT (' + $releaseCheck.source.release + ' / ' + $releaseCheck.target.release + '), not blocking' } else { $releaseCheck.comparison })) }
+    $u.RestoreResultGrid.ItemsSource = $null
+    Update-IbrGuiCommandState
+}
+
+function Get-IbrGuiRestoreOption {
+    $u = $script:Ui
+    return @{
+        Mode                      = [string]$u.ModeCombo.SelectedItem
+        AssignmentMode            = [string]$u.AssignmentModeCombo.SelectedItem
+        CopySuffix                = [string]$u.CopySuffixBox.Text
+        AllowUnvalidatedTypes     = [bool]$u.ValidationModeCheck.IsChecked
+        SkipUnresolvedAssignments = [bool]$u.SkipUnresolvedCheck.IsChecked
+        MappingFile               = [string]$u.MappingFileBox.Text
+        IncludeType               = @(if ([bool]$u.OnlySelectedTypesCheck.IsChecked) { Get-IbrGuiSelectedTypeKey })
+        TargetIntuneServiceRelease = (Get-IbrGuiIntuneRelease -Text $u.TargetIntuneReleaseBox.Text)
+    }
+}
+
+function Invoke-IbrGuiBuildPlan {
+    param([scriptblock]$Then)
+    if ($null -eq $script:State.Connection) { [void](Show-IbrGuiMessage -Text 'Connect to the target tenant first.' -Icon Warning); return }
+    if (-not $script:State.SourcePath) { [void](Show-IbrGuiMessage -Text 'Open a backup first (Backups tab).' -Icon Warning); return }
+    if ((Get-IbrTenantProfileUsage -TenantProfile $script:State.Profile) -eq 'BackupOnly') { [void](Show-IbrGuiMessage -Text (Test-IbrTenantProfileWritable -TenantProfile $script:State.Profile) -Icon Warning); return }
+    try { $options = Get-IbrGuiRestoreOption } catch { [void](Show-IbrGuiMessage -Text $_.Exception.Message -Icon Warning); return }
+    $planRunRoot = Get-IbrGuiRoot -Name RunRoot
+    [void](Start-IbrGuiJob -Title 'Build restore plan' -Context @{ Then = $Then } -Arguments @($options, $script:State.Profile.Environment, $script:State.Connection.TenantId, $planRunRoot) -Script {
+            param($Options, $Environment, $TargetTenantId, $RunRoot)
+            $source = $IbrGuiWorker.Source
+            $catalog = $IbrGuiWorker.Catalog
+            $mapping = if ($Options.MappingFile) { Import-IbrMappingFile -Path $Options.MappingFile -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TargetTenantId } else { $null }
+            $kinds = @($source.Items | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
+            $types = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) -or $_.referenceKind -in $kinds })
+            $inventory = Get-IbrTargetInventory -Catalog $catalog -Types $types
+            foreach ($key in $inventory.Errors.Keys) { Write-IbrLog ("Target inventory of {0} failed: {1}" -f $key, $inventory.Errors[$key]) -Level WARN }
+            $IbrGuiWorker.Map = New-IbrReferenceMap -Source $source -Catalog $catalog -Inventory $inventory -TargetTenantId $TargetTenantId -MappingFile $mapping -RunRoot $RunRoot
+            $arguments = @{
+                Source = $source; Catalog = $catalog; Map = $IbrGuiWorker.Map; Mode = $Options.Mode; AssignmentMode = $Options.AssignmentMode; CopySuffix = $Options.CopySuffix
+                TargetEnvironment = $Environment; AllowUnvalidatedTypes = $Options.AllowUnvalidatedTypes; SkipUnresolvedAssignments = $Options.SkipUnresolvedAssignments
+                TargetIntuneServiceRelease = $Options.TargetIntuneServiceRelease
+            }
+            if (@($Options.IncludeType).Count -gt 0) { $arguments['IncludeType'] = @($Options.IncludeType) }
+            $IbrGuiWorker.Plan = New-IbrRestorePlan @arguments
+            $releaseCheck = $IbrGuiWorker.Plan.intuneServiceRelease
+            Write-IbrLog ([string]$releaseCheck.message) -Level $(if ($releaseCheck.comparison -eq 'Different') { 'WARN' } else { 'INFO' })
+            $assignmentNotes = Get-IbrPlanAssignmentNote -Plan $IbrGuiWorker.Plan -Source $source -Map $IbrGuiWorker.Map
+            foreach ($text in @($assignmentNotes.Values | ForEach-Object { $_ })) { Write-IbrLog $text -Level WARN }
+            $mappingRows = foreach ($entry in @($IbrGuiWorker.Map.Entries.Values)) {
+                [pscustomobject][ordered]@{ kind = $entry.kind; sourceName = $entry.sourceName; status = $entry.status; targetName = $entry.targetName; method = $entry.method; reason = $entry.reason; sourceId = $entry.sourceId; targetId = $entry.targetId }
+            }
+            return [pscustomobject]@{ Plan = $IbrGuiWorker.Plan; AssignmentNotes = $assignmentNotes; Mapping = @($mappingRows | Sort-Object kind, sourceName) }
+        } -OnSuccess {
+            param($Result, $Context)
+            Set-IbrGuiPlan $Result
+            $script:Ui.RestoreTabs.SelectedIndex = 0
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+function Confirm-IbrGuiRestore {
+    $u = $script:Ui
+    $connection = $script:State.Connection
+    $plan = $script:State.Plan
+    if ([string]$plan.targetTenantId -ne [string]$connection.TenantId) { [void](Show-IbrGuiMessage -Text 'The plan was built for another tenant. Build it again.' -Icon Warning); return $false }
+    $typed = ([string]$u.ConfirmTenantBox.Text).Trim()
+    if ($typed -ne [string]$connection.TenantId) {
+        [void](Show-IbrGuiMessage -Text ("To confirm, type the id of the target tenant in 'Confirm target tenant id':`n{0}" -f $connection.TenantId) -Icon Warning)
+        return $false
+    }
+    if ($script:State.Profile.Environment -eq 'Production' -and -not [bool]$u.ProductionConfirmCheck.IsChecked) {
+        [void](Show-IbrGuiMessage -Text 'The target is a Production tenant: tick the production confirmation first.' -Icon Warning)
+        return $false
+    }
+    $summary = $plan.summary
+    $text = "Restore to tenant {0} ({1})?`n`nCreate: {2}`nUpdate: {3}`nAssign: {4}`nBlocked or skipped (not written): {5}`n`nEvery write is journaled; a rollback is available from the Runs tab." -f $connection.TenantId, $script:State.Profile.Environment, $summary.Create, $summary.Update, $summary.Assign, ([int]$summary.Skip + [int]$summary.Blocked)
+    return ((Show-IbrGuiMessage -Text $text -Icon Question -Buttons YesNo) -eq 'Yes')
+}
+
+function Invoke-IbrGuiRestore {
+    param([scriptblock]$Then)
+    if (-not (Test-IbrGuiWriteReady)) { return }
+    if ($null -eq $script:State.Plan) { [void](Show-IbrGuiMessage -Text 'Build a plan first.' -Icon Warning); return }
+    if (-not (Confirm-IbrGuiRestore)) { Write-IbrLog 'Restore not confirmed: nothing was written.'; return }
+    $runRoot = Get-IbrGuiRoot -Name RunRoot
+    [void](Start-IbrGuiJob -Title 'Restore' -Context @{ Then = $Then } -Arguments @($runRoot) -Script {
+            param($RunRoot)
+            $plan = $IbrGuiWorker.Plan
+            $source = $IbrGuiWorker.Source
+            # Same protections as the command line, before any write: the change preview (GET only) must succeed for
+            # every object, every Settings Catalog setting must be known by the target tenant, and only the writes of
+            # the plan can be sent (the first other write stops every later one).
+            $preview = @(Get-IbrPlanChangePreview -Plan $plan -Source $source -Map $IbrGuiWorker.Map)
+            $failed = @($preview | Where-Object { $_.status -in @('Error', 'TargetMissing') })
+            foreach ($item in $failed) { Write-IbrLog ('Change preview {0} {1} {2}: {3} - {4}' -f $item.action, $item.typeKey, $item.displayName, $item.status, $item.message) -Level ERROR }
+            if ($failed.Count -gt 0) { throw ('The change preview failed for {0} object(s): the restore is stopped and nothing was written. The log gives each object.' -f $failed.Count) }
+            Assert-IbrSettingDefinition -Plan $plan -Source $source
+            $writes = if ($preview.Count -gt 0) { Get-IbrPlanWritePattern -Plan $plan -Source $source -Preview $preview } else { Get-IbrPlanWritePattern -Plan $plan -Source $source }
+            $patterns = @($writes.Allowed)
+            if ($patterns.Count -eq 0) { $patterns = @('^$') }
+            Set-IbrGraphWritePolicy -AllowedPattern $patterns -CreatePattern $writes.Create -Confirm:$false
+            Write-IbrLog ('Write policy: only the writes of the plan are allowed ({0}), and writes under the objects this run creates.' -f ($patterns -join ' ; '))
+            try {
+                $run = Invoke-IbrRestorePlan -Plan $plan -Source $source -Catalog $IbrGuiWorker.Catalog -Map $IbrGuiWorker.Map -RunRoot $RunRoot -Confirm:$false
+                $policy = Get-IbrGraphWritePolicyState
+                return [pscustomobject]@{ Run = $run; Refused = @(if ($null -ne $policy) { $policy.Refused }) }
+            }
+            finally { Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false }
+        } -OnSuccess {
+            param($Result, $Context)
+            foreach ($refused in @($Result.Refused)) { Write-IbrGuiError ("Unexpected write refused, the restore was stopped: {0}" -f $refused) }
+            Set-IbrGuiRunResult $Result.Run
+            $script:Ui.ConfirmTenantBox.Text = ''
+            $script:Ui.ProductionConfirmCheck.IsChecked = $false
+            $script:State.Plan = $null
+            Update-IbrGuiRunList
+            Update-IbrGuiCommandState
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+function Set-IbrGuiRunResult {
+    param($Run)
+    $script:State.LastRun = $Run
+    $rows = foreach ($item in @($Run.Items)) {
+        [pscustomobject][ordered]@{
+            Type = $item.typeKey; Name = $item.displayName; Action = $item.action; Status = $item.status
+            Validation = $(if ($item.validation) { [string]$item.validation.status } else { '' })
+            Operations = (@($item.operations) -join ', ')
+            Notes = (@(@($item.limitations) + @($(if ($item.error) { $item.error })) + @($(if ($item.validation) { @($item.validation.undocumented) })) | Where-Object { $_ }) -join ' | ')
+        }
+    }
+    $script:Ui.RestoreResultGrid.ItemsSource = ConvertTo-IbrGuiItems $rows
+    $report = $Run.Report
+    $script:Ui.PlanSummaryText.Text = ("Restore {0}: {1}. Succeeded {2}, failed {3}, skipped {4}. Validation: verified {5}, partial {6}, failed {7}. Folder: {8}" -f $Run.RunId, $Run.Status, $report.counts.Succeeded, $report.counts.Failed, $report.counts.Skipped, $report.validation.Verified, $report.validation.Partial, $report.validation.Failed, $Run.RunFolder)
+    $script:Ui.RestoreTabs.SelectedIndex = 2
+}
+
+function Export-IbrGuiMapping {
+    if ($null -eq $script:State.Plan) { [void](Show-IbrGuiMessage -Text 'Build a plan first.' -Icon Warning); return }
+    $path = Select-IbrGuiFile -Title 'Save the mapping file' -Filter 'Mapping file (*.json)|*.json' -Save -FileName ('mapping-{0}.json' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    if (-not $path) { return }
+    [void](Start-IbrGuiJob -Title 'Save mapping file' -Arguments @($path) -Script {
+            param($Path)
+            Export-IbrReferenceMap -Map $IbrGuiWorker.Map -Path $Path -Confirm:$false
+            return $Path
+        } -OnSuccess {
+            param($Path)
+            $script:Ui.MappingFileBox.Text = $Path
+            Write-IbrLog ("Mapping file saved: {0}. Set targetId on the entries to choose, then build the plan again." -f $Path)
+        })
+}
+
+#endregion
+
+#region Runs tab
+
+function Update-IbrGuiRunList {
+    $root = Get-IbrGuiRoot -Name RunRoot
+    $script:State.Runs = @(Get-IbrRestoreRunList -RunRoot $root)
+    $script:Ui.RunsGrid.ItemsSource = ConvertTo-IbrGuiItems $script:State.Runs
+    $script:Ui.RunsCountText.Text = '{0} restore run(s) in {1}' -f $script:State.Runs.Count, $root
+    $script:Ui.RollbackGrid.ItemsSource = $null
+}
+
+function Show-IbrGuiRunDetail {
+    <#
+    .SYNOPSIS
+        Lists the operations of the selected run that a rollback can handle, newest first, with
+        their dependencies (Get-IbrRollbackSelectionModel). Operations that cannot be rolled back
+        cannot be ticked; ticking a CREATE unticks and locks the changes its deletion undoes.
+    #>
+    param($RollbackResult)
+    $run = $script:Ui.RunsGrid.SelectedItem
+    $script:State.RollbackPreview = $null
+    $script:State.RollbackCheck = $null
+    if ($null -eq $run) { $script:Ui.RollbackGrid.ItemsSource = $null; $script:RollbackTable = $null; $script:Ui.RollbackSelectionText.Text = ''; Update-IbrGuiCommandState; return }
+    $table = [Data.DataTable]::new('Rollback')
+    [void]$table.Columns.Add('Selected', [bool])
+    [void]$table.Columns.Add('Selectable', [bool])
+    [void]$table.Columns.Add('Seq', [int])
+    [void]$table.Columns.Add('CoveredBy', [int])
+    foreach ($name in @('Operation', 'Type', 'Name', 'Rollback', 'Depends', 'State', 'Preview', 'Writes', 'Result', 'Verification')) { [void]$table.Columns.Add($name, [string]) }
+    $model = @(Get-IbrRollbackSelectionModel -RunFolder ([string]$run.Folder))
+    foreach ($item in $model) {
+        $row = $table.NewRow()
+        $row['Selectable'] = [bool]$item.selectable
+        $row['Selected'] = [bool]$item.selectable
+        $row['Seq'] = [int]$item.seq
+        $row['CoveredBy'] = [int]$item.coveredBySeq
+        $row['Operation'] = [string]$item.operation
+        $row['Type'] = [string]$item.typeKey
+        $row['Name'] = [string]$item.displayName
+        $row['Rollback'] = [string]$item.rollback
+        $row['Depends'] = Get-IbrGuiRollbackDependencyText -Item $item
+        $row['State'] = [string]$item.state
+        foreach ($name in @('Preview', 'Writes', 'Result', 'Verification')) { $row[$name] = '' }
+        $table.Rows.Add($row)
+    }
+    $script:RollbackModel = $model
+    $script:RollbackTable = $table
+    Update-IbrGuiRollbackSelection
+    $table.add_ColumnChanged({ param($changedTable, $change) [void]$changedTable; if ($change.Column.ColumnName -eq 'Selected' -and -not $script:RollbackUpdating) { Update-IbrGuiRollbackSelection } })
+    $script:Ui.RollbackGrid.ItemsSource = $table.DefaultView
+    if ($null -ne $RollbackResult) { Set-IbrGuiRollbackResult -Result $RollbackResult }
+}
+
+function Get-IbrGuiRollbackDependencyText {
+    param([Parameter(Mandatory = $true)]$Item)
+    $parts = @()
+    if ([int]$Item.coveredBySeq -gt 0) { $parts += ('undone by deleting #{0}' -f $Item.coveredBySeq) }
+    if (@($Item.covers).Count -gt 0) { $parts += ('its deletion undoes {0}' -f ((@($Item.covers) | ForEach-Object { '#' + $_ }) -join ', ')) }
+    if (@($Item.requiresSeq).Count -gt 0) { $parts += ('needs {0} first' -f ((@($Item.requiresSeq) | ForEach-Object { '#' + $_ }) -join ', ')) }
+    return ($parts -join '; ')
+}
+
+function Update-IbrGuiRollbackSelection {
+    <#
+    .SYNOPSIS
+        After a tick: locks the changes undone by a ticked CREATE, checks the selection
+        (Test-IbrRollbackSelection), shows the problems and notes, and drops the dry run: the
+        rollback needs a new dry run of the selection as it is now.
+    #>
+    $table = $script:RollbackTable
+    if ($null -eq $table) { return }
+    $script:RollbackUpdating = $true
+    try {
+        $ticked = @($table.Rows | Where-Object { [bool]$_['Selected'] } | ForEach-Object { [int]$_['Seq'] })
+        foreach ($row in $table.Rows) {
+            $item = @($script:RollbackModel | Where-Object { [int]$_.seq -eq [int]$row['Seq'] })[0]
+            $locked = [int]$row['CoveredBy'] -gt 0 -and [int]$row['CoveredBy'] -in $ticked
+            $row['Selectable'] = [bool]$item.selectable -and -not $locked
+            if ($locked -and [bool]$row['Selected']) { $row['Selected'] = $false }
+            $row['Preview'] = ''
+            $row['Writes'] = ''
+        }
+    }
+    finally { $script:RollbackUpdating = $false }
+    $script:State.RollbackPreview = $null
+    $check = Test-IbrRollbackSelection -Model $script:RollbackModel -Seq ([int[]]@($table.Rows | Where-Object { [bool]$_['Selected'] } | ForEach-Object { [int]$_['Seq'] }))
+    $covered = @($table.Rows | Where-Object { -not [bool]$_['Selectable'] -and [int]$_['CoveredBy'] -gt 0 -and [string]$_['State'] -eq '' } | ForEach-Object { '#' + $_['Seq'] })
+    $script:State.RollbackCheck = $check
+    $lines = @(@($check.Problems) + @($check.Notes) + @($(if ($covered.Count) { 'Undone by a ticked deletion (no write): {0}.' -f ($covered -join ', ') })))
+    $script:Ui.RollbackSelectionText.Text = $(if ($check.Valid) { (@(('{0} operation(s) selected. Run the dry run before the rollback.' -f @($check.Seq).Count)) + $lines) -join ' ' } else { $lines -join ' ' })
+    Update-IbrGuiCommandState
+}
+
+function Invoke-IbrGuiRollbackPreview {
+    <#
+    .SYNOPSIS
+        Dry run of the rollback of the ticked operations (GET only): what each operation would
+        change and the Graph writes the rollback would send. The rollback runs only after it.
+    #>
+    param([scriptblock]$Then)
+    $run = $script:Ui.RunsGrid.SelectedItem
+    if ($null -eq $run -or $null -eq $script:RollbackTable) { [void](Show-IbrGuiMessage -Text 'Select a restore run.' -Icon Warning); return }
+    if ($null -eq $script:State.Connection) { [void](Show-IbrGuiMessage -Text 'Connect to the tenant of the run first.' -Icon Warning); return }
+    if ([string]$run.TargetTenantId -ne [string]$script:State.Connection.TenantId) { [void](Show-IbrGuiMessage -Text ("This run wrote to tenant {0}; you are connected to {1}." -f $run.TargetTenantId, $script:State.Connection.TenantId) -Icon Warning); return }
+    [void]$script:Ui.RollbackGrid.CommitEdit()
+    Update-IbrGuiRollbackSelection
+    $check = $script:State.RollbackCheck
+    if (-not $check.Valid) { [void](Show-IbrGuiMessage -Text ("The selection cannot be rolled back:`n`n{0}" -f ($check.Problems -join "`n")) -Icon Warning); return }
+    $seqs = [int[]]@($check.Seq)
+    [void](Start-IbrGuiJob -Title 'Rollback dry run' -Context @{ Then = $Then; Folder = [string]$run.Folder; Seq = $seqs } -Arguments @([string]$run.Folder, $seqs) -Script {
+            param($Folder, $Seqs)
+            $preview = @(Get-IbrRollbackPreview -RunFolder $Folder -Catalog $IbrGuiWorker.Catalog -Seq $Seqs)
+            return [pscustomobject]@{ Items = $preview; Writes = @(Get-IbrRollbackWritePattern -Preview $preview) }
+        } -OnSuccess {
+            param($Result, $Context)
+            Set-IbrGuiRollbackPreview -Folder $Context.Folder -Seq $Context.Seq -Preview $Result
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+function Set-IbrGuiRollbackPreview {
+    param([Parameter(Mandatory = $true)][string]$Folder, [int[]]$Seq = @(), [Parameter(Mandatory = $true)]$Preview)
+    $items = @($Preview.Items)
+    $script:RollbackUpdating = $true
+    try {
+        foreach ($row in $script:RollbackTable.Rows) {
+            $item = @($items | Where-Object { [int]$_.seq -eq [int]$row['Seq'] })[0]
+            if ($null -eq $item) { continue }
+            $row['Preview'] = (@([string]$item.status) + @($item.changes) + @($(if ($item.message) { [string]$item.message })) | Where-Object { $_ }) -join ': '
+            $row['Writes'] = (@($item.writes) -join ' ; ')
+        }
+    }
+    finally { $script:RollbackUpdating = $false }
+    $errors = @($items | Where-Object { [string]$_.status -eq 'Error' })
+    $writes = @($items | ForEach-Object { @($_.writes) })
+    $script:State.RollbackPreview = $(if ($errors.Count -eq 0) { @{ Folder = $Folder; Seq = @($Seq); Items = $items; Patterns = @($Preview.Writes); Writes = $writes } } else { $null })
+    $script:Ui.RollbackSelectionText.Text = $(if ($errors.Count) { 'The dry run failed for {0} operation(s): the rollback is not available.' -f $errors.Count } else { 'Dry run: {0} operation(s) to undo, {1} Graph write(s), {2} not needed. Nothing was written.' -f @($items | Where-Object status -eq 'WillWrite').Count, $writes.Count, @($items | Where-Object status -eq 'NotNeeded').Count })
+    Write-IbrLog $script:Ui.RollbackSelectionText.Text
+    Update-IbrGuiCommandState
+}
+
+function Test-IbrGuiRollbackPreviewCurrent {
+    <#
+    .SYNOPSIS
+        True when the dry run shown is the dry run of the run and selection as they are now.
+    #>
+    $preview = $script:State.RollbackPreview
+    $run = $script:Ui.RunsGrid.SelectedItem
+    if ($null -eq $preview -or $null -eq $run -or $null -eq $script:State.RollbackCheck -or -not $script:State.RollbackCheck.Valid) { return $false }
+    return ([string]$preview.Folder -eq [string]$run.Folder -and ((@($preview.Seq) -join ',') -eq (@($script:State.RollbackCheck.Seq) -join ',')))
+}
+
+function Invoke-IbrGuiRollback {
+    <#
+    .SYNOPSIS
+        Rolls back the ticked operations after their dry run: the Graph write policy allows only
+        the writes the dry run listed, then is removed.
+    #>
+    param([scriptblock]$Then)
+    $run = $script:Ui.RunsGrid.SelectedItem
+    if ($null -eq $run) { [void](Show-IbrGuiMessage -Text 'Select a restore run.' -Icon Warning); return }
+    if (-not (Test-IbrGuiWriteReady)) { return }
+    if ([string]$run.TargetTenantId -ne [string]$script:State.Connection.TenantId) { [void](Show-IbrGuiMessage -Text ("This run wrote to tenant {0}; you are connected to {1}." -f $run.TargetTenantId, $script:State.Connection.TenantId) -Icon Warning); return }
+    if (-not (Test-IbrGuiRollbackPreviewCurrent)) { [void](Show-IbrGuiMessage -Text 'Run the dry run of this selection first: the rollback sends only the writes it lists.' -Icon Warning); return }
+    $preview = $script:State.RollbackPreview
+    $deletes = @($preview.Writes | Where-Object { $_ -like 'DELETE *' }).Count
+    $text = "Roll back {0} operation(s) of run {1} on tenant {2}?`n`nGraph writes from the dry run: {3} (deletions: {4})`nNot needed (undone by a deletion): {5}`n`n{6}" -f @($preview.Seq).Count, $run.RunId, $run.TargetTenantId, @($preview.Writes).Count, $deletes, @($preview.Items | Where-Object status -eq 'NotNeeded').Count, (@($preview.Writes) -join "`n")
+    if ((Show-IbrGuiMessage -Text $text -Icon Warning -Buttons YesNo) -ne 'Yes') { Write-IbrLog 'Rollback not confirmed: nothing was written.'; return }
+    $patterns = @($preview.Patterns)
+    if ($patterns.Count -eq 0) { $patterns = @('^$') }
+    [void](Start-IbrGuiJob -Title 'Rollback' -Context @{ Then = $Then } -Arguments @([string]$run.Folder, [int[]]@($preview.Seq), [string[]]$patterns) -Script {
+            param($Folder, $Seqs, $Patterns)
+            Set-IbrGraphWritePolicy -AllowedPattern $Patterns -Confirm:$false
+            try {
+                $result = Invoke-IbrRestoreRollback -RunFolder $Folder -Catalog $IbrGuiWorker.Catalog -Seq $Seqs -Confirm:$false
+                $policy = Get-IbrGraphWritePolicyState
+                return [pscustomobject]@{ Rollback = $result; Refused = @(if ($null -ne $policy) { $policy.Refused }) }
+            }
+            finally { Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false }
+        } -OnSuccess {
+            param($Result, $Context)
+            $rollback = $Result.Rollback
+            foreach ($item in @($rollback.Items | Where-Object { $_.status -eq 'Failed' -or $_.verification -eq 'Failed' })) { Write-IbrGuiError ("Rollback of {0} {1} failed: {2} {3}" -f $item.typeKey, $item.displayName, $item.message, (@($item.verificationDetails) -join ' ; ')) }
+            foreach ($refused in @($Result.Refused)) { Write-IbrGuiError ("Unexpected write refused: {0}" -f $refused) }
+            Write-IbrLog ("Rollback status: {0}" -f $rollback.Status)
+            $script:State.LastRollback = $rollback
+            $selectedRun = [string]$script:Ui.RunsGrid.SelectedItem.Folder
+            Update-IbrGuiRunList
+            $script:Ui.RunsGrid.SelectedItem = @($script:State.Runs | Where-Object { $_.Folder -eq $selectedRun })[0]
+            Show-IbrGuiRunDetail -RollbackResult $rollback
+            if ($Context.Then) { & $Context.Then }
+        })
+}
+
+function Set-IbrGuiRollbackResult {
+    <#
+    .SYNOPSIS
+        Shows the outcome of each operation of the last rollback: RolledBack, NotNeeded,
+        NotSelected, AlreadyRolledBack, Failed..., and the verification after it.
+    #>
+    param([Parameter(Mandatory = $true)]$Result)
+    $script:RollbackUpdating = $true
+    try {
+        foreach ($row in $script:RollbackTable.Rows) {
+            $item = @($Result.Items | Where-Object { [int]$_.seq -eq [int]$row['Seq'] })[0]
+            if ($null -eq $item) { continue }
+            $row['Result'] = (@([string]$item.status) + @($(if ($item.message) { [string]$item.message })) | Where-Object { $_ }) -join ': '
+            $row['Verification'] = (@([string]$item.verification) + @($item.verificationDetails) | Where-Object { $_ }) -join ': '
+        }
+    }
+    finally { $script:RollbackUpdating = $false }
+    $script:Ui.RollbackSelectionText.Text = 'Last rollback: {0}. Rolled back {1}, verified {2}, not needed {3}, not selected {4}, failed {5}.' -f $Result.Status, @($Result.Items | Where-Object status -eq 'RolledBack').Count, @($Result.Items | Where-Object verification -eq 'Verified').Count, @($Result.Items | Where-Object status -eq 'NotNeeded').Count, @($Result.Items | Where-Object status -eq 'NotSelected').Count, @($Result.Items | Where-Object { $_.status -eq 'Failed' -or $_.verification -eq 'Failed' }).Count
+}
+
+function Invoke-IbrGuiResume {
+    $run = $script:Ui.RunsGrid.SelectedItem
+    if ($null -eq $run) { [void](Show-IbrGuiMessage -Text 'Select a restore run.' -Icon Warning); return }
+    if (-not (Test-IbrGuiWriteReady)) { return }
+    if ([string]$run.TargetTenantId -ne [string]$script:State.Connection.TenantId) { [void](Show-IbrGuiMessage -Text ("This run wrote to tenant {0}; you are connected to {1}." -f $run.TargetTenantId, $script:State.Connection.TenantId) -Icon Warning); return }
+    if ((Show-IbrGuiMessage -Text ("Resume run {0}? Operations already done are not repeated." -f $run.RunId) -Icon Question -Buttons YesNo) -ne 'Yes') { return }
+    $runRoot = Get-IbrGuiRoot -Name RunRoot
+    $backupPath = [string](Read-IbrJsonFile -Path (Join-Path ([string]$run.Folder) 'plan.json')).backupPath
+    $protection = Read-IbrGuiArchiveProtection -Path $backupPath
+    [void](Start-IbrGuiJob -Title 'Resume restore' -Arguments @([string]$run.Folder, $runRoot, $script:State.Connection.TenantId, $protection) -Script {
+            param($Folder, $RunRoot, $TenantId, $Protection)
+            $plan = Read-IbrJsonFile -Path (Join-Path $Folder 'plan.json')
+            $source = Open-IbrBackupSource -Path ([string]$plan.backupPath) -Catalog $IbrGuiWorker.Catalog -Protection $Protection
+            $mappingPath = Join-Path $Folder 'mapping.json'
+            $mapping = if (Test-Path -LiteralPath $mappingPath -PathType Leaf) { Import-IbrMappingFile -Path $mappingPath -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TenantId } else { $null }
+            $kinds = @($source.Items | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
+            $types = @($IbrGuiWorker.Catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) -or $_.referenceKind -in $kinds })
+            $map = New-IbrReferenceMap -Source $source -Catalog $IbrGuiWorker.Catalog -Inventory (Get-IbrTargetInventory -Catalog $IbrGuiWorker.Catalog -Types $types) -TargetTenantId $TenantId -MappingFile $mapping -RunRoot $RunRoot
+            return (Invoke-IbrRestorePlan -Plan $plan -Source $source -Catalog $IbrGuiWorker.Catalog -Map $map -RunRoot $RunRoot -ResumeRunFolder $Folder -Confirm:$false)
+        } -OnSuccess {
+            param($Run)
+            $script:Ui.MainTabs.SelectedIndex = 2
+            Set-IbrGuiRunResult $Run
+            Update-IbrGuiRunList
+        })
+}
+
+#endregion
+
+#region Window
+
+$script:Xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Smart Intune Backup &amp; Recovery" Width="1360" Height="900" MinWidth="1100" MinHeight="700"
+        WindowStartupLocation="CenterScreen" Background="#F4F7FB" FontFamily="Segoe UI" FontSize="13">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="MinWidth" Value="84"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#B9C7D8"/>
+            <Setter Property="Foreground" Value="#18324A"/>
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="#0F6CBD"/>
+            <Setter Property="BorderBrush" Value="#0F6CBD"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="#C42B1C"/>
+            <Setter Property="BorderBrush" Value="#C42B1C"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="5,3"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="5,3"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Margin" Value="0,4,16,4"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Foreground" Value="#3D5A73"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#0F2A44"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#5A7389"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#DCE4EE"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#E3EAF2"/>
+            <Setter Property="BorderBrush" Value="#DCE4EE"/>
+            <Setter Property="RowHeight" Value="24"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#0F2A44" Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image x:Name="HeaderLogo" Height="34" Margin="0,0,14,0" ToolTip="Open WorkplaceCloudHub.com" Cursor="Hand"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="AppTitleText" Text="Smart Intune Backup &amp; Recovery" Foreground="#FFFFFF" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="AppSubtitleText" Text="Back up, explore, restore and roll back the Intune configuration" Foreground="#B9D3EC" FontSize="12"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Tenant" Foreground="#B9D3EC" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="TenantCombo" Width="170" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <CheckBox x:Name="RequestWriteCheck" Content="Write permissions" Foreground="#FFFFFF" ToolTip="Sign in with the ReadWrite permissions needed to restore and roll back (delegated profiles only)."/>
+                    <Button x:Name="ConnectButton" Content="Connect" Style="{StaticResource PrimaryButton}"/>
+                    <Button x:Name="DisconnectButton" Content="Disconnect"/>
+                    <Border Background="#1D3F61" CornerRadius="10" Padding="10,3" Margin="4,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ConnectionStatusText" Text="Not connected" Foreground="#FFFFFF"/>
+                    </Border>
+                    <Border x:Name="EnvironmentBadge" CornerRadius="10" Padding="10,3" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Background="#107C10">
+                        <TextBlock x:Name="EnvironmentText" Text="Test" Foreground="#FFFFFF" FontWeight="SemiBold"/>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Border x:Name="DemoBanner" DockPanel.Dock="Top" Background="#E8F1FB" BorderBrush="#0F6CBD" BorderThickness="0,0,0,1" Padding="16,6" Visibility="Collapsed">
+            <TextBlock TextWrapping="Wrap" Foreground="#0F2A44" Text="Demonstration mode: two simulated tenants (Demo-Contoso and Demo-Fabrikam) built from fictional data. No request leaves this computer."/>
+        </Border>
+        <Border x:Name="SignInBanner" DockPanel.Dock="Top" Background="#FFF4CE" BorderBrush="#E0B000" BorderThickness="0,0,0,1" Padding="16,8" Visibility="Collapsed">
+            <TextBlock x:Name="SignInBannerText" TextWrapping="Wrap" Foreground="#5C4300" FontWeight="SemiBold" Text="Sign-in window opened."/>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#DCE4EE" BorderThickness="0,1,0,0" Padding="12,8">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <Button x:Name="ExportLogButton" Content="Export log..."/>
+                        <Button x:Name="OpenLogFolderButton" Content="Log folder"/>
+                        <Button x:Name="ClearLogButton" Content="Clear" Margin="0"/>
+                    </StackPanel>
+                    <ProgressBar x:Name="OperationProgress" Width="160" Height="14" Margin="0,0,10,0" Visibility="Hidden"/>
+                    <TextBlock x:Name="StatusText" Text="Ready" VerticalAlignment="Center" Foreground="#3D5A73"/>
+                </DockPanel>
+                <TextBox x:Name="LogTextBox" Height="130" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top"/>
+            </DockPanel>
+        </Border>
+        <TabControl x:Name="MainTabs" Margin="12,10,12,8">
+            <TabItem Header="Backup">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*"/>
+                        <ColumnDefinition Width="2*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Object types" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="Target is the support level the design aims for; Validated is what live tests proved. Types not validated on a real tenant are never written by a restore, except in validation mode on a Test tenant."/>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                                <Button x:Name="SelectAllTypesButton" Content="Select all"/>
+                                <Button x:Name="SelectNoTypesButton" Content="Select none"/>
+                                <ComboBox x:Name="DomainFilterCombo" Width="160" Margin="8,0,8,0"/>
+                                <Button x:Name="SelectDomainButton" Content="Add domain"/>
+                            </StackPanel>
+                            <DataGrid x:Name="TypesGrid">
+                                <DataGrid.Columns>
+                                    <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="32"/>
+                                    <DataGridTextColumn Header="#" Binding="{Binding MatrixId}" IsReadOnly="True" Width="36"/>
+                                    <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" IsReadOnly="True" Width="120"/>
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
+                                    <DataGridTextColumn Header="Target" Binding="{Binding Target}" IsReadOnly="True" Width="90"/>
+                                    <DataGridTextColumn Header="Validated" Binding="{Binding Validated}" IsReadOnly="True" Width="80"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                    <StackPanel Grid.Column="1">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Backup" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Reads the selected types from the connected tenant (read only). Secret values hidden by Graph are not exported and are listed as missing secrets."/>
+                                <TextBlock Text="Encryption" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <ComboBox x:Name="EncryptionCombo" Width="130" Margin="0,0,10,0"/>
+                                    <CheckBox x:Name="IncludeSecretsCheck" Content="Include secrets" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock Text="Intune service release" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBox x:Name="IntuneReleaseBox" Width="60" MaxLength="4" ToolTip="Optional. Intune admin center, Tenant administration, Tenant status (for example 2611). Empty = Unknown. No Graph API returns it."/>
+                                </StackPanel>
+                                <StackPanel x:Name="PasswordPanel" Margin="0,0,0,6">
+                                    <TextBlock Style="{StaticResource Hint}" Text="Password (12 characters or more), typed twice. It is never stored: without it the backup cannot be opened."/>
+                                    <PasswordBox x:Name="BackupPasswordBox" Margin="0,0,0,4" Padding="4"/>
+                                    <PasswordBox x:Name="BackupPasswordConfirmBox" Padding="4"/>
+                                </StackPanel>
+                                <DockPanel x:Name="CertificatePanel" Margin="0,0,0,6">
+                                    <TextBlock Text="Certificate thumbprint" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="EncryptionThumbprintBox"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Hint}" Text="Include secrets stores the secret values Graph gives back (encrypted OMA-URI values), only in an encrypted backup. Wi-Fi keys, certificate passwords and other hidden values are never returned by Graph."/>
+                                <TextBlock Text="Backup folder" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                <DockPanel Margin="0,0,0,10">
+                                    <Button x:Name="BrowseBackupRootButton" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="BackupRootBox"/>
+                                </DockPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="StartBackupButton" Content="Start backup" Style="{StaticResource PrimaryButton}"/>
+                                    <Button x:Name="OpenBackupFolderButton" Content="Open folder"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Last backup" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock x:Name="BackupResultText" Text="No backup in this session." TextWrapping="Wrap" Foreground="#18324A"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Backups">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="2*"/>
+                        <RowDefinition Height="3*"/>
+                    </Grid.RowDefinitions>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                    <Button x:Name="RefreshBackupsButton" Content="Refresh"/>
+                                    <Button x:Name="VerifyBackupButton" Content="Verify integrity"/>
+                                    <Button x:Name="CompareBackupButton" Content="Compare" ToolTip="Two backups selected: compares them. One backup selected: compares it with the connected tenant (read only)."/>
+                                    <Button x:Name="OpenCompareButton" Content="Open comparison" IsEnabled="False"/>
+                                    <Button x:Name="LoadBackupButton" Content="Open" Style="{StaticResource PrimaryButton}" Margin="0"/>
+                                </StackPanel>
+                                <TextBlock Text="Backups" Style="{StaticResource SectionTitle}" Margin="0,0,12,0"/>
+                                <TextBlock x:Name="BackupsCountText" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0"/>
+                            </DockPanel>
+                            <DataGrid x:Name="BackupsGrid" IsReadOnly="True" SelectionMode="Extended">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Backup" Binding="{Binding Name}" Width="140"/>
+                                    <DataGridTextColumn Header="Tenant" Binding="{Binding TenantName}" Width="180"/>
+                                    <DataGridTextColumn Header="Tenant id" Binding="{Binding TenantId}" Width="270"/>
+                                    <DataGridTextColumn Header="Created (UTC)" Binding="{Binding CreatedUtc}" Width="150"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="160"/>
+                                    <DataGridTextColumn Header="Objects" Binding="{Binding Objects}" Width="70"/>
+                                    <DataGridTextColumn Header="Types" Binding="{Binding Types}" Width="60"/>
+                                        <DataGridTextColumn Header="Intune release" Binding="{Binding IntuneRelease}" Width="95"/>
+                                    <DataGridCheckBoxColumn Header="Encrypted" Binding="{Binding Encrypted}" Width="70"/>
+                                    <DataGridCheckBoxColumn Header="Secrets" Binding="{Binding Secrets}" Width="60"/>
+                                    <DataGridTextColumn Header="Tool" Binding="{Binding ToolVersion}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" x:Name="SourceSummaryText" Text="Open a backup to explore its objects." Style="{StaticResource Hint}"/>
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Search" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ExplorerSearchBox" Width="220" Margin="0,0,10,0"/>
+                                    <ComboBox x:Name="ExplorerTypeCombo" Width="220" Margin="0,0,10,0"/>
+                                    <TextBlock x:Name="ExplorerCountText" Style="{StaticResource FieldLabel}"/>
+                                </StackPanel>
+                                <DataGrid x:Name="ExplorerGrid" IsReadOnly="True">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="110"/>
+                                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="170"/>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+                                        <DataGridTextColumn Header="Assign." Binding="{Binding Assignments}" Width="55"/>
+                                        <DataGridTextColumn Header="Refs" Binding="{Binding References}" Width="45"/>
+                                        <DataGridTextColumn Header="Notes" Binding="{Binding Warnings}" Width="50"/>
+                                        <DataGridTextColumn Header="Problems" Binding="{Binding Problems}" Width="120"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Card}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="Object" Style="{StaticResource SectionTitle}"/>
+                                <TextBox x:Name="ObjectDetailBox" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top"/>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Restore">
+                <DockPanel Margin="10">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Backup" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Column="1" Grid.ColumnSpan="3" x:Name="RestoreSourceText" Text="No backup opened (Backups tab)." VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Row="1" Text="Mode" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ModeCombo" Margin="0,6,20,0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="Assignments" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox Grid.Row="1" Grid.Column="3" x:Name="AssignmentModeCombo" Margin="0,6,0,0"/>
+                            <TextBlock Grid.Row="2" Text="Copy suffix" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="CopySuffixBox" Margin="0,6,20,0"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="Mapping file" Style="{StaticResource FieldLabel}"/>
+                            <DockPanel Grid.Row="2" Grid.Column="3" Margin="0,6,0,0">
+                                <Button x:Name="BrowseMappingButton" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                <Button x:Name="ClearMappingButton" Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="50"/>
+                                <TextBox x:Name="MappingFileBox"/>
+                            </DockPanel>
+                            <WrapPanel Grid.Row="3" Grid.ColumnSpan="4" Margin="0,8,0,0">
+                                <CheckBox x:Name="OnlySelectedTypesCheck" Content="Only the types selected on the Backup tab"/>
+                                <CheckBox x:Name="SkipUnresolvedCheck" Content="Skip assignments to unresolved groups"/>
+                                <CheckBox x:Name="ValidationModeCheck" Content="Validation mode: also write types not validated yet (Test tenants only)"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <TextBlock Text="Target Intune service release" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBox x:Name="TargetIntuneReleaseBox" Width="60" MaxLength="4" ToolTip="Optional. Tenant status page of the target tenant (for example 2611). Compared with the backup; a difference is a warning, never a block."/>
+                                </StackPanel>
+                            </WrapPanel>
+                            <DockPanel Grid.Row="4" Grid.ColumnSpan="4" Margin="0,8,0,0">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <Button x:Name="BuildPlanButton" Content="Build plan" Style="{StaticResource PrimaryButton}"/>
+                                    <Button x:Name="ExportMappingButton" Content="Save mapping file..."/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                    <TextBlock Text="Confirm target tenant id" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ConfirmTenantBox" Width="290" Margin="0,0,10,0"/>
+                                    <StackPanel x:Name="ProductionConfirmPanel" Orientation="Horizontal" Visibility="Collapsed">
+                                        <CheckBox x:Name="ProductionConfirmCheck" Content="I confirm a restore to this PRODUCTION tenant" Foreground="#C42B1C" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                    <Button x:Name="RunRestoreButton" Content="Run restore" Style="{StaticResource DangerButton}" Margin="0"/>
+                                </StackPanel>
+                                <TextBlock/>
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" x:Name="PlanSummaryText" TextWrapping="Wrap" Foreground="#0F2A44" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TabControl x:Name="RestoreTabs">
+                                <TabItem Header="Plan">
+                                    <DataGrid x:Name="PlanGrid" IsReadOnly="True">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="40"/>
+                                            <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="70"/>
+                                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="180"/>
+                                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="230"/>
+                                            <DataGridTextColumn Header="Match" Binding="{Binding Match}" Width="110"/>
+                                            <DataGridTextColumn Header="Assign" Binding="{Binding Assign}" Width="50"/>
+                                            <DataGridTextColumn Header="Reasons and limitations" Binding="{Binding Notes}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </TabItem>
+                                <TabItem Header="Mapping">
+                                    <DataGrid x:Name="MappingGrid" IsReadOnly="True">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Kind" Binding="{Binding kind}" Width="130"/>
+                                            <DataGridTextColumn Header="Source" Binding="{Binding sourceName}" Width="220"/>
+                                            <DataGridTextColumn Header="Status" Binding="{Binding status}" Width="100"/>
+                                            <DataGridTextColumn Header="Target" Binding="{Binding targetName}" Width="220"/>
+                                            <DataGridTextColumn Header="Method" Binding="{Binding method}" Width="130"/>
+                                            <DataGridTextColumn Header="Reason" Binding="{Binding reason}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </TabItem>
+                                <TabItem Header="Result">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,6,0,6">
+                                            <Button x:Name="OpenReportButton" Content="Open report"/>
+                                            <Button x:Name="OpenRunFolderButton" Content="Open run folder"/>
+                                        </StackPanel>
+                                        <DataGrid x:Name="RestoreResultGrid" IsReadOnly="True">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="180"/>
+                                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="230"/>
+                                                <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="70"/>
+                                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="85"/>
+                                                <DataGridTextColumn Header="Validation" Binding="{Binding Validation}" Width="80"/>
+                                                <DataGridTextColumn Header="Operations" Binding="{Binding Operations}" Width="150"/>
+                                                <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" Width="*"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </DockPanel>
+                                </TabItem>
+                            </TabControl>
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Runs">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="2*"/>
+                        <RowDefinition Height="3*"/>
+                    </Grid.RowDefinitions>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                    <Button x:Name="RefreshRunsButton" Content="Refresh"/>
+                                    <Button x:Name="OpenRunReportButton" Content="Open report"/>
+                                    <Button x:Name="ResumeRunButton" Content="Resume" Margin="0"/>
+                                </StackPanel>
+                                <TextBlock Text="Restore runs" Style="{StaticResource SectionTitle}" Margin="0,0,12,0"/>
+                                <TextBlock x:Name="RunsCountText" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0"/>
+                            </DockPanel>
+                            <DataGrid x:Name="RunsGrid" IsReadOnly="True">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Run" Binding="{Binding RunId}" Width="190"/>
+                                    <DataGridTextColumn Header="Target tenant" Binding="{Binding TargetTenantId}" Width="270"/>
+                                    <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="130"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="170"/>
+                                    <DataGridTextColumn Header="Succeeded" Binding="{Binding Succeeded}" Width="75"/>
+                                    <DataGridTextColumn Header="Failed" Binding="{Binding Failed}" Width="60"/>
+                                    <DataGridTextColumn Header="Verified" Binding="{Binding Verified}" Width="65"/>
+                                    <DataGridTextColumn Header="Partial" Binding="{Binding Partial}" Width="60"/>
+                                    <DataGridTextColumn Header="Backup" Binding="{Binding BackupPath}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource Card}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button x:Name="RollbackButton" Content="Roll back selected" Style="{StaticResource DangerButton}" DockPanel.Dock="Right" Margin="0"/>
+                                <Button x:Name="PreviewRollbackButton" Content="Dry run of the rollback" DockPanel.Dock="Right" Margin="0,0,8,0"/>
+                                <TextBlock Text="Rollback" Style="{StaticResource SectionTitle}" Margin="0,0,12,0"/>
+                                <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" Text="Newest operation first. Created objects are deleted (with the changes made to them by the run); updated objects and assignments are put back from their snapshots. Relationships are listed for a manual check. A dry run of the selection comes before the rollback."/>
+                            </DockPanel>
+                            <TextBlock x:Name="RollbackSelectionText" DockPanel.Dock="Top" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <DataGrid x:Name="RollbackGrid">
+                                <DataGrid.Columns>
+                                    <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="32">
+                                        <DataGridCheckBoxColumn.CellStyle>
+                                            <Style TargetType="DataGridCell">
+                                                <Setter Property="IsEnabled" Value="{Binding Selectable}"/>
+                                            </Style>
+                                        </DataGridCheckBoxColumn.CellStyle>
+                                    </DataGridCheckBoxColumn>
+                                    <DataGridTextColumn Header="#" Binding="{Binding Seq}" IsReadOnly="True" Width="45"/>
+                                    <DataGridTextColumn Header="Operation" Binding="{Binding Operation}" IsReadOnly="True" Width="100"/>
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Type}" IsReadOnly="True" Width="180"/>
+                                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" IsReadOnly="True" Width="230"/>
+                                    <DataGridTextColumn Header="Rollback" Binding="{Binding Rollback}" IsReadOnly="True" Width="200"/>
+                                    <DataGridTextColumn Header="Dependencies" Binding="{Binding Depends}" IsReadOnly="True" Width="190"/>
+                                    <DataGridTextColumn Header="State" Binding="{Binding State}" IsReadOnly="True" Width="150"/>
+                                    <DataGridTextColumn Header="Dry run" Binding="{Binding Preview}" IsReadOnly="True" Width="220"/>
+                                    <DataGridTextColumn Header="Graph writes" Binding="{Binding Writes}" IsReadOnly="True" Width="220"/>
+                                    <DataGridTextColumn Header="Result" Binding="{Binding Result}" IsReadOnly="True" Width="200"/>
+                                    <DataGridTextColumn Header="Verification" Binding="{Binding Verification}" IsReadOnly="True" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>
+'@
+
+function Initialize-IbrGuiWindow {
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    $window = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new([xml]$script:Xaml))
+    $script:Ui.Window = $window
+    foreach ($match in [regex]::Matches($script:Xaml, 'x:Name="(?<Name>[A-Za-z][A-Za-z0-9_]*)"')) {
+        $script:Ui[$match.Groups['Name'].Value] = $window.FindName($match.Groups['Name'].Value)
+    }
+    $window.Title = '{0} {1}{2}' -f $script:Tool.ToolName, $script:Tool.ToolVersion, $(if ($Demo) { ' - Demonstration' } else { '' })
+    $icon = Join-Path $script:AppRoot 'WorkplaceCloudHub.ico'
+    if (Test-Path -LiteralPath $icon) { $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]$icon) }
+    $logo = Join-Path $script:AppRoot 'WorkplaceCloudHub-lockup-WPF.png'
+    if (Test-Path -LiteralPath $logo) { $script:Ui.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]$logo) }
+
+    $u = $script:Ui
+    if ($Demo) { $u.DemoBanner.Visibility = 'Visible' }
+    # Configuration default first; the selected tenant profile then applies its own default.
+    $u.EncryptionCombo.ItemsSource = @('None', 'Password', 'Certificate')
+    $encryption = [string](Get-IbrObjectPropertyOrDefault $script:State.Config.Backup 'Encryption' 'None')
+    $u.EncryptionCombo.SelectedItem = $(if ($encryption -in @('None', 'Password', 'Certificate')) { $encryption } else { 'None' })
+    $names = @($script:State.Config.Tenants.PSObject.Properties.Name)
+    $u.TenantCombo.ItemsSource = $names
+    $initial = if ($Tenant -and $Tenant -in $names) { $Tenant } elseif ($names.Count -gt 0) { $names[0] } else { '' }
+    if ($initial) { $u.TenantCombo.SelectedItem = $initial }
+    Update-IbrGuiTenantSelection
+    $u.ModeCombo.ItemsSource = @('MissingOnly', 'MissingAndUpdate', 'Copy', 'AssignmentsOnly')
+    $u.ModeCombo.SelectedItem = $(if ([string]$script:State.Config.Restore.Mode) { [string]$script:State.Config.Restore.Mode } else { 'MissingOnly' })
+    $u.AssignmentModeCombo.ItemsSource = @('Merge', 'Replace')
+    $u.AssignmentModeCombo.SelectedItem = $(if ([string]$script:State.Config.Restore.AssignmentMode) { [string]$script:State.Config.Restore.AssignmentMode } else { 'Merge' })
+    $u.CopySuffixBox.Text = [string]$script:State.Config.Restore.CopySuffix
+    $u.BackupRootBox.Text = Get-IbrGuiRoot -Name BackupRoot
+    $u.EncryptionThumbprintBox.Text = [string](Get-IbrObjectPropertyOrDefault $script:State.Config.Backup 'EncryptionCertificateThumbprint' '')
+    $u.IncludeSecretsCheck.IsChecked = [bool](Get-IbrObjectPropertyOrDefault $script:State.Config.Backup 'IncludeSecrets' $false)
+    Update-IbrGuiEncryptionState
+    Initialize-IbrGuiTypeTable
+    Set-IbrGuiPlan $null
+    Register-IbrGuiEventHandler
+    Update-IbrGuiConnectionStatus
+    Update-IbrGuiBackupList
+    Update-IbrGuiRunList
+    return $window
+}
+
+function Register-IbrGuiEventHandler {
+    $u = $script:Ui
+    $u.HeaderLogo.Add_MouseLeftButtonUp({ if (-not $SmokeTest) { Start-Process 'https://workplacecloudhub.com' } })
+    $u.ConnectButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Connect' -ScriptBlock { Invoke-IbrGuiConnect } })
+    $u.DisconnectButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Disconnect' -ScriptBlock { Invoke-IbrGuiDisconnect } })
+    $u.SelectAllTypesButton.Add_Click({ Set-IbrGuiTypeSelection -Selected $true })
+    $u.SelectNoTypesButton.Add_Click({ Set-IbrGuiTypeSelection -Selected $false })
+    $u.SelectDomainButton.Add_Click({
+            $domain = [string]$script:Ui.DomainFilterCombo.SelectedItem
+            if ($domain -and $domain -ne 'All domains') { Set-IbrGuiTypeSelection -Selected $true -Domain $domain } else { Set-IbrGuiTypeSelection -Selected $true }
+        })
+    $u.BrowseBackupRootButton.Add_Click({
+            $path = Select-IbrGuiFolder -Title 'Backup folder' -Initial $script:Ui.BackupRootBox.Text
+            if ($path) { $script:Ui.BackupRootBox.Text = $path; Invoke-IbrGuiGuarded -Context 'Backups' -ScriptBlock { Update-IbrGuiBackupList } }
+        })
+    $u.StartBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Backup' -ScriptBlock { Invoke-IbrGuiBackup } })
+    $u.OpenBackupFolderButton.Add_Click({ Open-IbrGuiPath $(if ($script:State.ContainsKey('LastBackupPath')) { $script:State.LastBackupPath } else { $script:Ui.BackupRootBox.Text }) })
+    $u.RefreshBackupsButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Backups' -ScriptBlock { Update-IbrGuiBackupList } })
+    $u.VerifyBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Verify' -ScriptBlock { Invoke-IbrGuiVerifyBackup } })
+    $u.CompareBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Compare' -ScriptBlock { Invoke-IbrGuiCompare } })
+    $u.OpenCompareButton.Add_Click({ if ($script:State.LastCompare) { Open-IbrGuiPath $script:State.LastCompare } })
+    $u.EncryptionCombo.Add_SelectionChanged({ Update-IbrGuiEncryptionState })
+    $u.TenantCombo.Add_SelectionChanged({ Update-IbrGuiTenantSelection })
+    $u.LoadBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Open backup' -ScriptBlock { Invoke-IbrGuiLoadBackup } })
+    $u.BackupsGrid.Add_MouseDoubleClick({ Invoke-IbrGuiGuarded -Context 'Open backup' -ScriptBlock { Invoke-IbrGuiLoadBackup } })
+    $u.ExplorerSearchBox.Add_TextChanged({ Invoke-IbrGuiGuarded -Context 'Search' -ScriptBlock { Update-IbrGuiExplorerFilter } })
+    $u.ExplorerTypeCombo.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Filter' -ScriptBlock { Update-IbrGuiExplorerFilter } })
+    $u.ExplorerGrid.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Object' -ScriptBlock { Show-IbrGuiExplorerDetail } })
+    $u.BrowseMappingButton.Add_Click({
+            $path = Select-IbrGuiFile -Title 'Mapping file' -Filter 'Mapping file (*.json)|*.json'
+            if ($path) { $script:Ui.MappingFileBox.Text = $path }
+        })
+    $u.ClearMappingButton.Add_Click({ $script:Ui.MappingFileBox.Text = '' })
+    $u.BuildPlanButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Plan' -ScriptBlock { Invoke-IbrGuiBuildPlan } })
+    $u.ExportMappingButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Mapping file' -ScriptBlock { Export-IbrGuiMapping } })
+    $u.RunRestoreButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Restore' -ScriptBlock { Invoke-IbrGuiRestore } })
+    $u.OpenReportButton.Add_Click({ if ($script:State.LastRun) { Open-IbrGuiPath (Join-Path $script:State.LastRun.RunFolder 'report.html') } })
+    $u.OpenRunFolderButton.Add_Click({ if ($script:State.LastRun) { Open-IbrGuiPath $script:State.LastRun.RunFolder } })
+    $u.RefreshRunsButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Runs' -ScriptBlock { Update-IbrGuiRunList } })
+    $u.RunsGrid.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Run' -ScriptBlock { Show-IbrGuiRunDetail } })
+    $u.OpenRunReportButton.Add_Click({ $run = $script:Ui.RunsGrid.SelectedItem; if ($run) { Open-IbrGuiPath (Join-Path $run.Folder 'report.html') } })
+    $u.ResumeRunButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Resume' -ScriptBlock { Invoke-IbrGuiResume } })
+    $u.PreviewRollbackButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Rollback dry run' -ScriptBlock { Invoke-IbrGuiRollbackPreview } })
+    $u.RollbackButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Rollback' -ScriptBlock { Invoke-IbrGuiRollback } })
+    $u.ExportLogButton.Add_Click({
+            $path = Select-IbrGuiFile -Title 'Export log' -Filter 'Text file (*.txt)|*.txt' -Save -FileName ('SmartM365-IntuneBackupRecovery-Log-{0}.txt' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+            if ($path) { [IO.File]::WriteAllText($path, $script:Ui.LogTextBox.Text, [Text.UTF8Encoding]::new($false)); Write-IbrLog "Log exported: $path" }
+        })
+    $u.OpenLogFolderButton.Add_Click({ $folder = Split-Path (Get-IbrLogPath) -Parent; Open-IbrGuiPath $folder })
+    $u.ClearLogButton.Add_Click({ $script:Ui.LogTextBox.Clear() })
+    $u.Window.Add_Closing({
+            param($eventSource, $closeArgs)
+            [void]$eventSource
+            if ($script:State.Job -and -not $SmokeTest) {
+                $answer = Show-IbrGuiMessage -Text ("'{0}' is still running. Close anyway? A restore stopped in the middle can be resumed from the Runs tab." -f $script:State.Job.Title) -Icon Warning -Buttons YesNo
+                if ($answer -ne 'Yes') { $closeArgs.Cancel = $true }
+            }
+        })
+}
+
+function Register-IbrGuiDispatcherExceptionHandler {
+    param([Parameter(Mandatory = $true)][Windows.Threading.Dispatcher]$Dispatcher)
+    $Dispatcher.Add_UnhandledException({
+            param($eventSource, $closeArgs)
+            [void]$eventSource
+            $closeArgs.Handled = $true
+            try {
+                $exception = $closeArgs.Exception
+                while (($exception -is [Management.Automation.MethodInvocationException] -or $exception -is [Reflection.TargetInvocationException]) -and $exception.InnerException) { $exception = $exception.InnerException }
+                Write-IbrGuiError ("Unexpected UI error, the window stays open: {0}: {1}" -f $exception.GetType().Name, $exception.Message)
+                Write-IbrLog ("UI error detail: {0}" -f $closeArgs.Exception.ToString()) -Level ERROR -FileOnly
+            }
+            catch { Write-Verbose 'The UI error could not be logged.' }
+        })
+}
+
+#endregion
+
+#region Smoke test
+
+function Initialize-IbrGuiSmokeTest {
+    <#
+    .SYNOPSIS
+        Scripted scenario run by the timer during -SmokeTest. With -Demo: back up Contoso,
+        restore it to Fabrikam in validation mode, then roll the restore back. Each step starts
+        when no operation is running and checks the result of the previous one.
+    #>
+    $steps = [Collections.Generic.List[object]]::new()
+    if ($Demo) {
+        $steps.Add(@{ Name = 'Connect to Demo-Contoso'; Run = { $script:Ui.TenantCombo.SelectedItem = 'Demo-Contoso'; Invoke-IbrGuiConnect } })
+        $steps.Add(@{ Name = 'Back up every type, encrypted with a password, with secrets'; Check = { $null -ne $script:State.Connection }; Run = {
+                Set-IbrGuiTypeSelection -Selected $true
+                $demoPassword = 'Demo-Smoke-Password-2026' # secret-scan:allow
+                $script:Ui.EncryptionCombo.SelectedItem = 'Password'
+                $script:Ui.BackupPasswordBox.Password = $demoPassword
+                $script:Ui.BackupPasswordConfirmBox.Password = $demoPassword
+                $script:Ui.IncludeSecretsCheck.IsChecked = $true
+                $script:State.SmokePassword = $script:Ui.BackupPasswordBox.SecurePassword.Copy()
+                Invoke-IbrGuiBackup
+            }; Capture = '01-backup-encrypted'
+            })
+        $steps.Add(@{ Name = 'Open the encrypted backup'; Check = { $script:State.ContainsKey('LastBackupPath') -and $script:State.LastBackupPath -like '*.ibrenc' -and @($script:State.Backups).Count -ge 1 }; Run = { $script:Ui.MainTabs.SelectedIndex = 1; Invoke-IbrGuiLoadBackup -Path $script:State.LastBackupPath } })
+        $steps.Add(@{ Name = 'Explore the backup'; Check = { @($script:State.SourceRows).Count -gt 20 }; Run = { $script:Ui.ExplorerSearchBox.Text = 'Contoso'; $script:Ui.ExplorerGrid.SelectedIndex = 0; Show-IbrGuiExplorerDetail; if (-not $script:Ui.ObjectDetailBox.Text -or $script:Ui.ObjectDetailBox.Text -like '*not readable*') { throw 'Object detail is empty.' }; if ($script:Ui.ObjectDetailBox.Text -like '*FakeOmaSecret*') { throw 'A secret value is shown.' }; if ($script:Ui.SourceSummaryText.Text -notlike '*known limitation*') { throw 'The known limitation of the imported ADMX is not shown.' } }; Capture = '02-backup-explorer' })
+        $steps.Add(@{ Name = 'Verify the encrypted backup'; Run = { $script:Ui.BackupsGrid.SelectedItem = @($script:Ui.BackupsGrid.ItemsSource | Where-Object { $_.Path -eq $script:State.LastBackupPath })[0]; Invoke-IbrGuiVerifyBackup } })
+        $steps.Add(@{ Name = 'Compare the backup with the tenant'; Run = { $script:Ui.BackupsGrid.SelectedItem = @($script:Ui.BackupsGrid.ItemsSource | Where-Object { $_.Path -eq $script:State.LastBackupPath })[0]; Invoke-IbrGuiCompare }; Capture = '03-compare-with-tenant' })
+        $steps.Add(@{ Name = 'Disconnect'; Check = { $null -ne $script:State.LastCompareSummary -and ([int]$script:State.LastCompareSummary.Changed + [int]$script:State.LastCompareSummary.OnlyInReference + [int]$script:State.LastCompareSummary.OnlyInDifference) -eq 0 }; Run = { Invoke-IbrGuiDisconnect } })
+        $steps.Add(@{ Name = 'Connect to Demo-Fabrikam'; Check = { $null -eq $script:State.Connection }; Run = { $script:Ui.TenantCombo.SelectedItem = 'Demo-Fabrikam'; $script:Ui.RequestWriteCheck.IsChecked = $true; Invoke-IbrGuiConnect -Write } })
+        $steps.Add(@{ Name = 'Build the plan'; Check = { $script:State.Connection.TenantId -eq '9b1e7c42-0d3a-4f6b-8e2c-5a7d9f1b3c80' }; Run = { $script:Ui.MainTabs.SelectedIndex = 2; $script:Ui.ValidationModeCheck.IsChecked = $true; Invoke-IbrGuiBuildPlan }; Capture = '04-restore-plan' })
+        $steps.Add(@{ Name = 'Run the restore'; Check = { $null -ne $script:State.Plan -and [int]$script:State.Plan.summary.Create -gt 0 }; Run = { $script:Ui.ConfirmTenantBox.Text = $script:State.Connection.TenantId; Invoke-IbrGuiRestore }; Capture = '05-restore-result' })
+        $steps.Add(@{ Name = 'Dry run of the rollback'; Check = { $null -ne $script:State.LastRun -and [int]$script:State.LastRun.Report.counts.Failed -eq 0 -and [int]$script:State.LastRun.Report.validation.Failed -eq 0 }; Run = { $script:Ui.MainTabs.SelectedIndex = 3; Update-IbrGuiRunList; $script:Ui.RunsGrid.SelectedIndex = 0; Show-IbrGuiRunDetail; if ($script:Ui.RollbackButton.IsEnabled) { throw 'The rollback is available before its dry run.' }; if (@($script:RollbackTable.Rows | Where-Object { [int]$_['CoveredBy'] -gt 0 -and ([bool]$_['Selected'] -or [bool]$_['Selectable']) }).Count -gt 0) { throw 'A change undone by a ticked deletion can still be ticked.' }; Invoke-IbrGuiRollbackPreview } })
+        $steps.Add(@{ Name = 'Roll back the restore'; Check = { (Test-IbrGuiRollbackPreviewCurrent) -and $script:Ui.RollbackButton.IsEnabled -and @($script:State.RollbackPreview.Writes).Count -gt 0 }; Run = { Invoke-IbrGuiRollback }; Capture = '06-runs-rollback' })
+        $steps.Add(@{ Name = 'Check the rollback'; Check = { @($script:RollbackTable.Rows | Where-Object { [string]$_['State'] -eq '' }).Count -eq 0 -and [string]$script:State.LastRollback.Status -eq 'Completed' -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -eq 'Verified' }).Count -gt 0 -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -ne 'Verified' }).Count -eq 0 }; Run = { Write-IbrLog '[Smoke test] Every operation of the restore was rolled back.' } })
+    }
+    $script:State.Smoke = @{ Steps = $steps; Index = 0; Started = [datetime]::UtcNow; Done = $false; Failed = $false; Close = $null; PendingCapture = '' }
+}
+
+function Save-IbrGuiCapture {
+    <#
+    .SYNOPSIS
+        -CaptureFolder: renders the window (demonstration data only) to <Name>.png.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Name)
+    if (-not $Demo -or -not $CaptureFolder) { return }
+    [void][IO.Directory]::CreateDirectory($CaptureFolder)
+    $window = $script:Ui.Window
+    $window.UpdateLayout()
+    $window.Dispatcher.Invoke([action] {}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+    $visual = $window.Content
+    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new([int]$visual.ActualWidth, [int]$visual.ActualHeight, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
+    $bitmap.Render($visual)
+    $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
+    $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
+    $path = Join-Path $CaptureFolder ($Name + '.png')
+    $stream = [IO.File]::Create($path)
+    try { $encoder.Save($stream) } finally { $stream.Dispose() }
+    Write-IbrLog ('[Smoke test] Capture saved: {0}.png' -f $Name)
+}
+
+function Save-IbrGuiCaptureReport {
+    <#
+    .SYNOPSIS
+        -CaptureFolder: copies the demonstration comparison and restore reports before the
+        temporary demonstration folder is removed.
+    #>
+    if (-not $Demo -or -not $CaptureFolder) { return }
+    $reports = Join-Path $CaptureFolder 'Reports'
+    [void][IO.Directory]::CreateDirectory($reports)
+    if ($script:State.LastCompare) {
+        $compareHtml = $script:State.LastCompare
+        if (Test-Path -LiteralPath $compareHtml) { Copy-Item -LiteralPath $compareHtml -Destination (Join-Path $reports 'compare-with-tenant.html') -Force }
+    }
+    $runs = @(Get-ChildItem -LiteralPath (Get-IbrGuiRoot -Name 'RunRoot') -Recurse -Filter 'report.html' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc)
+    $index = 0
+    foreach ($report in $runs) { $index++; Copy-Item -LiteralPath $report.FullName -Destination (Join-Path $reports ('run-report-{0}.html' -f $index)) -Force }
+}
+
+function Invoke-IbrGuiSmokeTick {
+    $smoke = $script:State.Smoke
+    if ($null -eq $smoke -or $smoke.Done -or $script:State.Job) { return }
+    if ($smoke.PendingCapture) {
+        $captureName = $smoke.PendingCapture
+        $smoke.PendingCapture = ''
+        try { Save-IbrGuiCapture -Name $captureName } catch { Write-IbrGuiError ("[Smoke test] Capture {0} failed: {1}" -f $captureName, $_.Exception.Message) }
+        return
+    }
+    if (([datetime]::UtcNow - $smoke.Started).TotalMinutes -gt 10) { Write-IbrGuiError '[Smoke test] Timeout.'; $smoke.Failed = $true; $smoke.Index = $smoke.Steps.Count }
+    if ($smoke.Index -ge $smoke.Steps.Count) {
+        $smoke.Done = $true
+        try { Save-IbrGuiCaptureReport } catch { Write-IbrGuiError ("[Smoke test] Report copy failed: {0}" -f $_.Exception.Message) }
+        Write-IbrLog ("[Smoke test] Finished. Errors logged: {0}" -f $script:State.ErrorCount)
+        Update-IbrGuiLogPanel
+        $closeTimer = [Windows.Threading.DispatcherTimer]::new()
+        $closeTimer.Interval = [TimeSpan]::FromMilliseconds(1500)
+        $closeTimer.Add_Tick({ param($timerSource) $timerSource.Stop(); $script:Ui.Window.Close() })
+        $closeTimer.Start()
+        $smoke.Close = $closeTimer
+        return
+    }
+    $step = $smoke.Steps[$smoke.Index]
+    $smoke.Index++
+    try {
+        if ($step.ContainsKey('Check') -and -not (& $step.Check)) { throw 'the previous step did not give the expected result.' }
+        Write-IbrLog ('[Smoke test] ' + $step.Name)
+        & $step.Run
+        if ($step.ContainsKey('Capture')) { $smoke.PendingCapture = [string]$step.Capture }
+    }
+    catch {
+        Write-IbrGuiError ("[Smoke test] {0} failed: {1}" -f $step.Name, $_.Exception.Message)
+        $smoke.Failed = $true
+        $smoke.Index = $smoke.Steps.Count
+    }
+}
+
+#endregion
+
+#region Startup
+
+function Start-IbrGui {
+    if (-not $ConfigPath) { $ConfigPath = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.config.json' }
+    $config = Import-IbrConfiguration -ConfigPath $ConfigPath -TemplatePath (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.config.json.template')
+    if ($Demo) {
+        . (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1')
+        $config.Tenants = Get-IbrDemoConfigTenant
+        $script:State.DemoRoot = Join-Path ([IO.Path]::GetTempPath()) ('SmartM365-IBR-Demo-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        [void][IO.Directory]::CreateDirectory($script:State.DemoRoot)
+    }
+    $script:State.Config = $config
+    $logDirectory = Resolve-IbrPath -Path ([string]$config.Paths.LogDirectory) -BaseDirectory $script:AppRoot
+    $logPath = Initialize-IbrLog -Directory $logDirectory -BaseName 'SmartM365-IntuneBackupRecovery-GUI' -MaxFiles ([int]$config.Logging.MaxLogFiles)
+    Set-IbrLogSink -Sink { param($line, $level) [void]$level; $script:LogQueue.Enqueue($line) } -Console $false
+    Write-IbrLog ("{0} {1} - GUI{2}. Log: {3}" -f $script:Tool.ToolName, $script:Tool.ToolVersion, $(if ($Demo) { ' (demonstration)' } else { '' }), $logPath)
+    $script:State.Catalog = Import-IbrCatalog -Path (Join-Path $script:AppRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
+
+    if (-not $ValidateOnly -and -not $SmokeTest) {
+        $splashPath = Join-Path $script:AppRoot 'SmartM365.GuiSplash.ps1'
+        if (Test-Path -LiteralPath $splashPath) {
+            . $splashPath
+            $script:State.Splash = Start-SmartM365GuiSplash -Framework Wpf -ProductName 'Intune Backup & Recovery' -WindowIconPath (Join-Path $script:AppRoot 'WorkplaceCloudHub.ico')
+        }
+    }
+
+    $window = Initialize-IbrGuiWindow
+    Register-IbrGuiDispatcherExceptionHandler -Dispatcher $window.Dispatcher
+    Initialize-IbrGuiWorker
+    Write-IbrLog ("GUI ready. Catalog {0}: {1} types. No connection is made until you click Connect." -f $script:State.Catalog.catalogVersion, @($script:State.Catalog.types).Count)
+    Update-IbrGuiLogPanel
+
+    if ($ValidateOnly) {
+        Stop-IbrGuiWorker
+        Write-IbrLog 'GUI validation completed: the window was built without being displayed.'
+        return 0
+    }
+
+    if ($SmokeTest) { Initialize-IbrGuiSmokeTest }
+    $timer = [Windows.Threading.DispatcherTimer]::new()
+    $timer.Interval = [TimeSpan]::FromMilliseconds(200)
+    $timer.Add_Tick({
+            Update-IbrGuiLogPanel
+            if ($script:State.Job) { Complete-IbrGuiJob }
+            if ($SmokeTest) { Invoke-IbrGuiSmokeTick }
+        })
+    $timer.Start()
+    $window.Add_ContentRendered({ if ($script:State.Splash) { Hide-SmartM365GuiSplash -Splash $script:State.Splash } })
+    try { [void]$window.ShowDialog() }
+    finally {
+        $timer.Stop()
+        Stop-IbrGuiWorker
+        if ($script:State.Splash) { Close-SmartM365GuiSplash -Splash $script:State.Splash }
+        Set-IbrLogSink -Sink $null -Console $false
+        if ($Demo -and $script:State.DemoRoot -and (Test-Path -LiteralPath $script:State.DemoRoot)) {
+            try { Remove-Item -LiteralPath $script:State.DemoRoot -Recurse -Force } catch { Write-Verbose 'Demo folder not removed.' }
+        }
+    }
+    if ($SmokeTest) {
+        $failed = $script:State.ErrorCount -gt 0 -or ($null -ne $script:State.Smoke -and $script:State.Smoke.Failed)
+        Write-IbrLog ("Smoke test {0}. Errors: {1}" -f $(if ($failed) { 'FAILED' } else { 'passed' }), $script:State.ErrorCount)
+        return $(if ($failed) { 1 } else { 0 })
+    }
+    return 0
+}
+
+$exitCode = 0
+try { $exitCode = Start-IbrGui }
+catch {
+    $exitCode = 1
+    $message = $_.Exception.Message
+    try { Write-IbrLog $message -Level ERROR; Write-IbrLog $_.ScriptStackTrace -Level ERROR -FileOnly } catch { Write-Verbose 'Log unavailable.' }
+    if ($script:State.Splash) { try { Close-SmartM365GuiSplash -Splash $script:State.Splash } catch { Write-Verbose 'Splash not closed.' } }
+    if (-not $ValidateOnly -and -not $SmokeTest) { try { [void][Windows.MessageBox]::Show($message, 'Smart Intune Backup & Recovery', 'OK', 'Error') } catch { Write-Verbose 'Message box unavailable.' } }
+    else { Write-Error $message -ErrorAction Continue }
+}
+exit $exitCode
+
+#endregion
+
+# SIG # Begin signature block
+# MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
+# BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCxYHa7ClqgsnwV
+# zhickxWI1t8Q+/Jsl8VYTuFJL0G2BaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
+# b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
+# ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
+# VQQDDBV3b3JrcGxhY2VjbG91ZGh1Yi5jb20xLDAqBgkqhkiG9w0BCQEWHWNvbnRh
+# Y3RAd29ya3BsYWNlY2xvdWRodWIuY29tMIIBojANBgkqhkiG9w0BAQEFAAOCAY8A
+# MIIBigKCAYEAse6XztERSyHn9DVqj8Rdv0qjc5owqvgAIGaYxBmfiQuoM48Fo4Xt
+# 1ovi9brLUtf55G4XgthNPCoanxfCRRg30IVRxaDfdPXJzYmgsM5tXlsuNU49lE7E
+# PJk3+jEOgSCt8NKzmVPKpNRG0NmK0a8wm12cceYZOZlSYE0+ZtT6wy5PQQjMUqIx
+# XnGjt4H0nfgZZa7D4FyARKOVg/Xr9sUq5jIn3zszvg4jjeb4b0DKJtfbHukhWc2Y
+# oVFgswxVBXCWIaBnfF/cjqMfK/CaToT2trVb4hG4qcQ31s1nR4keoRaOw/vyd6ap
+# rEtCsT22N/Jx0dz7fIo1tVyvIaVcHdN9LW3chn0en0OKZ6Ke1OH9wf2prl4KA6Ww
+# VzrAZrOlXTAItdK7D9kKO/HeJd4PZvO53oy1LdmMGLSz3OLB9e5q7yo8rfqi5Ka9
+# KzM2CrSzz1yphn/H90wz7Q2pm4FIlWdcj86A/0kmhYg+5Wqqbg1drrPXu4nEBwWN
+# /dzoGtKZKHTdAgMBAAGjgZYwgZMwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoG
+# CCsGAQUFBwMDMD8GA1UdEQQ4MDaBHWNvbnRhY3RAd29ya3BsYWNlY2xvdWRodWIu
+# Y29tghV3b3JrcGxhY2VjbG91ZGh1Yi5jb20wDAYDVR0TAQH/BAIwADAdBgNVHQ4E
+# FgQUXIOOADQM78XfPAncirgCECedg9gwDQYJKoZIhvcNAQELBQADggGBADhZUB2R
+# 5J/Jw030xodhEWeCQ0vnJRaiEsjOxuArQREKH3lCrQ3UsUVl292d6LnQUSTH/jF7
+# rovEZ+JN2GQ/LCrXRaCuwCEGZKzlSEbtYWhfwDyj6GpIPq8Y4SeXyjdq4/rrI1bm
+# iTK4Sq7EoBlGJuX6l2nfvx1tTioSr11FoDfllJR7EYawRj9hBFJ0gG0b2SuYZMgW
+# gaDKefcnJDmOwcRNAZUII0ss8EeyANukWSkNN5ILZ+iKDpQgZxgDLPTiRguCyx45
+# PI5wrVTjV/pR7IrtSIfq8UladlrSZJyyDn3NV2ATvIZ6wNxbTmPFcE0uMg/EYzwd
+# Tek+CgXL3TxUKeldJM4YDWPimNBRhOPXzBDiOQIj6WNswt/KM1oDLnA00CNtciPN
+# dn+dXlneMvTEUah9wyt8o8tkLpoBw+KN+Bq/K0O1qPtS7umi70l45pPiej+mwbwq
+# ztcaoVD7a8ggHP1Vdp/rnafM4GtyCAE6b7U9Yzgvp1/a1kh7XffmqVhRRjCCBY0w
+# ggR1oAMCAQICEA6bGI750C3n79tQ4ghAGFowDQYJKoZIhvcNAQEMBQAwZTELMAkG
+# A1UEBhMCVVMxFTATBgNVBAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRp
+# Z2ljZXJ0LmNvbTEkMCIGA1UEAxMbRGlnaUNlcnQgQXNzdXJlZCBJRCBSb290IENB
+# MB4XDTIyMDgwMTAwMDAwMFoXDTMxMTEwOTIzNTk1OVowYjELMAkGA1UEBhMCVVMx
+# FTATBgNVBAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRpZ2ljZXJ0LmNv
+# bTEhMB8GA1UEAxMYRGlnaUNlcnQgVHJ1c3RlZCBSb290IEc0MIICIjANBgkqhkiG
+# 9w0BAQEFAAOCAg8AMIICCgKCAgEAv+aQc2jeu+RdSjwwIjBpM+zCpyUuySE98orY
+# WcLhKac9WKt2ms2uexuEDcQwH/MbpDgW61bGl20dq7J58soR0uRf1gU8Ug9SH8ae
+# FaV+vp+pVxZZVXKvaJNwwrK6dZlqczKU0RBEEC7fgvMHhOZ0O21x4i0MG+4g1ckg
+# HWMpLc7sXk7Ik/ghYZs06wXGXuxbGrzryc/NrDRAX7F6Zu53yEioZldXn1RYjgwr
+# t0+nMNlW7sp7XeOtyU9e5TXnMcvak17cjo+A2raRmECQecN4x7axxLVqGDgDEI3Y
+# 1DekLgV9iPWCPhCRcKtVgkEy19sEcypukQF8IUzUvK4bA3VdeGbZOjFEmjNAvwjX
+# WkmkwuapoGfdpCe8oU85tRFYF/ckXEaPZPfBaYh2mHY9WV1CdoeJl2l6SPDgohIb
+# Zpp0yt5LHucOY67m1O+SkjqePdwA5EUlibaaRBkrfsCUtNJhbesz2cXfSwQAzH0c
+# lcOP9yGyshG3u3/y1YxwLEFgqrFjGESVGnZifvaAsPvoZKYz0YkH4b235kOkGLim
+# dwHhD5QMIR2yVCkliWzlDlJRR3S+Jqy2QXXeeqxfjT/JvNNBERJb5RBQ6zHFynIW
+# IgnffEx1P2PsIV/EIFFrb7GrhotPwtZFX50g/KEexcCPorF+CiaZ9eRpL5gdLfXZ
+# qbId5RsCAwEAAaOCATowggE2MA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFOzX
+# 44LScV1kTN8uZz/nupiuHA9PMB8GA1UdIwQYMBaAFEXroq/0ksuCMS1Ri6enIZ3z
+# bcgPMA4GA1UdDwEB/wQEAwIBhjB5BggrBgEFBQcBAQRtMGswJAYIKwYBBQUHMAGG
+# GGh0dHA6Ly9vY3NwLmRpZ2ljZXJ0LmNvbTBDBggrBgEFBQcwAoY3aHR0cDovL2Nh
+# Y2VydHMuZGlnaWNlcnQuY29tL0RpZ2lDZXJ0QXNzdXJlZElEUm9vdENBLmNydDBF
+# BgNVHR8EPjA8MDqgOKA2hjRodHRwOi8vY3JsMy5kaWdpY2VydC5jb20vRGlnaUNl
+# cnRBc3N1cmVkSURSb290Q0EuY3JsMBEGA1UdIAQKMAgwBgYEVR0gADANBgkqhkiG
+# 9w0BAQwFAAOCAQEAcKC/Q1xV5zhfoKN0Gz22Ftf3v1cHvZqsoYcs7IVeqRq7IviH
+# GmlUIu2kiHdtvRoU9BNKei8ttzjv9P+Aufih9/Jy3iS8UgPITtAq3votVs/59Pes
+# MHqai7Je1M/RQ0SbQyHrlnKhSLSZy51PpwYDE3cnRNTnf+hZqPC/Lwum6fI0POz3
+# A8eHqNJMQBk1RmppVLC4oVaO7KTVPeix3P0c2PR3WlxUjG/voVA9/HYJaISfb8rb
+# II01YBwCA8sgsKxYoA5AY8WYIsGyWfVVa88nq2x2zm8jLfR+cWojayL/ErhULSd+
+# 2DrZ8LaHlv1b0VysGMNNn3O3AamfV6peKOK5lDCCBrQwggScoAMCAQICEA3HrFcF
+# /yGZLkBDIgw6SYYwDQYJKoZIhvcNAQELBQAwYjELMAkGA1UEBhMCVVMxFTATBgNV
+# BAoTDERpZ2lDZXJ0IEluYzEZMBcGA1UECxMQd3d3LmRpZ2ljZXJ0LmNvbTEhMB8G
+# A1UEAxMYRGlnaUNlcnQgVHJ1c3RlZCBSb290IEc0MB4XDTI1MDUwNzAwMDAwMFoX
+# DTM4MDExNDIzNTk1OVowaTELMAkGA1UEBhMCVVMxFzAVBgNVBAoTDkRpZ2lDZXJ0
+# LCBJbmMuMUEwPwYDVQQDEzhEaWdpQ2VydCBUcnVzdGVkIEc0IFRpbWVTdGFtcGlu
+# ZyBSU0E0MDk2IFNIQTI1NiAyMDI1IENBMTCCAiIwDQYJKoZIhvcNAQEBBQADggIP
+# ADCCAgoCggIBALR4MdMKmEFyvjxGwBysddujRmh0tFEXnU2tjQ2UtZmWgyxU7UNq
+# EY81FzJsQqr5G7A6c+Gh/qm8Xi4aPCOo2N8S9SLrC6Kbltqn7SWCWgzbNfiR+2fk
+# HUiljNOqnIVD/gG3SYDEAd4dg2dDGpeZGKe+42DFUF0mR/vtLa4+gKPsYfwEu7EE
+# bkC9+0F2w4QJLVSTEG8yAR2CQWIM1iI5PHg62IVwxKSpO0XaF9DPfNBKS7Zazch8
+# NF5vp7eaZ2CVNxpqumzTCNSOxm+SAWSuIr21Qomb+zzQWKhxKTVVgtmUPAW35xUU
+# FREmDrMxSNlr/NsJyUXzdtFUUt4aS4CEeIY8y9IaaGBpPNXKFifinT7zL2gdFpBP
+# 9qh8SdLnEut/GcalNeJQ55IuwnKCgs+nrpuQNfVmUB5KlCX3ZA4x5HHKS+rqBvKW
+# xdCyQEEGcbLe1b8Aw4wJkhU1JrPsFfxW1gaou30yZ46t4Y9F20HHfIY4/6vHespY
+# MQmUiote8ladjS/nJ0+k6MvqzfpzPDOy5y6gqztiT96Fv/9bH7mQyogxG9QEPHrP
+# V6/7umw052AkyiLA6tQbZl1KhBtTasySkuJDpsZGKdlsjg4u70EwgWbVRSX1Wd4+
+# zoFpp4Ra+MlKM2baoD6x0VR4RjSpWM8o5a6D8bpfm4CLKczsG7ZrIGNTAgMBAAGj
+# ggFdMIIBWTASBgNVHRMBAf8ECDAGAQH/AgEAMB0GA1UdDgQWBBTvb1NK6eQGfHrK
+# 4pBW9i/USezLTjAfBgNVHSMEGDAWgBTs1+OC0nFdZEzfLmc/57qYrhwPTzAOBgNV
+# HQ8BAf8EBAMCAYYwEwYDVR0lBAwwCgYIKwYBBQUHAwgwdwYIKwYBBQUHAQEEazBp
+# MCQGCCsGAQUFBzABhhhodHRwOi8vb2NzcC5kaWdpY2VydC5jb20wQQYIKwYBBQUH
+# MAKGNWh0dHA6Ly9jYWNlcnRzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydFRydXN0ZWRS
+# b290RzQuY3J0MEMGA1UdHwQ8MDowOKA2oDSGMmh0dHA6Ly9jcmwzLmRpZ2ljZXJ0
+# LmNvbS9EaWdpQ2VydFRydXN0ZWRSb290RzQuY3JsMCAGA1UdIAQZMBcwCAYGZ4EM
+# AQQCMAsGCWCGSAGG/WwHATANBgkqhkiG9w0BAQsFAAOCAgEAF877FoAc/gc9EXZx
+# ML2+C8i1NKZ/zdCHxYgaMH9Pw5tcBnPw6O6FTGNpoV2V4wzSUGvI9NAzaoQk97fr
+# PBtIj+ZLzdp+yXdhOP4hCFATuNT+ReOPK0mCefSG+tXqGpYZ3essBS3q8nL2UwM+
+# NMvEuBd/2vmdYxDCvwzJv2sRUoKEfJ+nN57mQfQXwcAEGCvRR2qKtntujB71WPYA
+# gwPyWLKu6RnaID/B0ba2H3LUiwDRAXx1Neq9ydOal95CHfmTnM4I+ZI2rVQfjXQA
+# 1WSjjf4J2a7jLzWGNqNX+DF0SQzHU0pTi4dBwp9nEC8EAqoxW6q17r0z0noDjs6+
+# BFo+z7bKSBwZXTRNivYuve3L2oiKNqetRHdqfMTCW/NmKLJ9M+MtucVGyOxiDf06
+# VXxyKkOirv6o02OoXN4bFzK0vlNMsvhlqgF2puE6FndlENSmE+9JGYxOGLS/D284
+# NHNboDGcmWXfwXRy4kbu4QFhOm0xJuF2EZAOk5eCkhSxZON3rGlHqhpB/8MluDez
+# ooIs8CVnrpHMiD2wL40mm53+/j7tFaxYKIqL0Q4ssd8xHZnIn/7GELH3IdvG2XlM
+# 9q7WP/UwgOkw/HQtyRN62JK4S1C8uw3PdBunvAZapsiI5YKdvlarEvf8EA+8hcpS
+# M9LHJmyrxaFtoza2zNaQ9k+5t1wwggbtMIIE1aADAgECAhAIT9wzT35FTtvDD4/5
+# khg1MA0GCSqGSIb3DQEBCwUAMGkxCzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdp
+# Q2VydCwgSW5jLjFBMD8GA1UEAxM4RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3Rh
+# bXBpbmcgUlNBNDA5NiBTSEEyNTYgMjAyNSBDQTEwHhcNMjYwODA1MDAwMDAwWhcN
+# MzcxMTA0MjM1OTU5WjBjMQswCQYDVQQGEwJVUzEXMBUGA1UEChMORGlnaUNlcnQs
+# IEluYy4xOzA5BgNVBAMTMkRpZ2lDZXJ0IFNIQTI1NiBSU0E0MDk2IFRpbWVzdGFt
+# cCBSZXNwb25kZXIgMjAyNiAxMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKC
+# AgEAtnum8sn+zUr41JtMZbP9OMYw+HwJDpG5xkIu/lqcfNYmMX81YmsUiHLbh9yk
+# peWBGKTLhYBrAN9Tdg/QEzG32XcObmgIblnr0CoQ3WSAeDZ6nH6X6VkFyYkJw3QB
+# JREwvm4UhLzSxmwPA7cFKRTEOMsmEEj6qJk/dqLEAL+oQYuOwE2UuiX1Vnul8YRe
+# IyWd4kgLn9gq6LNXM0UplkR6jL/QHxmb6fMoGBJYbnaUI7XD6cKDpekK2SVMld4i
+# DbzeHDtOaaxldH5IxuNusQ69nd8/ZXEiB5Hbxj3RlK13cX1W4DlFXKdv/CEhM8Cj
+# 1vvlmvhNroyPdRGbbpBlgyf8Wdu5N6ByhFwURn0U6ozlPoxN22v+fviUhP+6DR54
+# 7OZnpBMWDfei1f5sVGwiiW/KQTWOK97g+4RJpPzPNV4VYMAwO2jM2Aty2QYPVmOQ
+# TJm0msuXnJrSbl2gf9JylpkJlWXqk1Q4LJsxz+TELoQCZIljbgvTJgoPU2R12ydv
+# 8i1UqL/adelA0y7U9Pmmtbze9Xx3rtajC5SzQd1jgfwAwsa90v9YcSPdmeoyoBBA
+# /27cCL237l5DTYYPDLQ4ON3OLTGWnvRb6jDrf/T75gMRfUzSLCBQfBusm9+mSWRl
+# C/Df6S/e9Q8i13CuhzOT2Jx+V/nlbXM4QoBwlUAhelwwJT0CAwEAAaOCAZUwggGR
+# MAwGA1UdEwEB/wQCMAAwHQYDVR0OBBYEFBTJY4owLtRK+26U8+bjQH717M3iMB8G
+# A1UdIwQYMBaAFO9vU0rp5AZ8esrikFb2L9RJ7MtOMA4GA1UdDwEB/wQEAwIHgDAW
+# BgNVHSUBAf8EDDAKBggrBgEFBQcDCDCBlQYIKwYBBQUHAQEEgYgwgYUwJAYIKwYB
+# BQUHMAGGGGh0dHA6Ly9vY3NwLmRpZ2ljZXJ0LmNvbTBdBggrBgEFBQcwAoZRaHR0
+# cDovL2NhY2VydHMuZGlnaWNlcnQuY29tL0RpZ2lDZXJ0VHJ1c3RlZEc0VGltZVN0
+# YW1waW5nUlNBNDA5NlNIQTI1NjIwMjVDQTEuY3J0MF8GA1UdHwRYMFYwVKBSoFCG
+# Tmh0dHA6Ly9jcmwzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydFRydXN0ZWRHNFRpbWVT
+# dGFtcGluZ1JTQTQwOTZTSEEyNTYyMDI1Q0ExLmNybDAgBgNVHSAEGTAXMAgGBmeB
+# DAEEAjALBglghkgBhv1sBwEwDQYJKoZIhvcNAQELBQADggIBAI3FOmEenVIK35ms
+# CYB+fShAsWvSYvLBItoNdAgQ2jIqrGsVsluXMJU/+mRebBc52s6lbKAvOVPXaizm
+# KkMLLflEEKDZQx4CkS2t8aHPjkXha3hYZ010htFa3dhNgmalH5vuWvh3tTCf4frT
+# S7gPtGc4Z/xaPhQ2AB1mR8eEe/WbH0RWHvVIl6VwQ3+g5FKNfN2N/DWJkf13w2H+
+# 2GfqEfbd35Ww8CvoYBjLNIDTadcPWdgsjsiOaK/7EsKJgLjUNIVgvcaFOLLQ/Glr
+# A+0ZHJoFUbOr5SJN8zykPspXIXlpDJY/gqFUZRROeab9GVgmhbdOJcD/63RhxPah
+# FUGbckRONqMe6DYAv6/mOG0pWd3cPStsdcS7buj5DyniwRY8yooMH6ptx5vpP/pZ
+# zBPBeZD2U4IsthyxB5Jaa8qrOkB5z160TXiM5ADMspZ0TfD9MJoq0tFpFPssKRFh
+# WeEDYPvcUuN7U7lvcdHl4ezQ3NT/7Ffs1sR1yh/LRbdZ3B3Vc6q2WmD8mDC0p9kz
+# l2o73iVtS946IkEj7FkRsZGww1teYxERROC745xrtjvcw9ZyyUjHZWGRIpJeMNsP
+# quCDf0fkyHtB+J4AiNZqCQk23rxh+KbpyMTNVKItJ5l92Svl20U9NbqMBOVYl1h5
+# 4NEYLJq1/xHWFKPNK903zJZA9P2DMYIFvjCCBboCAQEwYjBOMR4wHAYDVQQDDBV3
+# b3JrcGxhY2VjbG91ZGh1Yi5jb20xLDAqBgkqhkiG9w0BCQEWHWNvbnRhY3RAd29y
+# a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
+# AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
+# CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
+# hvcNAQkEMSIEIFnQB24vxZWisQI7b+r1fVw+iP2uEiYHa4GCD2qPO/MvMA0GCSqG
+# SIb3DQEBAQUABIIBgKuIRpZHEQVPAyGI2ND5a1Kf+LnsYUOaVdNSJKBuzRsmdi90
+# LdYBlbkTzg9HpTuQwIBL8Fz1Evu+etZGnz/hK9XnbdCmt0AekFVKW2/rQfltXXgs
+# hYP0sA7L85GUUMojjtbe1g3WXl8IkVOfBV9yDRjISW/23o3JNz3VWa4r74FhEi8r
+# eH/rtuSn/8m7isVKnKqUCV6FD84MR0JQ2zZ1caMT9ZyxEs33J52PPLkZVkhWcrhj
+# Pns0UepMhX9oLBg5uLn99ghL4Ih9imTdpck/RKRLCS6Q5w9ByOXhsSMCtHOV34nC
+# 9fpAeYwuupMhMuLskpYkf7GtjHTnHTWydjNTGk7C8vi7czstcQSvNjWQ31qIRwcu
+# xtMvKprypkGRo7kmj/ubhTQrfv3cY6tMkPjSNw2uqHuAievW134iO/Y7Lw6fwqoF
+# wLPE6+ZjI3h/ZA05iDV4OrWtyjAQ5Lf6PY+yBikKNWFgrINhUOh4dQ4HTCq8pJCl
+# LHANeN699XwEiypLXaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
+# RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
+# MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwODAx
+# NTVaMC8GCSqGSIb3DQEJBDEiBCCM67uLfDLJlGtSlZ361f5OzeMpWG3uLTMnG9PF
+# hCtrhDANBgkqhkiG9w0BAQEFAASCAgA733yqqI+zptBXGp7bO0bTp7ZPEBlUVX8u
+# tn2ThAlW1fzgBZAeczGlly6X2sgq1ppnti+F8KoEulBz6GpMNHmC37LFn+IYEByw
+# cooFgKhBVRFZb9lNy86kPu0W9tTzT9rw8FK0Eq1BbSLCpD8JWsYA+GBjlr75sG8f
+# Afx2SF9Sf2PdM6HodmHsYjuWbleYsc4pIVsvS26xiv8jY12HJwi81T0iAv/uIX3n
+# AFxdI+LddFEFc/bV1zubhV+nLu0oevMxYTDjUJx9qZntGsIbv3ug9OW6Pu+w+oKs
+# Y57VF0fWQSc2dO1TgAPijBMIuPj2UGgRksUvZZoRMn4zDBDH/XT5bf3aV+11gZA8
+# PSuPLbz6okHvVZvn1vwa7BY89uCht3rhdYPUFLWRqRgG9gDj+x8vBhEUP1hWuQ/d
+# K/j75pCBfY0EQdQ7QU9fFy248bWVHGIUOlfmfLcm8NEsPbrTXbFMdQksAKfm2c7G
+# c0XXgCb2YLewpUWF3VUWIHm4G83tOFIGH3/ZGNbuhxdpoiCB71fb8ngErK7Pc5sD
+# gJV9C4XAXtv6seWCg0NCdndUBQNswRPMg4foKD/JeTgmKxR9X993svG3Yl1C3GUj
+# K0kU4Vth16jcmRMC31eDvw4D2JmAK3jydCFyC0OECkp8BWyjnK7uetjw+HYQGFp3
+# 3Nnttl5Nxw==
+# SIG # End signature block

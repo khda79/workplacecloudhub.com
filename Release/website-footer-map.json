@@ -11,7 +11,8 @@
     { "prefix": "exchange-migration-readiness-v", "name": "Smart Exchange Migration Readiness", "slug": "smart-exchange-migration-readiness" },
     { "prefix": "smartworkplaceintelligence-v", "name": "Smart Workplace Intelligence", "slug": "smart-workplace-intelligence" },
     { "prefix": "smartfinops-workplace-v", "name": "SmartFinOps Workplace", "slug": "smartfinops-workplace" },
-    { "prefix": "smart-thinclient-v", "name": "Smart ThinClient Shell", "slug": "smart-thinclient" }
+    { "prefix": "smart-thinclient-v", "name": "Smart ThinClient Shell", "slug": "smart-thinclient" },
+    { "prefix": "smart-intune-backup-recovery-v", "name": "Smart Intune Backup & Recovery", "slug": "smart-intune-backup-recovery" }
   ],
   "noProductLink": [
     "intune-hybrid-join-toolkit-v",

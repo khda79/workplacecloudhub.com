@@ -1,0 +1,947 @@
+{
+  "description": "Anonymized fake tenant for offline tests. Shapes follow the documented Microsoft Graph beta responses; values are fictional (Contoso).",
+  "routes": {
+    "GET beta /deviceManagement/roleScopeTags": {
+      "value": [
+        {
+          "id": "0",
+          "displayName": "Default",
+          "description": "",
+          "isBuiltIn": true
+        },
+        {
+          "id": "1",
+          "displayName": "Contoso-Paris",
+          "description": "Paris scope",
+          "isBuiltIn": false
+        }
+      ]
+    },
+    "GET beta /deviceManagement/roleScopeTags/1/assignments": {
+      "value": [
+        {
+          "id": "st-asg-1",
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/assignmentFilters": {
+      "value": [
+        {
+          "id": "f1000001-2b3c-4d5e-8f90-0a1b2c3d4e01",
+          "displayName": "Contoso corporate Windows",
+          "platform": "windows10AndLater",
+          "rule": "(device.deviceOwnership -eq \"Corporate\")",
+          "roleScopeTags": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceConfigurations": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.windows10CustomConfiguration",
+          "id": "dc000001-3a4b-4c5d-8e9f-0a1b2c3d4ea1",
+          "displayName": "Contoso OMA custom",
+          "roleScopeTagIds": [
+            "1",
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 3,
+          "omaSettings": [
+            {
+              "@odata.type": "#microsoft.graph.omaSettingString",
+              "displayName": "Proxy",
+              "omaUri": "./Device/Vendor/MSFT/Policy/Config/Browser/Proxy",
+              "value": "proxy.contoso.example:8080",
+              "isEncrypted": false
+            },
+            {
+              "@odata.type": "#microsoft.graph.omaSettingString",
+              "displayName": "Secret token",
+              "omaUri": "./Device/Vendor/MSFT/Contoso/Token",
+              "value": "4f2a8c1e-0000-4a00-8000-secretref0001",
+              "isEncrypted": true,
+              "secretReferenceValueId": "4f2a8c1e-0000-4a00-8000-secretref0001"
+            }
+          ]
+        },
+        {
+          "@odata.type": "#microsoft.graph.windowsWifiEnterpriseEAPConfiguration",
+          "id": "dc000002-3a4b-4c5d-8e9f-0a1b2c3d4ea2",
+          "displayName": "Contoso Wi-Fi corporate",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 1,
+          "ssid": "CONTOSO-CORP",
+          "preSharedKey": null
+        },
+        {
+          "@odata.type": "#microsoft.graph.windows81TrustedRootCertificate",
+          "id": "dc000003-3a4b-4c5d-8e9f-0a1b2c3d4ea3",
+          "displayName": "Contoso root CA",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 1,
+          "trustedRootCertificate": "ZmFrZS1jZXJ0aWZpY2F0ZQ==",
+          "certFileName": "contoso-root.cer",
+          "destinationStore": "computerCertStoreRoot"
+        },
+        {
+          "@odata.type": "#microsoft.graph.windowsUpdateForBusinessConfiguration",
+          "id": "dc000004-3a4b-4c5d-8e9f-0a1b2c3d4ea4",
+          "displayName": "Contoso ring pilot",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 2,
+          "qualityUpdatesDeferralPeriodInDays": 0,
+          "featureUpdatesDeferralPeriodInDays": 30
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceConfigurations/dc000001-3a4b-4c5d-8e9f-0a1b2c3d4ea1/assignments": {
+      "value": [
+        {
+          "id": "2f056888-ffd9-4bca-9dbd-5f2cc7119671",
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02",
+            "deviceAndAppManagementAssignmentFilterId": "f1000001-2b3c-4d5e-8f90-0a1b2c3d4e01",
+            "deviceAndAppManagementAssignmentFilterType": "include"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceConfigurations/dc000002-3a4b-4c5d-8e9f-0a1b2c3d4ea2/microsoft.graph.windowsWifiEnterpriseEAPConfiguration/rootCertificatesForServerValidation": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.windows81TrustedRootCertificate",
+          "id": "dc000003-3a4b-4c5d-8e9f-0a1b2c3d4ea3",
+          "displayName": "Contoso root CA"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/configurationPolicies": {
+      "value": [
+        {
+          "id": "5c000001-7d8e-4f90-a1b2-c3d4e5f6a701",
+          "name": "Contoso Edge baseline",
+          "description": "",
+          "platforms": "windows10",
+          "technologies": "mdm",
+          "settingCount": 3,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "templateReference": {
+            "templateId": "",
+            "templateFamily": "none",
+            "templateDisplayName": null,
+            "templateDisplayVersion": null
+          }
+        },
+        {
+          "id": "5c000002-7d8e-4f90-a1b2-c3d4e5f6a702",
+          "name": "Contoso Defender antivirus",
+          "description": "",
+          "platforms": "windows10",
+          "technologies": "mdm,microsoftSense",
+          "settingCount": 1,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "templateReference": {
+            "templateId": "804339ad-1553-4478-a742-138fb5807418_1",
+            "templateFamily": "endpointSecurityAntivirus",
+            "templateDisplayName": "Microsoft Defender Antivirus",
+            "templateDisplayVersion": "Version 1"
+          }
+        },
+        {
+          "id": "5c000003-7d8e-4f90-a1b2-c3d4e5f6a703",
+          "name": "Contoso device preparation",
+          "description": "",
+          "platforms": "windows10",
+          "technologies": "enrollment",
+          "settingCount": 2,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "templateReference": {
+            "templateId": "80d33118-b7b4-40d8-b15f-81be745e053f_1",
+            "templateFamily": "enrollmentConfiguration",
+            "templateDisplayName": "Windows Autopilot device preparation",
+            "templateDisplayVersion": "Version 1"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/configurationPolicies/5c000001-7d8e-4f90-a1b2-c3d4e5f6a701/settings": {
+      "value": [
+        {
+          "id": "0",
+          "settingInstance": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+            "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge_homepage",
+            "simpleSettingValue": {
+              "@odata.type": "#microsoft.graph.deviceManagementConfigurationStringSettingValue",
+              "value": "https://intranet.contoso.example"
+            }
+          }
+        },
+        {
+          "id": "1",
+          "settingInstance": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+            "settingDefinitionId": "device_vendor_msft_policy_config_contoso_apikey",
+            "simpleSettingValue": {
+              "@odata.type": "#microsoft.graph.deviceManagementConfigurationSecretSettingValue",
+              "value": null,
+              "valueState": "encryptedValueToken"
+            }
+          }
+        }
+      ],
+      "@odata.nextLink": "https://graph.microsoft.com/beta/deviceManagement/configurationPolicies/5c000001-7d8e-4f90-a1b2-c3d4e5f6a701/settings?$skiptoken=page2"
+    },
+    "GET beta /deviceManagement/configurationPolicies/5c000001-7d8e-4f90-a1b2-c3d4e5f6a701/settings?$skiptoken=page2": {
+      "value": [
+        {
+          "id": "2",
+          "settingInstance": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+            "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge_startup",
+            "simpleSettingValue": {
+              "@odata.type": "#microsoft.graph.deviceManagementConfigurationIntegerSettingValue",
+              "value": 4
+            }
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/configurationPolicies/5c000001-7d8e-4f90-a1b2-c3d4e5f6a701/assignments": {
+      "value": [
+        {
+          "id": "144d101f-2842-4c9c-8b5a-619168fc950e",
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/configurationPolicies/5c000002-7d8e-4f90-a1b2-c3d4e5f6a702/settings": {
+      "value": [
+        {
+          "id": "0",
+          "settingInstance": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+            "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring",
+            "simpleSettingValue": {
+              "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+              "value": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring_1"
+            }
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/configurationPolicies/5c000003-7d8e-4f90-a1b2-c3d4e5f6a703/settings": {
+      "value": [
+        {
+          "id": "0",
+          "settingInstance": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+            "settingDefinitionId": "enrollment_autopilot_dpp_timeout",
+            "simpleSettingValue": {
+              "@odata.type": "#microsoft.graph.deviceManagementConfigurationIntegerSettingValue",
+              "value": 60
+            }
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/groupPolicyConfigurations": {
+      "value": [
+        {
+          "id": "6f000001-8e9f-4a0b-b1c2-d3e4f5a6b701",
+          "displayName": "Contoso OneDrive ADMX",
+          "description": "",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "policyConfigurationIngestionType": "builtIn"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/groupPolicyConfigurations/6f000001-8e9f-4a0b-b1c2-d3e4f5a6b701/definitionValues?$expand=definition($select=id,classType,displayName,categoryPath)": {
+      "value": [
+        {
+          "id": "dv000001-0000-4000-8000-0000000000d1",
+          "enabled": true,
+          "configurationType": "policy",
+          "definition": {
+            "id": "d3f00001-9fa0-4b1c-82d3-e4f5a6b7c801",
+            "classType": "machine",
+            "displayName": "Silently move Windows known folders to OneDrive",
+            "categoryPath": "\\OneDrive"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/groupPolicyConfigurations/6f000001-8e9f-4a0b-b1c2-d3e4f5a6b701/definitionValues/dv000001-0000-4000-8000-0000000000d1/presentationValues?$expand=presentation": {
+      "value": [
+      {
+        "@odata.type": "#microsoft.graph.groupPolicyPresentationValueText",
+        "id": "pv000001-0000-4000-8000-0000000000e1",
+        "value": "contoso-tenant-id",
+        "presentation": {
+          "@odata.type": "#microsoft.graph.groupPolicyPresentationTextBox",
+          "id": "pr000001-0000-4000-8000-0000000000f1",
+          "label": "Tenant ID"
+        }
+      }
+      ]
+    },
+    "GET beta /deviceManagement/groupPolicyUploadedDefinitionFiles": {
+      "value": [
+        {
+          "id": "6f000002-8e9f-4a0b-b1c2-d3e4f5a6b702",
+          "displayName": "Contoso line of business",
+          "fileName": "contoso.admx",
+          "content": "PHBvbGljeURlZmluaXRpb25zIHJldmlzaW9uPSIxLjAiLz4=",
+          "status": "available",
+          "uploadDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/windowsFeatureUpdateProfiles": {
+      "value": [
+        {
+          "id": "fe000001-a0b1-4c2d-93e4-f5a6b7c8d901",
+          "displayName": "Contoso Windows 11 24H2",
+          "featureUpdateVersion": "Windows 11, version 24H2",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/windowsQualityUpdateProfiles": {
+      "value": []
+    },
+    "GET beta /deviceManagement/windowsDriverUpdateProfiles": {
+      "value": []
+    },
+    "GET beta /deviceManagement/deviceCompliancePolicies": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.windows10CompliancePolicy",
+          "id": "c0000001-b1c2-4d3e-a4f5-a6b7c8d9e001",
+          "displayName": "Contoso Windows compliance",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 5,
+          "bitLockerEnabled": true,
+          "deviceCompliancePolicyScript": {
+            "deviceComplianceScriptId": "c5000001-b1c2-4d3e-a4f5-a6b7c8d9e002",
+            "rulesContent": "eyJSdWxlcyI6W119"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceCompliancePolicies/c0000001-b1c2-4d3e-a4f5-a6b7c8d9e001?$expand=scheduledActionsForRule($expand=scheduledActionConfigurations)": {
+      "@odata.type": "#microsoft.graph.windows10CompliancePolicy",
+      "id": "c0000001-b1c2-4d3e-a4f5-a6b7c8d9e001",
+      "displayName": "Contoso Windows compliance",
+      "roleScopeTagIds": [
+        "0"
+      ],
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "version": 5,
+      "bitLockerEnabled": true,
+      "deviceCompliancePolicyScript": {
+        "deviceComplianceScriptId": "c5000001-b1c2-4d3e-a4f5-a6b7c8d9e002",
+        "rulesContent": "eyJSdWxlcyI6W119"
+      },
+      "scheduledActionsForRule": [
+        {
+          "id": "sa000001-0000-4000-8000-000000000a01",
+          "ruleName": "PasswordRequired",
+          "scheduledActionConfigurations": [
+            {
+              "id": "sc000001-0000-4000-8000-000000000b01",
+              "gracePeriodHours": 0,
+              "actionType": "block",
+              "notificationTemplateId": "00000000-0000-0000-0000-000000000000",
+              "notificationMessageCCList": []
+            },
+            {
+              "id": "sc000002-0000-4000-8000-000000000b02",
+              "gracePeriodHours": 24,
+              "actionType": "notification",
+              "notificationTemplateId": "70000001-c2d3-4e4f-b5a6-b7c8d9e0f101",
+              "notificationMessageCCList": [
+                "a1000003-6b7c-4d8e-9fa0-1b2c3d4e5f03"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceCompliancePolicies/c0000001-b1c2-4d3e-a4f5-a6b7c8d9e001/assignments": {
+      "value": [
+        {
+          "id": "e2ae42f4-b6bc-4386-b117-659be1ac8e7f",
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/compliancePolicies": {
+      "value": []
+    },
+    "GET beta /deviceManagement/deviceComplianceScripts": {
+      "value": [
+        {
+          "id": "c5000001-b1c2-4d3e-a4f5-a6b7c8d9e002",
+          "displayName": "Contoso compliance script",
+          "publisher": "Contoso",
+          "runAsAccount": "system",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceComplianceScripts/c5000001-b1c2-4d3e-a4f5-a6b7c8d9e002": {
+      "id": "c5000001-b1c2-4d3e-a4f5-a6b7c8d9e002",
+      "displayName": "Contoso compliance script",
+      "publisher": "Contoso",
+      "runAsAccount": "system",
+      "roleScopeTagIds": [
+        "0"
+      ],
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "detectionScriptContent": "JHJlc3VsdCA9IEB7IEJpdExvY2tlciA9ICdPbicgfQ0KcmV0dXJuICRyZXN1bHQgfCBDb252ZXJ0VG8tSnNvbiAtQ29tcHJlc3M="
+    },
+    "GET beta /deviceManagement/notificationMessageTemplates": {
+      "value": [
+        {
+          "id": "70000001-c2d3-4e4f-b5a6-b7c8d9e0f101",
+          "displayName": "Contoso noncompliance notice",
+          "defaultLocale": "en-us",
+          "brandingOptions": "includeCompanyLogo",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/notificationMessageTemplates/70000001-c2d3-4e4f-b5a6-b7c8d9e0f101/localizedNotificationMessages": {
+      "value": [
+        {
+          "id": "70000001-c2d3-4e4f-b5a6-b7c8d9e0f101_en-us",
+          "locale": "en-us",
+          "subject": "Your device is not compliant",
+          "messageTemplate": "Please contact the Contoso help desk.",
+          "isDefault": true,
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/intents": {
+      "value": [
+        {
+          "id": "1e000001-d3e4-4f5a-86b7-c8d9e0f1a201",
+          "displayName": "Contoso legacy BitLocker",
+          "description": "",
+          "templateId": "d1174162-1dd2-4976-affc-6667049ab0ae",
+          "isAssigned": true,
+          "isMigratingToConfigurationPolicy": true,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/intents/1e000001-d3e4-4f5a-86b7-c8d9e0f1a201/settings": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.deviceManagementBooleanSettingInstance",
+          "id": "is000001-0000-4000-8000-000000000c01",
+          "definitionId": "deviceConfiguration--windows10EndpointProtectionConfiguration_bitLockerEncryptDevice",
+          "valueJson": "true",
+          "value": true
+        }
+      ]
+    },
+    "GET beta /deviceManagement/intents/1e000001-d3e4-4f5a-86b7-c8d9e0f1a201/categories": {
+      "value": [
+        {
+          "id": "ic000001-0000-4000-8000-000000000c02",
+          "displayName": "BitLocker",
+          "hasRequiredSetting": false
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceManagementScripts": {
+      "value": [
+        {
+          "id": "95000001-e4f5-4a6b-97c8-d9e0f1a2b301",
+          "displayName": "Contoso set wallpaper",
+          "description": "",
+          "runAsAccount": "system",
+          "enforceSignatureCheck": false,
+          "runAs32Bit": false,
+          "fileName": "Set-ContosoWallpaper.ps1",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceManagementScripts/95000001-e4f5-4a6b-97c8-d9e0f1a2b301": {
+      "id": "95000001-e4f5-4a6b-97c8-d9e0f1a2b301",
+      "displayName": "Contoso set wallpaper",
+      "description": "",
+      "runAsAccount": "system",
+      "enforceSignatureCheck": false,
+      "runAs32Bit": false,
+      "fileName": "Set-ContosoWallpaper.ps1",
+      "roleScopeTagIds": [
+        "0"
+      ],
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "scriptContent": "V3JpdGUtT3V0cHV0ICdDb250b3NvIHdhbGxwYXBlcic="
+    },
+    "GET beta /deviceManagement/deviceManagementScripts/95000001-e4f5-4a6b-97c8-d9e0f1a2b301/assignments": {
+      "value": [
+        {
+          "id": "psa00001",
+          "target": {
+            "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceShellScripts": {
+      "value": []
+    },
+    "GET beta /deviceManagement/deviceHealthScripts": {
+      "value": [
+        {
+          "id": "ae000001-f5a6-4b7c-88d9-e0f1a2b3c401",
+          "displayName": "Contoso clear temp",
+          "publisher": "Contoso",
+          "isGlobalScript": false,
+          "runAsAccount": "system",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        },
+        {
+          "id": "ae000002-f5a6-4b7c-88d9-e0f1a2b3c402",
+          "displayName": "Restart stopped Office C2R svc",
+          "publisher": "Microsoft",
+          "isGlobalScript": true,
+          "runAsAccount": "system",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceHealthScripts/ae000001-f5a6-4b7c-88d9-e0f1a2b3c401": {
+      "id": "ae000001-f5a6-4b7c-88d9-e0f1a2b3c401",
+      "displayName": "Contoso clear temp",
+      "publisher": "Contoso",
+      "isGlobalScript": false,
+      "runAsAccount": "system",
+      "roleScopeTagIds": [
+        "0"
+      ],
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "detectionScriptContent": "ZXhpdCAx",
+      "remediationScriptContent": "UmVtb3ZlLUl0ZW0gJGVudjpURU1QXCogLVJlY3Vyc2UgLUZvcmNl"
+    },
+    "GET beta /deviceManagement/deviceHealthScripts/ae000001-f5a6-4b7c-88d9-e0f1a2b3c401/assignments": {
+      "value": [
+        {
+          "id": "rma00001",
+          "runRemediationScript": true,
+          "runSchedule": {
+            "@odata.type": "#microsoft.graph.deviceHealthScriptDailySchedule",
+            "interval": 1,
+            "time": "09:00:00.0000000",
+            "useUtc": false
+          },
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceHealthScripts/ae000002-f5a6-4b7c-88d9-e0f1a2b3c402": {
+      "id": "ae000002-f5a6-4b7c-88d9-e0f1a2b3c402",
+      "displayName": "Restart stopped Office C2R svc",
+      "publisher": "Microsoft",
+      "isGlobalScript": true,
+      "runAsAccount": "system",
+      "roleScopeTagIds": [
+        "0"
+      ],
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "detectionScriptContent": "",
+      "remediationScriptContent": ""
+    },
+    "GET beta /deviceManagement/deviceCustomAttributeShellScripts": {
+      "value": []
+    },
+    "GET beta /deviceManagement/windowsAutopilotDeploymentProfiles": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.azureADWindowsAutopilotDeploymentProfile",
+          "id": "a9000001-a6b7-4c8d-99e0-f1a2b3c4d501",
+          "displayName": "Contoso user driven",
+          "deviceNameTemplate": "CTS-%SERIAL%",
+          "language": "os-default",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceEnrollmentConfigurations": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration",
+          "id": "e5000000-1a2b-4c3d-8e4f-5a6b7c8d9e00_DefaultWindows10EnrollmentCompletionPageConfiguration",
+          "displayName": "All users and all devices",
+          "priority": 0,
+          "showInstallationProgress": false,
+          "selectedMobileAppIds": [],
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 1
+        },
+        {
+          "@odata.type": "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration",
+          "id": "e5000001-1a2b-4c3d-8e4f-5a6b7c8d9e01_Windows10EnrollmentCompletionPageConfiguration",
+          "displayName": "Contoso ESP",
+          "priority": 1,
+          "showInstallationProgress": true,
+          "selectedMobileAppIds": [
+            "a0000001-c8d9-4e0f-b1a2-b3c4d5e6f701"
+          ],
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 1
+        },
+        {
+          "@odata.type": "#microsoft.graph.deviceEnrollmentLimitConfiguration",
+          "id": "e5000002-1a2b-4c3d-8e4f-5a6b7c8d9e02_DefaultLimit",
+          "displayName": "All users and all devices",
+          "priority": 0,
+          "limit": 5,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 1
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/mobileAppCategories": {
+      "value": [
+        {
+          "id": "ca000001-b7c8-4d9e-a0f1-a2b3c4d5e601",
+          "displayName": "Contoso productivity",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/mobileApps": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.winGetApp",
+          "id": "a0000001-c8d9-4e0f-b1a2-b3c4d5e6f701",
+          "displayName": "Contoso Company Portal",
+          "publisher": "Microsoft Corporation",
+          "packageIdentifier": "9WZDNCRFJ3PZ",
+          "installExperience": {
+            "runAsAccount": "user"
+          },
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "publishingState": "published",
+          "largeIcon": {
+            "type": "image/png",
+            "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          },
+          "categories": [
+            {
+              "id": "ca000001-b7c8-4d9e-a0f1-a2b3c4d5e601",
+              "displayName": "Contoso productivity"
+            }
+          ]
+        },
+        {
+          "@odata.type": "#microsoft.graph.win32LobApp",
+          "id": "a0000002-c8d9-4e0f-b1a2-b3c4d5e6f702",
+          "displayName": "Contoso LOB tool",
+          "publisher": "Contoso",
+          "fileName": "ContosoTool.intunewin",
+          "installCommandLine": "setup.exe /quiet",
+          "uninstallCommandLine": "setup.exe /uninstall",
+          "committedContentVersion": "1",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "categories": [],
+          "rules": [
+            {
+              "@odata.type": "#microsoft.graph.win32LobAppPowerShellScriptRule",
+              "ruleType": "detection",
+              "scriptContent": "aWYgKFRlc3QtUGF0aCAnQzpcQ29udG9zbycpIHsgJ0luc3RhbGxlZCcgfQ==",
+              "enforceSignatureCheck": false
+            }
+          ]
+        },
+        {
+          "@odata.type": "#microsoft.graph.iosVppApp",
+          "id": "a0000003-c8d9-4e0f-b1a2-b3c4d5e6f703",
+          "displayName": "Contoso Viewer",
+          "publisher": "Contoso",
+          "bundleId": "com.contoso.viewer",
+          "usedLicenseCount": 3,
+          "totalLicenseCount": 10,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "categories": []
+        },
+        {
+          "@odata.type": "#microsoft.graph.managedIOSStoreApp",
+          "id": "a0000004-c8d9-4e0f-b1a2-b3c4d5e6f704",
+          "displayName": "Microsoft Outlook",
+          "publisher": "Microsoft Corporation",
+          "appAvailability": "global",
+          "bundleId": "com.microsoft.Office.Outlook",
+          "roleScopeTagIds": [],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        },
+        {
+          "@odata.type": "#microsoft.graph.contosoFutureApp",
+          "id": "a0000005-c8d9-4e0f-b1a2-b3c4d5e6f705",
+          "displayName": "Contoso future app type",
+          "publisher": "Contoso",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/mobileApps/a0000001-c8d9-4e0f-b1a2-b3c4d5e6f701/relationships": {
+      "value": []
+    },
+    "GET beta /deviceAppManagement/mobileApps/a0000001-c8d9-4e0f-b1a2-b3c4d5e6f701/assignments": {
+      "value": [
+        {
+          "id": "aa000001",
+          "intent": "required",
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01",
+            "deviceAndAppManagementAssignmentFilterId": "f1000001-2b3c-4d5e-8f90-0a1b2c3d4e01",
+            "deviceAndAppManagementAssignmentFilterType": "include"
+          },
+          "settings": null
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/mobileApps/a0000002-c8d9-4e0f-b1a2-b3c4d5e6f702/relationships": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.mobileAppDependency",
+          "id": "a0000002-c8d9-4e0f-b1a2-b3c4d5e6f702_a0000001-c8d9-4e0f-b1a2-b3c4d5e6f701",
+          "targetId": "a0000001-c8d9-4e0f-b1a2-b3c4d5e6f701",
+          "targetDisplayName": "Contoso Company Portal",
+          "targetType": "child",
+          "dependencyType": "autoInstall"
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/iosManagedAppProtections": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.iosManagedAppProtection",
+          "id": "3a000001-d9e0-4f1a-82b3-c4d5e6f7a801",
+          "displayName": "Contoso iOS MAM",
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": "\"7a00\""
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/iosManagedAppProtections/3a000001-d9e0-4f1a-82b3-c4d5e6f7a801?$expand=apps": {
+      "@odata.type": "#microsoft.graph.iosManagedAppProtection",
+      "id": "3a000001-d9e0-4f1a-82b3-c4d5e6f7a801",
+      "displayName": "Contoso iOS MAM",
+      "roleScopeTagIds": [
+        "0"
+      ],
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "version": "\"7a00\"",
+      "apps": [
+        {
+          "id": "com.microsoft.office.outlook.ios",
+          "mobileAppIdentifier": {
+            "@odata.type": "#microsoft.graph.iosMobileAppIdentifier",
+            "bundleId": "com.microsoft.office.outlook"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/androidManagedAppProtections": {
+      "value": []
+    },
+    "GET beta /deviceAppManagement/windowsManagedAppProtections": {
+      "value": []
+    },
+    "GET beta /deviceAppManagement/mobileAppConfigurations": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.iosMobileAppConfiguration",
+          "id": "3c000001-d9e0-4f1a-82b3-c4d5e6f7a802",
+          "displayName": "Contoso Outlook config",
+          "targetedMobileApps": [
+            "a0000001-c8d9-4e0f-b1a2-b3c4d5e6f701"
+          ],
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 1,
+          "settings": []
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/targetedManagedAppConfigurations": {
+      "value": []
+    },
+    "GET beta /deviceAppManagement/windowsInformationProtectionPolicies": {
+      "value": []
+    },
+    "GET beta /deviceAppManagement/mdmWindowsInformationProtectionPolicies": {
+      "value": []
+    }
+  },
+  "errors": {
+    "GET beta /deviceManagement/windowsQualityUpdatePolicies": {
+      "status": 403,
+      "message": "Forbidden: the application does not have the required permission."
+    },
+    "GET beta /deviceManagement/deviceConfigurations/dc000002-3a4b-4c5d-8e9f-0a1b2c3d4ea2/microsoft.graph.windowsWifiEnterpriseEAPConfiguration/identityCertificateForClientAuthentication": {
+      "status": 404,
+      "message": "Resource not found."
+    },
+    "GET beta /deviceManagement/groupPolicyUploadedDefinitionFiles/6f000002-8e9f-4a0b-b1c2-d3e4f5a6b702/groupPolicyUploadedLanguageFiles": {
+      "status": 400,
+      "message": "Navigation not supported."
+    }
+  },
+  "groups": [
+    {
+      "id": "a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01",
+      "displayName": "Contoso-Paris-Admins",
+      "mailNickname": "contoso-paris-admins",
+      "securityEnabled": true,
+      "mailEnabled": false,
+      "groupTypes": [],
+      "membershipRule": null
+    },
+    {
+      "id": "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02",
+      "displayName": "Contoso-Devices-Pilot",
+      "mailNickname": "contoso-devices-pilot",
+      "securityEnabled": true,
+      "mailEnabled": false,
+      "groupTypes": [
+        "DynamicMembership"
+      ],
+      "membershipRule": "(device.deviceOSType -eq \"Windows\")"
+    }
+  ]
+}

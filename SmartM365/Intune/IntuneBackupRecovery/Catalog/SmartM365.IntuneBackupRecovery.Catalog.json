@@ -1,0 +1,1406 @@
+{
+  "catalogVersion": "0.2.0",
+  "description": "Smart Intune Backup & Recovery type catalog: endpoints, permissions, restore rules and limitations of each type. supportValidated is the level proved by recorded restore tests on a test tenant (validationEvidence); None means that the restore is not validated. Levels and criteria: COVERAGE-MATRIX.md.",
+  "globalGeneratedProperties": ["id", "createdDateTime", "lastModifiedDateTime", "version", "@odata.context"],
+  "generalLimitations": [
+    "Intune can still list an object after its deletion: an object found in the list is read by its id before the plan says it exists. When that read fails for another reason, the object is taken as existing and is not created; the plan says so. The creation of a deleted object from a backup read in Intune was validated on the test tenant with fictitious objects only: check the restored object.",
+    "When the target already has an assignment of the backup with another schedule (remediations) or other app settings, the plan shows it: Replace writes the values of the backup; Merge keeps the ones of the target, says so, and the result is Partial.",
+    "An object of the target whose name differs only by letter case or by spaces at the ends is not taken as the same one: the object or the reference is blocked until it is chosen in the mapping file.",
+    "Several objects of the target with the same name, letter case and spaces at the ends ignored, are ambiguous: the object or the reference is blocked until one is chosen in the mapping file."
+  ],
+  "externalReferenceKinds": ["Group", "SettingsTemplate", "GroupPolicyDefinition"],
+  "types": [
+    {
+      "key": "ScopeTag",
+      "matrixId": 1,
+      "displayName": "Scope tags",
+      "domain": "Shared",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/roleScopeTags" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [ { "path": "isBuiltIn", "equals": true, "flag": "BuiltIn" } ],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": ["isBuiltIn"],
+      "secretProperties": [],
+      "references": [],
+      "referenceKind": "ScopeTag",
+      "readPermissions": ["DeviceManagementRBAC.Read.All"],
+      "writePermissions": ["DeviceManagementRBAC.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "isBuiltIn"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        }
+      },
+      "restoreLayer": 1,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: tags with and without description, group auto-assignment, Default skipped in a live plan. F3: validation Verified for each. F4: groups mapped by name, ambiguous and missing groups blocked, mapping file pin honoured and read back, fictitious ids never sent. F5: distinct objects, interrupted run resumed without duplicate (generic adapter). F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["Built-in scope tag Default (id 0) is never created; it is mapped to 0."]
+    },
+    {
+      "key": "AssignmentFilter",
+      "matrixId": 2,
+      "displayName": "Assignment filters",
+      "domain": "Shared",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/assignmentFilters" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": null,
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "platform"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTags[]", "kind": "ScopeTag" } ],
+      "referenceKind": "AssignmentFilter",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "payloads",
+          "evaluationMode"
+        ],
+        "removeOnUpdate": [
+          "platform"
+        ],
+        "assign": null
+      },
+      "restoreLayer": 2,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, live backup, ROLLBACK_UPDATE and ROLLBACK_CREATE verified; no assignments for this type; post-restore validation Verified and idempotence NoChange after every write; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
+      "knownLimitations": ["Filter rules that reference source-tenant device names or profile names are accepted but may match nothing in the target."]
+    },
+    {
+      "key": "DeviceConfiguration",
+      "matrixId": 3,
+      "displayName": "Device configuration profiles",
+      "domain": "Configuration",
+      "adapter": "DeviceConfiguration",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceConfigurations" } ],
+      "partition": { "path": "@odata.type", "include": [], "exclude": ["#microsoft.graph.windowsUpdateForBusinessConfiguration"] },
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [ { "path": "payload", "extension": "mobileconfig" } ],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": ["supportsScopeTags", "deviceManagementApplicabilityRuleOsEdition", "deviceManagementApplicabilityRuleOsVersion", "deviceManagementApplicabilityRuleDeviceMode"],
+      "secretProperties": ["preSharedKey", "sharedSecret", "password"],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "DeviceConfiguration",
+      "navigationReferences": [
+        { "odataType": "#microsoft.graph.windows81SCEPCertificateProfile", "navigation": "rootCertificate", "kind": "DeviceConfiguration" },
+        { "odataType": "#microsoft.graph.iosScepCertificateProfile", "navigation": "rootCertificate", "kind": "DeviceConfiguration" },
+        { "odataType": "#microsoft.graph.macOSScepCertificateProfile", "navigation": "rootCertificate", "kind": "DeviceConfiguration" },
+        { "odataType": "#microsoft.graph.androidWorkProfileScepCertificateProfile", "navigation": "rootCertificate", "kind": "DeviceConfiguration" },
+        { "odataType": "#microsoft.graph.androidDeviceOwnerScepCertificateProfile", "navigation": "rootCertificate", "kind": "DeviceConfiguration" },
+        { "odataType": "#microsoft.graph.windowsWifiEnterpriseEAPConfiguration", "navigation": "rootCertificatesForServerValidation", "kind": "DeviceConfiguration" },
+        { "odataType": "#microsoft.graph.windowsWifiEnterpriseEAPConfiguration", "navigation": "identityCertificateForClientAuthentication", "kind": "DeviceConfiguration" },
+        { "odataType": "#microsoft.graph.iosEnterpriseWiFiConfiguration", "navigation": "rootCertificatesForServerValidation", "kind": "DeviceConfiguration" },
+        { "odataType": "#microsoft.graph.iosEnterpriseWiFiConfiguration", "navigation": "identityCertificateForClientAuthentication", "kind": "DeviceConfiguration" }
+      ],
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "supportsScopeTags"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": []
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
+      "knownLimitations": ["Wi-Fi pre-shared keys, VPN shared secrets and encrypted OMA-URI values are not exported.", "SCEP and PKCS profiles depend on the certificate connector and CA of the target tenant.", "Deprecated subtypes can no longer be created.", "The certificate links of VPN, wired and some Wi-Fi and SCEP profiles are not backed up: the backup and the plan say so; link the certificates again by hand. No certificate, Wi-Fi or VPN profile was restored on a real tenant."]
+    },
+    {
+      "key": "SettingsCatalogPolicy",
+      "matrixId": 4,
+      "displayName": "Settings Catalog policies",
+      "domain": "Configuration",
+      "adapter": "SettingsCatalog",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/configurationPolicies" } ],
+      "partition": { "path": "templateReference.templateFamily", "include": [], "exclude": ["endpointSecurity*", "baseline", "enrollmentConfiguration"] },
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [ { "name": "settings", "path": "settings" } ],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["name", "platforms", "technologies"],
+      "generatedProperties": ["settingCount", "creationSource", "isAssigned", "priorityMetaData"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "templateReference.templateId", "kind": "SettingsTemplate" } ],
+      "referenceKind": "SettingsCatalogPolicy",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PUT",
+        "removeOnWrite": [
+          "settingCount",
+          "creationSource",
+          "isAssigned",
+          "priorityMetaData",
+          "templateReference.templateDisplayName",
+          "templateReference.templateDisplayVersion",
+          "templateReference.templateFamily"
+        ],
+        "bodyChildren": [
+          "settings"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": []
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-19, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups. P1-P7 met: create, update and ROLLBACK_UPDATE, AssignmentsOnly Merge NoChange and Replace with ROLLBACK_ASSIGN, ROLLBACK_CREATE, read-only check; validation Verified, idempotence NoChange after each write, prerequisites unchanged, no secret in evidence. F1, F2, F4 partly met, F5 not tested.",
+      "knownLimitations": ["Secret setting values are not exported.", "A policy that Intune returns in several pages of settings was tested offline only (94 settings came in one answer).", "Settings whose definition no longer exists in the target catalog cannot be restored.", "Restore risk: a policy whose Microsoft template is missing in the target (retired or not yet deployed), or cannot be read, is blocked in the plan before any write; create it by hand.", "A policy with a setting that points to another object by its id (Reference value: Linux compliance script, reusable settings group) is blocked before any write to another tenant. Reusable settings are not backed up."]
+    },
+    {
+      "key": "AdministrativeTemplate",
+      "matrixId": 5,
+      "displayName": "Administrative templates",
+      "domain": "Configuration",
+      "adapter": "AdminTemplates",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/groupPolicyConfigurations" } ],
+      "itemRead": false,
+      "children": [ { "name": "definitionValues", "path": "definitionValues?$expand=definition($select=id,classType,displayName,categoryPath)", "perItem": [ { "name": "presentationValues", "path": "presentationValues?$expand=presentation" } ] } ],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": ["policyConfigurationIngestionType"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "definitionValues[].definition.id", "kind": "GroupPolicyDefinition" } ],
+      "referenceKind": "AdministrativeTemplate",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "policyConfigurationIngestionType"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": [
+          "definitionValues[].id",
+          "definitionValues[].createdDateTime",
+          "definitionValues[].lastModifiedDateTime",
+          "definitionValues[].presentationValues[].id",
+          "definitionValues[].presentationValues[].createdDateTime",
+          "definitionValues[].presentationValues[].lastModifiedDateTime"
+        ]
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup, every rollback verified; update of the definitions and its rollback. F2: enabled and disabled definitions, text, list and decimal presentations, user and device classes; imported definition absent from the target blocked. F3: validation Verified; created again from a real backup, identical. F4: scope tag, group and filter mapped or blocked, missing definition blocked. F5: second complete object, interrupted run resumed. F6: no manual fix with built-in definitions. Imported ADMX not covered.",
+      "knownLimitations": ["Policies that use an imported ADMX are not validated: the definition keeps its source id, also when the same ADMX is imported in the target, so another tenant blocks the policy.", "Restore risk: a policy with an ADMX definition missing in the target, or that cannot be read, is blocked in the plan before any write."]
+    },
+    {
+      "key": "ImportedAdmxFile",
+      "matrixId": 6,
+      "displayName": "Imported ADMX files",
+      "domain": "Configuration",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/groupPolicyUploadedDefinitionFiles" } ],
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [],
+      "assignments": null,
+      "contentFiles": [
+        { "path": "content", "extension": "admx", "required": true, "missingLimitation": "ADMX file content not returned by Microsoft Graph: keep the original ADMX file separately." },
+        { "path": "groupPolicyUploadedLanguageFiles[].content", "extension": "adml", "required": true, "missingLimitation": "ADML language files not returned by Microsoft Graph: keep the original ADML files separately." }
+      ],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["fileName"],
+      "generatedProperties": ["status", "uploadDateTime"],
+      "secretProperties": [],
+      "references": [],
+      "referenceKind": "ImportedAdmxFile",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": null,
+      "restoreLayer": 2,
+      "supportTarget": "ExportOnly",
+      "supportValidated": "None",
+      "knownLimitations": ["Graph does not return the uploaded ADMX and ADML content (null, also with $select): the backup keeps the metadata only. Keep the original files outside the tool.", "Restore is not available in v1: import the original ADMX and ADML files manually."]
+    },
+    {
+      "key": "WindowsUpdateRing",
+      "matrixId": 7,
+      "displayName": "Windows Update rings",
+      "domain": "Updates",
+      "adapter": "DeviceConfiguration",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceConfigurations" } ],
+      "partition": { "path": "@odata.type", "include": ["#microsoft.graph.windowsUpdateForBusinessConfiguration"], "exclude": [] },
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": ["supportsScopeTags", "qualityUpdatesPauseExpiryDateTime", "featureUpdatesPauseExpiryDateTime", "qualityUpdatesWillBeRolledBack", "featureUpdatesWillBeRolledBack"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "DeviceConfiguration",
+      "navigationReferences": [],
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "supportsScopeTags"
+        ],
+        "createOnly": [
+          { "path": "qualityUpdatesPauseStartDate", "reason": "Intune refuses this property in any update of an update ring (HTTP 400, test tenant probe13 bisection of the rollback PATCH, 2026-12-21); create unchanged" },
+          { "path": "featureUpdatesPauseStartDate", "reason": "Intune refuses this property in any update of an update ring (HTTP 400, test tenant probe13 bisection of the rollback PATCH, 2026-12-21); create unchanged" }
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": []
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: distinct objects: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: the six update channels, deferrals, deadlines and grace period, all devices with a filter. F3: validation Verified for each. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, fictitious ids never sent. F5: distinct objects, interrupted run of the adapter resumed without duplicate. F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["Pause, uninstall and extend actions are device-time actions and are not restored."]
+    },
+    {
+      "key": "FeatureUpdateProfile",
+      "matrixId": 8,
+      "displayName": "Feature update profiles",
+      "domain": "Updates",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/windowsFeatureUpdateProfiles" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": ["deployableContentDisplayName", "endOfSupportDate"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "FeatureUpdateProfile",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "deployableContentDisplayName",
+          "endOfSupportDate"
+        ],
+        "createOnly": [
+          { "path": "installLatestWindows10OnWindows11IneligibleDevice", "reason": "Intune refuses this property in any update of a feature update profile, even with its current value (HTTP 400, test tenant, 2026-12-21); it is accepted on create" }
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments", "refusedTargets": [ { "odataType": "#microsoft.graph.allDevicesAssignmentTarget", "reason": "Intune answers HTTP 400, AllDevicesAssignmentTarget is not supported, for this type (test tenant, 2026-12-22)" } ]
+        }
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: two versions, gradual and date-based rollout; Intune refuses all devices. F3: validation Verified for each. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, mapping file pin read back, fictitious ids never sent. F5: distinct objects, interrupted run resumed without duplicate (generic adapter). F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["The feature update version must still be offered by Microsoft.", "An assignment to all devices is blocked before any write: Intune refuses it for this type (HTTP 400, test tenant 2026-12-22). Groups are accepted.", "Microsoft lists assignment filters as not supported for this type: an assignment with a filter was not tested."]
+    },
+    {
+      "key": "QualityUpdateProfile",
+      "matrixId": 9,
+      "displayName": "Quality update profiles (expedite)",
+      "domain": "Updates",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/windowsQualityUpdateProfiles" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": ["deployableContentDisplayName", "releaseDateDisplayName"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "QualityUpdateProfile",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "deployableContentDisplayName",
+          "releaseDateDisplayName"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        }
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), releases read from the update catalog: create from another tenant, update (release, days before restart), assignments Merge then Replace, post-restore validation Verified, idempotence with no write needed, live backup restored without change, every rollback verified, object deleted then created again from its real backup with its assignments, final read-only check absent. Only the previewed writes sent; protected objects and prerequisites unchanged, no secret in evidence. P1-P7 met. Not tested: a release removed from the Microsoft catalog, a device.",
+      "knownLimitations": ["The expedited release must still be available. Restoring a release removed from the Microsoft catalog was not tested; the plan does not check it."]
+    },
+    {
+      "key": "QualityUpdatePolicy",
+      "matrixId": 10,
+      "displayName": "Quality update policies (hotpatch)",
+      "domain": "Updates",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/windowsQualityUpdatePolicies" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "QualityUpdatePolicy",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments", "refusedTargets": [ { "odataType": "#microsoft.graph.allDevicesAssignmentTarget", "reason": "Intune answers HTTP 400, AllDevicesAssignmentTarget is not supported, for this type (test tenant, 2026-12-22)" }, { "withFilter": true, "reason": "Intune accepts the assignment filter but does not keep it, so the whole group would be targeted (test tenant, 2026-12-22)" } ]
+        }
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: hotpatch on and off; Intune refuses all devices. F3: validation Verified, except an assignment filter that Intune drops (reported Failed). F4: scope tags and groups mapped by name, missing and ambiguous references blocked, mapping file pin read back, fictitious ids never sent. F5: distinct objects, interrupted run resumed without duplicate (generic adapter). F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["An assignment to all devices is blocked before any write: Intune refuses it for this type (HTTP 400, test tenant 2026-12-22). Groups are accepted.", "An assignment with a filter is blocked before any write: Intune accepts the filter but does not keep it, so the whole group would be targeted (test tenant 2026-12-22)."]
+    },
+    {
+      "key": "DriverUpdateProfile",
+      "matrixId": 11,
+      "displayName": "Driver update profiles",
+      "domain": "Updates",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/windowsDriverUpdateProfiles" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": ["newUpdates", "deviceReporting", "inventorySyncStatus"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "DriverUpdateProfile",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "inventorySyncStatus",
+          "newUpdates",
+          "deviceReporting"
+        ],
+        "createOnly": [
+          { "path": "approvalType", "reason": "Intune refuses this property in any update of a driver update profile, even with its current value (HTTP 400, test tenant probe13 bisection, 2026-12-21); it is accepted on create" }
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments", "refusedTargets": [ { "odataType": "#microsoft.graph.allDevicesAssignmentTarget", "reason": "Intune answers HTTP 400, AllDevicesAssignmentTarget is not supported, for this type (test tenant, 2026-12-22)" }, { "withFilter": true, "reason": "Intune accepts the assignment filter but does not keep it, so the whole group would be targeted (test tenant, 2026-12-22)" } ]
+        },
+        "compareIgnore": [
+          "inventorySyncStatus",
+          "newUpdates",
+          "deviceReporting"
+        ]
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; approvalType sent on create only; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
+      "knownLimitations": ["Driver approvals and inventories depend on source devices and are not restored.", "An assignment to all devices is blocked before any write: Intune refuses it for this type (HTTP 400, test tenant 2026-12-22). Groups are accepted.", "An assignment with a filter is blocked before any write: Intune accepts the filter but does not keep it, so the whole group would be targeted (test tenant 2026-12-22)."]
+    },
+    {
+      "key": "CompliancePolicy",
+      "matrixId": 12,
+      "displayName": "Compliance policies",
+      "domain": "Compliance",
+      "adapter": "Compliance",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceCompliancePolicies" } ],
+      "itemRead": true,
+      "itemExpand": "scheduledActionsForRule($expand=scheduledActionConfigurations)",
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [
+        { "path": "roleScopeTagIds[]", "kind": "ScopeTag" },
+        { "path": "scheduledActionsForRule[].scheduledActionConfigurations[].notificationTemplateId", "kind": "NotificationMessageTemplate" },
+        { "path": "scheduledActionsForRule[].scheduledActionConfigurations[].notificationMessageCCList[]", "kind": "Group" },
+        { "path": "deviceCompliancePolicyScript.deviceComplianceScriptId", "kind": "DeviceComplianceScript" }
+      ],
+      "referenceKind": "CompliancePolicy",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "scheduledActionsForRule[].id",
+          "scheduledActionsForRule[].scheduledActionConfigurations[].id"
+        ],
+        "bodyChildren": [
+          "scheduledActionsForRule"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": [
+          "scheduledActionsForRule[].id",
+          "scheduledActionsForRule[].scheduledActionConfigurations[].id",
+          "scheduledActionsForRule[].ruleName"
+        ],
+        "compareIgnoreReason": "scheduledActionsForRule[].ruleName is accepted on create but Graph returns it as null on every read (test tenant, 2026-12-21)"
+      },
+      "restoreLayer": 6,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; scheduledActionsForRule ruleName read back as null, not compared; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
+      "knownLimitations": ["A Mobile Threat Defense connector is required when the policy sets a threat level.", "A notify action with a message template is not validated: the template (type 15) is restored, but no policy that refers to one was tested on a real tenant."]
+    },
+    {
+      "key": "SettingsCatalogCompliancePolicy",
+      "matrixId": 13,
+      "displayName": "Settings Catalog compliance policies",
+      "domain": "Compliance",
+      "adapter": "SettingsCatalog",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/compliancePolicies" } ],
+      "itemRead": true,
+      "itemExpand": "scheduledActionsForRule($expand=scheduledActionConfigurations)",
+      "children": [ { "name": "settings", "path": "settings" } ],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["name", "platforms", "technologies"],
+      "generatedProperties": ["settingCount", "creationSource", "isAssigned"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "SettingsCatalogCompliancePolicy",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "createPath": "/deviceManagement/compliancePolicies",
+        "update": "PUT",
+        "removeOnWrite": [
+          "settingCount",
+          "creationSource",
+          "isAssigned"
+        ],
+        "bodyChildren": [
+          "settings"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        }
+      },
+      "restoreLayer": 6,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; scheduled actions read through scheduledActionsForRule; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
+      "knownLimitations": ["A policy with a setting that points to another object by its id (Reference value: Linux compliance script, reusable settings group) is blocked before any write to another tenant. Reusable settings are not backed up."]
+    },
+    {
+      "key": "DeviceComplianceScript",
+      "matrixId": 14,
+      "displayName": "Compliance scripts",
+      "domain": "Compliance",
+      "adapter": "Scripts",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceComplianceScripts" } ],
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [],
+      "assignments": null,
+      "contentFiles": [ { "path": "detectionScriptContent", "extension": "ps1" } ],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "DeviceComplianceScript",
+      "readPermissions": ["DeviceManagementScripts.Read.All"],
+      "writePermissions": ["DeviceManagementScripts.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [],
+        "assign": null
+      },
+      "restoreLayer": 2,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: create, update, idempotence NoChange, live backup restored without change, both rollbacks verified; no assignment exists for this type. F2: system and user, 32-bit and 64-bit, script used by a custom compliance policy, its id read back. F3: validation Verified for each. F4: scope tags mapped by name, missing and ambiguous tags blocked, fictitious ids never sent. F5: distinct objects, interrupted run resumed without duplicate with this type. F6: no manual fix. Prerequisites unchanged, no secret in evidence. Update run in delegated mode only.",
+      "knownLimitations": ["A script with signature check enforced was not tested: its certificate must be trusted by the target devices."]
+    },
+    {
+      "key": "NotificationMessageTemplate",
+      "matrixId": 15,
+      "displayName": "Notification message templates",
+      "domain": "Compliance",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/notificationMessageTemplates" } ],
+      "itemRead": false,
+      "children": [ { "name": "localizedNotificationMessages", "path": "localizedNotificationMessages" } ],
+      "assignments": null,
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "NotificationMessageTemplate",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": ["defaultLocale"],
+        "childrenAfterCreate": [
+          {
+            "name": "localizedNotificationMessages",
+            "path": "localizedNotificationMessages",
+            "matchKey": "locale",
+            "removeOnUpdate": ["locale"],
+            "removeOnWrite": [
+              "lastModifiedDateTime"
+            ]
+          }
+        ],
+        "assign": null,
+        "compareIgnore": [
+          "localizedNotificationMessages[].id",
+          "localizedNotificationMessages[].lastModifiedDateTime"
+        ]
+      },
+      "restoreLayer": 2,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), synthetic backups. P1: live backups read the template and its translations. P2: created after its dry run, only the previewed writes sent. P3: post-restore validation Verified after every write. P4: idempotence, no write needed. P5: ROLLBACK_UPDATE and ROLLBACK_CREATE verified. P6: defaultLocale and locale corrected, three limitations written. P7: prerequisites unchanged, no secret in evidence. Also: update from a real backup, third language added, deleted then created again from its real backup with three languages. No assignment for this type. One object; change of default language not run.",
+      "knownLimitations": ["Branding options render with the company portal branding of the target tenant.", "Intune refuses defaultLocale in a creation and locale in the update of a translation (HTTP 400, test tenant, 2026-12-23): the restore sends neither. The default language is the translation marked isDefault, which is sent and checked.", "Intune does not keep the description of a template.",
+        "A restore or a rollback never deletes a translation: a language present in the target only stays, and the validation reports it (Failed). Delete it by hand.",
+        "A change of the default language was not tested on a real tenant (offline only)."]
+    },
+    {
+      "key": "EndpointSecurityPolicy",
+      "matrixId": 16,
+      "displayName": "Endpoint security policies (Settings Catalog)",
+      "domain": "EndpointSecurity",
+      "adapter": "SettingsCatalog",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/configurationPolicies" } ],
+      "partition": { "path": "templateReference.templateFamily", "include": ["endpointSecurity*", "baseline"], "exclude": [] },
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [ { "name": "settings", "path": "settings" } ],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["name", "platforms", "technologies"],
+      "generatedProperties": ["settingCount", "creationSource", "isAssigned", "priorityMetaData"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "templateReference.templateId", "kind": "SettingsTemplate" } ],
+      "referenceKind": "SettingsCatalogPolicy",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PUT",
+        "removeOnWrite": [
+          "settingCount",
+          "creationSource",
+          "isAssigned",
+          "priorityMetaData",
+          "templateReference.templateDisplayName",
+          "templateReference.templateDisplayVersion",
+          "templateReference.templateFamily"
+        ],
+        "bodyChildren": [
+          "settings"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": []
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; setting instance and value template references carried by the synthetic backup; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
+      "knownLimitations": ["EDR onboarding blobs from the source tenant must not be restored as-is.", "Restore risk: a policy whose Microsoft template is missing in the target (retired or not yet deployed), or cannot be read, is blocked in the plan before any write; create it by hand.", "A policy with a setting that points to another object by its id (Reference value: Linux compliance script, reusable settings group) is blocked before any write to another tenant. Reusable settings are not backed up."]
+    },
+    {
+      "key": "EndpointSecurityIntent",
+      "matrixId": 17,
+      "displayName": "Endpoint security legacy intents and baselines",
+      "domain": "EndpointSecurity",
+      "adapter": "EndpointSecurityIntents",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/intents" } ],
+      "itemRead": false,
+      "children": [ { "name": "settings", "path": "settings" }, { "name": "categories", "path": "categories" } ],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "templateId"],
+      "generatedProperties": ["isMigratingToConfigurationPolicy"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "templateId", "kind": "SettingsTemplate" } ],
+      "referenceKind": "EndpointSecurityIntent",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "Adapter",
+        "removeOnWrite": [
+          "isAssigned",
+          "isMigratingToConfigurationPolicy"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": [
+          "settings[].id",
+          "categories"
+        ]
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Partial",
+      "supportValidated": "None",
+      "knownLimitations": ["Intents whose template was retired by Microsoft cannot be recreated; the plan does not check it. Since March 2025 Microsoft no longer creates endpoint security policies for Windows this way; security baselines can still be created."]
+    },
+    {
+      "key": "PowerShellScript",
+      "matrixId": 18,
+      "displayName": "Windows PowerShell scripts",
+      "domain": "Scripts",
+      "adapter": "Scripts",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceManagementScripts" } ],
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [ { "path": "scriptContent", "extension": "ps1" } ],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "PowerShellScript",
+      "readPermissions": ["DeviceManagementScripts.Read.All"],
+      "writePermissions": ["DeviceManagementScripts.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "deviceManagementScriptAssignments"
+        }
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: system and user, 64-bit and 32-bit, signature check off, two scripts, all devices. F3: validation Verified for each. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, mapping file pin read back, fictitious ids never sent. F5: distinct objects, interrupted run resumed without duplicate (scripts adapter). F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["Scripts signed with a certificate trusted only by source devices fail when signature check is enforced.", "Microsoft lists assignment filters as not supported for this type: an assignment with a filter was not tested."]
+    },
+    {
+      "key": "ShellScript",
+      "matrixId": 19,
+      "displayName": "macOS shell scripts",
+      "domain": "Scripts",
+      "adapter": "Scripts",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceShellScripts" } ],
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [],
+      "assignments": { "path": "assignments", "read": "expand", "reason": "No GET route on the assignments segment (HTTP 400 No method match route template, test tenant 2026-12-21); $expand=assignments on the item returns them" },
+      "contentFiles": [ { "path": "scriptContent", "extension": "sh" } ],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "ShellScript",
+      "readPermissions": ["DeviceManagementScripts.Read.All"],
+      "writePermissions": ["DeviceManagementScripts.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "deviceManagementScriptAssignments"
+        }
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: frequency, retry count, signed-in user and root, all devices. F3: validation Verified for each. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, mapping file pin read back, fictitious ids never sent. F5: distinct objects, interrupted run resumed without duplicate (scripts adapter). F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["Microsoft lists assignment filters as not supported for this type: an assignment with a filter was not tested."]
+    },
+    {
+      "key": "Remediation",
+      "matrixId": 20,
+      "displayName": "Remediations",
+      "domain": "Scripts",
+      "adapter": "Scripts",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceHealthScripts" } ],
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [ { "path": "detectionScriptContent", "extension": "detection.ps1" }, { "path": "remediationScriptContent", "extension": "remediation.ps1", "optional": true } ],
+      "flags": [ { "path": "isGlobalScript", "equals": true, "flag": "BuiltIn" } ],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": ["highestAvailableVersion", "deviceHealthScriptType"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "Remediation",
+      "readPermissions": ["DeviceManagementScripts.Read.All"],
+      "writePermissions": ["DeviceManagementScripts.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "isGlobalScript",
+          "highestAvailableVersion"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "deviceHealthScriptAssignments"
+        }
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: distinct objects: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: detection and remediation pair, detection-only pair, daily and once schedules, all devices with a filter. F3: validation Verified for each. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, fictitious ids never sent. F5: distinct objects, interrupted run of the adapter resumed without duplicate. F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["Microsoft-published scripts (isGlobalScript) are export only.", "The target tenant needs licensing that allows remediations.", "Intune returned runRemediationScript = false for every assignment read on the test tenant, also right after a creation that asked for true: a backup never holds true, and the restore of a file that does ends Failed. This difference is never ignored. Check on a device that the remediation script runs as expected."]
+    },
+    {
+      "key": "CustomAttributeScript",
+      "matrixId": 21,
+      "displayName": "macOS custom attributes",
+      "domain": "Scripts",
+      "adapter": "Scripts",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceCustomAttributeShellScripts" } ],
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [],
+      "assignments": { "path": "assignments", "read": "expand", "reason": "No GET route on the assignments segment (HTTP 400 No method match route template, test tenant 2026-12-21); $expand=assignments on the item returns them" },
+      "contentFiles": [ { "path": "scriptContent", "extension": "sh" } ],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "CustomAttributeScript",
+      "readPermissions": ["DeviceManagementScripts.Read.All"],
+      "writePermissions": ["DeviceManagementScripts.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [],
+        "removeOnUpdate": ["customAttributeName"],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "deviceManagementScriptAssignments"
+        },
+        "compareIgnore": [
+          "customAttributeName"
+        ],
+        "compareIgnoreReason": "customAttributeName is accepted on create but Graph returns it as null on every read (test tenant, 2026-12-21)",
+        "createOnly": [
+            { "path": "displayName", "reason": "Intune refuses displayName in any update of a custom attribute script, alone and with its current value (HTTP 400); bodies without it are accepted (test tenant, 2026-12-21); create unchanged" },
+            { "path": "customAttributeType", "reason": "Intune refuses customAttributeType in any update of a custom attribute script, alone and with its current value (HTTP 400); the body without displayName, customAttributeName and customAttributeType is accepted (test tenant, 2026-12-22)" }
+        ]
+      },
+      "restoreLayer": 5,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: distinct objects: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: string, integer and date attributes, all devices. F3: validation Verified for each; the attribute name is read back as null. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, fictitious ids never sent. F5: distinct objects, interrupted run of the adapter resumed without duplicate. F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["Graph returns customAttributeName as null: the name is sent on create but cannot be checked after the restore.", "A renamed attribute script keeps its target name: Intune refuses displayName in any update, so the name is sent on create only.", "The attribute name and its type are sent on create only: Intune refuses customAttributeName and customAttributeType in any update. A different type needs a new object.", "Microsoft lists assignment filters as not supported for macOS scripts: an assignment with a filter was not tested."]
+    },
+    {
+      "key": "AutopilotProfile",
+      "matrixId": 22,
+      "displayName": "Windows Autopilot deployment profiles",
+      "domain": "Enrollment",
+      "adapter": "Autopilot",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/windowsAutopilotDeploymentProfiles" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "AutopilotProfile",
+      "readPermissions": ["DeviceManagementServiceConfig.Read.All"],
+      "writePermissions": ["DeviceManagementServiceConfig.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [],
+        "createOnly": [
+          { "path": "managementServiceAppId", "reason": "Intune refuses this property in an update of an Autopilot profile, even empty as Intune returns it (HTTP 400, test tenant, 2026-12-23); it is accepted on create" }
+        ],
+        "refusedCharacters": [
+          { "path": "displayName", "characters": "-", "reason": "HTTP 400, test tenant, 2026-12-23" },
+          { "path": "description", "characters": "-", "reason": "HTTP 400, test tenant, 2026-12-23" }
+        ],
+        "unassignBeforeDelete": { "reason": "Intune refuses to delete an assigned Autopilot profile (HTTP 400, test tenant, 2026-12-23)" },
+        "assign": {
+          "method": "PerAssignment",
+          "path": "assignments"
+        }
+      },
+      "restoreLayer": 8,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), only the previewed writes sent. P1: live backups read the profile and its assignments. P2: created after its dry run; Merge (exclusion) then Replace. P3: post-restore validation Verified after every write. P4: idempotence, no write needed. P5: every rollback verified, a creation with two assignments included. P6: refusals of Intune corrected or written as limitations. P7: prerequisites unchanged, no secret in evidence. Also: update from a real backup; deleted then created again from its real backup with its assignments. One user-driven Microsoft Entra join profile.",
+      "knownLimitations": ["Hybrid join profiles also need an Intune Connector for Active Directory and a Domain Join profile in the target.", "Intune refuses managementServiceAppId in an update (HTTP 400, test tenant, 2026-12-23): it is sent on create only. An update keeps the value of the target and the plan reports a different one.", "Intune refuses a profile whose name or description holds a hyphen (HTTP 400, test tenant): the plan blocks its creation and its update and names the property. Nothing is replaced automatically.", "Turning preprovisioningAllowed on by an update was refused by the test tenant (HTTP 400). The restore sends the value of the backup and reports the refusal: no workaround.",
+        "Rollback of a creation: the assignments made by the restore are removed and checked first, because Intune refuses to delete an assigned profile. If the profile holds any other assignment, nothing is written and the profile is kept; so are profiles of runs made before this version: remove their assignments by hand, then run the rollback again.",
+        "Not validated on a real tenant: self-deploying profile, hybrid join profile, device name template, missing or ambiguous references, several profiles in one run, resume after an interruption."]
+    },
+    {
+      "key": "AutopilotDevicePreparationPolicy",
+      "matrixId": 23,
+      "displayName": "Autopilot device preparation policies",
+      "domain": "Enrollment",
+      "adapter": "SettingsCatalog",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/configurationPolicies" } ],
+      "partition": { "path": "templateReference.templateFamily", "include": ["enrollmentConfiguration"], "exclude": [] },
+      "itemRead": true,
+      "itemExpand": "",
+      "children": [ { "name": "settings", "path": "settings" } ],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["name", "platforms", "technologies"],
+      "generatedProperties": ["settingCount", "creationSource", "isAssigned", "priorityMetaData"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "templateReference.templateId", "kind": "SettingsTemplate" } ],
+      "referenceKind": "SettingsCatalogPolicy",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PUT",
+        "removeOnWrite": [
+          "settingCount",
+          "creationSource",
+          "isAssigned",
+          "priorityMetaData",
+          "templateReference.templateDisplayName",
+          "templateReference.templateDisplayVersion",
+          "templateReference.templateFamily"
+        ],
+        "bodyChildren": [
+          "settings"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": []
+      },
+      "restoreLayer": 8,
+      "supportTarget": "Partial",
+      "supportValidated": "None",
+      "knownLimitations": ["The enrollment time grouping device group must exist in the target and be owned by the Intune Provisioning Client service principal."]
+    },
+    {
+      "key": "EnrollmentStatusPage",
+      "matrixId": 24,
+      "displayName": "Enrollment Status Page",
+      "domain": "Enrollment",
+      "adapter": "EnrollmentConfiguration",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/deviceEnrollmentConfigurations" } ],
+      "partition": { "path": "@odata.type", "include": ["#microsoft.graph.windows10EnrollmentCompletionPageConfiguration"], "exclude": [] },
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [ { "path": "priority", "equals": 0, "flag": "Default" } ],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "selectedMobileAppIds[]", "kind": "App" } ],
+      "referenceKind": "EnrollmentStatusPage",
+      "readPermissions": ["DeviceManagementServiceConfig.Read.All"],
+      "writePermissions": ["DeviceManagementServiceConfig.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "priority"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "enrollmentConfigurationAssignments",
+          "refusedTargets": [
+            { "odataType": "#microsoft.graph.exclusionGroupAssignmentTarget", "reason": "Intune accepts an exclusion on an Enrollment Status Page but stores it as an included group (test tenant, 2026-12-22)" }
+          ]
+        }
+      },
+      "restoreLayer": 8,
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups (two included groups, no exclusion): create, update, assignments Merge then Replace, live backup restored without change, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence with no write needed after every write; only the previewed writes sent; prerequisites unchanged, no secret in evidence. Exclusion stored by Intune as an included group (2026-12-22), therefore blocked before any write (offline tests). P1-P7 met. F2 not met (blocking app and default page not run).",
+      "knownLimitations": ["The default Enrollment Status Page is never created, only updated.", "Blocking apps must be restored first.", "Exclusion assignments are refused before any write: Intune stores them as included groups."]
+    },
+    {
+      "key": "AppCategory",
+      "matrixId": 25,
+      "displayName": "App categories",
+      "domain": "Apps",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceAppManagement/mobileAppCategories" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": null,
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [],
+      "referenceKind": "AppCategory",
+      "readPermissions": ["DeviceManagementApps.Read.All"],
+      "writePermissions": ["DeviceManagementApps.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [],
+        "assign": null
+      },
+      "restoreLayer": 2,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups. P1-P7 met. F1: create, idempotence NoChange, live backup restored without change, ROLLBACK_CREATE verified; update and assignments not applicable (name is the match key). F2: two categories, one used by an app of type 26. F3: validation Verified for each. F4: fictitious ids never sent, mapping file pin honoured (dry run), no reference kind. F5: two distinct objects, interrupted run resumed without duplicate (generic adapter). F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": []
+    },
+    {
+      "key": "AppWithoutContent",
+      "matrixId": 26,
+      "displayName": "Apps without content",
+      "domain": "Apps",
+      "adapter": "Apps",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceAppManagement/mobileApps" } ],
+      "partition": { "path": "@odata.type", "include": [
+        "#microsoft.graph.winGetApp", "#microsoft.graph.webApp", "#microsoft.graph.windowsWebApp", "#microsoft.graph.officeSuiteApp",
+        "#microsoft.graph.windowsMicrosoftEdgeApp", "#microsoft.graph.macOSMicrosoftEdgeApp", "#microsoft.graph.macOSOfficeSuiteApp",
+        "#microsoft.graph.macOSMicrosoftDefenderApp", "#microsoft.graph.iosStoreApp", "#microsoft.graph.androidStoreApp",
+        "#microsoft.graph.iosiPadOSWebApp", "#microsoft.graph.macOSWebClip", "#microsoft.graph.windowsStoreApp",
+        "#microsoft.graph.managedIOSStoreApp", "#microsoft.graph.managedAndroidStoreApp"
+      ], "exclude": [] },
+      "itemRead": true,
+      "itemExpand": "categories",
+      "children": [ { "name": "relationships", "path": "relationships" } ],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [ { "path": "largeIcon.value", "extension": "icon" } ],
+      "flags": [],
+      "excludeWhen": [ { "path": "appAvailability", "equals": "global", "reason": "Microsoft built-in managed app" } ],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": ["uploadState", "publishingState", "isAssigned", "dependentAppCount", "supersedingAppCount", "supersededAppCount", "usedLicenseCount", "totalLicenseCount"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "categories[].id", "kind": "AppCategory" }, { "path": "relationships[].targetId", "kind": "App" } ],
+      "referenceKind": "App",
+      "readPermissions": ["DeviceManagementApps.Read.All"],
+      "writePermissions": ["DeviceManagementApps.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "categories",
+          "relationships",
+          "isAssigned",
+          "dependentAppCount",
+          "supersedingAppCount",
+          "supersededAppCount",
+          "uploadState",
+          "publishingState"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "mobileAppAssignments",
+          "odataType": "#microsoft.graph.mobileAppAssignment"
+        },
+        "compareIgnore": [
+          "uploadState",
+          "publishingState",
+          "dependentAppCount",
+          "supersedingAppCount",
+          "supersededAppCount"
+        ],
+        "deferredReferencePaths": [
+          "relationships"
+        ],
+        "sideWritten": [
+          "categories"
+        ],
+        "createOnly": [
+          { "odataType": "#microsoft.graph.webApp", "path": "appUrl", "reason": "Intune refuses appUrl in an update of a web link: 'The property AppUrl cannot be patched'" },
+          { "odataType": "#microsoft.graph.iosStoreApp", "path": "appStoreUrl", "reason": "Intune refuses appStoreUrl in an update of an iOS store app: 'The property AppStoreUrl cannot be patched' (test tenant, 2026-12-22)" },
+          { "odataType": "#microsoft.graph.windowsMicrosoftEdgeApp", "path": "channel", "reason": "Intune refuses channel in an update of a Microsoft Edge app: 'The Channel property cannot be patched' (test tenant, rr-edge, 2026-12-23)" },
+          { "odataType": "#microsoft.graph.officeSuiteApp", "path": "publisher", "reason": "Intune refuses publisher in an update of a Microsoft 365 Apps app: the property is read-only (test tenant, rr-office2, 2026-12-23)" },
+          { "odataType": "#microsoft.graph.officeSuiteApp", "path": "owner", "reason": "Intune refuses owner in an update of a Microsoft 365 Apps app: the property is read-only (test tenant, rr-office-u1, 2026-12-23)" },
+          { "odataType": "#microsoft.graph.officeSuiteApp", "path": "developer", "reason": "Intune refuses developer in an update of a Microsoft 365 Apps app: the property is read-only (test tenant, rr-office-u2, 2026-12-23)" },
+          { "odataType": "#microsoft.graph.officeSuiteApp", "path": "officePlatformArchitecture", "reason": "Intune refuses officePlatformArchitecture in an update of a Microsoft 365 Apps app: the property is read-only (test tenant, rr-office-u3, 2026-12-23)" }
+        ],
+        "omitWhenNull": [
+          { "odataType": "#microsoft.graph.officeSuiteApp", "path": "officeConfigurationXml", "reason": "Intune returns null for an app created without an XML configuration and refuses the property, null included, in its update: 'It cannot be patched with an Office Customization tool XML configuration file' (test tenant, rr-office-u4, 2026-12-23)" }
+        ]
+      },
+      "restoreLayer": 3,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
+      "knownLimitations": ["Microsoft Store (new) app: created on the test tenant from a synthetic backup; Intune refused its assignments in the same run (not published yet) and AssignmentsOnly restored them a few minutes later. Its update and its creation from a real backup are not validated.", "The store URL of an existing iOS store app cannot be changed: Intune refuses appStoreUrl in an update; delete the app and create it again.", "Intune refuses an update of an app whose publishing state is not published: an iOS store app created on the test tenant was still processing 35 minutes later, so its update is not validated.", "Intune can refuse the assignments of an app it has not published yet: the app is created without them and the report says so. Restore its assignments again (AssignmentsOnly) once it is published.", "Microsoft 365 Apps: publisher, owner, developer and officePlatformArchitecture cannot be changed by an update, nor the channel of Microsoft Edge: delete the app and create it again.", "Restart and install time settings of an app assignment were not tested: only the notifications of a Microsoft Store (new) app were restored on a real tenant."]
+    },
+    {
+      "key": "AppWithContent",
+      "matrixId": 27,
+      "displayName": "Apps with content (Win32, MSI, MSIX, LOB)",
+      "domain": "Apps",
+      "adapter": "Apps",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceAppManagement/mobileApps" } ],
+      "partition": { "path": "@odata.type", "include": [
+        "#microsoft.graph.win32LobApp", "#microsoft.graph.win32CatalogApp", "#microsoft.graph.windowsMobileMSI",
+        "#microsoft.graph.windowsUniversalAppX", "#microsoft.graph.windowsAppX", "#microsoft.graph.macOSLobApp",
+        "#microsoft.graph.macOSPkgApp", "#microsoft.graph.macOSDmgApp", "#microsoft.graph.iosLobApp",
+        "#microsoft.graph.androidLobApp", "#microsoft.graph.managedAndroidLobApp", "#microsoft.graph.managedIOSLobApp"
+      ], "exclude": [] },
+      "itemRead": true,
+      "itemExpand": "categories",
+      "children": [ { "name": "relationships", "path": "relationships" } ],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [ { "path": "largeIcon.value", "extension": "icon" }, { "path": "rules[].scriptContent", "extension": "rule.ps1" }, { "path": "detectionRules[].scriptContent", "extension": "detection.ps1" } ],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": ["uploadState", "publishingState", "isAssigned", "dependentAppCount", "supersedingAppCount", "supersededAppCount", "committedContentVersion", "size"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "categories[].id", "kind": "AppCategory" }, { "path": "relationships[].targetId", "kind": "App" } ],
+      "referenceKind": "App",
+      "readPermissions": ["DeviceManagementApps.Read.All"],
+      "writePermissions": ["DeviceManagementApps.ReadWrite.All"],
+      "restore": {
+        "update": "None",
+        "allowedActions": [
+          "AssignOnly"
+        ],
+        "removeOnWrite": [],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "mobileAppAssignments",
+          "odataType": "#microsoft.graph.mobileAppAssignment"
+        }
+      },
+      "restoreLayer": 3,
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-24, tool 0.3.0, test tenant (certificate sign-in, Test profile), only the previewed writes sent, all on the assign action of one published Win32 app. Assignments only. P2: Merge (include filter, exclusion) then Replace. P3: assignments read back as sent; Partial because the content is never restored. P4: idempotence, no write needed. P5: every rollback verified. P6: one refusal of Intune (restart settings) written as a limitation. P7: prerequisites unchanged, no secret in evidence. Also: lost assignments restored from a real backup; app and content unchanged; absent app blocked.",
+      "knownLimitations": ["App content cannot be downloaded through Microsoft Graph: the app is never recreated without content. Rebuild the package, then restore assignments only.",
+        "Assignments only. The app package is never backed up nor restored: the backup keeps the properties, the icon, the rules and the assignments of the app. The tool never creates, updates or deletes the app. The catalog check refuses any other operation for these apps, whatever the support level, before anything is run.",
+        "The app must be published before its assignments are restored: Intune refuses them otherwise (HTTP 400, test tenant, 2026-12-23).",
+        "Intune refuses every assignment of the app when one has restart settings and the app does not allow them (Win32 app created with restarts suppressed, HTTP 400, test tenant, 2026-12-24). Nothing is changed and the restore reports the refusal: rebuild the app with the restart behavior of the backup, or remove these settings by hand.",
+        "Not validated on a real tenant: restart settings on an app that allows them, install and deadline times, the uninstall intent, an exclude filter, app types other than Win32, several apps in one run, resume after an interruption."]
+    },
+    {
+      "key": "AppStoreSynced",
+      "matrixId": 28,
+      "displayName": "Store-synced apps (VPP, managed Google Play)",
+      "domain": "Apps",
+      "adapter": "Apps",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceAppManagement/mobileApps" } ],
+      "partition": { "path": "@odata.type", "include": [
+        "#microsoft.graph.iosVppApp", "#microsoft.graph.macOsVppApp", "#microsoft.graph.androidManagedStoreApp",
+        "#microsoft.graph.androidManagedStoreWebApp", "#microsoft.graph.androidForWorkApp", "#microsoft.graph.microsoftStoreForBusinessApp"
+      ], "exclude": [] },
+      "itemRead": true,
+      "itemExpand": "categories",
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [ { "path": "largeIcon.value", "extension": "icon" } ],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["bundleId", "packageId", "displayName"],
+      "matchKeyMode": "AnyOf",
+      "generatedProperties": ["uploadState", "publishingState", "isAssigned", "usedLicenseCount", "totalLicenseCount", "vppTokenId", "vppTokenAppleId", "vppTokenOrganizationName"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "categories[].id", "kind": "AppCategory" } ],
+      "referenceKind": "App",
+      "readPermissions": ["DeviceManagementApps.Read.All"],
+      "writePermissions": ["DeviceManagementApps.ReadWrite.All"],
+      "restore": {
+        "update": "None",
+        "allowedActions": [
+          "AssignOnly"
+        ],
+        "removeOnWrite": [],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "mobileAppAssignments",
+          "odataType": "#microsoft.graph.mobileAppAssignment"
+        }
+      },
+      "restoreLayer": 3,
+      "supportTarget": "ExportOnly",
+      "supportValidated": "None",
+      "knownLimitations": ["Assignments only: a store-synced app is created and updated by the store sync of the tenant (Apple VPP, managed Google Play, Microsoft Store for Business), never by the tool. Sync and approve the app in the target store first; the tool then applies the backup assignments to the app matched by bundle id, package id or name. Licenses are not restored.", "An assignment whose settings refer to a VPN profile (vpnConfigurationId) is applied only when that profile is mapped in the target; otherwise it is skipped and reported."]
+    },
+    {
+      "key": "AppProtectionPolicy",
+      "matrixId": 29,
+      "displayName": "App protection policies",
+      "domain": "Apps",
+      "adapter": "AppProtection",
+      "api": "beta",
+      "endpoints": [
+        { "path": "/deviceAppManagement/iosManagedAppProtections" },
+        { "path": "/deviceAppManagement/androidManagedAppProtections" },
+        { "path": "/deviceAppManagement/windowsManagedAppProtections" }
+      ],
+      "itemRead": true,
+      "itemExpand": "apps",
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": ["deployedAppCount", "isAssigned"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "AppProtectionPolicy",
+      "readPermissions": ["DeviceManagementApps.Read.All"],
+      "writePermissions": ["DeviceManagementApps.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "apps",
+          "isAssigned",
+          "deployedAppCount"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": [
+          "deployedAppCount",
+          "apps[].id",
+          "apps[].version"
+        ],
+        "omitWhenNull": [
+          {
+            "path": "appActionIfUnableToAuthenticateUser",
+            "odataType": "#microsoft.graph.windowsManagedAppProtection",
+            "reason": "Intune returns null on a Windows app protection policy and refuses null in a write (HTTP 400, test tenant, 2026-12-23)."
+          }
+        ],
+        "sideWritten": [
+          "apps"
+        ]
+      },
+      "restoreLayer": 7,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: iOS: create, update, assignments Merge then Replace, idempotence, live backup restored without change, every rollback verified; Android and Windows: the same without Replace. F2: iOS, Android, Windows policies; assignment to all users not tested. F3: validation Verified for each. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, fictitious ids never sent; managed app filter (Android, include) read back with the target id. F5: distinct objects, interrupted run resumed without duplicate. F6: no manual fix. No secret in evidence.",
+      "knownLimitations": ["Assignment to all users not tested; managed app filter tested on Android with the include type only.", "Windows policy: an update cannot clear appActionIfUnableToAuthenticateUser when the target holds a value (Intune refuses an empty value); the post-restore validation reports the difference."]
+    },
+    {
+      "key": "ManagedDeviceAppConfiguration",
+      "matrixId": 30,
+      "displayName": "App configuration policies (managed devices)",
+      "domain": "Apps",
+      "adapter": "AppConfiguration",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceAppManagement/mobileAppConfigurations" } ],
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": [],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" }, { "path": "targetedMobileApps[]", "kind": "App" } ],
+      "referenceKind": "ManagedDeviceAppConfiguration",
+      "readPermissions": ["DeviceManagementApps.Read.All"],
+      "writePermissions": ["DeviceManagementApps.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        }
+      },
+      "restoreLayer": 7,
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), public iOS store app: create from another tenant (app mapped by name), update, assignments Merge (exclusion) then Replace, absent app blocked, post-restore validation Verified, idempotence with no write needed, live backup restored without change, every rollback verified, object deleted then created again from its real backup with its assignments, final read-only check absent. Only the previewed writes sent; protected objects and prerequisites unchanged, no secret in evidence. P1-P7 met. Not tested: Android, iOS XML form, a real device.",
+      "knownLimitations": ["The targeted apps must exist in the target tenant (a public store app is enough); store-synced apps must be synced first.", "Android configurations, the iOS XML form (encodedSettingXml) and the effect on a real device were not tested."]
+    },
+    {
+      "key": "ManagedAppConfiguration",
+      "matrixId": 31,
+      "displayName": "App configuration policies (managed apps)",
+      "domain": "Apps",
+      "adapter": "AppProtection",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceAppManagement/targetedManagedAppConfigurations" } ],
+      "itemRead": true,
+      "itemExpand": "apps",
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName"],
+      "generatedProperties": ["deployedAppCount", "isAssigned"],
+      "secretProperties": [],
+      "references": [ { "path": "roleScopeTagIds[]", "kind": "ScopeTag" } ],
+      "referenceKind": "ManagedAppConfiguration",
+      "readPermissions": ["DeviceManagementApps.Read.All"],
+      "writePermissions": ["DeviceManagementApps.ReadWrite.All"],
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": [
+          "apps",
+          "isAssigned",
+          "deployedAppCount"
+        ],
+        "assign": {
+          "method": "Action",
+          "bodyProperty": "assignments"
+        },
+        "compareIgnore": [
+          "deployedAppCount",
+          "apps[].id",
+          "apps[].version"
+        ],
+        "sideWritten": [
+          "apps"
+        ]
+      },
+      "restoreLayer": 7,
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: distinct objects: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: Outlook and Edge keys; assignment to all users not tested. F3: validation Verified for each. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, fictitious ids never sent; managed app filter (iOS, include) read back with the target id. F5: distinct objects, interrupted run of the adapter resumed without duplicate. F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["An assignment to all users was not tested. An assignment filter for managed apps was tested on iOS with the include type only."]
+    },
+    {
+      "key": "WindowsInformationProtection",
+      "matrixId": 32,
+      "displayName": "Windows Information Protection (deprecated)",
+      "domain": "Apps",
+      "adapter": "Generic",
+      "api": "beta",
+      "endpoints": [
+        { "path": "/deviceAppManagement/windowsInformationProtectionPolicies" },
+        { "path": "/deviceAppManagement/mdmWindowsInformationProtectionPolicies" }
+      ],
+      "itemRead": false,
+      "children": [],
+      "assignments": { "path": "assignments" },
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "@odata.type"],
+      "generatedProperties": ["isAssigned"],
+      "secretProperties": [],
+      "references": [],
+      "referenceKind": "WindowsInformationProtection",
+      "readPermissions": ["DeviceManagementApps.Read.All"],
+      "writePermissions": ["DeviceManagementApps.ReadWrite.All"],
+      "restore": null,
+      "restoreLayer": 7,
+      "supportTarget": "ExportOnly",
+      "supportValidated": "None",
+      "knownLimitations": ["Retired by Microsoft: export kept for documentation."]
+    }
+  ]
+}

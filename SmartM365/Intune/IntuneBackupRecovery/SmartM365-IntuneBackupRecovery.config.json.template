@@ -1,0 +1,47 @@
+{
+  "Tenants": {
+    "test": {
+      "TenantId": "",
+      "AuthMode": "Delegated",
+      "DelegatedSignIn": "Auto",
+      "ClientId": "",
+      "CertificateThumbprint": "",
+      "CertificateExpiryWarningDays": 30,
+      "Environment": "Test",
+      "Usage": "BackupAndRestore",
+      "RequireEncryption": false,
+      "AllowCertificateWrite": false,
+      "BackupEncryption": "",
+      "Description": ""
+    }
+  },
+  "Paths": {
+    "LogDirectory": "Logs",
+    "BackupRoot": "%LOCALAPPDATA%\\SmartM365\\IntuneBackupRecovery\\Backups",
+    "RunRoot": "%LOCALAPPDATA%\\SmartM365\\IntuneBackupRecovery\\Runs"
+  },
+  "Logging": {
+    "MaxLogFiles": 10
+  },
+  "Graph": {
+    "BaseUri": "https://graph.microsoft.com/beta",
+    "V1BaseUri": "https://graph.microsoft.com/v1.0",
+    "MaxRetries": 5
+  },
+  "Backup": {
+    "MaxFileNameLength": 60,
+    "WriteContentFiles": true,
+    "Encryption": "None",
+    "EncryptionCertificateThumbprint": "",
+    "IncludeSecrets": false,
+    "Retention": {
+      "KeepLast": 0,
+      "KeepDays": 0
+    }
+  },
+  "Restore": {
+    "Mode": "MissingOnly",
+    "AssignmentMode": "Merge",
+    "CopySuffix": " (restored)"
+  }
+}

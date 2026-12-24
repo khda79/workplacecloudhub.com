@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "description": "Fictitious IBR-TEST objects needed by the cross-tenant restore scenarios (VALIDATION-CHECKLIST section 6). Test tenants only.",
+  "objects": [
+    {
+      "key": "group-devices",
+      "kind": "Group",
+      "displayName": "IBR-TEST - Devices",
+      "mailNickname": "ibr-test-devices",
+      "purpose": "Include assignment target for device policies (6.1 to 6.4)."
+    },
+    {
+      "key": "group-users",
+      "kind": "Group",
+      "displayName": "IBR-TEST - Users",
+      "mailNickname": "ibr-test-users",
+      "purpose": "Include assignment target for user policies (6.3, 6.4)."
+    },
+    {
+      "key": "group-exclusion",
+      "kind": "Group",
+      "displayName": "IBR-TEST - Exclusion",
+      "mailNickname": "ibr-test-exclusion",
+      "purpose": "Exclusion assignment target (6.3)."
+    },
+    {
+      "key": "group-duplicate-1",
+      "kind": "Group",
+      "displayName": "IBR-TEST - Duplicate",
+      "mailNickname": "ibr-test-duplicate-1",
+      "allowDuplicateName": true,
+      "purpose": "First of two groups with the same name: ambiguous mapping (6.5)."
+    },
+    {
+      "key": "group-duplicate-2",
+      "kind": "Group",
+      "displayName": "IBR-TEST - Duplicate",
+      "mailNickname": "ibr-test-duplicate-2",
+      "allowDuplicateName": true,
+      "purpose": "Second of two groups with the same name: ambiguous mapping (6.5)."
+    },
+    {
+      "key": "filter-windows",
+      "kind": "AssignmentFilter",
+      "displayName": "IBR-TEST - Windows",
+      "platform": "windows10AndLater",
+      "rule": "(device.deviceName -startsWith \"IBR-TEST\")",
+      "purpose": "Assignment filter kept on restored assignments (6.3, 6.4). Matches no real device."
+    },
+    {
+      "key": "scopetag-tag",
+      "kind": "ScopeTag",
+      "displayName": "IBR-TEST - Tag",
+      "purpose": "Scope tag matched by name in the cross-tenant mapping (6.2, 6.4)."
+    }
+  ],
+  "mustNotExist": [
+    {
+      "kind": "Group",
+      "displayName": "IBR-TEST - Missing",
+      "purpose": "Assignment target that cannot be resolved (6.5): it must not exist in the target tenant."
+    }
+  ]
+}
