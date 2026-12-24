@@ -530,7 +530,7 @@ Check 'Visual preview accepts HTTP web targets and reports the existing WebOnly 
     Assert ($target.IsValid -and -not $target.UsesWebOnlyFallback) 'WebOnly target incorrectly marked fallback'
 }
 Check 'Visual preview refuses missing URLs and external application schemes' {
-    foreach($url in @('','file:///C:/Windows/System32/cmd.exe','ms-settings:display','javascript:alert(1)','https://user:secret@example.invalid/')) {
+    foreach($url in @('','file:///C:/Windows/System32/cmd.exe','ms-settings:display','javascript:alert(1)','https://user:secret@example.invalid/')) { # secret-scan:allow (synthetic URL)
         $target=Get-ThinClientVisualPreviewTarget -Config ([ordered]@{WebOnlyUrl=$url}) -Provider WebOnly
         Assert (-not $target.IsValid) 'Unsafe/missing preview destination was accepted'
     }
@@ -1245,8 +1245,8 @@ if ($script:failed) { exit 1 }
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCMclm+8rFnlaLf
-# VpyGaeg1ey2aV4wbOUoG0iX2WRC5/aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC3BhQJzQPPcYdE
+# IKOw+tNU35VZrNs21kJMAkNU/Y5LC6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1379,31 +1379,31 @@ if ($script:failed) { exit 1 }
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIMyIqdlwMWhCxuOpv4G0NAvb4B5JOSekV6ZSu1Ow80GZMA0GCSqG
-# SIb3DQEBAQUABIIBgHQ9Q5pKqrdPXx5FgYbDAX4wzG4gRKdb7t/07KK4QurJPD6E
-# JoN6bYUrkPb5z1I3Krc8gAayffoIr0htFlG/40XiFmxeq/P/en00hjP6Hh/w+6sv
-# /O+GP80ABy1dK96/mIERVTYVohyA6JfpbTmWCymbus+J6DpxKc+5IJY2Kwhdod2z
-# 0lBjoYRa6jGFtTPJwMsblwDsy9BomRujegBv4pHayZ67wOfLY5+tKVWtsFvfImq9
-# STRx/e78BJdhUyy3SisXJJCoPqyDiqNDsj1Y5CU6LzSirTqvDb/m8mnmT4QIKcNW
-# O4pKC7iuYktHSR+bgIgGpRLTIQvzsv1vDOuj4SlkypcYpraXTfjrFt5m/7hoDzrW
-# Lp/QP0cUQ1F+k7HttvlvD9U7yQAlgdCrIydO//+TLqyuNQsVAm8a2jhSSPPwZQLn
-# JsR+7MnVeik0t0uWvrJHVOBmnyJBCK8OOLFF8hSpgKjTg8LofVaUY9PRZpy2cDzH
-# +tLU8iFUhk117B8B9KGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIJ9oQoJMCJkYl7MFwdaixkx2y2BSEP2ttJX7Pi7QAOdVMA0GCSqG
+# SIb3DQEBAQUABIIBgFJl03pBKYTHvfpTEyxyKjBj01astfJrhnfJVKKaHYYMqYhq
+# zsnKJrcef93fZM3bf9IRaVRfAXtOzO1aF9wBcTHtUOALC7qD0bnuH/SvZqrbpXzP
+# 2kc3loMPX2Nor1SbdwyqXv/ob2jTWdWdlKc3rsF1pxJWTWMcG6mjR8AxhEAVK38c
+# uUrYgjRN+304OD6xcw2gbPZS6xhadDG9r9XpFc1xNbXdf7tkvMIRt4P8hI0SwJoL
+# 35OYu0aq6pm/x1mXMD0FKAxR46Z71e9NZSofVaXpqMLj7IJ1FE8pSVHV8cQOHfUt
+# DKueUMkCUshUZAROUpTJcFOV7szvrKp/EOe4Symh1inY+c+wNrIRB/3W/31CZQ2X
+# o1nHtCI8S7DebKiPszORfZ5aK8s9QNZryvYCFqk0edx5qaEOuX2DOehFXqoa0K+L
+# GUsw+5Ty41IaucNlLLrk0PqOfGmxRlcO1MRemHN9tUVJW1YJYto/RY3w43ewld6y
+# IQtmdQBcFZ42TBQTUqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjExMTMyMTQ1
-# NTdaMC8GCSqGSIb3DQEJBDEiBCA/m3zeovUD0fFQerEntdoz8b4qfJfitMCGeyXF
-# nkLRAjANBgkqhkiG9w0BAQEFAASCAgBNoBSSHFMfZ1+rB8FT4+va5JoMqxyxvwyB
-# 8KVuy4bhuX5LEUarLlRsIkSsMLTMVHaw4xaiG/gg2+CnSp96/Kt0IyPlHR0MbnUM
-# A03ysIzBf24ZjzApluQyzbrnywyz0dl9MTbZ+DODFW0O+SGgXIKlbtu+HimBkKdH
-# 1efcf3/Umzx0f4B18rqe+rilw2vleM0LfwmqBrIKxTD7bl76ZhvmgFQWrLYcrhid
-# KVgCQvjLKJEQHg8q1CPgOGY5c3in3wutHu4f7vqDgf8rhcMOAVn1VaBKx+KEpPwh
-# K7UvqUBgupX6jWyib+s6iGT91poYgB45/il7OlWnJXILZJpHxImyOtqvV0gPjLm3
-# AF9QEjr2YXNo2hpiwObz5YRnbLdi9+ixACSL4VKhuoCmtwchcpCNFVSSEEyO5X4A
-# TkO7J8KYcfiVvwSD8WFKhoVNfy22oFgQPptrBQ9A5oawQr57LKYbRiT+SL+OdEEa
-# Tcfs55gR7jveBcGBo2PwL6T7wkPJqEbsQ7oMX0W1TCSJFyJ9HsNuLk7gFUWDp5PG
-# XsdIYK5dt8gmjD2Oh3USYoii9t74mM1baRMGQHunlL/ex9sg2ISW3EXgqDYi5mM5
-# Fw5NVdveK/h1FlVHqRlL7aDcLG8paGLOlH45UEFb1+kNhnPKxWu7glqflFYnUEC+
-# b4E5GEUYTA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwODU2
+# MjBaMC8GCSqGSIb3DQEJBDEiBCCySsZzJs3v1pF1DmTum28SBUGrah5LtOuv4m87
+# BEJKaDANBgkqhkiG9w0BAQEFAASCAgAhtbkvx/m73kDQVWEdJZaR9aSo/PJ5y8VF
+# QzBM+n0f5m0ktbgE38kJCzpGcXXfUYqwwtV20+/eqr6l0sbQuPDkAr5m+Opj+ifS
+# w4cwuzqFcOd210QhJnbRIV1dMBWhAwciPqqbHSDRujULvTlogOUclZqAafn+EQgt
+# +/eWz7fjII/z5mXI8MM8joq3ubZsC+L01gZHADEb8RCJBjsm+EEldPpfy77Lq+6D
+# RPAR55pCg16O9j/g3twjen7Fw1JWDGvge7hh1Xw3Ym3MszkClFNVIulKhXuAOP1X
+# xmG664+747wqITbGT0vjf4b5cfY0X1em/bDlMRd98ttW+xBL8XOaqyrFFWMF5Il2
+# nnHmbw+G9akh+0YWRnnvXTWByoOxKBcc18Qy8VQPHTa1O+d0LMqxDpYDI6047/XO
+# J11jli4VwmKeNb1I5fpuTxEwblhGSZcHeJNopEpVQxtXSNwRsasN6eJV+Kujhijp
+# /kAcZpyZLo2sTtOQ6PfcjIVYwpCC+ARthbYvsIluXw6TXcELYEBSgtAX59Dx97Gx
+# F7UyQUQigkaNb0S6XPjJ0/i4RfBdWxlHpHfeHLjHWyQqqtO7KBRqxPYK5JspONbL
+# jJDjZutNXK7hvg9NiMPm9MR77GV8+BQ8L6tKhex24+Ixb7bBfj/hLbYJem8WpQ55
+# iNOb4ZqlRw==
 # SIG # End signature block
