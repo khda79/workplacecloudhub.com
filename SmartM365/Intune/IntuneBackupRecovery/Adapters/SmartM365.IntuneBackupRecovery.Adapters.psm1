@@ -18,7 +18,8 @@
       UpdateOverride (Body, Envelope, Type, Context)    replaces the PATCH/PUT
       PreviewWrites  (Object, Root, TargetId, Type, Context) extra writes of an update (change preview)
       AfterWrite     (Body, Envelope, Type, Context)    sub-resources after create or update
-      Deferred       (Envelope, Type, Context)          operations run after every object (relationships)
+      Deferred       (Envelope, Type, Context)          returns the request left once every object exists
+                                                        (relationships: Suffix, Body), sent by the engine
     Context keys: EndpointPath, TargetId, Operation, MapId (scriptblock Kind, Id -> target id),
     Limitations (list of strings the hook can add to).
 
@@ -898,8 +899,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCA0rQCjuO5pllU3
-# +kqQpViJf4dYE+oDkeRfJtT4P2AtBKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDi2NHrCHUWfZGT
+# DFQsyjsx6y9U7z85rbQw5bNdHKWVeqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1032,31 +1033,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEICOBIWlzlpDLMmTqISzN5WPTYD6JgBRHSQ88I5NVZJd+MA0GCSqG
-# SIb3DQEBAQUABIIBgE0mtspK4gg/+GnclT5PlIxNc312KIuNhZjp+eC3zARpdMbS
-# DV1dnO7degiRKbckrGHN645ocJaQXphNwSfvIidLRjzUssq/+vCXxVrNi3yHZSg5
-# Uts4hwvPwmD5BJ14kd3yAdibNV/JlrxOORCPCH4FeGrQsGOzbtENPblieZr9rRY2
-# hGtWomNa8m15WJTpoS2ad7gExNdoW1UvjVkWDOGO+B+T+/PAqA1PMAa8jc12id/3
-# kELJNzDVcgCuUbJw8dzV5Yz7XZ62dg1s9W4Vw61TQkj2n0qzdf9GLbc4FftNjdoQ
-# 0gxCHmXeDTtASkLldmwZMdrKO15Y/Sf5hDb+3Q01WX1H3y7//F+Wq6aRq3mzAZAd
-# sNMsST3YAkejlJ0JzVeaputTJgeiyB+EUCHtQvXGbKTjfhcJ5AwJXXDuwe4MBeV2
-# d+w2YwdqEYxV0VxxEmVKLeUW8VDyyvSH95FgvYzSXUZtSXEkWDRJodlC6e98O2H/
-# JdFgkMI+nLxubnIMoqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIB95pEJupBbwNXesTzNPThWA3w8LDzu7i77l+olKRyx6MA0GCSqG
+# SIb3DQEBAQUABIIBgHdrAnvFNeVoLv9sdtmJ7YnzRr1pRBWgPUSwr4mKapchZZ6N
+# FhQaH/X2Ew4k6YjRWs6/xTvopEXHDqSKfmEXinQTpSw/srRhLYBPa1RjnhNLspQS
+# dVp35yL3l8Xx5ToSWip2NGa5iEC0o/n1ywW8OxJp0Yi3XQiaIGmtKQB//gQLM4z8
+# pOVNQoNVQG1CB4PkcuDYR1wtRPnnr4aH+zTebw8q+D/hxewswGA3JiK84jhuIHi7
+# h/MyQOHCL7cFzi86bwyKdGRs7lJoRdzZ/e5kK7tciuyQ0V7H5CTCnADuL3o5Zfep
+# UxstATYxkjS6AyUEFE6oAZUvFkkbEgUOxjh7k7ypz9JRlP+wMhDoLhfJgBSh1ZBb
+# UJqFWyzyUXuEO+4ecsSwgQWJU2fAElYDlIMWBcx7ScV0jUrQLlyVD2r0dZg/2Xmp
+# WAVUmGMp8/Tojdg8VEQJIhMYhkptX3DBq5AnCf6ShTBYBqYHlVoSpSpQKyyde5K6
+# z+JB1EQhCVWj0nXNHKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
-# MTJaMC8GCSqGSIb3DQEJBDEiBCAW9O6mx3jECbe9zdvJgN8Rddd7l6pFdvKK5pOs
-# +f4eazANBgkqhkiG9w0BAQEFAASCAgATzfk69jgPmkP7QEndOs3l0KiuABhn+5iu
-# +YoySLwiGNk4x0gaLyg/N3YQZysT+qLn7Cd43Q+QrbiQLKsbwaA+T9nJzDbazSgU
-# bOZRc8U0BswNiudABCzA5Tbp2g1tdXGBH6c7vQIqJwubutuBGMZXUUt0wxCgRaG0
-# sU2Ev1PGrVtqqQmNwhzXobzK9BDiAcGktt+vPa5HbsvGD3Rv5dlqnZmXraf9GC6n
-# UbajRCrPh5DZw5Cxhi5RClfeJLD/cWIJw2tnBnn0Yt3qXAUpO4+yef+NvgcCjK14
-# mwVqYisAoVrjdymK/WTmLe0zWo5C4TvWfh5ydslE03c55MpHXRY5h7LfOyLDyXlt
-# KAXN8oFX7OpcAGzuTqhCBjiBfjzFFwfBkbnbpwXFRcwMw1548CVb9XHrta6MdPNg
-# HTU9gLAMaHOvpq6VjBXj0vIqLMqw5ye9i/+eDfhvkIJ+XecdCJa8CGpomlkKnTC5
-# YMAVvfn8+qNI+JM7e5/lu3bmsqkZLZC5bP5Gpq37hrUjivuN6lZHF+rGkSP0YAXL
-# L4G7THDjxcTRYqwr62iIs8wH3LRzmpfyyHKF6+oVD1q5xRqnDIIkhXOavRQ4wy56
-# i5aT36ovOU9SEkOl81w8PAGt+CSvq+ckYctGyZ4XvER0HtbjSfa9O3qvea48pK/H
-# MINMX8sRNA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxNDEw
+# MDZaMC8GCSqGSIb3DQEJBDEiBCBEdYXCk24f1D1qbIO2dmaDZgllwCLdCw2iC6Ij
+# k7LYmDANBgkqhkiG9w0BAQEFAASCAgAhzPZbzpd/y9IMLhYr7fqs37C2PRvjiMA9
+# OFc/WxxzeEdl0YqWcGtyY4NYMQKdbCAmyc7xI0ivQek1LtutrL8L8J4sbvz/ygc6
+# L2tNmqN3m5KCrUNKg3S7oHFmBgO/9j4/fcTZj/YVLeENS/DslMg4ejtAmH11N/+w
+# xe21UmLGzSFMbXUmv8jlYxHKUL//gbS7ZvVSYXI3NrzjFd7HlqvJqCvstTeBNCV0
+# wWEmgk0W/HdXkVDG+gYHBOcfYDPOwF2ACjN73NItLB/SeeU1hJA0mdcrTd/KqSUo
+# mtLUX4GGz0JrJne9AMJ1fSPoJ5x8Vb+slZTSjxcVLPvqZxWMGS3REeTt++aao7rm
+# mL4CV6twbcOrgiov+zXVLgr6jE9yGVG2aQrLmdICD05d24TSBL9gx4MIf4ZA+r6Y
+# mAxnXeYv5anDdaOJJoeIwfd/4O6sEeBtOiGCDFM+Mgz3/0clq/QyAJT1dWgJuidG
+# 7SY7PTzsLFHNRaUw77JVHL9+e7ij0H5PcTsj5nsVnMYGXVFZNeaWJUPNvNu8GBsQ
+# 2gWlWGMyd1tfirRowbFYwiz4sfonG4kpzRyF8Ll6EgtKl8BR094NfPVJFWZkJkFu
+# K6ir75aUAgQlK1R3I3Fnn+9iBDB7h6hWs9IdXeiA6UryV2lzloG14v3bYHjLgsRY
+# floeJPXd/w==
 # SIG # End signature block

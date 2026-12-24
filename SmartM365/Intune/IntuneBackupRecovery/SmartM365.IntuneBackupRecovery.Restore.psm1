@@ -373,6 +373,39 @@ function Get-IbrRefusedCharacter {
     }
 }
 
+function Get-IbrDeferredRequest {
+    <#
+    .SYNOPSIS
+        Request an object still needs once every object exists (app relationships): Suffix and Body
+        from its adapter, or $null when the backup holds none or the target already has them. Reads
+        only (GET); the preview and the run use the same answer. -Plan: the objects it creates count
+        as present. -New: the object is created by the run, nothing is read.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][psobject]$SourceItem,
+        [Parameter(Mandatory = $true)][psobject]$Map,
+        [Parameter(Mandatory = $true)][string]$TargetId,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$Limitations,
+        [psobject]$Plan,
+        [switch]$New
+    )
+    $type = $SourceItem.Type
+    if (-not (Test-IbrAdapterHook -Type $type -Hook 'Deferred')) { return $null }
+    $references = @($SourceItem.Envelope.ibr.references | Where-Object { (Test-IbrDeferredReferencePath -Path ([string]$_.path) -Type $type) -and -not ([string]$_.path).StartsWith('navigation:') })
+    if ($references.Count -eq 0) { return $null }
+    $toCreate = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    if ($null -ne $Plan) { foreach ($item in @($Plan.items | Where-Object { [string]$_.action -eq 'Create' })) { [void]$toCreate.Add([string]$item.sourceId) } }
+    $mapId = { param($Kind, $Id) Resolve-IbrMappedId -Map $Map -Kind $Kind -Id $Id }.GetNewClosure()
+    $isPending = {
+        param($Kind, $Id)
+        $entry = Get-IbrMapEntry -Map $Map -Kind $Kind -Id $Id
+        $null -ne $entry -and [string]$entry.status -eq 'PendingCreate' -and $toCreate.Contains([string]$Id)
+    }.GetNewClosure()
+    $context = @{ MapId = $mapId; IsPending = $isPending; Limitations = $Limitations; EndpointPath = [string]$SourceItem.Envelope.ibr.endpoint; TargetId = $TargetId; Operation = $(if ($New) { 'Create' } else { 'Update' }) }
+    return (Invoke-IbrAdapterHook -Type $type -Hook 'Deferred' -Arguments @($SourceItem.Envelope, $type, $context))
+}
+
 function Get-IbrPlanChangePreview {
     <#
     .SYNOPSIS
@@ -420,6 +453,8 @@ function Get-IbrPlanChangePreview {
                 $perAssignment = Get-IbrPerAssignmentPath -Type $type
                 if ($perAssignment) { foreach ($assignment in $wanted) { $preview.writes.Add(('POST {0}/<new id>/{1}' -f $root, $perAssignment)) } }
                 elseif ($wanted.Count -gt 0) { $preview.writes.Add('POST ' + $root + '/<new id>/assign') }
+                $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -Plan $Plan -TargetId '<new id>' -Limitations $preview.limitations -New
+                if ($null -ne $deferred) { $preview.writes.Add(('POST {0}/<new id>/{1}' -f $root, $deferred.Suffix)) }
                 $preview.status = 'WillWrite'
                 continue
             }
@@ -461,6 +496,10 @@ function Get-IbrPlanChangePreview {
                     foreach ($assignment in $current) { if ((Get-IbrAssignmentKey -Assignment $assignment) -notin $finalKeys) { $preview.writes.Add(('DELETE {0}/{1}/{2}/{3}' -f $root, $item.targetId, $perAssignment, (Get-IbrPropertyText $assignment 'id'))) } }
                 }
                 elseif (($preview.assignmentsAdded.Count + $preview.assignmentsRemoved.Count + $preview.assignmentsChanged.Count) -gt 0) { $preview.writes.Add(('POST {0}/{1}/assign' -f $root, $item.targetId)) }
+            }
+            if ($item.action -eq 'Update') {
+                $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -Plan $Plan -TargetId ([string]$item.targetId) -Limitations $preview.limitations
+                if ($null -ne $deferred) { $preview.writes.Add(('POST {0}/{1}/{2}' -f $root, $item.targetId, $deferred.Suffix)) }
             }
             $preview.status = if ($preview.writes.Count -gt 0) { 'WillWrite' } else { 'NoChange' }
         }
@@ -1782,6 +1821,7 @@ function Get-IbrResumePreview {
     $remaining = [Collections.Generic.List[object]]::new()
     $notRun = [Collections.Generic.List[object]]::new()
     $extra = [Collections.Generic.List[object]]::new()
+    $relationships = [Collections.Generic.List[object]]::new()
     $stopped = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $toCreate = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $report = {
@@ -1828,14 +1868,16 @@ function Get-IbrResumePreview {
             $perAssignment = Get-IbrPerAssignmentPath -Type $type
             $extra.Add([pscustomobject]@{ Item = $item; Write = ('POST {0}/{1}' -f $root, $(if ($perAssignment) { $perAssignment } else { 'assign' })) })
         }
-        # App relationships are written last, once every object exists.
-        if ([string]$planItem.action -in @('Create', 'Update') -and [string]$item.action -ne 'Create' -and 'RELATIONSHIP' -notin $succeeded -and (Test-IbrAdapterHook -Type $type -Hook 'Deferred') -and
-            @($sourceItem.Envelope.ibr.references | Where-Object { (Test-IbrDeferredReferencePath -Path ([string]$_.path) -Type $type) -and -not ([string]$_.path).StartsWith('navigation:') }).Count -gt 0) {
-            $extra.Add([pscustomobject]@{ Item = $item; Write = ('POST {0}/updateRelationships' -f $root) })
-        }
+        # App relationships of an object already created or updated (the preview below covers the others).
+        if ([string]$planItem.action -in @('Create', 'Update') -and [string]$item.action -eq 'Assign' -and 'RELATIONSHIP' -notin $succeeded) { $relationships.Add([pscustomobject]@{ Item = $item; SourceItem = $sourceItem; Root = $root }) }
     }
     $left = $Plan.PSObject.Copy()
     $left.items = $remaining.ToArray()
+    # Checked once every object created before the interruption is known.
+    foreach ($entry in $relationships) {
+        $deferred = Get-IbrDeferredRequest -SourceItem $entry.SourceItem -Map $Map -Plan $left -TargetId ([string]$entry.Item.targetId) -Limitations ([Collections.Generic.List[string]]::new())
+        if ($null -ne $deferred) { $extra.Add([pscustomobject]@{ Item = $entry.Item; Write = ('POST {0}/{1}' -f $entry.Root, $deferred.Suffix) }) }
+    }
     $items = [Collections.Generic.List[object]]::new()
     foreach ($entry in @(Get-IbrPlanChangePreview -Plan $left -Source $Source -Map $Map)) { $items.Add($entry) }
     $writes = Get-IbrPlanWritePattern -Plan $left -Source $Source -Preview $items.ToArray()
@@ -2117,16 +2159,16 @@ function Invoke-IbrRestorePlan {
     # Deferred operations (app relationships) once every object exists.
     foreach ($result in @($results.Values | Where-Object { $_.status -eq 'Succeeded' -and $_.action -in @('Create', 'Update') })) {
         $sourceItem = $sourceByKey[$result.key]
-        if (-not (Test-IbrAdapterHook -Type $sourceItem.Type -Hook 'Deferred')) { continue }
-        $deferredReferences = @($sourceItem.Envelope.ibr.references | Where-Object { (Test-IbrDeferredReferencePath -Path ([string]$_.path) -Type $sourceItem.Type) -and -not ([string]$_.path).StartsWith('navigation:') })
-        if ($deferredReferences.Count -eq 0) { continue }
         $alreadyDone = @($previous | Where-Object { $_.itemKey -eq $result.key -and $_.operation -eq 'RELATIONSHIP' -and $_.status -eq 'Succeeded' }).Count -gt 0
         if ($alreadyDone) { continue }
         $common = @{ itemKey = $result.key; typeKey = $result.typeKey; sourceId = $result.sourceId; displayName = $result.displayName; endpoint = $result.endpoint }
-        $context = @{ MapId = $mapId; Limitations = $result.limitations; Object = $result.expectedObject; EndpointPath = $result.endpoint; TargetId = $result.targetId; Operation = 'Deferred' }
+        # Same check as the preview: nothing is sent when the target already has the relationships.
+        try { $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -TargetId ([string]$result.targetId) -Limitations $result.limitations -New:('CREATE' -in @($result.operations)) }
+        catch { $result.limitations.Add('Relationships not restored: ' + $_.Exception.Message); continue }
+        if ($null -eq $deferred) { continue }
         $seq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'RELATIONSHIP'; status = 'Started'; targetId = $result.targetId; reversibility = 'ManualOnly' })
         try {
-            [void](Invoke-IbrAdapterHook -Type $sourceItem.Type -Hook 'Deferred' -Arguments @($sourceItem.Envelope, $sourceItem.Type, $context))
+            [void](Invoke-IbrGraphRequest -Method POST -Uri (Get-IbrItemUri -EndpointPath ([string]$result.endpoint) -Id ([string]$result.targetId) -Suffix ([string]$deferred.Suffix)) -Api ([string]$sourceItem.Type.api) -Body $deferred.Body -Step ('Relationships {0} {1}' -f $result.typeKey, $result.targetId))
             [void](Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'RELATIONSHIP'; status = 'Succeeded'; targetId = $result.targetId; reversibility = 'ManualOnly'; refSeq = $seq }))
             $result.operations.Add('RELATIONSHIP')
         }
@@ -2621,8 +2663,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBeSDkdrs2p3IzE
-# JrzKLauUqe6VVzQWrwV8A8dkqNz4NKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD/AW+BnwF6RFm4
+# BeeIGbF9+ki1Seh3RpGF0nst5bLITqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -2755,31 +2797,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEINsYbhD9mOgO4s7hW0q2WCdoAMIJ6yMehRcxg+MncZUVMA0GCSqG
-# SIb3DQEBAQUABIIBgFfVoh3tjP9tcAWOcdPgXmLmzmd6wd3x+Y15FcuRxnz8Q6zG
-# 0eaS1UiHS4uPo8ayzQT3Xt1VyuhbAfkgtuGGykf+IEexGLVDdxey6tT9HiVgIB9D
-# pTcjXYpKAWo7/LGJXHOymnt83bUNpdO2xGyGMDy/d6dTMIFHB+BN4UcxOyt5GM2v
-# lf6i4H7Negxg5SFMFabyvr5HvjiWYfH29jhOjLgGyS6em29HMNbS3f9twUZLT4iY
-# VYqg4Es1hcbZ+mWNqkIQfpIrtzs867o//PwDnKboYKVtV5iNuq0u+KbJhzjIh48I
-# /A0HleFGuy+O3IrJFGESR96jzMrCRKZvO//+vlL6381gLIuOitfmECcOXIBV0yEG
-# nuXw/+JxRbsy5x1bfBLGlFh7zPvItKPBEYJs56pgQm99X4XdGI0yrnzEUtX8SJN3
-# CDIdm8etBQTapZdidCiOW7rmWnWZ9Y/p30zV+pJRS0fMWmITuSuDbydx035Lm65y
-# SsgT9sGsI4opNCYj7aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIMMhYRYNoDmYAoGkaP+tCQZBqKPq+8qV2fG3B1EtEDwpMA0GCSqG
+# SIb3DQEBAQUABIIBgHANtFypRVqKjjc7tC8dUQtbUf1XepRoXgovZ92/PXIYxaNc
+# /H1eR17uqm0R4P2WoN6VqWaxQhtcvqOxBsUSqUY305YVONmUyL5AdKlShZ0IhhUO
+# 7X0TGdf/ZQjID2r3VynYTmwrIOh1isgOaOzMZzWZuItMVZs7zqeQ3BdaZuljgrYm
+# S/SOBTQEmQZevymdVXo92eFwfq3AnbX/uEC0YO0TgbvVUqRUTp2tEWU9Bi/iBark
+# v3xlGoWRcll+4idjJBPHwo6j3rz/sD7wzhPkBzgDkN+jiO1RJ7fz+MoKnIdGRpz5
+# /D7iaWABlkL9OTxdO/WmIydKegy8fcFrxlsg0dKACJzpWgs5b144t5oikmNzk6CK
+# fSFcB73z7XSM4yHylvcmvcI66fQzgOOYE7C6tRnwGdHTJ1Hsc4ViPUg3AsRp5/rg
+# QbeJwPUfosFkwJe7rmbuH05HoujMoi2wVH5WRhNFjhzdN5vu6YQ+Tp6jXwhqPFTA
+# 7rADNPu9Vd2xhoEQrqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMzMz
-# MDRaMC8GCSqGSIb3DQEJBDEiBCBmCe4f3u3ZsfGxJF6/RpcKwA+TYLnCuX5rXGGG
-# bTy8szANBgkqhkiG9w0BAQEFAASCAgCh+OU/j9dU7UohePejtejj3/o1ZpUuCiNf
-# RyQtsBf21mD1gGWdWIKYUN/cVjxuV1CTaRa3aRQR6rhApMyVGud7mk5fz4U++Fye
-# 9DV1jnyt5QbvXmrbQw2MRCemKAUHiCsIOQvT1CX8vI9uFn1mS+S5DWZI2B3VOMFT
-# 9mZTeADKQEohBEJG75ILo66gdfiNK9AKNkhIV2Ow3+ot1CFTl2xp1JcG9+XFF3Lz
-# YtwBFy/sUYtsH2SxaTXe3LO1o8VNnaqqIncAJkGnlaPMNTbGflHpSz3r+0t+fksr
-# q0HUWf+j0wYWt1bpDqh8fcCBWn2/RHB24tzrujJuj0wrOMe9Y2dCasb9NetcN08C
-# 9M2XBo3WwwrW4cZ0umuQ+HGjFMUKRL5EZBoecnk/hKjKh+e+k0lYkQ81uj8dmPhe
-# 16YridXqBWH+DhA7lFgybW/usBSovW3xrl/aBn1/WKKT5njSETb7OW3fsX/NO6Aj
-# 51ZbEglwU9bP7qV84FUbeUwF0jt/DOrpY4jumrRpgYa4MrGCQt/W3DQQCO/c8REe
-# Gntg2atzzkuUwVc/8owwmf8+CBhC95KYxPExSs/ACyrQRixE97p5snvXFIX0LxA3
-# ctNB2UfnOR4g4ZQsobLFyp1CpaIp6Eo7Dv3e0AT1YKMpcFttkZzsS1zZT+8NdUrQ
-# skVKr/5dDg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxNDEw
+# MDVaMC8GCSqGSIb3DQEJBDEiBCBNHdhc5DRxQ/r1ZFa/b1Ah2G8UVzgvdrrr1Z6G
+# NbqlrzANBgkqhkiG9w0BAQEFAASCAgAK9keoDirTadFGW9sTE92oR5BAbDiNV/ao
+# VlE4tMxzmX091a1vQewN2HJ/jMUACUGSg7QLZhKC4tRzE8pEEfN2clKMuwATE4li
+# 63TOMeIUXItrpRVQ0/5NDydEgWJlbNOahJYFzvvRnFpz1b+L762rRV0xAEnMun30
+# szoHgWR7i7wVckly+aLpIn842hcklH7VO+M0fg7qjEQ4+p3kKWs8a/orM5EqpAvO
+# Ofie6MX5V4ETgXH/63r+C+AtBAtnBpf15eIdxxAqwF3QcrHiSv9spT9GNrtFj1Ip
+# FgA8GHonUZ2nXpJB+waq4x5yCk6M7aQWGxhTBM3HgLxYh1XPZO9VfGjrPyjVbfAh
+# mrjzq2l4f7X2ACnvml6p4b97pimKsfN2mkVOgu7ydH1K0I0pXTHdNgIGBHbYZMGi
+# 2xAaDNKVKjpj6C+UAxnUd2I0/jsfPWnSVE6R77GAC7wyrlvRQMMhaTBA0k3bJw4n
+# HV/VnVGa7/gecNERJVoHWb5h2CFJ6w88Q5xjNNJjqCEIcVqgdbLqSuUsVI9H+iFk
+# yOWe0ll/RnooV/zA5PztYjlVk0b5lM7FsMyTAEFzV7Gfcbg6s60GeyE3g3Gm/6Qp
+# Buzbyw82Yx/5gM803WaxWpPoFntX4X6sf2IKg6hyDP7pusAbxgFZbylnDt8HE2mx
+# Ys7/UQ4ESQ==
 # SIG # End signature block

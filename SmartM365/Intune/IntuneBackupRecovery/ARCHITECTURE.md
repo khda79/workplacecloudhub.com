@@ -139,7 +139,7 @@ A specialized adapter registers only the hooks it needs:
 | `CreateOverride` | create | `createInstance` from a template |
 | `UpdateOverride` | update | compliance scheduled actions, intent settings |
 | `AfterWrite` | after create or update | `updateDefinitionValues`, `targetApps`, categories, `setPriority` |
-| `Deferred` | after every object exists | app relationships |
+| `Deferred` | after every object exists; returns the request to send, or nothing when the target is already right (`Get-IbrDeferredRequest`, used by the preview, the resume and the run) | app relationships |
 
 The catalog `restore` block of each type declares: `allowedActions`, `update` (PATCH, PUT, Adapter, None), `createPath`, `removeOnWrite`, `removeOnUpdate`, `bodyChildren`, `childrenAfterCreate` (with `matchKey`), `compareIgnore`, `sideWritten` (properties written by a hook, so not compared as missing), `deferredReferencePaths`, `createOnly` (top-level properties of one `@odata.type`, or of every type, sent on create and never in an update; before an update a different value is reported as needing a new object, never recreated by the tool: web link `appUrl`), `omitWhenNull` (top-level properties of one `@odata.type` that Intune returns null and refuses null in a write: left out of create, update and rollback when null), assignment mode and body property, `assign.refusedTargets` (assignments Intune refuses or does not keep as sent, by target type `odataType` or, with `withFilter: true`, for any target that carries a filter: the plan blocks the whole object before any write, and the assignment write refuses them for every caller, resume and rollback included). `Test-IbrRestoreSpec` validates it at load time.
 

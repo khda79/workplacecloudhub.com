@@ -9,6 +9,17 @@
     Author: https://github.com/khda79/workplacecloudhub.com
     Dot-sourced by SmartM365.IntuneBackupRecovery.Adapters.psm1.
 #>
+function ConvertTo-IbrAppRelationship {
+    # The properties of a relationship that a restore writes; the others are filled in by Intune.
+    param([Parameter(Mandatory = $true)]$Relationship, [Parameter(Mandatory = $true)][string]$TargetId)
+    $entry = [ordered]@{ '@odata.type' = (Get-IbrPropertyText -InputObject $Relationship -Path '@odata.type'); targetId = $TargetId }
+    foreach ($name in @('dependencyType', 'supersedenceType')) {
+        $value = Get-IbrPropertyText -InputObject $Relationship -Path $name
+        if ($value) { $entry[$name] = $value }
+    }
+    return [pscustomobject]$entry
+}
+
 Register-IbrAdapter -Name 'Apps' -Hooks @{
     AfterItemRead = {
         param($Item, $Type, $Context)
@@ -51,34 +62,57 @@ Register-IbrAdapter -Name 'Apps' -Hooks @{
         }
     }
     Deferred      = {
+        # Returns the request to send (Suffix, Body), or nothing when the target already has the relationships of the backup.
         param($Envelope, $Type, $Context)
-        $relationships = @(Get-IbrPathValue -InputObject $Envelope.object -Path 'relationships[]' | ForEach-Object Value)
-        if ($relationships.Count -eq 0) { return }
-        $write = [Collections.Generic.List[object]]::new()
-        foreach ($relationship in $relationships) {
-            $targetId = & $Context.MapId 'App' (Get-IbrPropertyText -InputObject $relationship -Path 'targetId')
-            if (-not $targetId) {
-                $Context.Limitations.Add(('Relationship to app {0} not restored: the app is not in the target.' -f (Get-IbrPropertyText -InputObject $relationship -Path 'targetDisplayName')))
+        $wanted = [ordered]@{}
+        foreach ($relationship in @(Get-IbrPathValue -InputObject $Envelope.object -Path 'relationships[]' | ForEach-Object Value)) {
+            $name = Get-IbrPropertyText -InputObject $relationship -Path 'targetDisplayName'
+            if ((Get-IbrPropertyText -InputObject $relationship -Path 'targetType') -eq 'parent') {
+                # The same link seen from the other app: sent from here, it could be written the wrong way round.
+                $Context.Limitations.Add(('Relationship with app {0} not restored from this app: it belongs to the other app. Check it in Intune.' -f $name))
                 continue
             }
-            $entry = [ordered]@{ '@odata.type' = (Get-IbrPropertyText -InputObject $relationship -Path '@odata.type'); targetId = $targetId }
-            foreach ($name in @('dependencyType', 'supersedenceType')) {
-                $value = Get-IbrPropertyText -InputObject $relationship -Path $name
-                if ($value) { $entry[$name] = $value }
+            $sourceId = Get-IbrPropertyText -InputObject $relationship -Path 'targetId'
+            $targetId = & $Context.MapId 'App' $sourceId
+            if (-not $targetId -and (& $Context.IsPending 'App' $sourceId)) { $targetId = '<new id of {0}>' -f $sourceId }
+            if (-not $targetId) {
+                $Context.Limitations.Add(('Relationship to app {0} not restored: the app is not in the target.' -f $name))
+                continue
             }
-            $write.Add([pscustomobject]$entry)
+            $entry = ConvertTo-IbrAppRelationship -Relationship $relationship -TargetId $targetId
+            $wanted[('{0}|{1}' -f $entry.'@odata.type', $targetId)] = $entry
         }
-        if ($write.Count -eq 0) { return }
-        $uri = Get-IbrItemUri -EndpointPath $Context.EndpointPath -Id $Context.TargetId
-        [void](Invoke-IbrGraphRequest -Method POST -Uri ($uri + '/updateRelationships') -Api ([string]$Type.api) -Body ([pscustomobject]@{ relationships = $write.ToArray() }) -Step ('Relationships {0} {1}' -f $Type.key, $Context.TargetId))
+        if ($wanted.Count -eq 0) { return }
+        $current = [ordered]@{}
+        if ($Context.Operation -ne 'Create') {
+            $uri = Get-IbrItemUri -EndpointPath $Context.EndpointPath -Id $Context.TargetId -Suffix 'relationships'
+            foreach ($relationship in @(Get-IbrGraphCollection -Uri $uri -Api ([string]$Type.api) -Step ('Relationships {0} {1}' -f $Type.key, $Context.TargetId))) {
+                if ($null -eq $relationship -or (Get-IbrPropertyText -InputObject $relationship -Path 'targetType') -eq 'parent') { continue }
+                $entry = ConvertTo-IbrAppRelationship -Relationship $relationship -TargetId (Get-IbrPropertyText -InputObject $relationship -Path 'targetId')
+                $current[('{0}|{1}' -f $entry.'@odata.type', $entry.targetId)] = $entry
+            }
+        }
+        $write = [Collections.Generic.List[object]]::new()
+        $changed = $false
+        foreach ($key in $wanted.Keys) {
+            $write.Add($wanted[$key])
+            if (-not $current.Contains($key) -or (ConvertTo-IbrJson -InputObject $current[$key] -Compress) -ne (ConvertTo-IbrJson -InputObject $wanted[$key] -Compress)) { $changed = $true }
+        }
+        foreach ($key in $current.Keys) {
+            if ($wanted.Contains($key)) { continue }
+            # Kept in the request: the documentation does not say whether it replaces the whole set.
+            $write.Add($current[$key])
+            $Context.Limitations.Add(('Relationship to app {0} is not in the backup: kept in the target.' -f $current[$key].targetId))
+        }
+        if ($changed) { [pscustomobject]@{ Suffix = 'updateRelationships'; Body = [pscustomobject]@{ relationships = $write.ToArray() } } }
     }
 }
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAsATpHu2aF4uVT
-# JrSTyOc8qWGJf4lFah0GJag4ySaKJKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBMxOXJM6eqMm4z
+# m5/B3jC+OJYRw8U3vxlKlQVrv7ymLKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -211,31 +245,31 @@ Register-IbrAdapter -Name 'Apps' -Hooks @{
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEICsNbcXPI8qG3L5436vkCh5hfHDwR6Y/xKKKfW1x2Xb/MA0GCSqG
-# SIb3DQEBAQUABIIBgLA6HsESLhZ1eDt9kUW5o2qW6vQlEQiEageH92M7frbhwWWs
-# wPs58Lg5JDNVgaXurasbOtmHQou55E6EfZxAr88K0lT1k5IReAr+vEIsFFqtUd9r
-# 7uLRp8Iw/nIa4tkwQl8zS9+7w7K96qn5OFIp5RkQIrROQCs8PZnYUibAT9Y/syB4
-# 7M69vmPkryrfQT0JJNMHY7D20sJTs74iCcXSOWupORrmJfC+RNlDU97pz3N9uTvt
-# Ux5cKVsNcb9JUo8+1nWFNgkYwHYE9F8gr0zVl4GAn9FH6U/3pdGPdDbSPrd5CLw/
-# f4L1x5Swld6V79cRjgZ04KIQSFzAaE09yvlrGa+dyjN9UmnJcYmBBTOYUOK7nVzK
-# UznJXC9XenD3FfE/KOzw36K5wGryiW53ImVElA2jeBPLEj0CGXtTJ1axEBZL8Xdw
-# JLAmVCMnhLLKnjVD9Apt07TXN6GDZ7v+JCZc0KKK/j/DcuVZ/xImOu1c4PWCBKrh
-# 9LwNnqTkNiYVXEuDOKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEILnsgNnx57HYKvYFo8xun7/u5dpyAigbavpQyjltxQzJMA0GCSqG
+# SIb3DQEBAQUABIIBgE33LcRN/YPFTEqRYSC/ud5tZiftbkPZHu/N2kyC00Mq9K3c
+# 0jW6bM3Z7WBb1fGXrc+ebo/d+eX8fuLG7dwOEMAPc7P8Gj/By48ZjL4JYjCkFOe1
+# LXT7oXYUiDKldvW+Cq7CfUzyNrsF7fk/+LudVNBcIeYVftqbqWofScBYg/eu97Go
+# +/Z8tGQwdZ3aUCuqu0W4HfSaMZCzGeZKJjL/rK5PohazGfT/YSWB31Cg6ywzYk5b
+# IWm0k2TL5WTq1NLgcTBZjayk0C/JtPhVw2ivoBwOE/d1HSxFpBtMOPBH5ITKUyd6
+# PXRb7O2asufMmPjKaIQ6fgX3lBgQcXnO+08N/Iz3pBVIyw75ngXsCgYms/TwEHfc
+# Mk6Hr0vgpGagK1+LvvukJk6/drgryYZusR+fcxrAhSqgbUxshR5EgEaxJI30Ijer
+# pqKYWZTwmfHLNEBhHO8gSSB88Rc6HQrgT0Blix8Rc4JXTTwHO0HBbx5X70PAunCc
+# o36zOz/kxk47Vhm6CaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDNaMC8GCSqGSIb3DQEJBDEiBCA9xcfbiKb9al7FPRAceMvQn96Q7ZbcPQLEXCIL
-# LkEN5zANBgkqhkiG9w0BAQEFAASCAgCa575T37eNdJzJyV3rp17QeHjim178AIxJ
-# D13K08Knj2zVTfJM8rL21B/MCVIOSnjcihEGW2xmVCgH1mc3HoIROUon/xsf9ERn
-# Sf1U+saycBGShj70fiTYXl68NFml6RgGt3sfeBqv2I4sHL9sBmev1xn8yABy5NOU
-# wZwPAwxYzCdsERZG0Unhz7vIa2vLA3C8I7KHzIEjur1G0MUVgGJxcWMbWHMO4SEG
-# ejimLhga+Q4Zm+0DRkPp1bRPBzF6wu85c+F4S0RN4o3WxzP6H+WzMHXL9BJVgrUN
-# aM7Gxeji+LppvB3XwDvr1zQuX1sY5Ky2/5NhYGXKuePv+dbT2BalFuR8D3/HH7xL
-# eakJclVVkOjPbtuq+0rTh0sVx3tokSe0FcjP2k1oAZWxsyXHFGDDqtp28AgSmDKQ
-# 41NxXDK1W6ncAhSWmHqyI758jtaTxG3cRzyxIP/LstBLsYg0q6FdH2anrlH7EEFK
-# e7iS3nbZYOVMP6YAY0XDZ30E9/NNiV0l6fKVDHSQ+duAls27WHCH11il+4g9iEy4
-# yqBQnx8fnx2I3bgX2KVQZ5QPczGF2C31vfwAKXjWGW18jzeNF/ZlgpyultUzH6CD
-# HTWPRPPHVkJb7FzTKjY3JFzCHmeMHEH/e3HO9e+HnNRj1zqHaT8kV9e1IOIqspOA
-# KhTXfAk+sw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxNDEw
+# MDZaMC8GCSqGSIb3DQEJBDEiBCDPT2Yh4Q7TzICwSBAqY2tlhnS3SatBVg8Qu44g
+# II5tfjANBgkqhkiG9w0BAQEFAASCAgCa8dl6t1d3wjeVM/uRqEsi1HWTgpo0fl4P
+# Ald0kXY/WTV4MLKrOG1dNb1K5q6YUrMVuQY46+u+503u868ajvxUCaJU3ODY3Iw+
+# zJ2mIgd8n3loIgej1KoUMu1qa3YgJdut9Ej3RglikcoBIZjMWc9L6rSpYnRlo8na
+# hAVaP1ZuZsm0N16SQ1ncQ19mijlc3pVbGQlxtI5s6TzrIUOu5PIC+KHkBTr/xbdJ
+# zqfyC/COZAnICxr0kafMwMy39Rop+PlgTx9VEKboe20vkRBgIrjmnT+TPqcbnCLA
+# 99F03MSHXXxQ/ZKwH/KdcCxcnffoxMDl0d06ZOU9uNUEWvIZtCSdCdz5sdGQuDQi
+# 1NOZZMMYSalHFrlLg98BuU6jko1frJQUMRt3BocyKb9Hk1oPNfkvoc/NRZ+V/ZYR
+# oaQmFS1DUGLtZHhbJKH+rBfWTCEDh+OMs4DnXYOPwO5wd6IF3MyaMDhdlKi6lCsD
+# 9A8TIHgdbxVr2hscBRCSFg7BDuocEeR5CreBLGntwzbEl9jJXaUW142zmNlF8YIe
+# ezZGsND/HgGJVRP243wVgpm9CMSfVpLIx5vLAQ8jQD6bXYre9fEcIBlJB0UyTpQq
+# gkGFyYL9r+2Iq+Rx5YG8FNlEWqFBJYn93RQT6Vn7LLGPme+VSDD9o9iDleXf2XcW
+# 8oknS7mkIQ==
 # SIG # End signature block
