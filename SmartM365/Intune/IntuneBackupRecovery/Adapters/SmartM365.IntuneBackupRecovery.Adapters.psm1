@@ -314,6 +314,48 @@ function Get-IbrObjectPropertyOrDefault {
 
 #region Backup item checks and normalization
 
+function Test-IbrBackupEnvelope {
+    <#
+    .SYNOPSIS
+        Checks that the content of an object file has the shape every later step relies on; returns
+        the list of problems (empty when usable). The hash of a file says that it did not change,
+        not that it can be used. When this list is not empty the content must not be used at all:
+        without its references, flags or assignments file name, an object could be restored with ids
+        of the source tenant or without its assignments, and nothing would say it.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory = $true)][AllowNull()]$Envelope)
+
+    if ($Envelope -isnot [Management.Automation.PSCustomObject]) { return [string[]]@('The file does not hold an object of a backup.') }
+    $problems = [Collections.Generic.List[string]]::new()
+    # Read without a function: PowerShell would turn a returned list of one element into that element.
+    $metaProperty = $Envelope.PSObject.Properties['ibr']
+    $meta = if ($null -ne $metaProperty -and $metaProperty.Value -is [Management.Automation.PSCustomObject]) { $metaProperty.Value } else { $null }
+    if ($meta -isnot [Management.Automation.PSCustomObject]) { $problems.Add('Missing or invalid ibr metadata.') }
+    else {
+        $sourceId = $meta.PSObject.Properties['sourceId']
+        if ($null -eq $sourceId -or $sourceId.Value -isnot [string] -or [string]::IsNullOrWhiteSpace($sourceId.Value)) { $problems.Add('Missing or invalid identity: ibr.sourceId.') }
+        foreach ($name in @('references', 'flags', 'secretsNotExported')) {
+            $property = $meta.PSObject.Properties[$name]
+            if ($null -eq $property -or $property.Value -isnot [Collections.IList]) { $problems.Add("Missing or invalid list: ibr.$name.") }
+        }
+        $references = $meta.PSObject.Properties['references']
+        if ($null -ne $references -and $references.Value -is [Collections.IList]) {
+            foreach ($reference in $references.Value) {
+                $valid = $reference -is [Management.Automation.PSCustomObject]
+                foreach ($name in @('kind', 'path', 'id')) { if ($valid -and -not (Get-IbrPropertyText -InputObject $reference -Path $name)) { $valid = $false } }
+                if (-not $valid) { $problems.Add('Invalid entry in ibr.references.'); break }
+            }
+        }
+        $assignmentsFile = $meta.PSObject.Properties['assignmentsFile']
+        if ($null -eq $assignmentsFile -or $assignmentsFile.Value -isnot [string]) { $problems.Add('Missing or invalid name: ibr.assignmentsFile.') }
+    }
+    $object = $Envelope.PSObject.Properties['object']
+    if ($null -eq $object -or $object.Value -isnot [Management.Automation.PSCustomObject]) { $problems.Add('Missing or invalid object.') }
+    return [string[]]$problems.ToArray()
+}
+
 function Test-IbrBackupItem {
     <#
     .SYNOPSIS
@@ -328,9 +370,28 @@ function Test-IbrBackupItem {
     $object = Get-IbrObjectPropertyOrDefault $Envelope 'object' $null
     if ($null -eq $meta) { $problems.Add('Missing ibr metadata.') }
     if ($null -eq $object) { $problems.Add('Missing object.'); return [string[]]$problems.ToArray() }
-    if ($null -ne $meta -and [string]$meta.typeKey -ne [string]$Type.key) { $problems.Add(("Type key {0} does not match {1}." -f $meta.typeKey, $Type.key)) }
+    if ($null -ne $meta) {
+        $typeKey = Get-IbrPropertyText -InputObject $meta -Path 'typeKey'
+        if (-not $typeKey) { $problems.Add('Missing type key: ibr.typeKey.') }
+        elseif ($typeKey -ne [string]$Type.key) { $problems.Add(("Type key {0} does not match {1}." -f $typeKey, $Type.key)) }
+    }
     try { Assert-IbrTypeEndpoint -Type $Type -Endpoint (Get-IbrPropertyText -InputObject $Envelope -Path 'ibr.endpoint') } catch { $problems.Add($_.Exception.Message) }
     if (-not (Get-IbrPropertyText -InputObject $object -Path 'id')) { $problems.Add('Object has no id.') }
+    # Collections the backup reads apart (settings, definition values, translations, relationships): always written, as a
+    # list. Only an optional one can be absent: the backup could not read it and holds a warning.
+    foreach ($child in @($Type.children)) {
+        $name = [string]$child.name
+        $property = $object.PSObject.Properties[$name]
+        if ($null -eq $property -and [bool](Get-IbrObjectPropertyOrDefault $child 'optional' $false)) { continue }
+        $valid = $null -ne $property -and $property.Value -is [Collections.IList]
+        if ($valid) {
+            foreach ($entry in $property.Value) {
+                if ($entry -isnot [Management.Automation.PSCustomObject]) { $valid = $false; break }
+                if ([string]$Type.adapter -eq 'SettingsCatalog' -and $name -eq 'settings' -and -not (Get-IbrPropertyText -InputObject $entry -Path 'settingInstance.settingDefinitionId')) { $valid = $false; break }
+            }
+        }
+        if (-not $valid) { $problems.Add("The list '$name' of the object is missing or invalid.") }
+    }
     $missingKeys = @(@($Type.matchKey) | Where-Object { @(Get-IbrPathValue -InputObject $object -Path ([string]$_)).Count -eq 0 })
     # matchKeyMode AnyOf: platform-specific keys (bundleId or packageId), one present is enough.
     $anyOf = [string](Get-IbrObjectPropertyOrDefault $Type 'matchKeyMode' 'AllOf') -eq 'AnyOf'
@@ -890,7 +951,7 @@ foreach ($adapterFile in @(
 
 Export-ModuleMember -Function @(
     'Register-IbrAdapter', 'Get-IbrAdapterName', 'Get-IbrAdapter', 'Export-IbrItem',
-    'Test-IbrBackupItem', 'ConvertTo-IbrComparable',
+    'Test-IbrBackupEnvelope', 'Test-IbrBackupItem', 'ConvertTo-IbrComparable',
     'Get-IbrItemUri', 'Get-IbrRestoreSpec', 'Get-IbrRestoreIgnorePath', 'ConvertTo-IbrWriteBody', 'Get-IbrOmitWhenNullPath', 'Get-IbrCreateOnlyRule', 'Resolve-IbrCreateOnlyDifference', 'Invoke-IbrAdapterHook', 'Test-IbrAdapterHook',
     'New-IbrTargetObject', 'Update-IbrTargetObject', 'ConvertTo-IbrAssignmentWriteBody', 'Get-IbrRefusedAssignmentTarget', 'Set-IbrTargetAssignment',
     'Get-IbrTargetObjectState', 'Remove-IbrTargetAssignment', 'Remove-IbrTargetObject', 'Get-IbrObjectPropertyOrDefault', 'Test-IbrChildWriteNeeded'

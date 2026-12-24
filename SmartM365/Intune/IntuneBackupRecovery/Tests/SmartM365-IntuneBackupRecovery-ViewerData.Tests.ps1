@@ -235,7 +235,7 @@ Describe 'Viewer opening: difficult backups' {
         $rows = @($files | ForEach-Object { $file = $_; $backup.Rows | Where-Object { $backup.Details[$_.Index].File -eq $file } })
         $rows[0].Problems | Should -Match 'hash mismatch'
         $rows[1].Readable, $rows[2].Readable | Should -Be @($false, $false)
-        $rows[2].Problems | Should -Match 'cannot be shown'
+        $rows[2].Problems | Should -Match 'Missing or invalid object'
         @($backup.Rows | Where-Object { -not $_.Problems }).Count | Should -Be 26
     }
 

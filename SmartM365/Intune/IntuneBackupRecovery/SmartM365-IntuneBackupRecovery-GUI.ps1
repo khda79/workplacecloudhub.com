@@ -730,7 +730,7 @@ function Invoke-IbrGuiLoadBackup {
                     Id          = [string]$item.SourceId
                     Assignments = @($item.Assignments).Count
                     References  = @($info.references).Count
-                    Warnings    = @(@($info.warnings) + @($info.secretsNotExported) + @(Get-IbrObjectPropertyOrDefault $info 'limitations' @()) | Where-Object { $_ }).Count
+                    Warnings    = @(@(Get-IbrObjectPropertyOrDefault $info 'warnings' @()) + @($info.secretsNotExported) + @(Get-IbrObjectPropertyOrDefault $info 'limitations' @()) | Where-Object { $_ }).Count
                     Limited     = @(Get-IbrObjectPropertyOrDefault $info 'limitations' @() | Where-Object { $_ }).Count -gt 0
                     Problems    = (@($item.Problems) -join ' | ')
                     Key         = [string]$item.Key
@@ -869,9 +869,9 @@ function Invoke-IbrGuiCompare {
             $script:State.LastCompareSummary = $Result.Summary
             $script:Ui.OpenCompareButton.IsEnabled = $true
             $summary = $Result.Summary
-            $text = "Same: {0}`nChanged: {1}`nOnly in {2}: {3}`nOnly in {4}: {5}{6}`n`nReport: {7}" -f $summary.Same, $summary.Changed, $Result.Labels[0], $summary.OnlyInReference, $Result.Labels[1], $summary.OnlyInDifference, $(if ($Result.Notes.Count) { "`n`n" + ($Result.Notes -join "`n") } else { '' }), $Result.Html
+            $text = "Same: {0}`nChanged: {1}`nOnly in {2}: {3}`nOnly in {4}: {5}`nNot compared: {6}{7}`n`nReport: {8}" -f $summary.Same, $summary.Changed, $Result.Labels[0], $summary.OnlyInReference, $Result.Labels[1], $summary.OnlyInDifference, $summary.NotCompared, $(if ($Result.Notes.Count) { "`n`n" + ($Result.Notes -join "`n") } else { '' }), $Result.Html
             Write-IbrLog ('Comparison: ' + ($text -replace "`n", '; '))
-            [void](Show-IbrGuiMessage -Text $text -Icon Information)
+            [void](Show-IbrGuiMessage -Text $text -Icon $(if ([int]$summary.NotCompared -gt 0) { 'Warning' } else { 'Information' }))
             if ($Context.Then) { & $Context.Then }
         })
 }
@@ -2136,7 +2136,7 @@ function Initialize-IbrGuiSmokeTest {
         $steps.Add(@{ Name = 'Explore the backup'; Check = { @($script:State.SourceRows).Count -gt 20 }; Run = { $script:Ui.ExplorerSearchBox.Text = 'Contoso'; Update-IbrGuiExplorerFilter; $script:Ui.ExplorerGrid.SelectedIndex = 0; Show-IbrGuiExplorerDetail; if (-not $script:Ui.ObjectDetailBox.Text -or $script:Ui.ObjectDetailBox.Text -like '*not readable*') { throw 'Object detail is empty.' }; if ($script:Ui.ObjectDetailBox.Text -like '*FakeOmaSecret*') { throw 'A secret value is shown.' }; if ($script:Ui.SourceSummaryText.Text -notlike '*known limitation*') { throw 'The known limitation of the imported ADMX is not shown.' } }; Capture = '02-backup-explorer' })
         $steps.Add(@{ Name = 'Verify the encrypted backup'; Run = { $script:Ui.BackupsGrid.SelectedItem = @($script:Ui.BackupsGrid.ItemsSource | Where-Object { $_.Path -eq $script:State.LastBackupPath })[0]; Invoke-IbrGuiVerifyBackup } })
         $steps.Add(@{ Name = 'Compare the backup with the tenant'; Run = { $script:Ui.BackupsGrid.SelectedItem = @($script:Ui.BackupsGrid.ItemsSource | Where-Object { $_.Path -eq $script:State.LastBackupPath })[0]; Invoke-IbrGuiCompare }; Capture = '03-compare-with-tenant' })
-        $steps.Add(@{ Name = 'Disconnect'; Check = { $null -ne $script:State.LastCompareSummary -and ([int]$script:State.LastCompareSummary.Changed + [int]$script:State.LastCompareSummary.OnlyInReference + [int]$script:State.LastCompareSummary.OnlyInDifference) -eq 0 }; Run = { Invoke-IbrGuiDisconnect } })
+        $steps.Add(@{ Name = 'Disconnect'; Check = { $null -ne $script:State.LastCompareSummary -and ([int]$script:State.LastCompareSummary.Changed + [int]$script:State.LastCompareSummary.OnlyInReference + [int]$script:State.LastCompareSummary.OnlyInDifference + [int]$script:State.LastCompareSummary.NotCompared) -eq 0 }; Run = { Invoke-IbrGuiDisconnect } })
         $steps.Add(@{ Name = 'Connect to Demo-Fabrikam'; Check = { $null -eq $script:State.Connection }; Run = { $script:Ui.TenantCombo.SelectedItem = 'Demo-Fabrikam'; $script:Ui.RequestWriteCheck.IsChecked = $true; Invoke-IbrGuiConnect -Write } })
         $steps.Add(@{ Name = 'Build the plan'; Check = { $script:State.Connection.TenantId -eq '9b1e7c42-0d3a-4f6b-8e2c-5a7d9f1b3c80' }; Run = { $script:Ui.MainTabs.SelectedIndex = 2; $script:Ui.ValidationModeCheck.IsChecked = $true; Invoke-IbrGuiBuildPlan }; Capture = '04-restore-plan' })
         $steps.Add(@{ Name = 'Run the restore'; Check = { $null -ne $script:State.Plan -and [int]$script:State.Plan.summary.Create -gt 0 }; Run = { $script:Ui.ConfirmTenantBox.Text = $script:State.Connection.TenantId; Invoke-IbrGuiRestore }; Capture = '05-restore-result' })

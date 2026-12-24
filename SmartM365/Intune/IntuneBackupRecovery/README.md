@@ -148,7 +148,7 @@ pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Rollback -Ten
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success (Complete or CompletedWithWarnings; no difference for Compare) |
-| 2 | Backup Incomplete, verification failed, differences found by Compare, restore or rollback with errors |
+| 2 | Backup Incomplete, verification failed, differences or objects not compared found by Compare, restore or rollback with errors |
 | 3 | Sign-in or certificate failure (missing, expired, no private key, wrong tenant) |
 | 4 | Encrypted archive failure (wrong password or certificate, damaged archive) |
 | 1 | Any other error (configuration, safety check refused) |

@@ -34,11 +34,24 @@ function Get-IbrCompareIgnorePath {
     return $ignore
 }
 
+function Get-IbrCompareMatchValue {
+    param([psobject]$Item, [psobject]$Type)
+    if ($null -eq $Item.Envelope) { return '' }
+    return (Get-IbrMatchValue -InputObject $Item.Envelope.object -MatchKey @($Type.matchKey))
+}
+
+function Get-IbrCompareProblem {
+    param([psobject]$Item, [string]$Label)
+    foreach ($problem in @($Item.Problems)) { 'not compared, {0}: {1}' -f $Label, $problem }
+}
+
 function Compare-IbrBackupSource {
     <#
     .SYNOPSIS
         Compares two loaded backups (Open-IbrBackupSource or Import-IbrRestoreSource).
-        Returns sameTenant, summary (Same, Changed, OnlyInReference, OnlyInDifference) and items.
+        Returns sameTenant, summary (Same, Changed, OnlyInReference, OnlyInDifference, NotCompared)
+        and items. An object with a problem (damaged or unreadable file) is NotCompared, with its
+        problem: it is never said Same, nor left out.
     #>
     [CmdletBinding()]
     param(
@@ -53,10 +66,12 @@ function Compare-IbrBackupSource {
     $typeKeys = @(@($Reference.Items.TypeKey) + @($Difference.Items.TypeKey) | Where-Object { $_ } | Sort-Object -Unique)
     if ($IncludeType.Count -gt 0) { $typeKeys = @($typeKeys | Where-Object { $_ -in $IncludeType }) }
     $items = [Collections.Generic.List[object]]::new()
+    $alone = 0
     foreach ($typeKey in $typeKeys) {
         $type = @($Catalog.types | Where-Object { $_.key -eq $typeKey }) | Select-Object -First 1
-        $left = [Collections.Generic.List[object]]::new(); foreach ($item in @($Reference.Items | Where-Object { $_.TypeKey -eq $typeKey -and $null -ne $_.Envelope })) { $left.Add($item) }
-        $right = [Collections.Generic.List[object]]::new(); foreach ($item in @($Difference.Items | Where-Object { $_.TypeKey -eq $typeKey -and $null -ne $_.Envelope })) { $right.Add($item) }
+        # Objects without a problem first: a damaged file never takes the place of a good object of the same id.
+        $left = [Collections.Generic.List[object]]::new(); foreach ($item in @($Reference.Items | Where-Object { $_.TypeKey -eq $typeKey } | Sort-Object -Stable { $_.Problems.Count -gt 0 })) { $left.Add($item) }
+        $right = [Collections.Generic.List[object]]::new(); foreach ($item in @($Difference.Items | Where-Object { $_.TypeKey -eq $typeKey } | Sort-Object -Stable { $_.Problems.Count -gt 0 })) { $right.Add($item) }
         $pairs = [Collections.Generic.List[object]]::new()
         if ($sameTenant) {
             foreach ($item in @($left)) {
@@ -66,14 +81,19 @@ function Compare-IbrBackupSource {
         }
         if ($null -ne $type) {
             foreach ($item in @($left)) {
-                $value = Get-IbrMatchValue -InputObject $item.Envelope.object -MatchKey @($type.matchKey)
+                $value = Get-IbrCompareMatchValue -Item $item -Type $type
                 if (-not $value) { continue }
-                $candidates = @($right | Where-Object { (Get-IbrMatchValue -InputObject $_.Envelope.object -MatchKey @($type.matchKey)) -eq $value })
-                $others = @($left | Where-Object { $_ -ne $item -and (Get-IbrMatchValue -InputObject $_.Envelope.object -MatchKey @($type.matchKey)) -eq $value })
+                $candidates = @($right | Where-Object { (Get-IbrCompareMatchValue -Item $_ -Type $type) -eq $value })
+                $others = @($left | Where-Object { $_ -ne $item -and (Get-IbrCompareMatchValue -Item $_ -Type $type) -eq $value })
                 if ($candidates.Count -eq 1 -and $others.Count -eq 0) { $pairs.Add(@($item, $candidates[0], 'matchKey')); [void]$left.Remove($item); [void]$right.Remove($candidates[0]) }
             }
         }
         foreach ($pair in $pairs) {
+            $problems = @(Get-IbrCompareProblem -Item $pair[0] -Label $ReferenceLabel) + @(Get-IbrCompareProblem -Item $pair[1] -Label $DifferenceLabel)
+            if ($problems.Count -gt 0) {
+                $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$pair[0].DisplayName; status = 'NotCompared'; pairedBy = [string]$pair[2]; referenceId = [string]$pair[0].SourceId; differenceId = [string]$pair[1].SourceId; differences = $problems })
+                continue
+            }
             $differences = @()
             $assignments = $null
             if ($null -ne $type) {
@@ -91,13 +111,22 @@ function Compare-IbrBackupSource {
                     pairedBy = [string]$pair[2]; referenceId = [string]$pair[0].SourceId; differenceId = [string]$pair[1].SourceId; differences = @($differences)
                 })
         }
+        foreach ($item in @($left | Where-Object { $_.Problems.Count -gt 0 })) {
+            $alone++; [void]$left.Remove($item)
+            $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'NotCompared'; pairedBy = ''; referenceId = [string]$item.SourceId; differenceId = ''; differences = @(Get-IbrCompareProblem -Item $item -Label $ReferenceLabel) })
+        }
+        foreach ($item in @($right | Where-Object { $_.Problems.Count -gt 0 })) {
+            $alone++; [void]$right.Remove($item)
+            $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'NotCompared'; pairedBy = ''; referenceId = ''; differenceId = [string]$item.SourceId; differences = @(Get-IbrCompareProblem -Item $item -Label $DifferenceLabel) })
+        }
         foreach ($item in $left) { $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'OnlyInReference'; pairedBy = ''; referenceId = [string]$item.SourceId; differenceId = ''; differences = @() }) }
         foreach ($item in $right) { $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'OnlyInDifference'; pairedBy = ''; referenceId = ''; differenceId = [string]$item.SourceId; differences = @() }) }
     }
     $summary = [ordered]@{}
-    foreach ($status in @('Same', 'Changed', 'OnlyInReference', 'OnlyInDifference')) { $summary[$status] = @($items | Where-Object { $_.status -eq $status }).Count }
+    foreach ($status in @('Same', 'Changed', 'OnlyInReference', 'OnlyInDifference', 'NotCompared')) { $summary[$status] = @($items | Where-Object { $_.status -eq $status }).Count }
     $notes = @()
     if (-not $sameTenant) { $notes += 'The two sides come from different tenants: objects are paired by name and assignments are not compared.' }
+    if ($alone -gt 0) { $notes += ('{0} object(s) with a problem could not be compared, nor matched with the other side: the other side can show the same object as present on one side only.' -f $alone) }
     return [pscustomobject][ordered]@{
         compareSchemaVersion = 1
         createdUtc           = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
@@ -130,11 +159,11 @@ function Save-IbrCompareReport {
     $html = @"
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Smart Intune Backup &amp; Recovery - comparison</title>
-<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1b1b1b}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d0d0;padding:4px 8px;text-align:left;vertical-align:top;font-size:13px}th{background:#f0f0f0}.Changed td:nth-child(3){color:#9a5b00}.OnlyInReference td:nth-child(3){color:#a4262c}.OnlyInDifference td:nth-child(3){color:#0f6cbd}</style></head>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1b1b1b}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d0d0;padding:4px 8px;text-align:left;vertical-align:top;font-size:13px}th{background:#f0f0f0}.Changed td:nth-child(3){color:#9a5b00}.OnlyInReference td:nth-child(3){color:#a4262c}.OnlyInDifference td:nth-child(3){color:#0f6cbd}.NotCompared td:nth-child(3){color:#a4262c}</style></head>
 <body><h1>Comparison</h1>
 <p>$(& $encode $Comparison.reference.label): $(& $encode $Comparison.reference.path) (tenant $(& $encode $Comparison.reference.tenantId), $(& $encode $Comparison.reference.createdUtc))<br>
 $(& $encode $Comparison.difference.label): $(& $encode $Comparison.difference.path) (tenant $(& $encode $Comparison.difference.tenantId), $(& $encode $Comparison.difference.createdUtc))</p>
-<p>Same: $($summary.Same) &middot; Changed: $($summary.Changed) &middot; Only in $(& $encode $Comparison.reference.label): $($summary.OnlyInReference) &middot; Only in $(& $encode $Comparison.difference.label): $($summary.OnlyInDifference)</p>
+<p>Same: $($summary.Same) &middot; Changed: $($summary.Changed) &middot; Only in $(& $encode $Comparison.reference.label): $($summary.OnlyInReference) &middot; Only in $(& $encode $Comparison.difference.label): $($summary.OnlyInDifference) &middot; Not compared: $($summary.NotCompared)</p>
 $(($Comparison.notes | ForEach-Object { '<p><em>' + (& $encode $_) + '</em></p>' }) -join "`n")
 <table><tr><th>Type</th><th>Object</th><th>Status</th><th>Differences (paths only)</th></tr>
 $($rows -join "`n")

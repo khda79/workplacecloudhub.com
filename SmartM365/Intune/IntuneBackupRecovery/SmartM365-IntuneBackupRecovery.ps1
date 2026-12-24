@@ -286,8 +286,8 @@ try {
             $folder = Join-Path (Join-Path (Join-Path $runs (Get-IbrSafeFileName -Name ([string]$reference.Manifest.tenantId) -MaxLength 120)) 'compare') ([datetime]::UtcNow.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture))
             $report = Save-IbrCompareReport -Comparison $comparison -Folder $folder -Confirm:$false
             foreach ($item in @($comparison.items | Where-Object { $_.status -ne 'Same' })) { Write-IbrLog ("{0,-16} {1,-30} {2} {3}" -f $item.status, $item.typeKey, $item.displayName, ((@($item.differences) | Select-Object -First 5) -join '; ')) }
-            Write-IbrLog ("Compare: same={0}, changed={1}, only in backup={2}, only in {3}={4}; report={5}" -f $comparison.summary.Same, $comparison.summary.Changed, $comparison.summary.OnlyInReference, $comparison.difference.label, $comparison.summary.OnlyInDifference, $report.Html)
-            if (($comparison.summary.Changed + $comparison.summary.OnlyInReference + $comparison.summary.OnlyInDifference) -gt 0) { $exitCode = 2 }
+            Write-IbrLog ("Compare: same={0}, changed={1}, only in backup={2}, only in {3}={4}, not compared={5}; report={6}" -f $comparison.summary.Same, $comparison.summary.Changed, $comparison.summary.OnlyInReference, $comparison.difference.label, $comparison.summary.OnlyInDifference, $comparison.summary.NotCompared, $report.Html)
+            if (($comparison.summary.Changed + $comparison.summary.OnlyInReference + $comparison.summary.OnlyInDifference + $comparison.summary.NotCompared) -gt 0) { $exitCode = 2 }
         }
         { $_ -in @('Plan', 'Restore', 'Rollback') } {
             $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
