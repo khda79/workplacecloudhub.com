@@ -8,8 +8,9 @@
     Viewer.Menu.ps1. The engine opens and checks the backup; this file then keeps only what the
     viewer shows. Three rules:
     - no request: the Graph transport is replaced by one that refuses everything;
-    - no write in a backup: files are only read. An encrypted archive is extracted by the engine to
-      a temporary folder, which it overwrites and removes before the backup is shown;
+    - no write in a backup: files are only read. An encrypted archive is read in memory by the engine;
+      only a very large one is extracted to a temporary folder, overwritten and removed before the
+      backup is shown;
     - no secret value: recognized secrets are replaced before the backup is handed to the window.
       Scripts and custom values stay in memory, hidden until "Show content" is asked for.
 

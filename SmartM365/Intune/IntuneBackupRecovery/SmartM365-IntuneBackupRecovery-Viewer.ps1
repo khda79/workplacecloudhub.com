@@ -11,8 +11,8 @@
 
     The viewer has no sign-in and no restore. Every Graph request is refused, no file of a backup is
     changed, and secret values are removed before a backup is shown. An encrypted backup is
-    extracted by the engine to a temporary folder only while it is opened. The only file written is
-    the log of the viewer.
+    read in memory; only a very large one is extracted by the engine to a temporary folder while it
+    is opened. The only other file written is the log of the viewer.
 
     -Demo opens the viewer on fictional backups written to a temporary folder.
     -ValidateOnly builds the window without showing it and exits.

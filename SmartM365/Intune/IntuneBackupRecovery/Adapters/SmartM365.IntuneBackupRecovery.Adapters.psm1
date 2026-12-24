@@ -344,7 +344,7 @@ function Test-IbrBackupEnvelope {
         if ($null -ne $references -and $references.Value -is [Collections.IList]) {
             foreach ($reference in $references.Value) {
                 $valid = $reference -is [Management.Automation.PSCustomObject]
-                foreach ($name in @('kind', 'path', 'id')) { if ($valid -and -not (Get-IbrPropertyText -InputObject $reference -Path $name)) { $valid = $false } }
+                if ($valid) { foreach ($name in 'kind', 'path', 'id') { $property = $reference.PSObject.Properties[$name]; if ($null -eq $property -or [string]$property.Value -eq '') { $valid = $false; break } } }
                 if (-not $valid) { $problems.Add('Invalid entry in ibr.references.'); break }
             }
         }
@@ -381,18 +381,23 @@ function Test-IbrBackupItem {
     # list. Only an optional one can be absent: the backup could not read it and holds a warning.
     foreach ($child in @($Type.children)) {
         $name = [string]$child.name
+        $settings = $name -eq 'settings' -and [string]$Type.adapter -eq 'SettingsCatalog'
         $property = $object.PSObject.Properties[$name]
         if ($null -eq $property -and [bool](Get-IbrObjectPropertyOrDefault $child 'optional' $false)) { continue }
         $valid = $null -ne $property -and $property.Value -is [Collections.IList]
         if ($valid) {
             foreach ($entry in $property.Value) {
                 if ($entry -isnot [Management.Automation.PSCustomObject]) { $valid = $false; break }
-                if ([string]$Type.adapter -eq 'SettingsCatalog' -and $name -eq 'settings' -and -not (Get-IbrPropertyText -InputObject $entry -Path 'settingInstance.settingDefinitionId')) { $valid = $false; break }
+                if ($settings) {
+                    $instance = $entry.PSObject.Properties['settingInstance']
+                    $definition = if ($null -ne $instance -and $instance.Value -is [Management.Automation.PSCustomObject]) { $instance.Value.PSObject.Properties['settingDefinitionId'] } else { $null }
+                    if ($null -eq $definition -or [string]$definition.Value -eq '') { $valid = $false; break }
+                }
             }
         }
         if (-not $valid) { $problems.Add("The list '$name' of the object is missing or invalid.") }
     }
-    $missingKeys = @(@($Type.matchKey) | Where-Object { @(Get-IbrPathValue -InputObject $object -Path ([string]$_)).Count -eq 0 })
+    $missingKeys = @(foreach ($key in @($Type.matchKey)) { if ($null -eq $object.PSObject.Properties[[string]$key] -and @(Get-IbrPathValue -InputObject $object -Path ([string]$key)).Count -eq 0) { $key } })
     # matchKeyMode AnyOf: platform-specific keys (bundleId or packageId), one present is enough.
     $anyOf = [string](Get-IbrObjectPropertyOrDefault $Type 'matchKeyMode' 'AllOf') -eq 'AnyOf'
     if (-not $anyOf -or $missingKeys.Count -eq @($Type.matchKey).Count) {

@@ -611,6 +611,9 @@ function Test-IbrApplicationWriteAllowed {
 
 #region Object paths
 
+# Segments of the paths already split: the same few paths are read on every object of a backup.
+$script:IbrPathSegments = [Collections.Hashtable]::new([StringComparer]::Ordinal)
+
 function Split-IbrObjectPath {
     <#
     .SYNOPSIS
@@ -644,7 +647,8 @@ function Get-IbrPathValue {
         [Parameter(Mandatory = $true)][string]$Path
     )
 
-    $segments = @(Split-IbrObjectPath -Path $Path)
+    $segments = $script:IbrPathSegments[$Path]
+    if ($null -eq $segments) { $segments = @(Split-IbrObjectPath -Path $Path); if ($script:IbrPathSegments.Count -lt 5000) { $script:IbrPathSegments[$Path] = $segments } }
     $current = [Collections.Generic.List[object]]::new()
     $current.Add([pscustomobject]@{ Value = $InputObject; Path = '' })
 
@@ -768,9 +772,23 @@ function Get-IbrPropertyText {
     [OutputType([string])]
     param([AllowNull()]$InputObject, [Parameter(Mandatory = $true)][string]$Path)
 
-    $values = @(Get-IbrPathValue -InputObject $InputObject -Path $Path)
-    if ($values.Count -eq 0 -or $null -eq $values[0].Value) { return '' }
-    return [string]$values[0].Value
+    $segments = $script:IbrPathSegments[$Path]
+    if ($null -eq $segments) { $segments = @(Split-IbrObjectPath -Path $Path); if ($script:IbrPathSegments.Count -lt 5000) { $script:IbrPathSegments[$Path] = $segments } }
+    # Same result as Get-IbrPathValue, without its lists: this runs several times for every object of an opened backup.
+    $value = $InputObject
+    foreach ($segment in $segments) {
+        if ($segment.IsArray) {
+            $values = @(Get-IbrPathValue -InputObject $InputObject -Path $Path)
+            if ($values.Count -eq 0 -or $null -eq $values[0].Value) { return '' }
+            return [string]$values[0].Value
+        }
+        if ($null -eq $value -or $value -is [string] -or $value -is [ValueType]) { return '' }
+        $property = $value.PSObject.Properties[$segment.Name]
+        if ($null -eq $property) { return '' }
+        $value = $property.Value
+    }
+    if ($null -eq $value) { return '' }
+    return [string]$value
 }
 
 function Get-IbrObjectDisplayName {
@@ -826,6 +844,231 @@ function Get-IbrRelativePath {
     [OutputType([string])]
     param([Parameter(Mandatory = $true)][string]$Root, [Parameter(Mandatory = $true)][string]$Path)
     return [IO.Path]::GetRelativePath($Root, $Path).Replace('\', '/')
+}
+
+#endregion
+
+#region Backup content
+
+# The files of a backup, read from its folder or from an archive opened in memory. Files gives, for the
+# relative path of each file ('/' separators, any case), its full path (folder) or its zip entry (archive).
+
+function New-IbrBackupContent {
+    param([Parameter(Mandatory = $true)][string]$Root)
+    return [pscustomobject]@{ Root = $Root; InMemory = $false; Files = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase); Names = [Collections.Generic.List[string]]::new(); Archive = $null; Buffer = $null; Sizes = @{}; Json = @{}; JsonSize = 0L; Parsed = @{} }
+}
+
+# A file up to this size is read at once; the JSON files already read are kept up to the second limit.
+$script:IbrContentReadLimit = 16MB
+$script:IbrContentKeepLimit = 256MB
+# From this number of files, the files are read, hashed and parsed by several threads.
+$script:IbrContentParallelFrom = 400
+$script:IbrContentThreads = [Math]::Min(4, [Environment]::ProcessorCount)
+# Runs in a thread, without any module. Only a parsed object is returned: a file that is not a JSON
+# object goes back as it was read, and is parsed (or refused) like in a small backup.
+$script:IbrContentWorker = @'
+param($Files, $Wipe, $Results)
+foreach ($file in $Files) {
+    try {
+        # Not '$bytes = if ...': the bytes would go one by one through the pipeline, ten times slower.
+        if ($null -ne $file.Bytes) { $bytes = $file.Bytes } else { $bytes = [IO.File]::ReadAllBytes($file.Path) }
+        $result = [pscustomobject]@{ Name = $file.Name; Hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)); Parsed = $null; Bytes = $null }
+        if ($file.Json) {
+            try {
+                $text = [IO.StreamReader]::new([IO.MemoryStream]::new($bytes), [Text.Encoding]::UTF8).ReadToEnd()
+                $value = ConvertFrom-Json -InputObject $text -DateKind String -Depth 100 -NoEnumerate -ErrorAction Stop
+                if ($value -is [Management.Automation.PSCustomObject]) { $result.Parsed = $value }
+            }
+            catch { $result.Parsed = $null }
+            if ($null -eq $result.Parsed) { $result.Bytes = $bytes }
+        }
+        if ($Wipe -and $null -eq $result.Bytes) { [Array]::Clear($bytes) }
+        $Results[$file.Name] = $result
+    }
+    catch { continue }
+}
+'@
+
+function Get-IbrFolderContent {
+    <#
+    .SYNOPSIS
+        Lists once the files of a backup folder, hidden files included. Nothing is read.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $content = New-IbrBackupContent -Root $Path
+    $prefix = $Path.TrimEnd('\', '/') + '\'
+    foreach ($file in @(Get-ChildItem -LiteralPath $Path -File -Recurse -Force)) {
+        $full = $file.FullName
+        $relative = if ($full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $full.Substring($prefix.Length).Replace('\', '/') } else { Get-IbrRelativePath -Root $Path -Path $full }
+        $content.Names.Add($relative)
+        $content.Files[$relative] = $full
+        $content.Sizes[$relative] = $file.Length
+    }
+    return $content
+}
+
+function Get-IbrContentFile {
+    <#
+    .SYNOPSIS
+        Returns the file at a relative path (full path or zip entry), or nothing when it does not
+        exist or is outside the backup.
+    #>
+    param([Parameter(Mandatory = $true)][psobject]$Content, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$RelativePath)
+    $file = $null
+    if ($Content.Files.TryGetValue($RelativePath, [ref]$file)) { return $file }
+    # Another spelling of the path ('a\b', 'a/./b').
+    $full = Join-Path $Content.Root $RelativePath
+    if (-not (Test-IbrPathInside -Path $full -Parent $Content.Root)) { return $null }
+    if ($Content.Files.TryGetValue((Get-IbrRelativePath -Root $Content.Root -Path $full), [ref]$file)) { return $file }
+    if (-not $Content.InMemory -and (Test-Path -LiteralPath $full -PathType Leaf)) { return $full }
+    return $null
+}
+
+function Read-IbrContentParallel {
+    <#
+    .SYNOPSIS
+        Reads, hashes and parses the files of a backup with several threads. Fills Hash and the
+        parsed objects of the content. A file missing from Hash was not read: the caller reads it.
+    #>
+    param([Parameter(Mandatory = $true)][psobject]$Content, [Parameter(Mandatory = $true)][AllowEmptyString()][string[]]$RelativePath, [Parameter(Mandatory = $true)]$Hash)
+    $names = [Collections.Generic.List[string]]::new()
+    foreach ($name in $RelativePath) { if ($Content.Sizes.ContainsKey($name) -and $Content.Sizes[$name] -le $script:IbrContentReadLimit) { $names.Add($name) } }
+    $pool = [runspacefactory]::CreateRunspacePool(1, $script:IbrContentThreads)
+    $active = [Collections.Generic.Queue[object]]::new()
+    try {
+        $pool.Open()
+        $next = 0
+        while ($next -lt $names.Count -or $active.Count -gt 0) {
+            if ($next -lt $names.Count -and $active.Count -lt 2 * $script:IbrContentThreads) {
+                $files = [Collections.Generic.List[object]]::new()
+                for ($end = [Math]::Min($next + 200, $names.Count); $next -lt $end; $next++) {
+                    $name = $names[$next]
+                    $file = $Content.Files[$name]
+                    $bytes = $null
+                    # The entries of a zip are read by one thread only.
+                    if ($Content.InMemory) { $bytes = Read-IbrContentEntry -Entry $file; $file = '' }
+                    $files.Add([pscustomobject]@{ Name = $name; Path = $file; Bytes = $bytes; Json = $name.EndsWith('.json', [StringComparison]::OrdinalIgnoreCase) })
+                }
+                $results = @{}
+                $worker = [powershell]::Create()
+                $worker.RunspacePool = $pool
+                [void]$worker.AddScript($script:IbrContentWorker).AddArgument($files).AddArgument($Content.InMemory).AddArgument($results)
+                $active.Enqueue([pscustomobject]@{ Worker = $worker; Handle = $worker.BeginInvoke(); Results = $results })
+                continue
+            }
+            # Short waits: an opening that is stopped by the window stops here.
+            while (-not $active.Peek().Handle.AsyncWaitHandle.WaitOne(200)) { continue }
+            $done = $active.Dequeue()
+            try {
+                [void]$done.Worker.EndInvoke($done.Handle)
+                foreach ($result in $done.Results.Values) {
+                    $Hash[$result.Name] = $result.Hash
+                    if ($null -ne $result.Parsed) { $Content.Parsed[$result.Name] = $result.Parsed }
+                    elseif ($null -ne $result.Bytes) { $Content.Json[$result.Name] = $result.Bytes; $Content.JsonSize += $result.Bytes.Length }
+                }
+            }
+            finally { $done.Worker.Dispose() }
+        }
+    }
+    catch { Write-Verbose ('Backup files read by one thread: {0}' -f $_.Exception.Message) }
+    finally {
+        foreach ($left in $active) { $left.Worker.Stop(); $left.Worker.Dispose() }
+        $pool.Dispose()
+    }
+}
+
+function Read-IbrContentEntry {
+    param([Parameter(Mandatory = $true)]$Entry)
+    $bytes = [byte[]]::new($Entry.Length)
+    $stream = $Entry.Open()
+    try { $stream.ReadExactly($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+    return , $bytes
+}
+
+function Get-IbrContentSha256 {
+    <#
+    .SYNOPSIS
+        Returns the SHA256 of files of a backup, by relative path; an empty text for a file that
+        cannot be read. With -KeepJson the JSON files read here are kept: what is loaded afterwards
+        is what was checked, and no file is read twice.
+    #>
+    [OutputType([Collections.Generic.Dictionary[string, string]])]
+    param([Parameter(Mandatory = $true)][psobject]$Content, [Parameter(Mandatory = $true)][AllowEmptyCollection()][AllowEmptyString()][string[]]$RelativePath, [switch]$KeepJson)
+    $hashes = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+    if ($KeepJson -and $RelativePath.Count -ge $script:IbrContentParallelFrom -and $script:IbrContentThreads -gt 1) { Read-IbrContentParallel -Content $Content -RelativePath $RelativePath -Hash $hashes }
+    foreach ($name in $RelativePath) {
+        if ($hashes.ContainsKey($name)) { continue }
+        $file = Get-IbrContentFile -Content $Content -RelativePath $name
+        if ($null -eq $file) { continue }
+        $hash = ''
+        try {
+            $bytes = $null
+            if ($Content.Sizes.ContainsKey($name) -and $Content.Sizes[$name] -le $script:IbrContentReadLimit) {
+                if ($Content.InMemory) { $bytes = Read-IbrContentEntry -Entry $file } else { $bytes = [IO.File]::ReadAllBytes($file) }
+                $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+                if ($KeepJson -and $name.EndsWith('.json', [StringComparison]::OrdinalIgnoreCase) -and ($Content.JsonSize + $bytes.Length) -le $script:IbrContentKeepLimit) { $Content.Json[$name] = $bytes; $Content.JsonSize += $bytes.Length }
+                elseif ($Content.InMemory) { [Array]::Clear($bytes) }
+            }
+            else {
+                $stream = if ($file -is [string]) { [IO.File]::OpenRead($file) } else { $file.Open() }
+                try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) } finally { $stream.Dispose() }
+            }
+        }
+        catch { $hash = '' }
+        $hashes[$name] = $hash
+    }
+    return , $hashes
+}
+
+function Read-IbrContentJson {
+    <#
+    .SYNOPSIS
+        Parses a JSON file of a backup. A file kept by Get-IbrContentSha256 is used once, then
+        released (and overwritten when it comes from an encrypted archive).
+    #>
+    param([Parameter(Mandatory = $true)][psobject]$Content, [Parameter(Mandatory = $true)][string]$RelativePath)
+    if ($Content.Parsed.ContainsKey($RelativePath)) {
+        $value = $Content.Parsed[$RelativePath]
+        $Content.Parsed.Remove($RelativePath)
+        return $value
+    }
+    $File = Get-IbrContentFile -Content $Content -RelativePath $RelativePath
+    if ($null -eq $File) { throw "File not found in the backup: $RelativePath" }
+    if ($Content.Json.ContainsKey($RelativePath)) {
+        $bytes = $Content.Json[$RelativePath]
+        $Content.Json.Remove($RelativePath)
+        $Content.JsonSize -= $bytes.Length
+        try {
+            # Like a file read from the disk: UTF-8, with or without a byte order mark.
+            $reader = [IO.StreamReader]::new([IO.MemoryStream]::new($bytes), [Text.Encoding]::UTF8)
+            return (ConvertFrom-IbrJson -Json $reader.ReadToEnd())
+        }
+        catch { throw ("Invalid JSON file '{0}': {1}" -f $(if ($File -is [string]) { $File } else { $File.FullName }), $_.Exception.Message) }
+        finally { if ($Content.InMemory) { [Array]::Clear($bytes) } }
+    }
+    if ($File -is [string]) { return (Read-IbrJsonFile -Path $File) }
+    try {
+        $reader = [IO.StreamReader]::new($File.Open(), [Text.Encoding]::UTF8)
+        try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        return (ConvertFrom-IbrJson -Json $text)
+    }
+    catch { throw ("Invalid JSON file '{0}': {1}" -f $File.FullName, $_.Exception.Message) }
+}
+
+function Close-IbrBackupContent {
+    <#
+    .SYNOPSIS
+        Releases an archive opened in memory and overwrites its decrypted content.
+    #>
+    param([AllowNull()][psobject]$Content)
+    if ($null -eq $Content) { return }
+    if ($null -ne $Content.Archive) { $Content.Archive.Dispose() }
+    if ($null -ne $Content.Buffer) { [Security.Cryptography.CryptographicOperations]::ZeroMemory($Content.Buffer) }
+    if ($Content.InMemory) { foreach ($bytes in $Content.Json.Values) { [Array]::Clear($bytes) } }
+    $Content.Json.Clear()
+    $Content.Parsed.Clear()
+    $Content.Files.Clear()
 }
 
 #endregion
@@ -936,6 +1179,7 @@ Export-ModuleMember -Function @(
     'Split-IbrObjectPath', 'Get-IbrPathValue', 'Get-IbrPropertyText', 'Get-IbrObjectDisplayName',
     'Split-IbrConcretePath', 'Set-IbrPathValue', 'Remove-IbrObjectProperty',
     'Get-IbrSafeFileName', 'Get-IbrFileSha256', 'Get-IbrRelativePath',
+    'New-IbrBackupContent', 'Get-IbrFolderContent', 'Get-IbrContentFile', 'Get-IbrContentSha256', 'Read-IbrContentJson', 'Close-IbrBackupContent',
     'New-IbrIntuneServiceRelease', 'Test-IbrIntuneServiceRelease', 'Compare-IbrIntuneServiceRelease'
 )
 

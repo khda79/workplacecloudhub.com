@@ -172,7 +172,11 @@ try {
     ${function:Show-IbrViewerMessage} = $showMessage
     $seen.RemovedOnYes = -not (Test-Path -LiteralPath $left) -and [string]$u.LeftoverBanner.Visibility -eq 'Collapsed'
 
-    # Closing while an archive is being opened leaves no decrypted folder.
+    # Closing while a very large archive is being opened (the only one extracted to a folder) leaves no decrypted folder.
+    $setLimit = [powershell]::Create()
+    $setLimit.Runspace = $script:State.Worker
+    [void]$setLimit.AddScript('& (Get-Module SmartM365.IntuneBackupRecovery.Protection) { $script:IbrArchiveMemoryLimit = 0 }').Invoke()
+    $setLimit.Dispose()
     Open-IbrViewerSelection -Path $archive
     $end = [datetime]::UtcNow.AddSeconds(30)
     while (-not @(Get-TestTempFolder).Count -and -not $script:State.Job.Handle.IsCompleted -and [datetime]::UtcNow -lt $end) { Start-Sleep -Milliseconds 2 }

@@ -488,21 +488,24 @@ function Test-IbrBackupIntegrity {
         Checks a backup folder: manifest schema version, presence and SHA256 of every listed
         file, and no file that is not listed. Returns Valid, Errors, Warnings, ListedFiles and
         Note. The manifest is not signed: this finds damaged, missing or added files, it does not
-        prove that nobody changed the backup and its manifest together.
+        prove that nobody changed the backup and its manifest together. Content gives the files of
+        an archive opened in memory; Path is then only its name.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path)
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Content)
 
     $errors = [Collections.Generic.List[string]]::new()
     $warnings = [Collections.Generic.List[string]]::new()
     $badFiles = [Collections.Generic.List[string]]::new()
     $listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    $manifestPath = Join-Path $Path $script:IbrManifestName
+    $keep = $null -ne $Content
+    if ($null -eq $Content -and (Test-Path -LiteralPath $Path -PathType Container)) { $Content = Get-IbrFolderContent -Path $Path }
+    $manifestFile = if ($null -ne $Content) { Get-IbrContentFile -Content $Content -RelativePath $script:IbrManifestName } else { $null }
     $manifest = $null
     if ($Path.EndsWith('.partial')) { $errors.Add('This backup was interrupted (.partial folder) and must not be used.') }
-    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { $errors.Add('manifest.json is missing.') }
+    if ($null -eq $manifestFile) { $errors.Add('manifest.json is missing.') }
     else {
-        try { $manifest = Read-IbrJsonFile -Path $manifestPath } catch { $errors.Add($_.Exception.Message) }
+        try { $manifest = Read-IbrContentJson -Content $Content -RelativePath $script:IbrManifestName } catch { $errors.Add($_.Exception.Message) }
     }
     if ($null -ne $manifest) {
         $supported = (Get-IbrToolInfo).BackupSchemaVersion
@@ -512,16 +515,18 @@ function Test-IbrBackupIntegrity {
         # Schema 3 writes the Intune service release (Available with its source and date, or Unknown).
         if ($version -ge 3) { foreach ($problem in @(Test-IbrIntuneServiceRelease -InputObject $manifest)) { $errors.Add('Manifest: ' + $problem) } }
 
-        foreach ($file in @(Get-IbrObjectPropertyOrDefault $manifest 'files' @() | Where-Object { $null -ne $_ })) {
+        $listedEntries = @(Get-IbrObjectPropertyOrDefault $manifest 'files' @() | Where-Object { $null -ne $_ })
+        $hashes = Get-IbrContentSha256 -Content $Content -RelativePath ([string[]]@($listedEntries | ForEach-Object { [string]$_.path })) -KeepJson:$keep
+        foreach ($file in $listedEntries) {
             $relative = [string]$file.path
-            $full = Join-Path $Path $relative
-            if (-not (Test-IbrPathInside -Path $full -Parent $Path)) { $errors.Add("Listed file is outside the backup folder: $relative"); $badFiles.Add($relative); continue }
+            # A path found in the backup is inside it; only another one needs the check.
+            if (-not $Content.Files.ContainsKey($relative) -and -not (Test-IbrPathInside -Path (Join-Path $Path $relative) -Parent $Path)) { $errors.Add("Listed file is outside the backup folder: $relative"); $badFiles.Add($relative); continue }
             [void]$listed.Add($relative)
-            if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $errors.Add("Missing file: $relative"); $badFiles.Add($relative); continue }
-            if ((Get-IbrFileSha256 -Path $full) -ne ([string]$file.sha256).ToUpperInvariant()) { $errors.Add("Hash mismatch: $relative"); $badFiles.Add($relative) }
+            if (-not $hashes.ContainsKey($relative)) { $errors.Add("Missing file: $relative"); $badFiles.Add($relative); continue }
+            if ($hashes[$relative] -eq '') { $errors.Add("File cannot be read: $relative"); $badFiles.Add($relative); continue }
+            if ($hashes[$relative] -ne ([string]$file.sha256).ToUpperInvariant()) { $errors.Add("Hash mismatch: $relative"); $badFiles.Add($relative) }
         }
-        foreach ($file in @(Get-ChildItem -LiteralPath $Path -File -Recurse -Force)) {
-            $relative = Get-IbrRelativePath -Root $Path -Path $file.FullName
+        foreach ($relative in $Content.Names) {
             if ($relative -ne $script:IbrManifestName -and -not $listed.Contains($relative)) { $errors.Add("File not listed in the manifest, it is refused: $relative") }
         }
         if ([string](Get-IbrObjectPropertyOrDefault $manifest 'status' '') -eq 'Incomplete') { $warnings.Add('The backup status is Incomplete: some types or names were not exported (see manifest).') }
@@ -650,13 +655,22 @@ function Update-IbrBackupSchema {
 function Test-IbrBackupPathIntegrity {
     <#
     .SYNOPSIS
-        Integrity of a backup folder or of an encrypted archive. An archive is authenticated,
-        extracted to a temporary folder, checked like a folder (manifest, SHA256 of every file),
-        then the plaintext copy is overwritten and removed.
+        Integrity of a backup folder or of an encrypted archive. An archive is authenticated, then
+        checked like a folder (manifest, SHA256 of every file) in memory. A very large one is
+        extracted to a temporary folder, overwritten and removed after the check.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection)
     if (-not (Test-IbrArchivePath -Path $Path)) { return (Test-IbrBackupIntegrity -Path $Path) }
+    $content = Open-IbrArchiveContent -Path $Path -Protection $Protection
+    if ($null -ne $content) {
+        try {
+            $check = Test-IbrBackupIntegrity -Path $content.Root -Content $content
+            $check | Add-Member -NotePropertyName Encrypted -NotePropertyValue $true -Force
+            return $check
+        }
+        finally { Close-IbrBackupContent -Content $content }
+    }
     $temp = Join-Path ([IO.Path]::GetTempPath()) ('SmartM365-IBR-Verify-' + [guid]::NewGuid().ToString('N'))
     try {
         $folder = Expand-IbrEncryptedBackup -Path $Path -Protection $Protection -Destination (Join-Path $temp 'backup') -Confirm:$false

@@ -42,6 +42,8 @@ $script:IbrArchiveMagic = [Text.Encoding]::ASCII.GetBytes('IBRENC01')
 $script:IbrArchiveExtension = '.ibrenc'
 $script:IbrArchiveChunkSize = 1048576
 $script:IbrArchiveMaxHeader = 65536
+# A larger archive is opened from a temporary folder, not in memory.
+$script:IbrArchiveMemoryLimit = 512MB
 $script:IbrDefaultIterations = 600000
 
 #region Errors
@@ -371,11 +373,12 @@ function Invoke-IbrArchiveDecryption {
     <#
     .SYNOPSIS
         Decrypts every chunk of an archive. With -OutputPath the plaintext zip is written there;
-        otherwise the chunks are only authenticated. Throws on the first failure.
+        with -OutputStream it is written to that stream, which the caller must not use before this
+        function has returned; otherwise the chunks are only authenticated. Throws on the first failure.
     #>
-    param([string]$Path, [AllowNull()][psobject]$Protection, [string]$OutputPath = '')
+    param([string]$Path, [AllowNull()][psobject]$Protection, [string]$OutputPath = '', [AllowNull()][IO.Stream]$OutputStream)
     $stream = [IO.File]::OpenRead($Path)
-    $output = $null
+    $output = $OutputStream
     $material = $null
     try {
         $block = Read-IbrArchiveHeaderBlock -Stream $stream
@@ -410,7 +413,7 @@ function Invoke-IbrArchiveDecryption {
     }
     finally {
         if ($null -ne $material) { [Security.Cryptography.CryptographicOperations]::ZeroMemory($material) }
-        if ($null -ne $output) { $output.Dispose() }
+        if ($null -ne $output -and $null -eq $OutputStream) { $output.Dispose() }
         $stream.Dispose()
     }
 }
@@ -471,6 +474,46 @@ function Expand-IbrEncryptedBackup {
     return $Destination
 }
 
+function Open-IbrArchiveContent {
+    <#
+    .SYNOPSIS
+        Opens an archive in memory: no plaintext file is written. Every chunk is authenticated
+        first, and the zip is read only when the whole archive is authentic. Returns the content
+        (the caller closes it with Close-IbrBackupContent), or nothing when the archive is too large
+        for this method: the caller then uses Expand-IbrEncryptedBackup.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection)
+    $resolved = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
+    $size = [IO.FileInfo]::new($resolved).Length
+    if ($size -gt $script:IbrArchiveMemoryLimit) { return $null }
+    $content = New-IbrBackupContent -Root ([IO.Path]::Combine([IO.Path]::GetDirectoryName($resolved), [IO.Path]::GetFileNameWithoutExtension($resolved)))
+    $content.InMemory = $true
+    # The plaintext is always shorter than the archive: one buffer, never moved, overwritten at the end.
+    $content.Buffer = [byte[]]::new($size)
+    $opened = $false
+    try {
+        $stream = [IO.MemoryStream]::new($content.Buffer)
+        [void](Invoke-IbrArchiveDecryption -Path $resolved -Protection $Protection -OutputStream $stream)
+        # Authenticated: only now the zip is opened. The same paths are refused as in an extraction.
+        $stream.SetLength($stream.Position)
+        $content.Archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read)
+        $root = [IO.Path]::GetFullPath($content.Root).TrimEnd('\') + '\'
+        foreach ($entry in $content.Archive.Entries) {
+            $target = [IO.Path]::GetFullPath($root + $entry.FullName)
+            if (-not $target.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw (New-IbrProtectionException -Message 'The archive contains a path outside its folder.' -Reason Corrupted) }
+            if ($entry.FullName.EndsWith('/')) { continue }
+            $relative = $target.Substring($root.Length).Replace('\', '/')
+            if (-not $content.Files.TryAdd($relative, $entry)) { throw (New-IbrProtectionException -Message 'The archive contains the same file twice.' -Reason Corrupted) }
+            $content.Names.Add($relative)
+            $content.Sizes[$relative] = $entry.Length
+        }
+        $opened = $true
+        return $content
+    }
+    finally { if (-not $opened) { Close-IbrBackupContent -Content $content } }
+}
+
 function Remove-IbrPlainFile {
     <#
     .SYNOPSIS
@@ -507,7 +550,7 @@ function Remove-IbrPlainFolder {
 
 Export-ModuleMember -Function @(
     'New-IbrProtectionException', 'New-IbrPasswordProtection', 'Test-IbrSecureStringEqual', 'New-IbrCertificateProtection', 'Find-IbrCertificate', 'Read-IbrArchiveHeader', 'Test-IbrArchivePath',
-    'Protect-IbrBackupFolder', 'Test-IbrEncryptedBackup', 'Expand-IbrEncryptedBackup', 'Remove-IbrPlainFolder', 'Remove-IbrPlainFile'
+    'Protect-IbrBackupFolder', 'Test-IbrEncryptedBackup', 'Expand-IbrEncryptedBackup', 'Open-IbrArchiveContent', 'Remove-IbrPlainFolder', 'Remove-IbrPlainFile'
 )
 
 # SIG # Begin signature block

@@ -51,13 +51,18 @@ function Import-IbrRestoreSource {
         used; an item whose files are damaged, not in the manifest or that does not pass the item
         checks is Blocked, and the others stay usable. An item whose content does not have the
         expected shape has no Envelope: nothing after this function uses it. A file that is not in
-        the manifest is never read.
+        the manifest is never read. Content gives the files of an archive opened in memory; Path is
+        then only its name.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][psobject]$Catalog)
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][psobject]$Catalog, [AllowNull()][psobject]$Content)
 
-    $resolved = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
-    $integrity = Test-IbrBackupIntegrity -Path $resolved
+    if ($null -ne $Content) { $resolved = $Content.Root }
+    else {
+        $resolved = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
+        if (Test-Path -LiteralPath $resolved -PathType Container) { $Content = Get-IbrFolderContent -Path $resolved }
+    }
+    $integrity = Test-IbrBackupIntegrity -Path $resolved -Content $Content
     if ($null -eq $integrity.Manifest) { throw ("Backup {0} cannot be used: {1}" -f $resolved, ($integrity.Errors -join ' ')) }
     if ($resolved.EndsWith('.partial')) { throw "Backup $resolved was interrupted (.partial folder) and must not be used." }
     $schemaErrors = @($integrity.Errors | Where-Object { $_ -like 'Backup schema version*' })
@@ -66,9 +71,8 @@ function Import-IbrRestoreSource {
     $listedFiles = [Collections.Generic.HashSet[string]]::new([string[]]@($integrity.ListedFiles), [StringComparer]::OrdinalIgnoreCase)
 
     $references = $null
-    $referencesPath = Join-Path $resolved 'references.json'
-    if ((Test-Path -LiteralPath $referencesPath -PathType Leaf) -and $listedFiles.Contains('references.json') -and -not $badFiles.Contains('references.json')) {
-        try { $references = Read-IbrJsonFile -Path $referencesPath } catch { $references = $null }
+    if ($Content.Files.ContainsKey('references.json') -and $listedFiles.Contains('references.json') -and -not $badFiles.Contains('references.json')) {
+        try { $references = Read-IbrContentJson -Content $Content -RelativePath 'references.json' } catch { $references = $null }
         if ($references -isnot [Management.Automation.PSCustomObject]) {
             $references = $null
             Add-IbrIntegrityError -Integrity $integrity -Message 'references.json cannot be read: the names of the groups and other references are unknown.'
@@ -77,11 +81,10 @@ function Import-IbrRestoreSource {
 
     # Secret values (only in encrypted backups made with "Include secrets"). Kept in memory only.
     $secretsByKey = @{}
-    $secretsPath = Join-Path $resolved 'secrets.json'
-    if ((Test-Path -LiteralPath $secretsPath -PathType Leaf) -and $listedFiles.Contains('secrets.json') -and -not $badFiles.Contains('secrets.json')) {
+    if ($Content.Files.ContainsKey('secrets.json') -and $listedFiles.Contains('secrets.json') -and -not $badFiles.Contains('secrets.json')) {
         # The message never says what was read: the file holds secret values.
         $secretEntries = $null
-        try { $secretEntries = (Read-IbrJsonFile -Path $secretsPath).items } catch { $secretEntries = $null }
+        try { $secretEntries = (Read-IbrContentJson -Content $Content -RelativePath 'secrets.json').items } catch { $secretEntries = $null }
         $unreadable = $secretEntries -isnot [Collections.IList]
         if (-not $unreadable) {
             foreach ($entry in $secretEntries) {
@@ -94,20 +97,28 @@ function Import-IbrRestoreSource {
         if ($unreadable) { Add-IbrIntegrityError -Integrity $integrity -Message 'secrets.json cannot be read completely: some secret values of the backup are not available.' }
     }
 
+    # Object files by type folder.
+    $filesByType = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($relative in $Content.Names) {
+        $parts = $relative.Split('/')
+        if ($parts.Count -ne 2 -or -not $parts[1].EndsWith('.json', [StringComparison]::OrdinalIgnoreCase) -or $parts[1].EndsWith('.assignments.json', [StringComparison]::OrdinalIgnoreCase)) { continue }
+        if (-not $filesByType.ContainsKey($parts[0])) { $filesByType[$parts[0]] = [Collections.Generic.List[object]]::new() }
+        $filesByType[$parts[0]].Add([pscustomobject]@{ Name = $parts[1]; Relative = $relative })
+    }
+
     $items = [Collections.Generic.List[object]]::new()
     foreach ($typeResult in @($integrity.Manifest.types)) {
         $typeKey = [string]$typeResult.key
-        $folder = Join-Path $resolved $typeKey
-        if (-not (Test-Path -LiteralPath $folder -PathType Container)) { continue }
+        if (-not $filesByType.ContainsKey($typeKey)) { continue }
         $type = @($Catalog.types | Where-Object { $_.key -eq $typeKey }) | Select-Object -First 1
-        foreach ($file in @(Get-ChildItem -LiteralPath $folder -File -Filter '*.json' | Where-Object { $_.Name -notlike '*.assignments.json' } | Sort-Object Name)) {
-            $relative = Get-IbrRelativePath -Root $resolved -Path $file.FullName
+        foreach ($file in @($filesByType[$typeKey] | Sort-Object Name)) {
+            $relative = $file.Relative
             $record = [pscustomobject][ordered]@{
                 Key         = ''
                 TypeKey     = $typeKey
                 Type        = $type
                 SourceId    = ''
-                DisplayName = $file.BaseName
+                DisplayName = [IO.Path]::GetFileNameWithoutExtension($file.Name)
                 File        = $relative
                 Envelope    = $null
                 Assignments = $null
@@ -122,7 +133,7 @@ function Import-IbrRestoreSource {
             }
             $changed = $badFiles.Contains($relative)
             if ($changed) { $record.Problems.Add('The file is missing or was changed after the backup (hash mismatch).') }
-            try { $record.Envelope = Read-IbrJsonFile -Path $file.FullName }
+            try { $record.Envelope = Read-IbrContentJson -Content $Content -RelativePath $relative }
             catch { $record.Problems.Add('The file cannot be read: ' + $_.Exception.Message) }
             if ($null -ne $record.Envelope -or $record.Problems.Count -eq 0) {
                 $shapeProblems = @(Test-IbrBackupEnvelope -Envelope $record.Envelope)
@@ -155,12 +166,13 @@ function Import-IbrRestoreSource {
                 }
                 $assignmentsFile = Get-IbrPropertyText $record.Envelope 'ibr.assignmentsFile'
                 if ($assignmentsFile) {
-                    $assignmentsRelative = Get-IbrRelativePath -Root $resolved -Path (Join-Path $folder $assignmentsFile)
+                    $assignmentsRelative = '{0}/{1}' -f $typeKey, $assignmentsFile
+                    if (-not $Content.Files.ContainsKey($assignmentsRelative)) { $assignmentsRelative = Get-IbrRelativePath -Root $resolved -Path (Join-Path (Join-Path $resolved $typeKey) $assignmentsFile) }
                     if ($badFiles.Contains($assignmentsRelative)) { $record.Problems.Add('The assignments file is missing or was changed after the backup.') }
                     elseif (-not $listedFiles.Contains($assignmentsRelative)) { $record.Problems.Add('The assignments file is not listed in the manifest of the backup: it is refused and was not read.') }
                     else {
                         try {
-                            $assignments = (Read-IbrJsonFile -Path (Join-Path $folder $assignmentsFile)).assignments
+                            $assignments = (Read-IbrContentJson -Content $Content -RelativePath $assignmentsRelative).assignments
                             if ($assignments -isnot [Collections.IList]) { throw 'it does not hold a list of assignments.' }
                             foreach ($assignment in $assignments) {
                                 if ($assignment -isnot [Management.Automation.PSCustomObject] -or $null -eq $assignment.PSObject.Properties['target'] -or $assignment.target -isnot [Management.Automation.PSCustomObject]) { throw 'it holds an assignment without a target.' }
@@ -211,9 +223,9 @@ function Open-IbrBackupSource {
     <#
     .SYNOPSIS
         Loads a backup folder or an encrypted archive for a restore, a comparison or the explorer.
-        An archive is authenticated, extracted to a temporary folder, loaded in memory, then the
-        plaintext copy is overwritten and removed before the function returns. Path stays the
-        archive path; Encrypted tells which kind was opened. The findings of the integrity check
+        An archive is authenticated, then read in memory: no plaintext file is written. Only a very
+        large one is extracted to a temporary folder, overwritten and removed before the function
+        returns. Path stays the archive path; Encrypted tells which kind was opened. The findings of the integrity check
         are logged, for the command line and the window.
     #>
     [CmdletBinding()]
@@ -228,9 +240,14 @@ function Open-IbrBackupSource {
     $archive = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
     $temp = Join-Path ([IO.Path]::GetTempPath()) ('SmartM365-IBR-Open-' + [guid]::NewGuid().ToString('N'))
     $folder = Join-Path $temp ([IO.Path]::GetFileNameWithoutExtension($archive))
+    $content = $null
     try {
-        [void](Expand-IbrEncryptedBackup -Path $archive -Protection $Protection -Destination $folder -Confirm:$false)
-        $source = Import-IbrRestoreSource -Path $folder -Catalog $Catalog
+        $content = Open-IbrArchiveContent -Path $archive -Protection $Protection
+        if ($null -ne $content) { $source = Import-IbrRestoreSource -Path $archive -Catalog $Catalog -Content $content }
+        else {
+            [void](Expand-IbrEncryptedBackup -Path $archive -Protection $Protection -Destination $folder -Confirm:$false)
+            $source = Import-IbrRestoreSource -Path $folder -Catalog $Catalog
+        }
         $source.Path = $archive
         $source | Add-Member -NotePropertyName Encrypted -NotePropertyValue $true -Force
         Write-IbrLog ("Encrypted backup opened: {0} ({1} objects)" -f $archive, @($source.Items).Count)
@@ -238,7 +255,10 @@ function Open-IbrBackupSource {
         Write-IbrItemFinding -Item $source.Items
         return $source
     }
-    finally { if (Test-Path -LiteralPath $temp) { Remove-IbrPlainFolder -Path $temp } }
+    finally {
+        Close-IbrBackupContent -Content $content
+        if (Test-Path -LiteralPath $temp) { Remove-IbrPlainFolder -Path $temp }
+    }
 }
 
 #endregion

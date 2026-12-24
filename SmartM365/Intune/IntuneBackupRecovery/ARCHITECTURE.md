@@ -280,7 +280,8 @@ chunk = plaintext length (uint32) | ciphertext | GCM tag (16 bytes)
 - **Authentication before extraction**: each chunk is authenticated with associated data made of the header hash, the chunk counter and a final-chunk flag. A changed header, a changed, removed, reordered or truncated chunk and bytes appended after the last chunk all fail. Every chunk is authenticated before the zip is opened; nothing is extracted from an archive that fails, and zip entries outside the destination are refused.
 - A key check value (SHA-256 of the second half of the key material) tells a wrong password or certificate (`WrongKey`) from a damaged archive (`Corrupted`). Errors carry exit code 4.
 - The header keeps a few readable values (tenant id and name, date, status, counts) so lists and retention work without the key; they are authenticated when the archive is opened.
-- Opening an archive (`Open-IbrBackupSource`) extracts it to a temporary folder, loads it in memory and wipes the plaintext copy before returning.
+- Opening or checking an archive (`Open-IbrArchiveContent`) decrypts it in one memory buffer, overwritten at the end: no plaintext file is written, and the zip is read only after every chunk is authenticated. An archive larger than 512 MB is extracted to a temporary folder, read, then overwritten and removed.
+- **Speed**: the files of a backup are listed once, and each file is read once: what is loaded is what was hashed. From 400 files, up to four threads read, hash and parse them; the checks and the result are the same as with one thread, and a file that a thread did not return is read again by the main one.
 
 ### Include secrets
 
@@ -401,9 +402,9 @@ Before a restore the operator types the target tenant id; a Production profile a
 
 `-Demo` replaces the tenant profiles with two simulated tenants (Demo-Contoso from the anonymized fixture, Demo-Fabrikam empty with groups of the same names); backups and runs go to a temporary folder deleted when the window closes. `-SmokeTest -Demo` runs the whole scenario (back up Contoso, open and explore the backup, plan and restore to Fabrikam in validation mode, roll everything back) through the same functions as the buttons and exits 0 only when no error was logged. It is run before every GUI change, with `-ValidateOnly` covered by the test suite.
 
-**Backup viewer.** The viewer loads the engine modules but installs a transport that refuses every Graph request, and calls only the backup list, the integrity check, the archive extraction and the source loading. All of it runs in a background runspace:
+**Backup viewer.** The viewer loads the engine modules but installs a transport that refuses every Graph request, and calls only the backup list, the integrity check, the archive reading and the source loading. All of it runs in a background runspace:
 
-1. the engine opens the backup (integrity, decryption to a temporary folder removed at once);
+1. the engine opens the backup (integrity, decryption in memory);
 2. the objects are copied without their secret values: paths listed by the backup or the catalog, Settings Catalog secrets, encrypted OMA-URI values, and property names that denote a secret. Scripts, OMA-URI and app configuration values are kept but shown only with "Show content";
 3. the menu, the references between objects and the health lines are computed once.
 

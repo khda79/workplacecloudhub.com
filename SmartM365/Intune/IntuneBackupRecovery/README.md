@@ -123,7 +123,7 @@ The viewer has no sign-in and no restore button, refuses every Graph request and
 
 - Recognized secret values are removed before anything is shown. A secret typed in a free text field (a name, a description) cannot be recognized.
 - Scripts, OMA-URI values and app configuration values are replaced by a short text until **Show content** is ticked: check who can see your screen first.
-- An encrypted backup is extracted to a temporary folder only while it is opened. When an opening was interrupted, the viewer reports the folder left behind; it can be removed after 24 hours, with a confirmation.
+- An encrypted backup is read in memory: no decrypted file is written. Only an archive larger than 512 MB is extracted to a temporary folder while it is opened. When such an opening was interrupted, the viewer reports the folder left behind; it can be removed after 24 hours, with a confirmation.
 - Keys: Ctrl+F search, Esc clear the search, F5 read the list of backups again, Enter open the selected line.
 
 ## Command line
