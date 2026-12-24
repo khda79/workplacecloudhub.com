@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 0.3.0 (preview). Catalog version: 0.2.0. Validated levels: 13 types `Full`, 14 types `Partial`, 5 types `None`.
+Tool version: 0.4.0 (preview; same engine and levels as 0.3.0, with which the live tests were done). Catalog version: 0.2.0. Validated levels: 13 types `Full`, 14 types `Partial`, 5 types `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 

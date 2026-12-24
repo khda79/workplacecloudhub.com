@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Architecture
 
-Version: 0.3.0 (preview). This document describes the design: engine, catalog, formats, journal and security. The support level of each object type is in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), the content of the version and its limits in [RELEASE-NOTES-0.3.0.md](RELEASE-NOTES-0.3.0.md).
+Version: 0.4.0 (preview). This document describes the design: engine, windows, catalog, formats, journal and security. The support level of each object type is in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), the content of the version in [RELEASE-NOTES-0.4.0.md](RELEASE-NOTES-0.4.0.md) and the limits of the restore in [RELEASE-NOTES-0.3.0.md](RELEASE-NOTES-0.3.0.md).
 
 ## 1. Goals and principles
 
@@ -13,7 +13,7 @@ Principles:
 3. **Honest coverage.** Each type has a validated support level (Full, Partial, ExportOnly). Untested types are never written to a tenant.
 4. **Nothing is written without a reviewed plan.** Restore always runs: plan, review, confirmation naming the target tenant, pre-change snapshot, execution, validation, report.
 5. **Nothing is deleted automatically.** The tool never deletes an object in the target, except during an explicit rollback of an object it created itself, confirmed object by object.
-6. **One engine for the GUI and the CLI.** The WPF GUI only calls the engine modules.
+6. **One engine for the windows and the CLI.** The backup and restore window and the viewer only call the engine modules.
 7. **Standalone.** The folder runs when copied anywhere (PowerShell 7, `Microsoft.Graph.Authentication`), like Smart IntunePackager.
 
 ### PowerShell version
@@ -27,7 +27,12 @@ Principles:
 
 ```text
 IntuneBackupRecovery/
-  SmartM365-IntuneBackupRecovery-GUI.ps1        WPF GUI (-Demo, -ValidateOnly, -SmokeTest)
+  SmartM365-IntuneBackupRecovery-Home.ps1       home window: opens the two other windows (-Demo, -ValidateOnly, -SmokeTest)
+  SmartM365-IntuneBackupRecovery-GUI.ps1        backup and restore window (-Demo, -ValidateOnly, -SmokeTest)
+  SmartM365-IntuneBackupRecovery-Viewer.ps1     offline, read-only backup viewer (-Demo, -ValidateOnly, -SmokeTest)
+  SmartM365.IntuneBackupRecovery.Gui.Theme.ps1    styles, messages and password window shared by the three windows
+  SmartM365.IntuneBackupRecovery.Gui.Masking.ps1  removal of secrets and content from the objects shown
+  SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 32 types, data, object sheet, fictional backups
   SmartM365.IntuneBackupRecovery.Demo.ps1       two simulated tenants for the demonstration and the GUI smoke test
   SmartM365-IntuneBackupRecovery.ps1            CLI entry point (-Action Backup|Verify|Compare|ListTypes|ValidateCatalog|Plan|Restore|Rollback)
   SmartM365.IntuneBackupRecovery.Core.psm1      config, logging, redaction, JSON files, hashing, path helpers
@@ -52,9 +57,9 @@ IntuneBackupRecovery/
   Tools/TestPrerequisites/                      IBR-TEST prerequisites of the Test tenant (create, remove, inventory)
   SmartM365-IntuneBackupRecovery.config.json.template
   SmartM365.GuiSplash.ps1, WorkplaceCloudHub.ico, WorkplaceCloudHub-lockup-WPF.png
-  Start-SmartM365-IntuneBackupRecovery-GUI.cmd, Start-SmartM365-IntuneBackupRecovery-Demo.cmd
-  Release/SmartM365-IntuneBackupRecovery-New-DemoAssets.ps1   demo captures (GUI -CaptureFolder) into DemoAssets/ (Git-ignored)
-  README.md, RELEASE-NOTES-0.3.0.md, COVERAGE-MATRIX.md, ARCHITECTURE.md
+  Start-SmartM365-IntuneBackupRecovery.cmd (home), -GUI.cmd, -Viewer.cmd, -Demo.cmd
+  Release/SmartM365-IntuneBackupRecovery-New-DemoAssets.ps1   demo captures of the three windows (-CaptureFolder) into DemoAssets/ (Git-ignored)
+  README.md, RELEASE-NOTES-<version>.md, COVERAGE-MATRIX.md, ARCHITECTURE.md
 ```
 
 Backups, journals, logs and mapping files are written outside the tool folder (configurable root) and are never committed.
@@ -62,7 +67,7 @@ Backups, journals, logs and mapping files are written outside the tool folder (c
 ## 3. Layers
 
 ```text
-GUI (WPF)  /  CLI
+GUI (WPF)  /  CLI  /  Viewer (offline: backup reading and integrity only)
       |
 Services:  Backup | Restore (Plan, Execute, Rollback) | Validate | Compare
       |
@@ -230,7 +235,7 @@ Names are matched without letter case and outer spaces, but only an identical na
 {
   "backupSchemaVersion": 3,
   "toolName": "Smart Intune Backup & Recovery",
-  "toolVersion": "0.3.0",
+  "toolVersion": "0.4.0",
   "catalogVersion": "0.2.0",
   "createdUtc": "2026-12-18T10:00:00Z",
   "tenantId": "...",
@@ -385,13 +390,23 @@ Each Partial and Failed result lists the property paths that differ. Undocumente
 
 The same comparison engine is used by **Compare** (backup to tenant, backup to backup).
 
-### GUI
+### Windows
 
-The window has four tabs: **Backup** (type selection with target and validated levels, backup folder), **Backups** (backup list, integrity check, object explorer with search, type filter and JSON detail), **Restore** (mode, assignment mode, copy suffix, mapping file, validation mode on Test tenants only, plan, mapping and result grids) and **Runs** (run list, report, resume after its preview, selective rollback). Sign-in, backup, plan, restore and rollback run in one background runspace that keeps the Graph session; the log panel shows the engine log.
+Three WPF scripts, each in its own process: the home window starts the two others and loads neither the engine nor Microsoft Graph. They share one theme file and one masking file, both without any Graph, engine or file access.
+
+**Backup and restore.** The window has four tabs: **Backup** (type selection with target and validated levels, backup folder), **Backups** (backup list, integrity check, object explorer with search, type filter and JSON detail), **Restore** (mode, assignment mode, copy suffix, mapping file, validation mode on Test tenants only, plan, mapping and result grids) and **Runs** (run list, report, resume after its preview, selective rollback). Sign-in, backup, plan, restore and rollback run in one background runspace that keeps the Graph session; the log panel shows the engine log.
 
 Before a restore the operator types the target tenant id; a Production profile also needs a ticked production confirmation; a last dialog shows the counts of the plan. Write permissions are requested only when "Write permissions" is ticked at sign-in, or when a restore needs them (the window offers to sign in again).
 
 `-Demo` replaces the tenant profiles with two simulated tenants (Demo-Contoso from the anonymized fixture, Demo-Fabrikam empty with groups of the same names); backups and runs go to a temporary folder deleted when the window closes. `-SmokeTest -Demo` runs the whole scenario (back up Contoso, open and explore the backup, plan and restore to Fabrikam in validation mode, roll everything back) through the same functions as the buttons and exits 0 only when no error was logged. It is run before every GUI change, with `-ValidateOnly` covered by the test suite.
+
+**Backup viewer.** The viewer loads the engine modules but installs a transport that refuses every Graph request, and calls only the backup list, the integrity check, the archive extraction and the source loading. All of it runs in a background runspace:
+
+1. the engine opens the backup (integrity, decryption to a temporary folder removed at once);
+2. the objects are copied without their secret values: paths listed by the backup or the catalog, Settings Catalog secrets, encrypted OMA-URI values, and property names that denote a secret. Scripts, OMA-URI and app configuration values are kept but shown only with "Show content";
+3. the menu, the references between objects and the health lines are computed once.
+
+The window then works in memory only. The type to menu table (`Viewer.Menu.ps1`) must cover the 32 types of the catalog; a test checks it. Folders left by an interrupted opening are only reported; they are removed after a confirmation, and only when they are older than 24 hours.
 
 ### Scheduled backups and certificate sign-in
 
@@ -440,7 +455,7 @@ pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <folder>\Smart
 | --- | --- | --- |
 | Unit / contract (Pester, offline) | catalog validation, path evaluation, normalization, mapping rules, ambiguity detection, dependency graph and cycles, plan per mode, journal and resume logic, redaction | every change |
 | Fixtures | anonymized JSON per type (contoso names, fake GUIDs), shaped after the documented Graph responses | with the offline tests |
-| Window (offline) | demonstration scenario through the same functions as the buttons (`-Demo -SmokeTest`) | every change of the window |
+| Windows (offline) | demonstration scenario of each window through the same functions as the buttons (`-Demo -SmokeTest`), masking, keyboard and table behavior | every change of a window |
 | Live restore | per type, from fictitious backups: creation, update, assignments, mapping to the target ids, idempotence, post-restore validation, rollback | test tenant only, before a level is raised |
 
 A type's validated level changes only with a recorded live restore result that meets the criteria of [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md). Live scenarios run with `Tools\LiveValidation`: the scripts check the Test profile and the tenant id after sign-in, always run the dry run first and compare it with the expected actions and writes, then, with `-Execute` only, install a guard transport (through `Get-IbrGraphTransport` / `Set-IbrGraphTransport`) that refuses every write outside an open window and beyond the previewed count, on top of the engine write policy. Each scenario writes `summary.json` and `steps.jsonl` to an evidence folder outside the tool folder.
@@ -449,16 +464,17 @@ Run the offline tests with `pwsh -NoProfile -File .\Tests\SmartM365-IntuneBackup
 
 ### Static analysis
 
-PSScriptAnalyzer (severity Warning and Error) reports no error (1.25.0, 77 files, 301 warnings, 2026-12-24). The remaining warnings are accepted:
+PSScriptAnalyzer (severity Warning and Error) reports no error (1.25.0, 98 files, 393 warnings, 2026-12-24). The remaining warnings are accepted:
 
 | Rule | Count | Where | Why it is accepted |
 | --- | --- | --- | --- |
-| PSReviewUnusedParameter | 111 | adapter hooks, fake Graph transports, test helpers and test cases | The parameters are part of a fixed contract: every hook receives `Item` or `Object`, `Type` and `Context`, and every transport receives `Method`, `Uri` and `Body`, whether it uses them or not. |
-| PSUseShouldProcessForStateChangingFunctions | 153 with the window (next row), the tools and the tests | `New-*` helpers that only build in-memory objects (`New-IbrExportItem`, `New-IbrTypeResult`, `New-IbrGraphRequestException`, `New-IbrAuthException`, `New-IbrProtectionException`, `New-IbrPasswordProtection`, `New-IbrCertificateProtection`, `New-IbrArchiveKey`, `New-IbrChildWriteBody`, `New-IbrMapEntry`, `New-IbrReferenceMap`, `New-IbrPlanItem`, `New-IbrRestorePlan`, `New-IbrRunId`, `New-IbrJournalWriter`, test helpers); in-memory setters and cleaners (`Set-IbrMapResult`, `Set-IbrPlanBlocked`, `Set-IbrPathValue`, `Remove-IbrPathProperty`, `Remove-IbrWriteLinkProperty`, `Remove-IbrMissingSecretProperty`); module settings (`Set-IbrLogSink`, `Set-IbrLogPath`, `Set-IbrGraphSettings`, `Set-IbrGraphTransport`); `Update-IbrBackupSchema` (in-memory migration); `Remove-IbrPlainFile` and `Remove-IbrPlainFolder` (wipe the temporary plaintext copies the tool itself created); `Start-IbrSleep` | None of them changes a tenant or a user file. `-WhatIf` would have no meaning. Functions that write to a tenant or a file (`Invoke-IbrRestorePlan`, `Invoke-IbrRestoreRollback`, `Remove-IbrTargetObject`, `Save-IbrJsonFile`, `Export-IbrReferenceMap`) support ShouldProcess. |
-| PSUseShouldProcessForStateChangingFunctions (GUI) | 16 + 2 | GUI helpers that only change window state (`Set-IbrGuiStatus`, `Set-IbrGuiBusy`, `Set-IbrGuiPlan`, `Update-IbrGui*`, `Start-IbrGuiJob`, `Stop-IbrGuiWorker`, `Start-IbrGui`), and 2 in the shared splash screen | They change controls or the background runspace, never a tenant or a file. Tenant writes go through the engine functions, which support ShouldProcess, after the confirmations of the window. |
+| PSReviewUnusedParameter | 120 | adapter hooks, fake Graph transports, test helpers and test cases | The parameters are part of a fixed contract: every hook receives `Item` or `Object`, `Type` and `Context`, and every transport receives `Method`, `Uri` and `Body`, whether it uses them or not. |
+| PSUseShouldProcessForStateChangingFunctions | 200 with the windows (next row), the tools and the tests | `New-*` helpers that only build in-memory objects (`New-IbrExportItem`, `New-IbrTypeResult`, `New-IbrGraphRequestException`, `New-IbrAuthException`, `New-IbrProtectionException`, `New-IbrPasswordProtection`, `New-IbrCertificateProtection`, `New-IbrArchiveKey`, `New-IbrChildWriteBody`, `New-IbrMapEntry`, `New-IbrReferenceMap`, `New-IbrPlanItem`, `New-IbrRestorePlan`, `New-IbrRunId`, `New-IbrJournalWriter`, test helpers); in-memory setters and cleaners (`Set-IbrMapResult`, `Set-IbrPlanBlocked`, `Set-IbrPathValue`, `Remove-IbrPathProperty`, `Remove-IbrWriteLinkProperty`, `Remove-IbrMissingSecretProperty`); module settings (`Set-IbrLogSink`, `Set-IbrLogPath`, `Set-IbrGraphSettings`, `Set-IbrGraphTransport`); `Update-IbrBackupSchema` (in-memory migration); `Remove-IbrPlainFile` and `Remove-IbrPlainFolder` (wipe the temporary plaintext copies the tool itself created); `Start-IbrSleep` | None of them changes a tenant or a user file. `-WhatIf` would have no meaning. Functions that write to a tenant or a file (`Invoke-IbrRestorePlan`, `Invoke-IbrRestoreRollback`, `Remove-IbrTargetObject`, `Save-IbrJsonFile`, `Export-IbrReferenceMap`) support ShouldProcess. |
+| PSUseShouldProcessForStateChangingFunctions (windows) | 53 + 2 | helpers of the three windows that only change window state or build one (`Set-IbrGuiStatus`, `Set-IbrGuiBusy`, `Set-IbrGuiPlan`, `Update-IbrGui*`, `Start-IbrGuiJob`, `Stop-IbrGuiWorker`, `Start-IbrGui`, `New-IbrGui*Window`, `Set-IbrViewer*`, `Update-IbrViewer*`, `Set-IbrHomeStatus`...), and 2 in the shared splash screen | They change controls or the background runspace, never a tenant or a file. Tenant writes go through the engine functions, which support ShouldProcess, after the confirmations of the window. |
 | PSAvoidUsingWriteHost | 22 | console tools of `Tools` and the test runner | Their output is for the person at the console; the engine does not use it. |
-| PSAvoidGlobalVars, PSUseDeclaredVarsMoreThanAssignments | 14 + 1 | tests only (`TypeIsolation`, `TestPrerequisites`) | State shared with a stub during a test. |
+| PSAvoidGlobalVars, PSUseDeclaredVarsMoreThanAssignments | 18 + 13 | tests only | State shared with a stub during a test, or variables set in a Pester block and read in another one. |
+| PSUseDeclaredVarsMoreThanAssignments | 1 | `$IbrViewerCatalog` (viewer) | Set in the background runspace and read by the jobs that run in it. |
 | PSAvoidUsingEmptyCatchBlock, PSUseDeclaredVarsMoreThanAssignments | 7 + 1 | `SmartM365.GuiSplash.ps1` | Shared splash screen of the Smart product range, copied unchanged (and signed) from the other tools; fixed there, not here. |
-| PSUseSingularNouns | 10 | `ConvertTo-IbrGuiItems`, `Format-IbrLogLines`, `Add-IbrContentFiles`, `Add-IbrCatalogReferences`, `Set-IbrGraphSettings`, `Get-IbrGraphSettings`, `Get-IbrRetryDelaySeconds` | The plural names describe what the functions handle (several lines, files, references, a settings set, a number of seconds). Internal or test-only names; may be renamed later without impact. |
+| PSUseSingularNouns | 11 | `ConvertTo-IbrGuiItems`, `Format-IbrLogLines`, `Add-IbrContentFiles`, `Add-IbrCatalogReferences`, `Set-IbrGraphSettings`, `Get-IbrGraphSettings`, `Get-IbrRetryDelaySeconds`, `Set-IbrViewerItems` | The plural names describe what the functions handle (several lines, files, references, a settings set, a number of seconds). Internal or test-only names; may be renamed later without impact. |
 
 Any new warning of another rule, or a new occurrence outside these cases, is fixed before commit.
