@@ -6,7 +6,7 @@
     rollback) against the stateful fake tenant of the test helpers. No network request is sent.
 
 .VERSION
-    0.2.0
+    1.0.0
 #>
 
 BeforeAll {

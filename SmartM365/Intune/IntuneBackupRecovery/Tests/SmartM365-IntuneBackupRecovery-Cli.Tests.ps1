@@ -7,7 +7,7 @@
     Plan, Restore and Rollback actions only with -ValidateOnly or failing safety checks.
 
 .VERSION
-    0.3.0
+    1.0.0
 #>
 
 BeforeAll {
@@ -46,8 +46,8 @@ Describe 'Command line' {
         $result = Invoke-Cli @('-Action', 'ListTypes', '-ConfigPath', (New-TestConfig))
         $result.ExitCode | Should -Be 0
         ([regex]::Matches($result.Text, 'validated=None')).Count | Should -Be 5
-        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 12
-        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 15
+        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 11
+        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 16
     }
 
     It 'Backup -ValidateOnly checks everything and does not connect' {

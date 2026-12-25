@@ -19,7 +19,7 @@
     of these pictures.
 
 .VERSION
-    0.4.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -46,7 +46,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:AppRoot = $PSScriptRoot
 $script:Title = 'Smart Intune Backup & Recovery'
-$script:VersionText = '0.4.0 Preview'
+$script:VersionText = '1.0.0'
 
 if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) {
     # WPF requires STA: relaunch this script in an STA PowerShell process with the same arguments.

@@ -5,7 +5,7 @@
     the support levels written in the documents are those of the catalog.
 
 .VERSION
-    0.4.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -25,14 +25,14 @@ Describe 'Version' {
     }
 
     It 'is the one the home window shows' {
-        & $script:Read 'SmartM365-IntuneBackupRecovery-Home.ps1' | Should -Match ([regex]::Escape("`$script:VersionText = '$($script:Version) Preview'"))
+        & $script:Read 'SmartM365-IntuneBackupRecovery-Home.ps1' | Should -Match ([regex]::Escape("`$script:VersionText = '$($script:Version)'"))
     }
 
     It 'is the one of the documents, with its own release notes' {
-        & $script:Read 'README.md' | Should -Match ([regex]::Escape("Preview ($($script:Version))"))
-        & $script:Read 'ARCHITECTURE.md' | Should -Match ([regex]::Escape("Version: $($script:Version) (preview)"))
-        & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape("Tool version: $($script:Version) (preview"))
-        & $script:Read "RELEASE-NOTES-$($script:Version).md" | Should -Match ([regex]::Escape("# Smart Intune Backup & Recovery $($script:Version) (preview)"))
+        & $script:Read 'README.md' | Should -Match ([regex]::Escape("Version $($script:Version)."))
+        & $script:Read 'ARCHITECTURE.md' | Should -Match ([regex]::Escape("Version: $($script:Version)."))
+        & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape("Tool version: $($script:Version)."))
+        & $script:Read "RELEASE-NOTES-$($script:Version).md" | Should -Match ([regex]::Escape("# Smart Intune Backup & Recovery $($script:Version)"))
     }
 
     It 'gives the support levels of the catalog in the current documents' {
@@ -41,9 +41,11 @@ Describe 'Version' {
         $expected = '{0} types `Full`, {1} types `Partial`, {2} types `None`' -f (& $count 'Full'), (& $count 'Partial'), (& $count 'None')
         & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape($expected))
         & $script:Read 'README.md' | Should -Match ([regex]::Escape($expected.Replace(' types', '')))
+        $notes = & $script:Read "RELEASE-NOTES-$($script:Version).md"
+        foreach ($level in 'Full', 'Partial', 'None') { $notes | Should -Match ([regex]::Escape(('| `{0}` ({1}) |' -f $level, (& $count $level)))) }
     }
 
-    It 'has no broken link to a file or a section in <_>' -ForEach @('README.md', 'ARCHITECTURE.md', 'COVERAGE-MATRIX.md', 'RELEASE-NOTES-0.4.0.md') {
+    It 'has no broken link to a file or a section in <_>' -ForEach @('README.md', 'ARCHITECTURE.md', 'COVERAGE-MATRIX.md', 'RELEASE-NOTES-1.0.0.md') {
         foreach ($link in [regex]::Matches((& $script:Read $_), '\]\((?!https?:)([^)#]*)(?:#([^)]+))?\)')) {
             $target = if ($link.Groups[1].Value) { $link.Groups[1].Value } else { $_ }
             Join-Path $script:AppRoot $target | Should -Exist

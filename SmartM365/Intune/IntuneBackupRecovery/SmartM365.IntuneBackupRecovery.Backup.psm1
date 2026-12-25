@@ -17,7 +17,7 @@
     catalog type claims are exported under _Unclassified instead of being dropped.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

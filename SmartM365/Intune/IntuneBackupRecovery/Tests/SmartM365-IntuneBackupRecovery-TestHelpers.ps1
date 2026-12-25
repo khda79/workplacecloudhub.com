@@ -14,7 +14,7 @@
     Every request is recorded in $script:IbrFakeRequests. No network request is sent.
 
 .VERSION
-    0.1.0
+    1.0.0
 #>
 
 function New-IbrFakeHttpException {

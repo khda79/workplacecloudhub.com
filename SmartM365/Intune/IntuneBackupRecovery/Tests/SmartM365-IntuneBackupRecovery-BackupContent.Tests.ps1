@@ -8,10 +8,13 @@
     that is not authentic.
 
 .VERSION
-    0.1.0
+    1.0.0
 #>
 
 BeforeAll {
+    # These tests extract archives to disk: in a temporary folder of their own, not the shared one.
+    $script:SavedTemp = @($env:TMP, $env:TEMP)
+    $env:TMP = $env:TEMP = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'own-temp')).FullName
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     foreach ($file in 'SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
@@ -88,7 +91,7 @@ BeforeAll {
     foreach ($name in 'Good', 'Bad') { [void](Protect-IbrBackupFolder -Path (Get-Variable $name -Scope Script -ValueOnly) -Protection (New-TestProtection) -DestinationPath (Join-Path $TestDrive "$name.ibrenc") -Confirm:$false) }
 }
 
-AfterAll { Clear-IbrFakeGraph; Set-IbrGraphSessionMode -Mode ReadWrite -Confirm:$false }
+AfterAll { $env:TMP, $env:TEMP = $script:SavedTemp; Clear-IbrFakeGraph; Set-IbrGraphSessionMode -Mode ReadWrite -Confirm:$false }
 
 Describe 'One result for every way to read the <Name> backup' -ForEach @(@{ Name = 'good' }, @{ Name = 'bad' }) {
     AfterEach { Set-TestParallelFrom $script:ParallelFrom; Set-TestMemoryLimit $script:MemoryLimit }

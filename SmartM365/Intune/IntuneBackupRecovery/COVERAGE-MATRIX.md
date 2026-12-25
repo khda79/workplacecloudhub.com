@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 0.4.0 (preview). The live tests were done with 0.3.0, then on 2026-12-25 with the engine prepared for 1.0.0. Catalog version: 0.2.0. Validated levels: 15 types `Full`, 12 types `Partial`, 5 types `None`.
+Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 16 types `Full`, 11 types `Partial`, 5 types `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 
@@ -68,7 +68,7 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | # | Domain | Type | Endpoint (under `https://graph.microsoft.com/beta`) | Adapter | Target | Validated | Verified |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Shared | Scope tags | `/deviceManagement/roleScopeTags` | Generic | Full | Full | Read |
-| 2 | Shared | Assignment filters | `/deviceManagement/assignmentFilters` | Generic | Full | Partial | Read |
+| 2 | Shared | Assignment filters | `/deviceManagement/assignmentFilters` | Generic | Full | Full | Read |
 | 3 | Configuration | Device configuration profiles (templates) | `/deviceManagement/deviceConfigurations` | DeviceConfiguration | Partial | Partial | Read |
 | 4 | Configuration | Settings Catalog policies | `/deviceManagement/configurationPolicies` | SettingsCatalog | Full | Partial | Read |
 | 5 | Configuration | Administrative templates (ADMX) | `/deviceManagement/groupPolicyConfigurations` | AdminTemplates | Full | Full | Read |
@@ -148,8 +148,10 @@ Properties removed before any create or update, for every type: `id`, `createdDa
 - **Restore**: `POST /assignmentFilters`. Match key: `displayName` + `platform`.
 - **References to remap**: `roleScopeTags`.
 - **Functional limitation**: the rule syntax can reference device names, models or enrollment profile names that do not exist in the target tenant; Graph accepts the rule but it will match nothing. Reported as a warning, not detected automatically.
+- **Limitation**: the update and its rollback were tested on Windows and iOS device filters only.
 - **Beta only**: yes.
 - **Permissions**: `DeviceManagementConfiguration.Read.All` / `DeviceManagementConfiguration.ReadWrite.All`.
+- **Target level**: Full. **Validated level**: Full since 1.0.0.
 
 ### 3. Device configuration profiles (template based)
 
@@ -428,7 +430,7 @@ Assignments are written right after each object, because they only reference gro
 - **Names that differ only by letter case or by spaces at the ends** (objects, references and groups): Intune keeps such names apart. The object or the assignment is blocked until the choice is written in the mapping file. Several candidates are ambiguous and stay blocked.
 - **References inside setting values** (types 4, 13, 16): a policy that points to a Linux compliance script or to a reusable settings group is blocked before any write to another tenant.
 - **Creation of a deleted object from a real backup**: tested with fictitious objects only; the new object gets a new id.
-- **Notify action of a compliance policy** (type 12): not tested with a notification message template on a real tenant.
+- **Notify action of a compliance policy** (type 12): restored with its message template on the test tenant; the delivery of the e-mail was not tested.
 - **App not published yet** (types 26, 27): Intune can refuse its assignments; restore them again with `AssignmentsOnly` once the app is published.
 
 ## Offline restore tests
@@ -448,6 +450,6 @@ The restore engine is tested offline against a stateful fake tenant built from t
 
 - Settings Catalog: `PUT` on update with the secret settings of the target kept; behaviour of each kind of secret setting; policies with more than one page of settings.
 - Legacy intents: `createInstance` with `settingsDelta`, then `updateSettings` on update.
-- Include secrets: `getOmaSettingPlainTextValue` with a delegated and an application sign-in, and the restore of such a value sent in clear text over TLS.
+- Include secrets: `getOmaSettingPlainTextValue` with `DeviceManagementConfiguration.Read.All` alone, and with an application sign-in in a backup. The backup and the restore of a secret OMA-URI value were verified on the test tenant on 2026-12-25 with a delegated sign-in that also held the write permission.
 - Certificate profiles: names of the reference properties of each subtype (trusted root, identity certificate).
 - Archive size and duration for a large tenant.

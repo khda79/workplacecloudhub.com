@@ -8,7 +8,7 @@
     store, no network request.
 
 .VERSION
-    0.3.0
+    1.0.0
 #>
 
 BeforeAll {

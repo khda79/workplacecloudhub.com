@@ -23,7 +23,7 @@
     of these pictures.
 
 .VERSION
-    0.4.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

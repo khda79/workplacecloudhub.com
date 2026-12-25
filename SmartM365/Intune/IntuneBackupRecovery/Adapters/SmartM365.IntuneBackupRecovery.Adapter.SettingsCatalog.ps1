@@ -3,7 +3,7 @@
     Settings Catalog adapter (Settings Catalog, endpoint security, compliance, device preparation). Export reports secret setting values; restore drops settings whose secret value was not exported. A setting value that points to another object by its id blocks the restore to another tenant.
 
 .VERSION
-    0.3.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

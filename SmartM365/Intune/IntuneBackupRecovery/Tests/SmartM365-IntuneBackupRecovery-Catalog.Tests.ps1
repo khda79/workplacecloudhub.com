@@ -6,7 +6,7 @@
     partitions, exclusions and flags.
 
 .VERSION
-    0.1.0
+    1.0.0
 #>
 
 BeforeAll {
@@ -31,11 +31,11 @@ Describe 'Shipped catalog' {
         (@($script:Catalog.types | ForEach-Object matrixId | Sort-Object)) | Should -Be (1..32)
     }
 
-    It 'declares Partial for 12 types and Full for 15 types only (1, 5, 7, 8, 10, 12, 14, 15, 18, 19, 20, 21, 25, 29, 31), each with its evidence' {
+    It 'declares Partial for 11 types and Full for 16 types only (1, 2, 5, 7, 8, 10, 12, 14, 15, 18, 19, 20, 21, 25, 29, 31), each with its evidence' {
         $validated = @($script:Catalog.types | Where-Object { $_.supportValidated -ne 'None' })
         @($validated.key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
-        @($validated | Where-Object supportValidated -eq 'Full' | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'Remediation', 'ScopeTag', 'ShellScript', 'WindowsUpdateRing')
-        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 12
+        @($validated | Where-Object supportValidated -eq 'Full' | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AssignmentFilter', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'Remediation', 'ScopeTag', 'ShellScript', 'WindowsUpdateRing')
+        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 11
         foreach ($type in @($validated | Where-Object supportValidated -eq 'Full')) { [string]$type.validationEvidence | Should -Match 'F1:.*F2:.*F3:.*F4:.*F5:.*F6:' -Because "$($type.key): a Full level records each F criterion" }
         foreach ($type in $validated) { [string]$type.validationEvidence | Should -Match '^2026-12-\d\d, tool 0\.(3\.0|4\.0 with the engine prepared for 1\.0\.0),' -Because $type.key }
     }
@@ -55,7 +55,7 @@ Describe 'Shipped catalog' {
     }
 
     It 'writes the accepted limitations of the preview in the catalog, the release notes and the coverage matrix' {
-        $notes = Get-Content -LiteralPath (Join-Path $script:AppRoot 'RELEASE-NOTES-0.3.0.md') -Raw
+        $notes = Get-Content -LiteralPath (Join-Path $script:AppRoot 'RELEASE-NOTES-1.0.0.md') -Raw
         $coverage = Get-Content -LiteralPath (Join-Path $script:AppRoot 'COVERAGE-MATRIX.md') -Raw
         $limits = { param([string]$Key) @(($script:Catalog.types | Where-Object key -eq $Key).knownLimitations) -join ' ' }
         foreach ($key in @('SettingsCatalogPolicy', 'AdministrativeTemplate', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'Restore risk: .*missing in the target' -Because $key }
@@ -72,7 +72,7 @@ Describe 'Shipped catalog' {
         @($script:Catalog.generalLimitations) -join ' ' | Should -Match 'letter case.*ambiguous'
         # Type 20 is Full on the condition that this limitation stays written everywhere.
         @(($script:Catalog.types | Where-Object key -eq 'Remediation').knownLimitations) -join ' ' | Should -Match 'runRemediationScript.*ends Failed.*never ignored'
-        foreach ($file in 'RELEASE-NOTES-0.3.0.md', 'COVERAGE-MATRIX.md') { Get-Content -LiteralPath (Join-Path $script:AppRoot $file) -Raw | Should -Match 'runRemediationScript' -Because $file }
+        foreach ($file in 'RELEASE-NOTES-1.0.0.md', 'COVERAGE-MATRIX.md') { Get-Content -LiteralPath (Join-Path $script:AppRoot $file) -Raw | Should -Match 'runRemediationScript' -Because $file }
         foreach ($text in @($notes, $coverage)) {
             foreach ($pattern in @('Restore risk', 'letter case', '[Rr]eference.* inside', '[Ii]mported ADMX', '[Nn]otification', '[Ee]xclusion', 'published')) { $text | Should -Match $pattern }
         }

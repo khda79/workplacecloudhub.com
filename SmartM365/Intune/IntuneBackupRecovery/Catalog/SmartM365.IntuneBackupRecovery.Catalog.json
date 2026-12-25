@@ -81,9 +81,10 @@
       },
       "restoreLayer": 2,
       "supportTarget": "Full",
-      "supportValidated": "Partial",
-      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, live backup, ROLLBACK_UPDATE and ROLLBACK_CREATE verified; no assignments for this type; post-restore validation Verified and idempotence NoChange after every write; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
-      "knownLimitations": ["Filter rules that reference source-tenant device names or profile names are accepted but may match nothing in the target."]
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: create, update, idempotence NoChange, live backup restored, ROLLBACK_UPDATE and ROLLBACK_CREATE verified; no assignment exists for this type. F2: Windows and iOS device filters, rules with one condition and with two conditions joined by and, then by or. F3: validation Verified for each. F4: scope tag mapped by name, missing tag blocked, tags that differ by letter case or outer spaces blocked as ambiguous, then the tag chosen in the mapping file used and read back. F5: two filters; interrupted run resumed without duplicate for the generic adapter. F6: no manual fix. Prerequisites unchanged, no secret in evidence. Full by product owner decision at the freeze of 1.0.0.",
+      "knownLimitations": ["Filter rules that reference source-tenant device names or profile names are accepted but may match nothing in the target.",
+        "The update and its rollback were tested on Windows and iOS device filters only."]
     },
     {
       "key": "DeviceConfiguration",

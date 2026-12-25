@@ -6,7 +6,7 @@
     home window has no engine, no sign-in and no writing.
 
 .VERSION
-    0.4.0
+    1.0.0
 #>
 
 BeforeAll {

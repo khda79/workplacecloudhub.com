@@ -11,7 +11,7 @@
     assigned (6.64). No network request is sent.
 
 .VERSION
-    0.3.0
+    1.0.0
 #>
 
 BeforeAll {

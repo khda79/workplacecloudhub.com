@@ -13,7 +13,7 @@
     Reports hold names, paths and counts only: no property values, no secrets.
 
 .VERSION
-    0.3.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

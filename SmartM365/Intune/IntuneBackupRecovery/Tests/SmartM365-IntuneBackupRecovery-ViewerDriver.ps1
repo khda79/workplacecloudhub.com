@@ -5,7 +5,7 @@
     own STA process by SmartM365-IntuneBackupRecovery-ViewerWindow.Tests.ps1, never by hand.
 
 .VERSION
-    0.4.0
+    1.0.0
 #>
 [CmdletBinding()]
 param(

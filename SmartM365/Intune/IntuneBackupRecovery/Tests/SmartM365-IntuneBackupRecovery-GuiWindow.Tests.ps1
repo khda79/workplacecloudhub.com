@@ -5,7 +5,7 @@
     Offline tests for the start of the backup and restore window and for its shared files.
 
 .VERSION
-    0.4.0
+    1.0.0
 #>
 
 BeforeAll {

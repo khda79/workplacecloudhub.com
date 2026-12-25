@@ -7,7 +7,7 @@
     opened, planned, compared and shown in the viewer. The Graph transport is simulated.
 
 .VERSION
-    0.1.0
+    1.0.0
 #>
 
 BeforeDiscovery {
@@ -215,6 +215,13 @@ Describe 'A collection the backup reads apart' {
 }
 
 Describe 'An encrypted archive with one object without typeKey' {
+    BeforeAll {
+        # A temporary folder of its own: other test files make folders of the same name in the shared one.
+        $script:SavedTemp = @($env:TMP, $env:TEMP)
+        $env:TMP = $env:TEMP = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'own-temp')).FullName
+    }
+    AfterAll { $env:TMP, $env:TEMP = $script:SavedTemp }
+
     It 'opens, blocks this object and leaves no clear text behind' {
         $backup = Copy-TestBackup
         $envelope = Read-IbrJsonFile -Path (Join-Path $backup $script:File)
@@ -222,10 +229,10 @@ Describe 'An encrypted archive with one object without typeKey' {
         Set-TestFile $backup $script:File (ConvertTo-IbrJson -InputObject $envelope)
         $password = [Security.SecureString]::new(); foreach ($character in 'Correct-Horse-Battery-42'.ToCharArray()) { $password.AppendChar($character) } # secret-scan:allow
         $protection = New-IbrPasswordProtection -Password $password -Iterations 100000
-        $before = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'SmartM365-IBR-Open-*').Name
+        [IO.Path]::GetTempPath().TrimEnd('\') | Should -Be $env:TEMP
         [void](Protect-IbrBackupFolder -Path $backup -Protection $protection -DestinationPath ($backup + '.ibrenc') -Confirm:$false)
         $source = Open-IbrBackupSource -Path ($backup + '.ibrenc') -Catalog $script:Catalog -Protection $protection
         @($source.Items | Where-Object { $_.Problems.Count -gt 0 }).File | Should -Be @($script:File)
-        @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'SmartM365-IBR-Open-*' | Where-Object Name -notin $before).Count | Should -Be 0
+        @(Get-ChildItem -LiteralPath $env:TEMP -Force).Count | Should -Be 0
     }
 }

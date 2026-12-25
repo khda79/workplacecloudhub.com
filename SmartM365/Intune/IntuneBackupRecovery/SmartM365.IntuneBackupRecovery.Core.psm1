@@ -10,7 +10,7 @@
     instead of being converted to DateTime values and re-serialized differently.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -20,7 +20,7 @@ Set-StrictMode -Version Latest
 
 $script:IbrToolInfo = [pscustomobject]@{
     ToolName            = 'Smart Intune Backup & Recovery'
-    ToolVersion         = '0.4.0'
+    ToolVersion         = '1.0.0'
     BackupSchemaVersion = 3
 }
 
