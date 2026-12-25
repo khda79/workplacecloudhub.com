@@ -23,7 +23,8 @@
                       Graph writes it would send. Each rolled back operation is verified after.
 
     Restore safety: -ConfirmTenant must give the id of the target tenant; a profile with
-    Environment=Production also needs -ConfirmProductionTenant with the same id. Types whose
+    Environment=Production also needs -ConfirmProductionTenant with the same id. Restore and
+    Rollback also need -AcceptTermsOfUse (read TERMS-OF-USE.md first); a dry run does not. Types whose
     restore was not validated on a real tenant are written only with -AllowUnvalidatedTypes
     on a profile with Environment=Test. -ResumeRunFolder continues an interrupted run.
 
@@ -80,10 +81,10 @@
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Plan -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -Mode MissingOnly
 
 .EXAMPLE
-    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -ConfirmTenant <target tenant id> -AllowUnvalidatedTypes
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -ConfirmTenant <target tenant id> -AcceptTermsOfUse -AllowUnvalidatedTypes
 
 .EXAMPLE
-    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Rollback -Tenant test -RunFolder 'D:\Runs\<tenant>\20261218-110000-a1b2c3' -ConfirmTenant <target tenant id>
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Rollback -Tenant test -RunFolder 'D:\Runs\<tenant>\20261218-110000-a1b2c3' -ConfirmTenant <target tenant id> -AcceptTermsOfUse
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Rollback -DryRun -Tenant test -RunFolder 'D:\Runs\<tenant>\20261218-110000-a1b2c3' -ConfirmTenant <target tenant id>
@@ -109,6 +110,8 @@ param(
     [string]$ResumeRunFolder = '',
     [string]$ConfirmTenant = '',
     [string]$ConfirmProductionTenant = '',
+    # Restore and Rollback: TERMS-OF-USE.md was read and is accepted for this run.
+    [switch]$AcceptTermsOfUse,
     [switch]$AllowUnvalidatedTypes,
     [switch]$SkipUnresolvedAssignments,
     [switch]$Force,
@@ -144,6 +147,8 @@ try {
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Protection.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
+
+    . (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Terms.ps1')
 
     function Read-IbrCliPassword([string]$Prompt) {
         try { return (Read-Host -Prompt $Prompt -AsSecureString) }
@@ -302,6 +307,10 @@ try {
                 if ($notWritable) { throw "Action $Action writes to the tenant. $notWritable" }
                 if (-not $ConfirmTenant) { throw "Action $Action writes to the tenant: give -ConfirmTenant with the id of the target tenant." }
                 if ($tenantProfile.Environment -eq 'Production' -and $ConfirmProductionTenant -ne $ConfirmTenant) { throw "Tenant profile '$($tenantProfile.Name)' is a Production tenant: also give -ConfirmProductionTenant with the same tenant id." }
+                if (-not $DryRun) {
+                    if (-not $AcceptTermsOfUse) { throw "Action $Action writes to the tenant: read TERMS-OF-USE.md in the application folder, then give -AcceptTermsOfUse. Nothing was written." }
+                    Write-IbrLog ('Terms of use {0} accepted for this {1}.' -f (Get-IbrTermsVersion), $Action.ToLowerInvariant())
+                }
             }
             if ($AllowUnvalidatedTypes -and $tenantProfile.Environment -ne 'Test') { throw '-AllowUnvalidatedTypes (validation mode) is allowed only for a tenant profile with Environment=Test.' }
 

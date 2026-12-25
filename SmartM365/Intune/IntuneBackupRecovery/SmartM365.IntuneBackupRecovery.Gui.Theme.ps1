@@ -19,6 +19,9 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 
+# Loaded here: the functions below name WPF types in their parameters.
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+
 $script:IbrGuiThemeMarker = '<!--IBR-THEME-->'
 
 $script:IbrGuiThemeXaml = @'
@@ -852,13 +855,33 @@ $script:IbrGuiPasswordXaml = @'
 </Window>
 '@
 
+$script:IbrGuiTermsXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Terms of use" Width="760" Height="600" MinWidth="480" MinHeight="360" WindowStartupLocation="CenterOwner"
+        Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!--IBR-THEME-->
+    </Window.Resources>
+    <DockPanel Margin="16">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="AcceptButton" Content="I accept" Style="{StaticResource PrimaryButton}"/>
+                <Button x:Name="DeclineButton" Content="I do not accept" IsCancel="True" Margin="0"/>
+            </StackPanel>
+            <TextBlock x:Name="TermsHintText" TextWrapping="Wrap" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{StaticResource Ibr.Muted}" Text="The application opens only if you accept. You can read this text again from the restore page."/>
+        </DockPanel>
+        <TextBox x:Name="TermsBox" IsReadOnly="True" TextWrapping="Wrap" Padding="12,10" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="Terms of use"/>
+    </DockPanel>
+</Window>
+'@
+
 function New-IbrGuiThemedWindow {
     <#
     .SYNOPSIS
         Loads a window from XAML after replacing the theme marker with the shared styles.
     #>
     param([Parameter(Mandatory = $true)][string]$Xaml)
-    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     $count = [regex]::Matches($Xaml, [regex]::Escape($script:IbrGuiThemeMarker)).Count
     if ($count -ne 1) { throw "The window must contain the theme marker once; found $count." }
     return [Windows.Markup.XamlReader]::Parse($Xaml.Replace($script:IbrGuiThemeMarker, $script:IbrGuiThemeXaml))
@@ -985,6 +1008,26 @@ function Show-IbrGuiMessageWindow {
     $accepted = (New-IbrGuiMessageWindow @PSBoundParameters).ShowDialog()
     if ($Buttons -eq 'OK') { return 'OK' }
     return $(if ($accepted) { 'Yes' } else { 'No' })
+}
+
+function New-IbrGuiTermsWindow {
+    <#
+    .SYNOPSIS
+        Builds the window of the terms of use, without showing it. Enter alone does not accept; Escape
+        declines. With -ReadOnly, the text is only shown again.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Text, [switch]$ReadOnly, [Windows.Window]$Owner)
+    $window = New-IbrGuiThemedWindow -Xaml $script:IbrGuiTermsXaml
+    if ($Owner) { $window.Owner = $Owner; $window.Icon = $Owner.Icon } else { $window.WindowStartupLocation = 'CenterScreen' }
+    $window.FindName('TermsBox').Text = $Text
+    if ($ReadOnly) {
+        $window.FindName('AcceptButton').Visibility = 'Collapsed'
+        $window.FindName('TermsHintText').Visibility = 'Collapsed'
+        $window.FindName('DeclineButton').Content = 'Close'
+    }
+    else { $window.FindName('AcceptButton').Add_Click({ $window.DialogResult = $true }.GetNewClosure()) }
+    [void]$window.FindName('TermsBox').Focus()
+    return $window
 }
 
 function New-IbrGuiPasswordWindow {

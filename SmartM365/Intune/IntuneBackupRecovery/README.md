@@ -2,7 +2,7 @@
 
 PowerShell 7/WPF tool that backs up the Intune configuration of a Microsoft 365 tenant through Microsoft Graph and restores it, fully or partially, to the same tenant or to another one. One engine serves the windows and the command line, and an offline viewer browses the saved backups.
 
-> **Version 1.0.0. Try a restore on a test tenant first.** Every feature is tested offline against a simulated tenant (Pester suite and a scripted GUI scenario). The restore of 31 types was also tested on a Microsoft 365 test tenant with fictitious objects only, with version 0.3.0 and then with the engine of 1.0.0: each of the 40 types shows its own validated level (19 `Full`, 12 `Partial`, 9 `ExportOnly`, 0 `None`). The types at `ExportOnly` are saved but not restored (6, 32, 33, 34, 36, 38, 39, 40), or restored, for the assignments of store-synced apps (28), only in validation mode, on a profile marked `Environment=Test`. For apps with content (Win32, MSI, LOB), only the assignments are restored, on an app already published in the target: the app package is never backed up nor restored, and the app is never created, updated or deleted. Read the levels and their criteria in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md) and the [limits](RELEASE-NOTES-1.0.0.md#limits) before a restore.
+> **Version 1.0.0. Try a restore on a test tenant first.** Every feature is tested offline against a simulated tenant (Pester suite and a scripted GUI scenario). The restore of 31 types was also tested on a Microsoft 365 test tenant with fictitious objects only, with version 0.3.0 and then with the engine of 1.0.0: each of the 40 types shows its own validated level (21 `Full`, 10 `Partial`, 9 `ExportOnly`, 0 `None`). The types at `ExportOnly` are saved but not restored (6, 32, 33, 34, 36, 38, 39, 40), or restored, for the assignments of store-synced apps (28), only in validation mode, on a profile marked `Environment=Test`. For apps with content (Win32, MSI, LOB), only the assignments are restored, on an app already published in the target: the app package is never backed up nor restored, and the app is never created, updated or deleted. Read the levels and their criteria in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md) and the [limits](RELEASE-NOTES-1.0.0.md#limits) before a restore.
 
 The application is standalone: copy the `IntuneBackupRecovery` folder anywhere and it runs without any other file from this repository.
 
@@ -12,12 +12,14 @@ The application is standalone: copy the `IntuneBackupRecovery` folder anywhere a
 - **Encryption**: optional AES-256-GCM archive (`.ibrenc`) protected by a password (PBKDF2-HMAC-SHA256, 600,000 iterations, random salt) or by a certificate (no password to keep, for scheduled backups). Archives are authenticated chunk by chunk before anything is extracted.
 - **Include secrets** (off by default, encrypted backups only): stores the secret values Graph really returns, today the encrypted OMA-URI values of custom profiles. Microsoft asks for the permission `DeviceManagementConfiguration.ReadWrite.All` to return them: with read permissions only, the backup says that they are missing. They never appear in the window, the logs or the reports.
 - **Backup viewer**: a separate window, offline and read only, to browse a saved backup in an order close to the Intune admin center: menu, objects, properties, assignments, scope tags, references, JSON, and the health of the backup. Recognized secret values are never shown; scripts and custom values are hidden until you ask for them.
+- **Compare two backups**, offline, in the viewer: objects added, removed and changed, with the two values side by side, the assignments, and a report without any value.
 - **Explorer**: backup list, integrity check (damaged, missing or added files; the manifest is not signed, so it is not a proof against a deliberate change), search and filters, object detail (JSON, references, assignments, notes).
 - **Restore** to the same tenant or another one, after a reviewed plan:
   - modes `MissingOnly`, `MissingAndUpdate`, `Copy` (new objects with a suffix) and `AssignmentsOnly`; assignments `Merge` or `Replace`;
   - dependency order (scope tags and filters first, references rewritten to the target ids);
   - groups mapped by name, never created; ambiguous matches block the object; an editable mapping file pins any choice;
   - confirmation by typing the target tenant id, plus a production confirmation for `Environment=Production`;
+  - terms of use accepted before each write, in addition to these confirmations;
   - snapshot of every object changed, journal of every write, resume after an interruption (same checks, preview and confirmations as a first restore);
   - post-restore validation: each object read back and compared (Verified, Partial with documented limits, Failed).
 - **Rollback** of a restore run, fully or operation by operation, from its journal.
@@ -27,6 +29,10 @@ The application is standalone: copy the `IntuneBackupRecovery` folder anywhere a
 - **Logging**: every line starts with `yyyy-MM-dd HH:mm:ss`, in the log panel (exportable) and in the log file.
 
 What it does not do: Win32 app content (`.intunewin`) is not restored (an existing app in the target can receive the assignments); secrets Graph never returns (Wi-Fi keys, certificate passwords, Settings Catalog secret settings) cannot be backed up; groups are never created; imported ADMX files are never restored; an object or a reference whose name differs only by letter case or outer spaces is blocked until you choose it in the mapping file; a policy that points to a script or a reusable settings group is not restored to another tenant (see the [limits](RELEASE-NOTES-1.0.0.md#limits)); nothing in the target is deleted except, on an explicit rollback, the objects the run created.
+
+## Terms of use
+
+Read [TERMS-OF-USE.md](TERMS-OF-USE.md). The application is provided as is, without warranty; whoever runs a restore, a resume or a rollback is responsible for its result. **Backup and restore** shows the terms the first time it is opened and again when their version changes, then asks for a tick before each restore, resume and rollback. On the command line, `Restore` and `Rollback` need `-AcceptTermsOfUse`; a backup, a comparison, a plan and a dry run do not. The acceptance is kept for the Windows user, in `%LOCALAPPDATA%\SmartM365\IntuneBackupRecovery\terms-of-use.json`; nothing is sent. The license is the GPL-3.0-only and these terms do not restrict it.
 
 ## Requirements
 
@@ -94,7 +100,7 @@ The tool is self-contained: it reads only its own folder and configuration file,
 
 | Launcher | What it opens |
 | --- | --- |
-| `Start-SmartM365-IntuneBackupRecovery.cmd` | Home: choose **Backup and restore** or **Backup viewer**, with or without demonstration data |
+| `Start-SmartM365-IntuneBackupRecovery.cmd` | Home: choose **Backup and restore**, **Backup viewer** or **Compare two backups**, with or without demonstration data |
 | `Start-SmartM365-IntuneBackupRecovery-GUI.cmd` | Backup and restore |
 | `Start-SmartM365-IntuneBackupRecovery-Viewer.cmd` | Backup viewer |
 | `Start-SmartM365-IntuneBackupRecovery-Demo.cmd` | Backup and restore, with demonstration data |
@@ -107,7 +113,7 @@ Each window runs in its own process: closing the home window never stops a backu
 | --- | --- |
 | **Backup** | Choose the types (Target and Validated support levels shown), the folder, the encryption and Include secrets; start the backup |
 | **Backups** | List, verify, open and explore backups; select one backup and **Compare** with the connected tenant, or two backups to compare them |
-| **Restore** | Options, plan (with the reason of every skipped or blocked object), mapping (save a mapping file to pin choices), target tenant confirmation, restore, result and report |
+| **Restore** | Options, plan (with the reason of every skipped or blocked object), mapping (save a mapping file to pin choices), target tenant confirmation, terms of use, restore, result and report |
 | **Runs** | Restore runs, report, resume, rollback of the selected operations |
 
 ### Backup viewer
@@ -126,6 +132,17 @@ The viewer has no sign-in and no restore button, refuses every Graph request and
 - An encrypted backup is read in memory: no decrypted file is written. Only an archive larger than 512 MB is extracted to a temporary folder while it is opened. When such an opening was interrupted, the viewer reports the folder left behind; it can be removed after 24 hours, with a confirmation.
 - Keys: Ctrl+F search, Esc clear the search, F5 read the list of backups again, Enter open the selected line.
 
+### Compare two backups
+
+Open it from the home window, or with **Compare two backups...** in the viewer. The older backup goes first; the two last backups of the same tenant are proposed. Each encrypted backup asks for its own password.
+
+- The menu shows the number of differences by type. The list shows the differences only; **All objects** and **Same** show the rest.
+- An object is matched by its id, then by its name when that name is unique on both sides: a renamed object stays one line, and backups of two tenants can be compared.
+- For each object: the properties and the assignments that differ, first and second value side by side. **Show unchanged** adds the others; **Show content** shows scripts and custom values.
+- A secret value is never shown. When both backups hold it, the tool says whether it changed.
+- An object that could not be read is `Not compared`, never `Same`. A backup that is incomplete is reported: an object that was not saved looks added or removed.
+- **Save report...** writes an HTML and a JSON file in the folder you choose, with names and property paths, without any value. The viewer never writes in a backup.
+
 ## Command line
 
 ```powershell
@@ -138,9 +155,9 @@ pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Compare -Back
 pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Plan -Tenant test -BackupPath <backup> -Mode MissingOnly
 
 # Writes (delegated sign-in only)
-pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -BackupPath <backup> -ConfirmTenant <target tenant id> -AllowUnvalidatedTypes
-pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -ResumeRunFolder <run folder> -ConfirmTenant <target tenant id>
-pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Rollback -Tenant test -RunFolder <run folder> -ConfirmTenant <target tenant id>
+pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -BackupPath <backup> -ConfirmTenant <target tenant id> -AcceptTermsOfUse -AllowUnvalidatedTypes
+pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -ResumeRunFolder <run folder> -ConfirmTenant <target tenant id> -AcceptTermsOfUse
+pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Rollback -Tenant test -RunFolder <run folder> -ConfirmTenant <target tenant id> -AcceptTermsOfUse
 ```
 
 `-ValidateOnly` checks the configuration, the profile, the certificates and the inputs without connecting. A password archive asks for its password (or takes `-ArchivePassword` as a `SecureString` from a script); a certificate archive finds its certificate in the store.

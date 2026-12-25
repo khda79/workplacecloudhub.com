@@ -10,8 +10,8 @@
 #>
 
 BeforeDiscovery {
-    $viewerFiles = @('SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1')
-    $sharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail' | ForEach-Object { "SmartM365.IntuneBackupRecovery.$_.ps1" })
+    $viewerFiles = @('SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Compare.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.CompareWindow.ps1')
+    $sharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "SmartM365.IntuneBackupRecovery.$_.ps1" })
 }
 
 BeforeAll {
@@ -149,6 +149,28 @@ Describe 'Viewer window: use' {
         $script:Seen.SecretShown | Should -BeFalse
     }
 
+    It 'proposes two backups, compares them and shows only the differences first' {
+        $script:Seen.CompareProposed | Should -Be '1,0'
+        $script:Seen.CompareSwapped | Should -Be '0,1'
+        $script:Seen.CompareSameRefused | Should -BeTrue
+        $script:Seen.CompareStates | Should -Be 'Added,Changed,Removed'
+        $script:Seen.CompareAll | Should -Be 42
+        $script:Seen.CompareErrors | Should -Be 0 -Because $script:Seen.LastError
+    }
+
+    It 'never shows a secret value in a comparison, content shown included' {
+        $script:Seen.CompareTextLength | Should -BeGreaterThan 500
+        $script:Seen.CompareSecretShown | Should -BeFalse
+        $script:Seen.CompareHiddenAgain | Should -BeTrue
+    }
+
+    It 'reaches every control of the comparison with Tab, both ways' {
+        $script:Seen.CompareTabStops | Should -Be 'SaveReportButton ChangeCompareButton TreeViewItem CompareSearchBox CompareShowCombo DataGridCell CompareAllCheck CompareContentCheck TabItem DataGridCell ToggleLogButton OpenLogFolderButton'
+        $script:Seen.CompareTabStopsBack | Should -Be $script:Seen.CompareTabStops
+    }
+
+    It 'keeps the previous choice when a password is canceled' { $script:Seen.CompareCanceled | Should -BeTrue }
+
     It 'drops the opened backup before another one, and keeps it when the password is canceled' {
         $script:Seen.DroppedFirst | Should -BeTrue
         $script:Seen.CancelKept | Should -BeTrue
@@ -212,6 +234,26 @@ Describe 'Viewer sheet: texts' {
         $assignment[0].Filter | Should -Be 'Contoso corporate Windows'
         $assignment[0].Mode | Should -Be 'Included'
         (@(Get-IbrViewerScopeTagRow -Detail $detail -References $script:Backup.References).Name -join ',') | Should -Be 'Contoso-Paris,Default'
+    }
+
+    It 'shows the permissions and the assignments of a role with names, and says that it is assigned' {
+        $row = @($script:Backup.Rows | Where-Object Name -EQ 'Contoso Site Operator')[0]
+        $row.Assignments | Should -Be 1
+        $detail = $script:Backup.Details[$row.Index]
+        $lines = @(Get-IbrViewerPropertyRow -Detail $detail -References $script:Backup.References | ForEach-Object { '{0}={1}' -f $_.Property, $_.Value })
+        $lines | Should -Contain 'Permission > Organization=Read'
+        $lines | Should -Contain 'Role assignment > Contoso Paris operators > Members=Contoso-Paris-Admins'
+        $lines | Should -Contain 'Role assignment > Contoso Paris operators > Scope groups=Contoso-Devices-Pilot'
+        $lines | Should -Contain 'Role assignment > Contoso Paris operators > Scope tags=Contoso-Paris'
+        @($lines | Where-Object { $_ -match 'Microsoft\.Intune|resource action' }).Count | Should -Be 0
+        (Get-IbrViewerAssignmentRow -Detail $detail -References $script:Backup.References | ForEach-Object { '{0}:{1}' -f $_.Mode, $_.Target }) -join '|' | Should -Be 'Members:Contoso-Paris-Admins|Scope:Contoso-Devices-Pilot'
+    }
+
+    It 'lists each item of a policy set on one line' {
+        $row = @($script:Backup.Rows | Where-Object TypeKey -EQ 'PolicySet')[0]
+        $lines = @(Get-IbrViewerPropertyRow -Detail $script:Backup.Details[$row.Index] | ForEach-Object { '{0}={1}' -f $_.Property, $_.Value })
+        $lines | Should -Contain 'Item > Contoso app=Office suite app, required'
+        @($lines | Where-Object { $_ -match '^(Assignments|Items) ' }).Count | Should -Be 0
     }
 
     It 'shows exclusions, all devices, and a group whose name was not saved' {

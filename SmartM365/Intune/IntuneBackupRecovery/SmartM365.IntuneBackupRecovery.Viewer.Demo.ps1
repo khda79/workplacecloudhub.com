@@ -39,6 +39,17 @@ $now = [datetime]::UtcNow
 
 # The simulated tenant refuses one list: these two backups are incomplete.
 Initialize-IbrFakeWritableGraph
+# They are older: a few objects are different, so that a comparison with the last one has something to show.
+$store = $script:IbrFakeStore
+$oma = $store.Collections['beta /deviceManagement/deviceConfigurations']['dc000001-3a4b-4c5d-8e9f-0a1b2c3d4ea1']
+$oma['description'] = 'First version, for the pilot only'
+$oma['omaSettings'][0]['value'] = 'old-proxy.contoso.example:3128'
+Set-IbrFakeChildList -ItemKey 'beta /deviceManagement/deviceConfigurations/dc000001-3a4b-4c5d-8e9f-0a1b2c3d4ea1' -Suffix 'assignments' -Values @(@{ target = @{ '@odata.type' = '#microsoft.graph.allDevicesAssignmentTarget' } })
+$store.Collections['beta /deviceManagement/deviceManagementScripts']['95000001-e4f5-4a6b-97c8-d9e0f1a2b301']['scriptContent'] = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("# Fictional script, first version`nWrite-Output 'Set the old wallpaper'"))
+(Get-IbrFakeChildList -ItemKey 'beta /deviceManagement/configurationPolicies/5c000001-7d8e-4f90-a1b2-c3d4e5f6a701' -Suffix 'settings')[0]['settingInstance']['simpleSettingValue']['value'] = 'https://old-intranet.contoso.example'
+$categories = $store.Collections['beta /deviceManagement/deviceCategories']
+$categories.Remove('c6000001-1a2b-4c3d-8e4f-5a6b7c8d9e01')
+$categories['c6000008-1a2b-4c3d-8e4f-5a6b7c8d9e08'] = @{ id = 'c6000008-1a2b-4c3d-8e4f-5a6b7c8d9e08'; displayName = 'Contoso Retired kiosk'; description = 'Fictional category' }
 $damaged = Invoke-IbrBackup @common -Timestamp $now.AddDays(-14)
 $file = @(Get-ChildItem -LiteralPath (Join-Path $damaged.Path 'CompliancePolicy') -Filter '*.json' | Where-Object Name -NotLike '*.assignments.json')[0].FullName
 [IO.File]::AppendAllText($file, ' ')

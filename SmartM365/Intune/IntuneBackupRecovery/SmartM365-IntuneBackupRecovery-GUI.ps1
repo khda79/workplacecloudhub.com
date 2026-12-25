@@ -13,6 +13,9 @@
     Graph sign-in, backups, plans, restores and rollbacks run in a background runspace; the
     window stays responsive and shows the log.
 
+    The terms of use (TERMS-OF-USE.md) are asked the first time the window is opened, then before
+    each restore, resume and rollback, in addition to their confirmations.
+
     -Demo opens the window on two simulated tenants (Demo-Contoso, Demo-Fabrikam) built from the
     anonymized test fixture: no request leaves the computer.
     -ValidateOnly builds the window without showing it and exits.
@@ -78,7 +81,7 @@ if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState(
 foreach ($moduleFile in $script:ModuleFiles) { Import-Module (Join-Path $script:AppRoot $moduleFile) -Force }
 
 # Shared look and masking of the windows. Without them no window can be built: say it clearly.
-foreach ($sharedFile in @('SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')) {
+foreach ($sharedFile in @('SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'SmartM365.IntuneBackupRecovery.Terms.ps1')) {
     try { . (Join-Path $script:AppRoot $sharedFile) }
     catch {
         $message = "The file '{0}' is missing or damaged. Copy the complete application folder again.`n`n{1}" -f $sharedFile, $_.Exception.Message
@@ -1013,9 +1016,40 @@ function Invoke-IbrGuiBuildPlan {
         } -OnSuccess {
             param($Result, $Context)
             Set-IbrGuiPlan $Result
+            $script:Ui.TermsCheck.IsChecked = $false
             $script:Ui.RestoreTabs.SelectedIndex = 0
             if ($Context.Then) { & $Context.Then }
         })
+}
+
+function Confirm-IbrGuiTermsOfUse {
+    <#
+    .SYNOPSIS
+        Asks the terms of use once for each Windows user and version. False: the window does not open.
+    #>
+    if (Test-IbrTermsAccepted) { return $true }
+    $window = New-IbrGuiTermsWindow -Text (Get-IbrTermsText -AppRoot $script:AppRoot)
+    if (-not $window.ShowDialog()) { Write-IbrLog 'Terms of use not accepted: the application is closed.'; return $false }
+    Write-IbrLog ('Terms of use {0} accepted.' -f (Get-IbrTermsVersion))
+    # Accepted all the same when it cannot be recorded: it is asked again next time.
+    try { Save-IbrTermsAcceptance -Confirm:$false } catch { Write-IbrLog ('The acceptance could not be recorded and will be asked again: {0}' -f $_.Exception.Message) -Level WARN }
+    return $true
+}
+
+function Show-IbrGuiTermsOfUse {
+    $window = New-IbrGuiTermsWindow -Text (Get-IbrTermsText -AppRoot $script:AppRoot) -ReadOnly -Owner $script:Ui.Window
+    [void]$window.ShowDialog()
+}
+
+function Test-IbrGuiTermsCheck {
+    # Asked before each write, in addition to the typed tenant id and the Production box.
+    param([Parameter(Mandatory = $true)][ValidateSet('TermsCheck', 'ResumeTermsCheck', 'RollbackTermsCheck')][string]$Name, [Parameter(Mandatory = $true)][string]$Operation)
+    if (-not [bool]$script:Ui[$Name].IsChecked) {
+        [void](Show-IbrGuiMessage -Text ("Tick 'I accept the terms of use' before a {0}. It writes to the tenant: you are responsible for its result." -f $Operation) -Icon Warning)
+        return $false
+    }
+    Write-IbrLog ('Terms of use accepted for this {0}.' -f $Operation)
+    return $true
 }
 
 function Confirm-IbrGuiRestore {
@@ -1032,6 +1066,7 @@ function Confirm-IbrGuiRestore {
         [void](Show-IbrGuiMessage -Text 'The target is a Production tenant: tick the production confirmation first.' -Icon Warning)
         return $false
     }
+    if (-not (Test-IbrGuiTermsCheck -Name TermsCheck -Operation restore)) { return $false }
     $summary = $plan.summary
     $text = "Restore to tenant {0} ({1})?`n`nCreate: {2}`nUpdate: {3}`nAssign: {4}`nBlocked or skipped (not written): {5}`n`nEvery write is journaled; a rollback is available from the Runs tab." -f $connection.TenantId, $script:State.Profile.Environment, $summary.Create, $summary.Update, $summary.Assign, ([int]$summary.Skip + [int]$summary.Blocked)
     return ((Show-IbrGuiMessage -Text $text -Icon Question -Buttons YesNo) -eq 'Yes')
@@ -1072,6 +1107,7 @@ function Invoke-IbrGuiRestore {
             Set-IbrGuiRunResult $Result.Run
             $script:Ui.ConfirmTenantBox.Text = ''
             $script:Ui.ProductionConfirmCheck.IsChecked = $false
+            $script:Ui.TermsCheck.IsChecked = $false
             $script:State.Plan = $null
             Update-IbrGuiRunList
             Update-IbrGuiCommandState
@@ -1212,6 +1248,7 @@ function Clear-IbrGuiRollbackPreview {
     $script:Ui.RollbackConfirmPanel.Visibility = 'Collapsed'
     $script:Ui.RollbackConfirmTenantBox.Text = ''
     $script:Ui.RollbackProductionCheck.IsChecked = $false
+    $script:Ui.RollbackTermsCheck.IsChecked = $false
 }
 
 function Invoke-IbrGuiRollbackPreview {
@@ -1302,7 +1339,7 @@ function Confirm-IbrGuiRollbackTarget {
         [void](Show-IbrGuiMessage -Text 'The target is a Production tenant: tick the production confirmation first.' -Icon Warning)
         return $false
     }
-    return $true
+    return (Test-IbrGuiTermsCheck -Name RollbackTermsCheck -Operation rollback)
 }
 
 function Test-IbrGuiRollbackReady {
@@ -1332,6 +1369,7 @@ function Invoke-IbrGuiRollback {
         if ([string]$Result.Fingerprint -ne [string]$Context.Fingerprint) {
             $script:Ui.RollbackConfirmTenantBox.Text = ''
             $script:Ui.RollbackProductionCheck.IsChecked = $false
+            $script:Ui.RollbackTermsCheck.IsChecked = $false
             Write-IbrLog 'Rollback stopped: the run or the tenant changed since the dry run. Nothing was written.' -Level WARN
             [void](Show-IbrGuiMessage -Text 'The run or the tenant changed since the dry run: the rollback is stopped and nothing was written. The new dry run is shown: check it, then confirm again.' -Icon Warning)
             return
@@ -1417,6 +1455,7 @@ function Clear-IbrGuiResumePreview {
     $script:Ui.ResumePreviewBox.Text = ''
     $script:Ui.ResumeConfirmTenantBox.Text = ''
     $script:Ui.ResumeProductionCheck.IsChecked = $false
+    $script:Ui.ResumeTermsCheck.IsChecked = $false
 }
 
 function Test-IbrGuiResumePreviewCurrent {
@@ -1516,6 +1555,7 @@ function Confirm-IbrGuiResume {
         [void](Show-IbrGuiMessage -Text 'The target is a Production tenant: tick the production confirmation first.' -Icon Warning)
         return $false
     }
+    if (-not (Test-IbrGuiTermsCheck -Name ResumeTermsCheck -Operation resume)) { return $false }
     $writes = @($script:State.ResumePreview.Writes)
     $shown = (@($writes | Select-Object -First 20) -join "`n") + $(if ($writes.Count -gt 20) { "`n..." } else { '' })
     $text = "Resume run {0} on tenant {1} ({2})?`n`nGraph writes from the preview: {3}`n{4}`n`nOperations already done are not repeated." -f $run.RunId, $connection.TenantId, $script:State.Profile.Environment, $writes.Count, $shown
@@ -1871,6 +1911,8 @@ $script:Xaml = @'
                                     <StackPanel x:Name="ProductionConfirmPanel" Orientation="Horizontal" Visibility="Collapsed">
                                         <CheckBox x:Name="ProductionConfirmCheck" Content="I confirm a restore to this PRODUCTION tenant" Foreground="{StaticResource Ibr.Danger}" FontWeight="SemiBold"/>
                                     </StackPanel>
+                                    <CheckBox x:Name="TermsCheck" Content="I accept the terms of use" VerticalAlignment="Center" Margin="0,2,6,2"/>
+                                    <TextBlock VerticalAlignment="Center" Margin="0,2,14,2"><Hyperlink x:Name="TermsLink" Foreground="{StaticResource Ibr.AccentText}" AutomationProperties.Name="Read the terms of use">Read</Hyperlink></TextBlock>
                                     <Button x:Name="RunRestoreButton" Content="Run restore" Style="{StaticResource DangerButton}" Margin="0,2"/>
                                 </WrapPanel>
                             </DockPanel>
@@ -1962,11 +2004,13 @@ $script:Xaml = @'
                             </DockPanel>
                             <StackPanel x:Name="ResumePanel" DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="Collapsed">
                                 <TextBox x:Name="ResumePreviewBox" AutomationProperties.Name="Preview of the resume" IsReadOnly="True" Height="105" VerticalContentAlignment="Top" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <WrapPanel Margin="0,6,0,0">
                                     <TextBlock Text="Confirm target tenant id" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <TextBox x:Name="ResumeConfirmTenantBox" AutomationProperties.Name="Confirm target tenant id for the resume" Width="290" Margin="0,0,10,0"/>
-                                    <CheckBox x:Name="ResumeProductionCheck" Content="I confirm the resume on a Production tenant" VerticalAlignment="Center" Visibility="Collapsed"/>
-                                </StackPanel>
+                                    <CheckBox x:Name="ResumeProductionCheck" Content="I confirm the resume on a Production tenant" VerticalAlignment="Center" Margin="0,2,14,2" Visibility="Collapsed"/>
+                                    <CheckBox x:Name="ResumeTermsCheck" Content="I accept the terms of use" VerticalAlignment="Center" Margin="0,2,6,2"/>
+                                    <TextBlock VerticalAlignment="Center" Margin="0,2,14,2"><Hyperlink x:Name="ResumeTermsLink" Foreground="{StaticResource Ibr.AccentText}" AutomationProperties.Name="Read the terms of use">Read</Hyperlink></TextBlock>
+                                </WrapPanel>
                             </StackPanel>
                             <DataGrid x:Name="RunsGrid" AutomationProperties.Name="Restore runs" IsReadOnly="True">
                                 <DataGrid.Columns>
@@ -1992,11 +2036,13 @@ $script:Xaml = @'
                                 <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" Text="Newest operation first. Created objects are deleted (with the changes made to them by the run); updated objects and assignments are put back from their snapshots. Relationships are listed for a manual check. A dry run of the selection comes before the rollback."/>
                             </DockPanel>
                             <TextBlock x:Name="RollbackSelectionText" DockPanel.Dock="Top" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                            <StackPanel x:Name="RollbackConfirmPanel" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
+                            <WrapPanel x:Name="RollbackConfirmPanel" DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="Collapsed">
                                 <TextBlock Text="Confirm target tenant id" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <TextBox x:Name="RollbackConfirmTenantBox" AutomationProperties.Name="Confirm target tenant id for the rollback" Width="290" Margin="0,0,10,0"/>
-                                <CheckBox x:Name="RollbackProductionCheck" Content="I confirm the rollback on a Production tenant" VerticalAlignment="Center" Visibility="Collapsed"/>
-                            </StackPanel>
+                                <CheckBox x:Name="RollbackProductionCheck" Content="I confirm the rollback on a Production tenant" VerticalAlignment="Center" Margin="0,2,14,2" Visibility="Collapsed"/>
+                                <CheckBox x:Name="RollbackTermsCheck" Content="I accept the terms of use" VerticalAlignment="Center" Margin="0,2,6,2"/>
+                                <TextBlock VerticalAlignment="Center" Margin="0,2,14,2"><Hyperlink x:Name="RollbackTermsLink" Foreground="{StaticResource Ibr.AccentText}" AutomationProperties.Name="Read the terms of use">Read</Hyperlink></TextBlock>
+                            </WrapPanel>
                             <DataGrid x:Name="RollbackGrid" AutomationProperties.Name="Operations to roll back">
                                 <DataGrid.Columns>
                                     <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="38" ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridCheckBoxEdit}">
@@ -2113,6 +2159,7 @@ function Register-IbrGuiEventHandler {
     # Each object starts with its content hidden.
     $u.ExplorerGrid.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Object' -ScriptBlock { $script:Ui.ShowContentCheck.IsChecked = $false; Show-IbrGuiExplorerDetail } })
     $u.ShowContentCheck.Add_Click({ Invoke-IbrGuiGuarded -Context 'Object' -ScriptBlock { Show-IbrGuiExplorerDetail } })
+    foreach ($name in 'TermsLink', 'ResumeTermsLink', 'RollbackTermsLink') { $u[$name].Add_Click({ Invoke-IbrGuiGuarded -Context 'Terms of use' -ScriptBlock { Show-IbrGuiTermsOfUse } }) }
     foreach ($name in 'ConfirmTenantBox', 'ResumeConfirmTenantBox', 'RollbackConfirmTenantBox') { $u[$name].Add_TextChanged({ Update-IbrGuiConfirmState }) }
     $u.ToggleLogButton.Add_Click({ Set-IbrGuiLogVisible ($script:Ui.LogTextBox.Visibility -ne 'Visible') })
     $u.BrowseMappingButton.Add_Click({
@@ -2198,11 +2245,11 @@ function Initialize-IbrGuiSmokeTest {
         $steps.Add(@{ Name = 'Disconnect'; Check = { $null -ne $script:State.LastCompareSummary -and ([int]$script:State.LastCompareSummary.Changed + [int]$script:State.LastCompareSummary.OnlyInReference + [int]$script:State.LastCompareSummary.OnlyInDifference + [int]$script:State.LastCompareSummary.NotCompared) -eq 0 }; Run = { Invoke-IbrGuiDisconnect } })
         $steps.Add(@{ Name = 'Connect to Demo-Fabrikam'; Check = { $null -eq $script:State.Connection }; Run = { $script:Ui.TenantCombo.SelectedItem = 'Demo-Fabrikam'; $script:Ui.RequestWriteCheck.IsChecked = $true; Invoke-IbrGuiConnect -Write } })
         $steps.Add(@{ Name = 'Build the plan'; Check = { $script:State.Connection.TenantId -eq '9b1e7c42-0d3a-4f6b-8e2c-5a7d9f1b3c80' }; Run = { $script:Ui.MainTabs.SelectedIndex = 2; $script:Ui.ValidationModeCheck.IsChecked = $true; Invoke-IbrGuiBuildPlan }; Capture = '04-restore-plan' })
-        $steps.Add(@{ Name = 'Run the restore'; Check = { $null -ne $script:State.Plan -and [int]$script:State.Plan.summary.Create -gt 0 }; Run = { $script:Ui.ConfirmTenantBox.Text = $script:State.Connection.TenantId; Invoke-IbrGuiRestore }; Capture = '05-restore-result' })
+        $steps.Add(@{ Name = 'Run the restore'; Check = { $null -ne $script:State.Plan -and [int]$script:State.Plan.summary.Create -gt 0 }; Run = { $script:Ui.ConfirmTenantBox.Text = $script:State.Connection.TenantId; $script:Ui.TermsCheck.IsChecked = $true; Invoke-IbrGuiRestore }; Capture = '05-restore-result' })
         $steps.Add(@{ Name = 'Preview the resume of the finished run'; Check = { $null -ne $script:State.LastRun -and [int]$script:State.LastRun.Report.counts.Failed -eq 0 }; Run = { $script:Ui.MainTabs.SelectedIndex = 3; Update-IbrGuiRunList; $script:Ui.RunsGrid.SelectedIndex = 0; if ($script:Ui.ResumeRunButton.IsEnabled) { throw 'The resume is available before its preview.' }; Invoke-IbrGuiResumePreview } })
-        $steps.Add(@{ Name = 'Resume the finished run (nothing left to write)'; Check = { (Test-IbrGuiResumePreviewCurrent) -and $script:Ui.ResumeRunButton.IsEnabled -and @($script:State.ResumePreview.Writes).Count -eq 0 }; Run = { $script:State.LastRun = $null; $script:Ui.ResumeConfirmTenantBox.Text = $script:State.Connection.TenantId; Invoke-IbrGuiResume } })
+        $steps.Add(@{ Name = 'Resume the finished run (nothing left to write)'; Check = { (Test-IbrGuiResumePreviewCurrent) -and $script:Ui.ResumeRunButton.IsEnabled -and @($script:State.ResumePreview.Writes).Count -eq 0 }; Run = { $script:State.LastRun = $null; $script:Ui.ResumeConfirmTenantBox.Text = $script:State.Connection.TenantId; $script:Ui.ResumeTermsCheck.IsChecked = $true; Invoke-IbrGuiResume } })
         $steps.Add(@{ Name = 'Dry run of the rollback'; Check = { $null -ne $script:State.LastRun -and [int]$script:State.LastRun.Report.counts.Failed -eq 0 -and [int]$script:State.LastRun.Report.validation.Failed -eq 0 }; Run = { $script:Ui.MainTabs.SelectedIndex = 3; Update-IbrGuiRunList; $script:Ui.RunsGrid.SelectedIndex = 0; Show-IbrGuiRunDetail; if ($script:Ui.RollbackButton.IsEnabled) { throw 'The rollback is available before its dry run.' }; if (@($script:RollbackTable.Rows | Where-Object { [int]$_['CoveredBy'] -gt 0 -and ([bool]$_['Selected'] -or [bool]$_['Selectable']) }).Count -gt 0) { throw 'A change undone by a ticked deletion can still be ticked.' }; Invoke-IbrGuiRollbackPreview } })
-        $steps.Add(@{ Name = 'Roll back the restore'; Check = { (Test-IbrGuiRollbackPreviewCurrent) -and $script:Ui.RollbackButton.IsEnabled -and @($script:State.RollbackPreview.Writes).Count -gt 0 }; Run = { $script:Ui.RollbackConfirmTenantBox.Text = $script:State.Connection.TenantId; Invoke-IbrGuiRollback }; Capture = '06-runs-rollback' })
+        $steps.Add(@{ Name = 'Roll back the restore'; Check = { (Test-IbrGuiRollbackPreviewCurrent) -and $script:Ui.RollbackButton.IsEnabled -and @($script:State.RollbackPreview.Writes).Count -gt 0 }; Run = { $script:Ui.RollbackConfirmTenantBox.Text = $script:State.Connection.TenantId; $script:Ui.RollbackTermsCheck.IsChecked = $true; Invoke-IbrGuiRollback }; Capture = '06-runs-rollback' })
         $steps.Add(@{ Name = 'Check the rollback'; Check = { @($script:RollbackTable.Rows | Where-Object { [string]$_['State'] -eq '' }).Count -eq 0 -and [string]$script:State.LastRollback.Status -eq 'Completed' -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -eq 'Verified' }).Count -gt 0 -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -ne 'Verified' }).Count -eq 0 }; Run = { Write-IbrLog '[Smoke test] Every operation of the restore was rolled back.' } })
     }
     $script:State.Smoke = @{ Steps = $steps; Index = 0; Started = [datetime]::UtcNow; Done = $false; Failed = $false; Close = $null; PendingCapture = '' }
@@ -2311,6 +2358,9 @@ function Start-IbrGui {
     Write-IbrLog ("{0} {1} - GUI{2}. Log: {3}" -f $script:Tool.ToolName, $script:Tool.ToolVersion, $(if ($Demo) { ' (demonstration)' } else { '' }), $logPath)
     $script:State.Catalog = Import-IbrCatalog -Path (Join-Path $script:AppRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
 
+    # Read even when nothing is asked: an incomplete copy of the application stops here.
+    [void](Get-IbrTermsText -AppRoot $script:AppRoot)
+    if (-not $Demo -and -not $ValidateOnly -and -not $SmokeTest -and -not (Confirm-IbrGuiTermsOfUse)) { return 0 }
     $window = Initialize-IbrGuiWindow
     Register-IbrGuiDispatcherExceptionHandler -Dispatcher $window.Dispatcher
     Initialize-IbrGuiWorker

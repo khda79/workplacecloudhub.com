@@ -27,12 +27,13 @@ Principles:
 
 ```text
 IntuneBackupRecovery/
-  SmartM365-IntuneBackupRecovery-Home.ps1       home window: opens the two other windows (-Demo, -ValidateOnly, -SmokeTest)
+  SmartM365-IntuneBackupRecovery-Home.ps1       home window: backup and restore, viewer, comparison (-Demo, -ValidateOnly, -SmokeTest)
   SmartM365-IntuneBackupRecovery-GUI.ps1        backup and restore window (-Demo, -ValidateOnly, -SmokeTest)
-  SmartM365-IntuneBackupRecovery-Viewer.ps1     offline, read-only backup viewer (-Demo, -ValidateOnly, -SmokeTest)
-  SmartM365.IntuneBackupRecovery.Gui.Theme.ps1    styles, messages and password window shared by the three windows
+  SmartM365-IntuneBackupRecovery-Viewer.ps1     offline, read-only backup viewer (-Compare, -Demo, -ValidateOnly, -SmokeTest)
+  SmartM365.IntuneBackupRecovery.Gui.Theme.ps1    styles, messages, password and terms windows shared by the three windows
   SmartM365.IntuneBackupRecovery.Gui.Masking.ps1  removal of secrets and content from the objects shown
-  SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 40 types, data, object sheet, fictional backups
+  SmartM365.IntuneBackupRecovery.Terms.ps1        terms of use: version, text, recorded acceptance
+  SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 40 types, data, object sheet, comparison and its page, fictional backups
   SmartM365.IntuneBackupRecovery.Demo.ps1       two simulated tenants for the demonstration and the GUI smoke test
   SmartM365-IntuneBackupRecovery.ps1            CLI entry point (-Action Backup|Verify|Compare|ListTypes|ValidateCatalog|Plan|Restore|Rollback)
   SmartM365.IntuneBackupRecovery.Core.psm1      config, logging, redaction, JSON files, hashing, path helpers
@@ -59,7 +60,7 @@ IntuneBackupRecovery/
   SmartM365.GuiSplash.ps1, WorkplaceCloudHub.ico, WorkplaceCloudHub-lockup-WPF.png
   Start-SmartM365-IntuneBackupRecovery.cmd (home), -GUI.cmd, -Viewer.cmd, -Demo.cmd
   Release/SmartM365-IntuneBackupRecovery-New-DemoAssets.ps1   demo captures of the three windows (-CaptureFolder) into DemoAssets/ (Git-ignored)
-  README.md, RELEASE-NOTES-<version>.md, COVERAGE-MATRIX.md, ARCHITECTURE.md
+  README.md, TERMS-OF-USE.md, RELEASE-NOTES-<version>.md, COVERAGE-MATRIX.md, ARCHITECTURE.md
 ```
 
 Backups, journals, logs and mapping files are written outside the tool folder (configurable root) and are never committed.
@@ -412,6 +413,10 @@ Before a restore the operator types the target tenant id; a Production profile a
 
 The window then works in memory only. The type to menu table (`Viewer.Menu.ps1`) must cover the 40 types of the catalog; a test checks it. Folders left by an interrupted opening are only reported; they are removed after a confirmation, and only when they are older than 24 hours.
 
+**Comparison of two backups.** `Viewer.Compare.ps1` opens the two backups in the background runspace, lets the engine (`Compare.psm1`) pair the objects and decide which ones differ, then compares the masked objects property by property for the display. Elements of a list are paired by name or id, not by position. Hidden contents are compared through a fingerprint made with a random key that is lost when the comparison is closed; no fingerprint and no secret reaches the window. When the engine finds a difference that the masked objects do not show, the page says so. `Viewer.CompareWindow.ps1` is the page; its report is the one of the command line (names and property paths, no value), in a new folder and never inside a backup.
+
+**Terms of use.** `Terms.ps1` holds the version, which must be the one of `TERMS-OF-USE.md` (tested). The gate is in the entry points, not in the engine: at the first start of the backup and restore window for each Windows user and version (`%LOCALAPPDATA%`, version and date only), in the confirmation of each restore, resume and rollback, and `-AcceptTermsOfUse` for `Restore` and `Rollback` on the command line (not for `-DryRun`). It is always in addition to the tenant id and Production confirmations. The demonstration and `-ValidateOnly` do not ask it at the start.
+
 ### Scheduled backups and certificate sign-in
 
 - A tenant profile with `AuthMode=Certificate` signs in as the application. Before sign-in the certificate is checked (present in `CurrentUser\My` or `LocalMachine\My`, private key available, inside its validity period); a warning is logged when it expires within `CertificateExpiryWarningDays` (30 by default).
@@ -468,18 +473,18 @@ Run the offline tests with `pwsh -NoProfile -File .\Tests\SmartM365-IntuneBackup
 
 ### Static analysis
 
-PSScriptAnalyzer (severity Warning and Error) reports no error (1.25.0, 102 files, 417 warnings, 2026-12-25). The remaining warnings are accepted:
+PSScriptAnalyzer (severity Warning and Error) reports no error (1.25.0, 109 files, 445 warnings, 2026-12-25). The remaining warnings are accepted:
 
 | Rule | Count | Where | Why it is accepted |
 | --- | --- | --- | --- |
-| PSReviewUnusedParameter | 122 | adapter hooks, fake Graph transports, test helpers and test cases | The parameters are part of a fixed contract: every hook receives `Item` or `Object`, `Type` and `Context`, and every transport receives `Method`, `Uri` and `Body`, whether it uses them or not. |
-| PSUseShouldProcessForStateChangingFunctions | 211 with the windows (next row), the tools and the tests | `New-*` helpers that only build in-memory objects (`New-IbrExportItem`, `New-IbrTypeResult`, `New-IbrGraphRequestException`, `New-IbrAuthException`, `New-IbrProtectionException`, `New-IbrPasswordProtection`, `New-IbrCertificateProtection`, `New-IbrArchiveKey`, `New-IbrChildWriteBody`, `New-IbrMapEntry`, `New-IbrReferenceMap`, `New-IbrPlanItem`, `New-IbrRestorePlan`, `New-IbrRunId`, `New-IbrJournalWriter`, test helpers); in-memory setters and cleaners (`Set-IbrMapResult`, `Set-IbrPlanBlocked`, `Set-IbrPathValue`, `Remove-IbrPathProperty`, `Remove-IbrWriteLinkProperty`, `Remove-IbrMissingSecretProperty`); module settings (`Set-IbrLogSink`, `Set-IbrLogPath`, `Set-IbrGraphSettings`, `Set-IbrGraphTransport`); `Update-IbrBackupSchema` (in-memory migration); `Remove-IbrPlainFile` and `Remove-IbrPlainFolder` (wipe the temporary plaintext copies the tool itself created); `Start-IbrSleep` | None of them changes a tenant or a user file. `-WhatIf` would have no meaning. Functions that write to a tenant or a file (`Invoke-IbrRestorePlan`, `Invoke-IbrRestoreRollback`, `Remove-IbrTargetObject`, `Save-IbrJsonFile`, `Export-IbrReferenceMap`) support ShouldProcess. |
-| PSUseShouldProcessForStateChangingFunctions (windows) | 54 + 2 | helpers of the three windows that only change window state or build one (`Set-IbrGuiStatus`, `Set-IbrGuiBusy`, `Set-IbrGuiPlan`, `Update-IbrGui*`, `Start-IbrGuiJob`, `Stop-IbrGuiWorker`, `Start-IbrGui`, `New-IbrGui*Window`, `Set-IbrViewer*`, `Update-IbrViewer*`, `Set-IbrHomeStatus`...), and 2 in the shared splash screen | They change controls or the background runspace, never a tenant or a file. Tenant writes go through the engine functions, which support ShouldProcess, after the confirmations of the window. |
+| PSReviewUnusedParameter | 133 | adapter hooks, fake Graph transports, test helpers and test cases | The parameters are part of a fixed contract: every hook receives `Item` or `Object`, `Type` and `Context`, and every transport receives `Method`, `Uri` and `Body`, whether it uses them or not. |
+| PSUseShouldProcessForStateChangingFunctions | 226 with the windows (next row), the tools and the tests | `New-*` helpers that only build in-memory objects (`New-IbrExportItem`, `New-IbrTypeResult`, `New-IbrGraphRequestException`, `New-IbrAuthException`, `New-IbrProtectionException`, `New-IbrPasswordProtection`, `New-IbrCertificateProtection`, `New-IbrArchiveKey`, `New-IbrChildWriteBody`, `New-IbrMapEntry`, `New-IbrReferenceMap`, `New-IbrPlanItem`, `New-IbrRestorePlan`, `New-IbrRunId`, `New-IbrJournalWriter`, test helpers); in-memory setters and cleaners (`Set-IbrMapResult`, `Set-IbrPlanBlocked`, `Set-IbrPathValue`, `Remove-IbrPathProperty`, `Remove-IbrWriteLinkProperty`, `Remove-IbrMissingSecretProperty`); module settings (`Set-IbrLogSink`, `Set-IbrLogPath`, `Set-IbrGraphSettings`, `Set-IbrGraphTransport`); `Update-IbrBackupSchema` (in-memory migration); `Remove-IbrPlainFile` and `Remove-IbrPlainFolder` (wipe the temporary plaintext copies the tool itself created); `Start-IbrSleep` | None of them changes a tenant or a user file. `-WhatIf` would have no meaning. Functions that write to a tenant or a file (`Invoke-IbrRestorePlan`, `Invoke-IbrRestoreRollback`, `Remove-IbrTargetObject`, `Save-IbrJsonFile`, `Export-IbrReferenceMap`) support ShouldProcess. |
+| PSUseShouldProcessForStateChangingFunctions (windows) | 60 + 2 | helpers of the three windows that only change window state or build one (`Set-IbrGuiStatus`, `Set-IbrGuiBusy`, `Set-IbrGuiPlan`, `Update-IbrGui*`, `Start-IbrGuiJob`, `Stop-IbrGuiWorker`, `Start-IbrGui`, `New-IbrGui*Window`, `Set-IbrViewer*`, `Update-IbrViewer*`, `Set-IbrHomeStatus`...), and 2 in the shared splash screen | They change controls or the background runspace, never a tenant or a file. Tenant writes go through the engine functions, which support ShouldProcess, after the confirmations of the window. |
 | PSAvoidUsingWriteHost | 22 | console tools of `Tools` and the test runner | Their output is for the person at the console; the engine does not use it. |
-| PSAvoidGlobalVars, PSUseDeclaredVarsMoreThanAssignments | 18 + 23 | tests only | State shared with a stub during a test, or variables set in a Pester block and read in another one. |
+| PSAvoidGlobalVars, PSUseDeclaredVarsMoreThanAssignments | 18 + 24 | tests only | State shared with a stub during a test, or variables set in a Pester block and read in another one. |
 | PSUseDeclaredVarsMoreThanAssignments | 1 | `$IbrViewerCatalog` (viewer) | Set in the background runspace and read by the jobs that run in it. |
 | PSAvoidUsingEmptyCatchBlock, PSUseDeclaredVarsMoreThanAssignments | 7 + 1 | `SmartM365.GuiSplash.ps1` | Shared splash screen of the Smart product range, copied unchanged (and signed) from the other tools; fixed there, not here. |
 | PSUseLiteralInitializerForHashtable | 1 | `$IbrPathSegments` (Core) | `@{}` ignores letter case; this cache of property paths must not. |
-| PSUseSingularNouns | 11 | `ConvertTo-IbrGuiItems`, `Format-IbrLogLines`, `Add-IbrContentFiles`, `Add-IbrCatalogReferences`, `Set-IbrGraphSettings`, `Get-IbrGraphSettings`, `Get-IbrRetryDelaySeconds`, `Set-IbrViewerItems` | The plural names describe what the functions handle (several lines, files, references, a settings set, a number of seconds). Internal or test-only names; may be renamed later without impact. |
+| PSUseSingularNouns | 12 | `ConvertTo-IbrGuiItems`, `Format-IbrLogLines`, `Add-IbrContentFiles`, `Add-IbrCatalogReferences`, `Set-IbrGraphSettings`, `Get-IbrGraphSettings`, `Get-IbrRetryDelaySeconds`, `Set-IbrViewerItems` | The plural names describe what the functions handle (several lines, files, references, a settings set, a number of seconds). Internal or test-only names; may be renamed later without impact. |
 
 Any new warning of another rule, or a new occurrence outside these cases, is fixed before commit.

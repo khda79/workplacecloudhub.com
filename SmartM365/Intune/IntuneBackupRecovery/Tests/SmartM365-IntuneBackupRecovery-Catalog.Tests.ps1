@@ -31,11 +31,11 @@ Describe 'Shipped catalog' {
         (@($script:Catalog.types | ForEach-Object matrixId | Sort-Object)) | Should -Be (1..40)
     }
 
-    It 'declares ExportOnly for 9 types (6, 28, 32, 33, 34, 36, 38, 39, 40), Partial for 12 types and Full for 19 types only (1, 2, 5, 7, 8, 9, 10, 12, 14, 15, 18, 19, 20, 21, 22, 25, 29, 31, 37), each with its evidence' {
+    It 'declares ExportOnly for 9 types (6, 28, 32, 33, 34, 36, 38, 39, 40), Partial for 10 types and Full for 21 types only (1, 2, 5, 7, 8, 9, 10, 11, 12, 14, 15, 18, 19, 20, 21, 22, 25, 29, 31, 35, 37), each with its evidence' {
         $validated = @($script:Catalog.types)
         @($validated.key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppStoreSynced', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentRestriction', 'EnrollmentSetting', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ImportedAdmxFile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PolicySet', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'RoleDefinition', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'TenantSetting', 'TermsAndConditions', 'WindowsInformationProtection', 'WindowsUpdateRing')
-        @($validated | Where-Object supportValidated -eq 'Full' | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'ShellScript', 'WindowsUpdateRing')
-        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 12
+        @($validated | Where-Object supportValidated -eq 'Full' | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DriverUpdateProfile', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'ShellScript', 'TermsAndConditions', 'WindowsUpdateRing')
+        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 10
         # Types 28, 34 and 38 have a restore that needs validation mode (support gate of the plan); the others have none.
         $exportOnly = @($validated | Where-Object supportValidated -eq 'ExportOnly')
         @($exportOnly.key | Sort-Object) | Should -Be @('AppStoreSynced', 'CompanyPortalBranding', 'EnrollmentRestriction', 'EnrollmentSetting', 'ImportedAdmxFile', 'PolicySet', 'RoleDefinition', 'TenantSetting', 'WindowsInformationProtection')
@@ -82,7 +82,7 @@ Describe 'Shipped catalog' {
         }
         # Type 9 is Full and type 30 is Partial on the condition that these limitations stay written.
         & $limits 'QualityUpdateProfile' | Should -Match 'removed from the Microsoft catalog was blocked as expected.*a device that receives the expedited update'
-        & $limits 'ManagedDeviceAppConfiguration' | Should -Match 'Android.*iOS XML.*real device were not tested'
+        & $limits 'ManagedDeviceAppConfiguration' | Should -Match 'Android.*real device were not tested'
         # Type 23 is Partial and type 8 is Full on the condition that these limitations stay written.
         & $limits 'AutopilotDevicePreparationPolicy' | Should -Match 'not in the backup and is not restored.*a device that receives the policy'
         & $limits 'FeatureUpdateProfile' | Should -Match 'blocks a version that is no longer offered.*create that profile by hand'
@@ -99,7 +99,7 @@ Describe 'Shipped catalog' {
         & $limits 'AutopilotProfile' | Should -Match 'managementServiceAppId in an update'
         & $limits 'AutopilotProfile' | Should -Match 'hyphen'
         & $limits 'NotificationMessageTemplate' | Should -Match 'defaultLocale'
-        foreach ($text in @($notes, $coverage)) { foreach ($pattern in @('removed from the Microsoft catalog', 'Android, (the )?iOS XML form', 'creation')) { $text | Should -Match $pattern } }
+        foreach ($text in @($notes, $coverage)) { foreach ($pattern in @('removed from the Microsoft catalog', 'Android(,| and) the effect on a real device', 'creation')) { $text | Should -Match $pattern } }
         $refused = [regex]::Match($notes, '\*\*Not validated, not operational\*\*[^\r\n]+').Value
         foreach ($type in @($script:Catalog.types | Where-Object supportValidated -in 'Full', 'Partial')) { $refused | Should -Not -Match ('\({0}[,)]' -f $type.matrixId) -Because "$($type.key) has a validated level" }
         $refused | Should -Match '\(28\).*refused outside validation mode'

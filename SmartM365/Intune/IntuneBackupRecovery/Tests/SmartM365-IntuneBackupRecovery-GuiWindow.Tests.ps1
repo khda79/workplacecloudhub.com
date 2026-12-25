@@ -15,15 +15,16 @@ BeforeAll {
 }
 
 Describe 'Backup and restore window: start' {
-    It 'stops with a clear message when <_> is missing' -ForEach @('SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1') {
+    It 'stops with a clear message when <_> is missing' -ForEach @('SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'SmartM365.IntuneBackupRecovery.Terms.ps1', 'TERMS-OF-USE.md') {
         $copy = Join-Path $TestDrive ('app-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
         [void][IO.Directory]::CreateDirectory($copy)
-        Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.template' } | Copy-Item -Destination $copy
+        Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.template', '.md' } | Copy-Item -Destination $copy
         foreach ($folder in 'Adapters', 'Catalog') { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
         Remove-Item -LiteralPath (Join-Path $copy $_)
         $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ValidateOnly 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 1
         ($output -replace '\s+', ' ') | Should -Match 'missing or damaged'
+        ($output -replace '\s+', '') | Should -Match ([regex]::Escape($_))
     }
 
     It 'leaves no demonstration folder after -ValidateOnly -Demo' {
@@ -65,10 +66,10 @@ Describe 'Keyboard' {
     }
 
     It 'goes through <Place> in reading order with Tab, a table being one stop, and back with Shift+Tab' -ForEach @(
-        @{ Place = 'Home'; Expected = 'RestoreButton ViewerButton DemoCheck DocumentationLink ReleaseNotesLink' }
+        @{ Place = 'Home'; Expected = 'RestoreButton ViewerButton CompareButton DemoCheck DocumentationLink ReleaseNotesLink TermsOfUseLink' }
         @{ Place = 'Backup'; Expected = 'Tab:Backup SelectAllTypesButton SelectNoTypesButton DomainFilterCombo SelectDomainButton DataGridCell EncryptionCombo IntuneReleaseBox BackupRootBox BrowseBackupRootButton OpenBackupFolderButton' }
         @{ Place = 'Backups'; Expected = 'Tab:Backups RefreshBackupsButton VerifyBackupButton CompareBackupButton LoadBackupButton DataGridCell ExplorerSearchBox ExplorerTypeCombo DataGridCell ShowContentCheck ObjectDetailBox' }
-        @{ Place = 'Restore'; Expected = 'Tab:Restore ModeCombo AssignmentModeCombo CopySuffixBox MappingFileBox ClearMappingButton BrowseMappingButton OnlySelectedTypesCheck SkipUnresolvedCheck TargetIntuneReleaseBox ExportMappingButton ConfirmTenantBox Tab:Plan DataGridCell' }
+        @{ Place = 'Restore'; Expected = 'Tab:Restore ModeCombo AssignmentModeCombo CopySuffixBox MappingFileBox ClearMappingButton BrowseMappingButton OnlySelectedTypesCheck SkipUnresolvedCheck TargetIntuneReleaseBox ExportMappingButton ConfirmTenantBox TermsCheck TermsLink Tab:Plan DataGridCell' }
         @{ Place = 'Runs'; Expected = 'Tab:Runs RefreshRunsButton OpenRunReportButton DataGridCell DataGridCell' }
     ) {
         $script:Stops['Failure-Home'] | Should -BeNullOrEmpty

@@ -7,12 +7,16 @@
     Browses a saved Intune backup, offline and read only, in an order close to the Intune admin
     center: menu, list of objects, and the sheet of an object (overview, properties, assignments,
     scope tags, references, JSON). Shows the integrity check, the missing secrets and the known
-    limitations of the backup.
+    limitations of the backup. Can also compare two backups: objects added, removed and changed, with
+    the two values side by side.
 
     The viewer has no sign-in and no restore. Every Graph request is refused, no file of a backup is
     changed, and secret values are removed before a backup is shown. An encrypted backup is
     read in memory; only a very large one is extracted by the engine to a temporary folder while it
-    is opened. The only other file written is the log of the viewer.
+    is opened. The only other files written are the log of the viewer and, when it is asked for, the
+    report of a comparison, never inside a backup.
+
+    -Compare opens the viewer on the page that compares two backups.
 
     -Demo opens the viewer on fictional backups written to a temporary folder.
     -ValidateOnly builds the window without showing it and exits.
@@ -33,11 +37,15 @@
 
 .EXAMPLE
     pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Demo
+
+.EXAMPLE
+    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Compare
 #>
 [CmdletBinding()]
 param(
     [string]$ConfigPath = '',
     [switch]$Demo,
+    [switch]$Compare,
     [switch]$ValidateOnly,
     [switch]$SmokeTest,
     [string]$CaptureFolder = '',
@@ -57,6 +65,7 @@ if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState(
     $arguments = '-NoProfile -STA -ExecutionPolicy Bypass -File {0}' -f (& $quote $PSCommandPath)
     if ($ConfigPath) { $arguments += ' -ConfigPath ' + (& $quote $ConfigPath) }
     if ($Demo) { $arguments += ' -Demo' }
+    if ($Compare) { $arguments += ' -Compare' }
     if ($SmokeTest) { $arguments += ' -SmokeTest' }
     if ($CaptureFolder) { $arguments += ' -CaptureFolder ' + (& $quote $CaptureFolder) + (' -CaptureWidth {0} -CaptureHeight {1} -CaptureScale {2}' -f $CaptureWidth, $CaptureHeight, $CaptureScale) }
     $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -PassThru -Wait:$SmokeTest
@@ -64,7 +73,7 @@ if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState(
     return
 }
 
-$script:SharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail' | ForEach-Object { "SmartM365.IntuneBackupRecovery.$_.ps1" })
+$script:SharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "SmartM365.IntuneBackupRecovery.$_.ps1" })
 foreach ($sharedFile in $script:SharedFiles) {
     try { . (Join-Path $script:AppRoot $sharedFile) }
     catch {
@@ -98,6 +107,13 @@ $script:State = @{
     LastError   = ''
     ErrorCount  = 0
     Smoke       = $null
+    # Comparison of two backups.
+    CompareChoices = @()
+    CompareAsked   = [bool]$Compare
+    Comparison     = $null
+    CompareNode    = $null
+    CompareIndex   = -1
+    CompareTimer   = $null
 }
 
 #region Helpers
@@ -289,7 +305,8 @@ function Set-IbrViewerBusy {
     $script:Ui.OperationProgress.IsIndeterminate = $Busy
     $script:Ui.OperationProgress.Visibility = $(if ($Busy) { 'Visible' } else { 'Hidden' })
     if ($Busy) { $script:Ui.StatusText.Text = $Title + '...' }
-    foreach ($name in 'OpenBackupButton', 'OpenFileButton', 'RefreshBackupsButton', 'BrowseRootButton', 'ChangeBackupButton') { $script:Ui[$name].IsEnabled = -not $Busy }
+    foreach ($name in 'OpenBackupButton', 'OpenFileButton', 'RefreshBackupsButton', 'BrowseRootButton', 'ChangeBackupButton', 'CompareBackupsButton', 'CompareBackButton', 'FirstFileButton', 'SecondFileButton') { $script:Ui[$name].IsEnabled = -not $Busy }
+    Update-IbrViewerCompareReady
     if (-not $Busy) { $script:Ui.OpenBackupButton.IsEnabled = $null -ne $script:Ui.BackupsGrid.SelectedItem }
 }
 
@@ -298,9 +315,10 @@ function Set-IbrViewerBusy {
 #region List of backups
 
 function Show-IbrViewerPage {
-    param([Parameter(Mandatory = $true)][ValidateSet('Backups', 'Browse')][string]$Name)
+    param([Parameter(Mandatory = $true)][ValidateSet('Backups', 'Browse', 'Compare')][string]$Name)
     $script:Ui.BackupsPage.Visibility = $(if ($Name -eq 'Backups') { 'Visible' } else { 'Collapsed' })
     $script:Ui.BrowsePage.Visibility = $(if ($Name -eq 'Browse') { 'Visible' } else { 'Collapsed' })
+    $script:Ui.ComparePage.Visibility = $(if ($Name -eq 'Compare') { 'Visible' } else { 'Collapsed' })
     $script:Ui.BackupBar.Visibility = $script:Ui.BrowsePage.Visibility
     $script:Ui.ReturnButton.Visibility = $(if ($Name -eq 'Backups' -and $null -ne $script:State.Backup) { 'Visible' } else { 'Collapsed' })
 }
@@ -317,6 +335,7 @@ function Update-IbrViewerBackupList {
             $script:Ui.BackupsCountText.Text = '{0} backup(s)' -f $list.Count
             $script:Ui.BackupsEmptyText.Visibility = $(if ($list.Count) { 'Collapsed' } else { 'Visible' })
             if ($list.Count) { $script:Ui.BackupsGrid.SelectedIndex = 0 }
+            if ($script:State.CompareAsked) { $script:State.CompareAsked = $false; Show-IbrViewerCompareSetup }
         })
 }
 
@@ -396,7 +415,7 @@ function Clear-IbrViewerBackup {
 }
 
 function New-IbrViewerMenuItem {
-    param([Parameter(Mandatory = $true)][string]$Text, [int]$Count = -1, [Parameter(Mandatory = $true)][hashtable]$Tag)
+    param([Parameter(Mandatory = $true)][string]$Text, [int]$Count = -1, [string]$Unit = 'object(s)', [Parameter(Mandatory = $true)][hashtable]$Tag)
     $panel = [Windows.Controls.DockPanel]::new()
     if ($Count -ge 0) {
         $number = [Windows.Controls.TextBlock]::new()
@@ -414,7 +433,7 @@ function New-IbrViewerMenuItem {
     $item = [Windows.Controls.TreeViewItem]::new()
     $item.Header = $panel
     $item.Tag = $Tag
-    [Windows.Automation.AutomationProperties]::SetName($item, $(if ($Count -ge 0) { '{0}, {1} object(s)' -f $Text, $Count } else { $Text }))
+    [Windows.Automation.AutomationProperties]::SetName($item, $(if ($Count -ge 0) { '{0}, {1} {2}' -f $Text, $Count, $Unit } else { $Text }))
     return $item
 }
 
@@ -552,7 +571,7 @@ function Update-IbrViewerSheetTab {
     $backup = $script:State.Backup
     switch ($tab) {
         'Overview' { Set-IbrViewerItems -Grid $u.SheetOverviewGrid -Items (Get-IbrViewerOverviewRow -Row $sheet.Row -Detail $sheet.Detail -Catalog $script:State.Catalog) }
-        'Properties' { $u.ValueBox.Text = ''; $u.ValueBox.Visibility = 'Collapsed'; Set-IbrViewerItems -Grid $u.PropertiesGrid -Items (Get-IbrViewerPropertyRow -Detail $sheet.Detail -ShowContent:$show) }
+        'Properties' { $u.ValueBox.Text = ''; $u.ValueBox.Visibility = 'Collapsed'; Set-IbrViewerItems -Grid $u.PropertiesGrid -Items (Get-IbrViewerPropertyRow -Detail $sheet.Detail -ShowContent:$show -References $backup.References) }
         'Assignments' { $rows = @(Get-IbrViewerAssignmentRow -Detail $sheet.Detail -References $backup.References); Set-IbrViewerItems -Grid $u.AssignmentsGrid -Items $rows; $u.AssignmentsEmptyText.Visibility = $(if ($rows.Count) { 'Collapsed' } else { 'Visible' }) }
         'ScopeTags' { $rows = @(Get-IbrViewerScopeTagRow -Detail $sheet.Detail -References $backup.References); Set-IbrViewerItems -Grid $u.ScopeTagsGrid -Items $rows; $u.ScopeTagsEmptyText.Visibility = $(if ($rows.Count) { 'Collapsed' } else { 'Visible' }) }
         'References' { $rows = @(Get-IbrViewerReferenceRow -Backup $backup -Links $script:State.Links -Index $sheet.Row.Index); Set-IbrViewerItems -Grid $u.ReferencesGrid -Items $rows; $u.ReferencesEmptyText.Visibility = $(if ($rows.Count) { 'Collapsed' } else { 'Visible' }); $u.GoToObjectButton.IsEnabled = $false }
@@ -621,6 +640,16 @@ $script:ViewerXaml = @'
         WindowStartupLocation="CenterScreen" Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
     <Window.Resources>
         <!--IBR-THEME-->
+        <!-- State of a comparison: the word says it, the color only helps. -->
+        <Style x:Key="CompareState" TargetType="TextBlock" BasedOn="{StaticResource GridText}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="Added"><Setter Property="Foreground" Value="{StaticResource Ibr.SuccessText}"/></Trigger>
+                <Trigger Property="Text" Value="Removed"><Setter Property="Foreground" Value="{StaticResource Ibr.Danger}"/></Trigger>
+                <Trigger Property="Text" Value="Changed"><Setter Property="Foreground" Value="{StaticResource Ibr.WarningText}"/></Trigger>
+                <Trigger Property="Text" Value="Not compared"><Setter Property="Foreground" Value="{StaticResource Ibr.Danger}"/></Trigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
     <DockPanel Background="{StaticResource Ibr.Page}">
         <Border x:Name="HeaderCard" DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="12,12,12,8" Padding="14,8">
@@ -684,6 +713,7 @@ $script:ViewerXaml = @'
                             <Button x:Name="ReturnButton" Content="Back to the opened backup" Visibility="Collapsed"/>
                             <Button x:Name="RefreshBackupsButton" Content="Refresh" ToolTip="F5"/>
                             <Button x:Name="BrowseRootButton" Content="Choose folder..." ToolTip="Folder that holds your backups, or one backup folder"/>
+                            <Button x:Name="CompareBackupsButton" Content="Compare two backups..." ToolTip="Objects added, removed and changed between two backups"/>
                             <Button x:Name="OpenFileButton" Content="Open file..." ToolTip="An encrypted backup file (.ibrenc)"/>
                             <Button x:Name="OpenBackupButton" Content="Open" Style="{StaticResource PrimaryButton}" Margin="0"/>
                         </WrapPanel>
@@ -891,6 +921,161 @@ $script:ViewerXaml = @'
                     </Grid>
                 </ScrollViewer>
             </Grid>
+            <Grid x:Name="ComparePage" Visibility="Collapsed">
+                <Border x:Name="CompareSetup" Style="{StaticResource Card}" Margin="0" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="Compare two backups" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock x:Name="CompareHintText" Style="{StaticResource Hint}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Label Content="_First backup (older)" Target="{Binding ElementName=FirstBackupCombo}" Padding="0" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="FirstBackupCombo" Grid.Column="1" Margin="0,4,8,4" AutomationProperties.Name="First backup"/>
+                            <Button x:Name="FirstFileButton" Grid.Column="2" Content="File..." Margin="0,4" ToolTip="Add an encrypted backup file, or the manifest.json of a backup folder" AutomationProperties.Name="Add a file for the first backup"/>
+                            <Label Grid.Row="1" Content="_Second backup (newer)" Target="{Binding ElementName=SecondBackupCombo}" Padding="0" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="SecondBackupCombo" Grid.Row="1" Grid.Column="1" Margin="0,4,8,4" AutomationProperties.Name="Second backup"/>
+                            <Button x:Name="SecondFileButton" Grid.Row="1" Grid.Column="2" Content="File..." Margin="0,4" ToolTip="Add an encrypted backup file, or the manifest.json of a backup folder" AutomationProperties.Name="Add a file for the second backup"/>
+                        </Grid>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button x:Name="RunCompareButton" Content="Compare" Style="{StaticResource PrimaryButton}" MinWidth="96" IsEnabled="False"/>
+                            <Button x:Name="SwapBackupsButton" Content="Swap" ToolTip="Exchange the first and the second backup" IsEnabled="False"/>
+                            <Button x:Name="CompareBackButton" Content="Back to the backups"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <DockPanel x:Name="CompareResult" Visibility="Collapsed">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,8" Padding="14,8">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <Button x:Name="SaveReportButton" Content="Save report..." ToolTip="Names and property paths, without any value"/>
+                                <Button x:Name="ChangeCompareButton" Content="Change backups" Margin="0"/>
+                            </WrapPanel>
+                            <StackPanel>
+                                <TextBlock x:Name="CompareTitleText" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <WrapPanel Margin="0,4,0,0">
+                                    <Border x:Name="ChangedPill" Style="{StaticResource Pill}" Margin="0,2,6,2"><TextBlock x:Name="ChangedPillText"/></Border>
+                                    <Border x:Name="AddedPill" Style="{StaticResource Pill}" Margin="0,2,6,2"><TextBlock x:Name="AddedPillText"/></Border>
+                                    <Border x:Name="RemovedPill" Style="{StaticResource Pill}" Margin="0,2,6,2"><TextBlock x:Name="RemovedPillText"/></Border>
+                                    <Border x:Name="NotComparedPill" Style="{StaticResource Pill}" Margin="0,2,6,2"><TextBlock x:Name="NotComparedPillText"/></Border>
+                                    <Border x:Name="SamePill" Style="{StaticResource Pill}" Margin="0,2,6,2"><TextBlock x:Name="SamePillText"/></Border>
+                                </WrapPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border x:Name="CompareNotes" DockPanel.Dock="Top" Background="{StaticResource Ibr.WarningSoft}" CornerRadius="8" Padding="12,6" Margin="0,0,0,8" Visibility="Collapsed">
+                        <ScrollViewer MaxHeight="72" VerticalScrollBarVisibility="Auto" Focusable="False"><TextBlock x:Name="CompareNotesText" TextWrapping="Wrap" Foreground="{StaticResource Ibr.WarningText}"/></ScrollViewer>
+                    </Border>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="250" MinWidth="180"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*" MinWidth="420"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Margin="0" Padding="8">
+                            <TreeView x:Name="CompareTree" AutomationProperties.Name="Differences by menu"/>
+                        </Border>
+                        <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False" ToolTip="Drag to resize the menu"/>
+                        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <Grid MinHeight="490" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" MinHeight="200"/>
+                                    <RowDefinition Height="10"/>
+                                    <RowDefinition Height="*" MinHeight="230"/>
+                                </Grid.RowDefinitions>
+                                <Border Style="{StaticResource Card}" Margin="0">
+                                    <DockPanel>
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                            <TextBlock x:Name="CompareCountText" DockPanel.Dock="Right" Foreground="{StaticResource Ibr.Muted}" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="CompareListTitleText" Style="{StaticResource SectionTitle}" Margin="0" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" KeyboardNavigation.TabNavigation="Local">
+                                            <ComboBox x:Name="CompareShowCombo" TabIndex="2" DockPanel.Dock="Right" Width="165" AutomationProperties.Name="Show"/>
+                                            <Label Content="_Search" Target="{Binding ElementName=CompareSearchBox}" Padding="0" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource Ibr.Muted}"/>
+                                            <TextBox x:Name="CompareSearchBox" TabIndex="1" Margin="0,0,8,0" ToolTip="Name or id (Ctrl+F). Escape clears it." AutomationProperties.Name="Search by name or id"/>
+                                        </DockPanel>
+                                        <Grid>
+                                            <DataGrid x:Name="CompareGrid" IsReadOnly="True" AutomationProperties.Name="Compared objects">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="State" Binding="{Binding State}" Width="105"/>
+                                                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="170"/>
+                                                    <DataGridTextColumn Header="Type" Binding="{Binding TypeName}" Width="190"/>
+                                                    <DataGridTextColumn Header="Differences" Binding="{Binding Changes}" Width="90"/>
+                                                    <DataGridTextColumn Header="Matched by" Binding="{Binding MatchedBy}" Width="90"/>
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                            <TextBlock x:Name="CompareEmptyText" Text="No object to show here." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Ibr.Muted}"/>
+                                        </Grid>
+                                    </DockPanel>
+                                </Border>
+                                <GridSplitter Grid.Row="1" Height="10" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False" ToolTip="Drag to resize the list"/>
+                                <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="14,10">
+                                    <DockPanel>
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                                            <WrapPanel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <CheckBox x:Name="CompareAllCheck" Content="Show unchanged" VerticalAlignment="Center" Margin="0,0,14,0" ToolTip="Also list the properties that are the same on both sides"/>
+                                                <CheckBox x:Name="CompareContentCheck" Content="Show content" VerticalAlignment="Center" ToolTip="Show the scripts and custom values of this object. Recognized secret values stay hidden."/>
+                                            </WrapPanel>
+                                            <TextBlock x:Name="CompareSheetTitleText" Style="{StaticResource SectionTitle}" Margin="0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                        </DockPanel>
+                                        <Border x:Name="CompareContentWarning" DockPanel.Dock="Top" Background="{StaticResource Ibr.WarningSoft}" CornerRadius="6" Padding="10,4" Margin="0,2,0,4" Visibility="Collapsed">
+                                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Ibr.WarningText}" Text="Scripts and custom values are shown: they can hold a secret typed by an administrator that the tool cannot recognize."/>
+                                        </Border>
+                                        <TabControl x:Name="CompareTabs" AutomationProperties.Name="Differences of the object">
+                                            <TabItem Header="Properties" Tag="Properties">
+                                                <DockPanel>
+                                                    <Grid x:Name="CompareValues" DockPanel.Dock="Bottom" Height="92" Margin="0,8,0,0" Visibility="Collapsed">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="8"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBox x:Name="CompareFirstBox" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="Full value in the first backup"/>
+                                                        <TextBox x:Name="CompareSecondBox" Grid.Column="2" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="Full value in the second backup"/>
+                                                    </Grid>
+                                                    <Grid>
+                                                        <DataGrid x:Name="ComparePropertiesGrid" IsReadOnly="True" AutomationProperties.Name="Properties side by side">
+                                                            <DataGrid.Columns>
+                                                                <DataGridTextColumn Header="State" Binding="{Binding State}" Width="85"/>
+                                                                <DataGridTextColumn Header="Property" Binding="{Binding Property}" Width="2*" MinWidth="170"/>
+                                                                <DataGridTextColumn x:Name="CompareFirstColumn" Header="First" Binding="{Binding First}" Width="2*" MinWidth="150"/>
+                                                                <DataGridTextColumn x:Name="CompareSecondColumn" Header="Second" Binding="{Binding Second}" Width="2*" MinWidth="150"/>
+                                                            </DataGrid.Columns>
+                                                        </DataGrid>
+                                                        <TextBlock x:Name="CompareMessageText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="20,30,20,0" Foreground="{StaticResource Ibr.Muted}"/>
+                                                    </Grid>
+                                                </DockPanel>
+                                            </TabItem>
+                                            <TabItem x:Name="CompareAssignmentsTab" Header="Assignments" Tag="Assignments">
+                                                <Grid>
+                                                    <DataGrid x:Name="CompareAssignmentsGrid" IsReadOnly="True" AutomationProperties.Name="Assignments side by side">
+                                                        <DataGrid.Columns>
+                                                            <DataGridTextColumn Header="State" Binding="{Binding State}" Width="105"/>
+                                                            <DataGridTextColumn Header="Backup" Binding="{Binding Side}" Width="70"/>
+                                                            <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="80"/>
+                                                            <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="*" MinWidth="170"/>
+                                                            <DataGridTextColumn Header="Intent" Binding="{Binding Intent}" Width="90"/>
+                                                            <DataGridTextColumn Header="Filter" Binding="{Binding Filter}" Width="180"/>
+                                                            <DataGridTextColumn Header="Changed content" Binding="{Binding Detail}" Width="180"/>
+                                                        </DataGrid.Columns>
+                                                    </DataGrid>
+                                                    <TextBlock x:Name="CompareAssignmentsEmptyText" Text="No assignment on either side." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Ibr.Muted}"/>
+                                                </Grid>
+                                            </TabItem>
+                                        </TabControl>
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
+                        </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </Grid>
         </Grid>
     </DockPanel>
 </Window>
@@ -902,6 +1087,7 @@ function Initialize-IbrViewerWindow {
     foreach ($match in [regex]::Matches($script:ViewerXaml, 'x:Name="([^"]+)"')) { $script:Ui[$match.Groups[1].Value] = $window.FindName($match.Groups[1].Value) }
     $u = $script:Ui
     foreach ($control in @($u.Values)) { if ($control -is [Windows.Controls.DataGrid]) { Initialize-IbrGuiGrid -Grid $control } }
+    foreach ($name in 'CompareGrid', 'ComparePropertiesGrid', 'CompareAssignmentsGrid') { $u[$name].Columns[0].ElementStyle = $window.FindResource('CompareState') }
     $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub.ico'))
     $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub-lockup-WPF.png'))
     $area = [Windows.SystemParameters]::WorkArea
@@ -911,14 +1097,19 @@ function Initialize-IbrViewerWindow {
     if ($CaptureHeight) { $window.Height = $CaptureHeight }
     $u.ShowCombo.ItemsSource = @('All objects', 'With notes or problems', 'With missing secrets', 'Assigned', 'Not assigned')
     $u.ShowCombo.SelectedIndex = 0
+    $u.CompareShowCombo.ItemsSource = @('Differences', 'Changed', 'Added', 'Removed', 'Not compared', 'Same', 'All objects')
+    $u.CompareShowCombo.SelectedIndex = 0
     # A tab control that was never displayed has no selected tab.
     $u.SheetTabs.SelectedIndex = 0
+    $u.CompareTabs.SelectedIndex = 0
     if ($Demo) {
         $u.DemoBanner.Visibility = 'Visible'
         $u.DemoText.Text = 'Demonstration mode: fictional backups. Password of the encrypted one: {0}' -f $script:State.DemoText
     }
     Clear-IbrViewerSheet
+    Clear-IbrViewerCompareSheet
     Register-IbrViewerEventHandler
+    Register-IbrViewerCompareHandler
     return $window
 }
 
@@ -997,7 +1188,10 @@ function Register-IbrViewerEventHandler {
             param($eventSource, $eventData)
             [void]$eventSource
             $browsing = $script:Ui.BrowsePage.Visibility -eq 'Visible' -and $script:Ui.ObjectsPanel.Visibility -eq 'Visible'
-            if ($eventData.Key -eq 'F' -and [Windows.Input.Keyboard]::Modifiers -eq 'Control' -and $browsing) { [void]$script:Ui.SearchBox.Focus(); $script:Ui.SearchBox.SelectAll(); $eventData.Handled = $true }
+            $comparing = $script:Ui.ComparePage.Visibility -eq 'Visible' -and $script:Ui.CompareResult.Visibility -eq 'Visible'
+            if ($comparing -and $eventData.Key -eq 'F' -and [Windows.Input.Keyboard]::Modifiers -eq 'Control') { [void]$script:Ui.CompareSearchBox.Focus(); $script:Ui.CompareSearchBox.SelectAll(); $eventData.Handled = $true }
+            elseif ($comparing -and $eventData.Key -eq 'Escape' -and $script:Ui.CompareSearchBox.IsKeyboardFocused -and $script:Ui.CompareSearchBox.Text) { $script:Ui.CompareSearchBox.Text = ''; $eventData.Handled = $true }
+            elseif ($eventData.Key -eq 'F' -and [Windows.Input.Keyboard]::Modifiers -eq 'Control' -and $browsing) { [void]$script:Ui.SearchBox.Focus(); $script:Ui.SearchBox.SelectAll(); $eventData.Handled = $true }
             elseif ($eventData.Key -eq 'Escape' -and $script:Ui.SearchBox.IsKeyboardFocused -and $script:Ui.SearchBox.Text) { $script:Ui.SearchBox.Text = ''; $eventData.Handled = $true }
             elseif ($eventData.Key -eq 'F5' -and $script:Ui.BackupsPage.Visibility -eq 'Visible' -and -not $script:State.Job) { Invoke-IbrViewerGuarded -Context 'List backups' -ScriptBlock { Update-IbrViewerBackupList }; $eventData.Handled = $true }
         })
@@ -1099,6 +1293,27 @@ function Initialize-IbrViewerSmokeTest {
                 Select-IbrViewerSmokeTab 'Overview'
                 Assert-IbrViewerSmoke (@($script:Ui.SheetOverviewGrid.Items | Where-Object Property -EQ 'Problem').Count -gt 0) 'the problem must be on the sheet'
                 Save-IbrViewerCapture '13-damaged-object'
+                Show-IbrViewerPage -Name Backups
+                $script:Ui.BackupsGrid.SelectedIndex = 0
+                Show-IbrViewerCompareSetup
+                Assert-IbrViewerSmoke ($script:Ui.RunCompareButton.IsEnabled -and $script:Ui.FirstBackupCombo.SelectedIndex -eq 1 -and $script:Ui.SecondBackupCombo.SelectedIndex -eq 0) 'the two last backups must be proposed'
+                Save-IbrViewerCapture '14-compare-choice'
+                Start-IbrViewerComparison
+            })
+        $steps.Add({
+                Assert-IbrViewerSmoke ($null -ne $script:State.Comparison -and $script:Ui.CompareResult.Visibility -eq 'Visible') 'the comparison must be shown'
+                foreach ($state in 'Changed', 'Added', 'Removed') { Assert-IbrViewerSmoke (@($script:Ui.CompareGrid.Items | Where-Object State -EQ $state).Count -gt 0) "an object must be $state" }
+                Save-IbrViewerCapture '15-compare-list'
+                $script:Ui.CompareGrid.SelectedItem = @($script:Ui.CompareGrid.Items | Where-Object Name -Like '*wallpaper*')[0]
+                $script:Ui.CompareContentCheck.IsChecked = $true
+                $script:Ui.ComparePropertiesGrid.SelectedIndex = 0
+                Assert-IbrViewerSmoke ($script:Ui.CompareFirstBox.Text -and $script:Ui.CompareSecondBox.Text -and $script:Ui.CompareFirstBox.Text -cne $script:Ui.CompareSecondBox.Text) 'the two scripts must be side by side'
+                Save-IbrViewerCapture '16-compare-script'
+                $script:Ui.CompareGrid.SelectedItem = @($script:Ui.CompareGrid.Items | Where-Object Name -Like '*OMA*')[0]
+                Assert-IbrViewerSmoke (-not $script:Ui.CompareContentCheck.IsChecked) 'the content must be hidden again for another object'
+                $script:Ui.CompareTabs.SelectedIndex = 1
+                Assert-IbrViewerSmoke (@($script:Ui.CompareAssignmentsGrid.Items | Where-Object State -NE 'Same').Count -gt 0) 'the assignments must differ'
+                Save-IbrViewerCapture '17-compare-assignments'
             })
     }
     $script:State.Smoke = @{ Steps = $steps; Index = 0; Failed = $false; Password = ''; Started = [datetime]::UtcNow }

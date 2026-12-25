@@ -24,7 +24,7 @@ param(
 $text = [IO.File]::ReadAllText((Join-Path $AppFolder 'SmartM365-IntuneBackupRecovery-Viewer.ps1'))
 $text = $text.Substring(0, $text.IndexOf('$exitCode = 0')).Replace('$script:AppRoot = $PSScriptRoot', '$script:AppRoot = $AppFolder')
 $text = $text.Substring($text.IndexOf('Set-StrictMode'))
-$Demo = $false; $ValidateOnly = $false; $SmokeTest = $true
+$Demo = $false; $Compare = $false; $ValidateOnly = $false; $SmokeTest = $true
 . ([scriptblock]::Create($text))
 
 $seen = [ordered]@{}
@@ -40,6 +40,24 @@ function Send-TestKey([Windows.UIElement]$Target, [string]$Key) {
 }
 function Select-TestObject([string]$Name) { (Find-IbrViewerMenuItem -Menu '').IsSelected = $true; $script:Ui.SearchBox.Text = ''; Update-IbrViewerObjectList; $script:Ui.ObjectsGrid.SelectedItem = @($script:Ui.ObjectsGrid.Items | Where-Object Name -EQ $Name)[0] }
 function Get-TestTempFolder { @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'SmartM365-IBR-Open-*') }
+
+function Get-TestTabStop([string]$Name) {
+    $window.UpdateLayout()
+    $window.Dispatcher.Invoke([action] {}, 'ApplicationIdle')
+    foreach ($back in $false, $true) {
+        [void]$window.MoveFocus([Windows.Input.TraversalRequest]::new($(if ($back) { 'Last' } else { 'First' })))
+        $stops = [Collections.Generic.List[string]]::new()
+        $first = [Windows.Input.Keyboard]::FocusedElement
+        for ($step = 0; $step -lt 40; $step++) {
+            $focused = [Windows.Input.Keyboard]::FocusedElement
+            if ($null -eq $focused -or ($step -and [object]::ReferenceEquals($focused, $first))) { break }
+            $stops.Add($(if ($focused.Name) { $focused.Name } else { $focused.GetType().Name }))
+            if (-not (Move-IbrGuiGridFocus -Element $focused -Back $back)) { [void]$focused.MoveFocus([Windows.Input.TraversalRequest]::new($(if ($back) { 'Previous' } else { 'Next' }))) }
+        }
+        if ($back) { $stops.Reverse() }
+        $seen[$(if ($back) { $Name + 'Back' } else { $Name })] = $stops -join ' '
+    }
+}
 
 $script:State.Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
 $script:State.BackupRoot = $Backups
@@ -92,19 +110,7 @@ try {
     $u.SearchBox.Text = ''; Update-IbrViewerObjectList
     $window.UpdateLayout()
     $window.Dispatcher.Invoke([action] {}, 'ApplicationIdle')
-    foreach ($back in $false, $true) {
-        [void]$window.MoveFocus([Windows.Input.TraversalRequest]::new($(if ($back) { 'Last' } else { 'First' })))
-        $stops = [Collections.Generic.List[string]]::new()
-        $first = [Windows.Input.Keyboard]::FocusedElement
-        for ($step = 0; $step -lt 40; $step++) {
-            $focused = [Windows.Input.Keyboard]::FocusedElement
-            if ($null -eq $focused -or ($step -and [object]::ReferenceEquals($focused, $first))) { break }
-            $stops.Add($(if ($focused.Name) { $focused.Name } else { $focused.GetType().Name }))
-            if (-not (Move-IbrGuiGridFocus -Element $focused -Back $back)) { [void]$focused.MoveFocus([Windows.Input.TraversalRequest]::new($(if ($back) { 'Previous' } else { 'Next' }))) }
-        }
-        if ($back) { $stops.Reverse() }
-        $seen[$(if ($back) { 'TabStopsBack' } else { 'TabStops' })] = $stops -join ' '
-    }
+    Get-TestTabStop 'TabStops'
 
     # The content is hidden again for the next object.
     Select-TestObject 'Contoso set wallpaper'
@@ -140,6 +146,41 @@ try {
     $seen.SheetErrors = $script:State.ErrorCount - $before
     $seen.SheetTextLength = $texts.Length
     $seen.SecretShown = $texts.ToString() -match 'FakeOmaSecret'
+
+    # Comparison of the two last backups.
+    $before = $script:State.ErrorCount
+    Show-IbrViewerPage -Name Backups
+    $u.BackupsGrid.SelectedIndex = 0
+    Show-IbrViewerCompareSetup
+    $seen.CompareProposed = '{0},{1}' -f $u.FirstBackupCombo.SelectedIndex, $u.SecondBackupCombo.SelectedIndex
+    Switch-IbrViewerCompareSide
+    $seen.CompareSwapped = '{0},{1}' -f $u.FirstBackupCombo.SelectedIndex, $u.SecondBackupCombo.SelectedIndex
+    Switch-IbrViewerCompareSide
+    $u.FirstBackupCombo.SelectedIndex = 0
+    $seen.CompareSameRefused = -not $u.RunCompareButton.IsEnabled
+    $u.FirstBackupCombo.SelectedIndex = 1
+    ${function:Read-IbrViewerPassword} = { return $null }
+    Start-IbrViewerComparison
+    $seen.CompareCanceled = $null -eq $script:State.Job -and $u.StatusText.Text -eq 'Comparison canceled' -and $u.FirstBackupCombo.SelectedIndex -eq 1
+    ${function:Read-IbrViewerPassword} = $readPassword
+    Start-IbrViewerComparison; Wait-TestJob
+    $seen.CompareStates = @($u.CompareGrid.Items | ForEach-Object State | Sort-Object -Unique) -join ','
+    Get-TestTabStop 'CompareTabStops'
+    $texts = [Text.StringBuilder]::new()
+    $hiddenAgain = $true
+    $u.CompareAllCheck.IsChecked = $true
+    foreach ($item in @($u.CompareGrid.Items)) {
+        $u.CompareGrid.SelectedItem = $item
+        $hiddenAgain = $hiddenAgain -and -not $u.CompareContentCheck.IsChecked
+        $u.CompareContentCheck.IsChecked = $true
+        foreach ($line in $u.ComparePropertiesGrid.Items) { $u.ComparePropertiesGrid.SelectedItem = $line; [void]$texts.AppendLine($line.First + $line.Second + $u.CompareFirstBox.Text + $u.CompareSecondBox.Text) }
+    }
+    $seen.CompareHiddenAgain = $hiddenAgain
+    $seen.CompareTextLength = $texts.Length
+    $seen.CompareSecretShown = $texts.ToString() -match 'FakeOmaSecret'
+    $u.CompareShowCombo.SelectedItem = 'All objects'
+    $seen.CompareAll = $u.CompareGrid.Items.Count
+    $seen.CompareErrors = $script:State.ErrorCount - $before
 
     # The opened backup is dropped before the next one is read. A backup folder opens directly.
     Set-IbrViewerBackupRoot -Path $folder

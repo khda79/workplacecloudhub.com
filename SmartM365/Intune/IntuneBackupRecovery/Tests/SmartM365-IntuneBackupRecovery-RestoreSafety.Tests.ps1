@@ -255,7 +255,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         $script:Source = Import-IbrRestoreSource -Path (New-TestBackup 'resume') -Catalog $script:Catalog
         # Functions of the window, run here with simulated controls; background jobs run at once.
         $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
-        $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $_.Name -like '*IbrGui*Resume*' -or $_.Name -in @('Test-IbrGuiWriteReady', 'Invoke-IbrGuiLoadBackup') } | ForEach-Object { $_.Extent.Text })
+        $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $_.Name -like '*IbrGui*Resume*' -or $_.Name -in @('Test-IbrGuiWriteReady', 'Test-IbrGuiTermsCheck', 'Invoke-IbrGuiLoadBackup') } | ForEach-Object { $_.Extent.Text })
         . ([scriptblock]::Create($code -join "`n"))
         $Demo = $false
         [void]$Demo
@@ -286,6 +286,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
             $script:Ui = @{
                 RunsGrid = [pscustomobject]@{ SelectedItem = [pscustomobject]@{ RunId = $Run.RunId; Folder = $Run.RunFolder; TargetTenantId = $script:TargetTenant } }
                 MainTabs = [pscustomobject]@{ SelectedIndex = 3 }; ResumeConfirmTenantBox = [pscustomobject]@{ Text = '' }; ResumeProductionCheck = [pscustomobject]@{ IsChecked = $false }
+                ResumeTermsCheck = [pscustomobject]@{ IsChecked = $false }
                 ResumePreviewBox = [pscustomobject]@{ Text = ''; Visibility = 'Collapsed' }; ResumeRunButton = [pscustomobject]@{ IsEnabled = $true }; ResumePanel = [pscustomobject]@{ Visibility = 'Collapsed' }
             }
             $script:State = @{
@@ -301,7 +302,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
 
     It 'writes nothing without the preview of the changes' {
         Initialize-TestWindow $script:Run
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         Invoke-IbrGuiResume
         (Get-TestWrite).Count | Should -Be 0
     }
@@ -323,7 +324,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         Save-IbrJsonFile -Path $path -InputObject $plan -Confirm:$false
         Initialize-TestWindow $script:Run -Environment Production
         Invoke-TestPreview
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         Invoke-IbrGuiResume
         (Get-TestWrite).Count | Should -Be 0
         ($script:Messages -join ' ') | Should -BeLike '*tick the production confirmation*'
@@ -332,10 +333,23 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         (Get-TestWrite).Count | Should -BeGreaterThan 0 -Because 'the confirmation was the only thing missing'
     }
 
+    It 'writes nothing until the terms of use are accepted, then works, and asks them again' {
+        Initialize-TestWindow $script:Run
+        Invoke-TestPreview
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        Invoke-IbrGuiResume
+        (Get-TestWrite).Count | Should -Be 0
+        ($script:Messages -join ' ') | Should -BeLike '*accept the terms of use*'
+        $script:Ui.ResumeTermsCheck.IsChecked = $true
+        Invoke-IbrGuiResume
+        (Get-TestWrite).Count | Should -BeGreaterThan 0 -Because 'the acceptance was the only thing missing'
+        $script:Ui.ResumeTermsCheck.IsChecked | Should -BeFalse
+    }
+
     It 'never reads nor writes with a BackupOnly profile' {
         Initialize-TestWindow $script:Run -Environment Production -Usage BackupOnly
         Invoke-TestPreview
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         $script:Ui.ResumeProductionCheck.IsChecked = $true
         Invoke-IbrGuiResume
         $script:Sent.Count | Should -Be 0
@@ -347,7 +361,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         (Get-TestWrite).Count | Should -Be 0 -Because 'the preview only reads'
         $script:Ui.ResumePreviewBox.Text | Should -BeLike '*POST /beta/deviceManagement/deviceManagementScripts*'
         $script:Ui.ResumePreviewBox.Text | Should -Not -BeLike '*POST /beta/deviceAppManagement/mobileAppCategories*' -Because 'it was created before the interruption'
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         Invoke-IbrGuiResume
         $script:RunResult | Should -Not -BeNullOrEmpty -Because ($script:Messages -join ' ; ')
         $script:RunResult.Report.counts.Failed | Should -Be 0
@@ -370,7 +384,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         $plan.items = @($plan.items | Where-Object typeKey -ne 'PowerShellScript')
         Save-IbrJsonFile -Path $path -InputObject $plan -Confirm:$false
         $script:Sent.Clear()
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         Invoke-IbrGuiResume
         (Get-TestWrite).Count | Should -Be 0
         ($script:Messages -join ' ') | Should -BeLike '*changed since the preview*'
@@ -390,7 +404,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         $profileEnvironment = if ($_.ContainsKey('Environment')) { $_.Environment } else { 'Test' }
         Initialize-TestWindow $script:Run -Environment $profileEnvironment
         Invoke-TestPreview
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         $script:Ui.ResumeProductionCheck.IsChecked = $true
         Invoke-IbrGuiResume
         (Get-TestWrite).Count | Should -Be 0
@@ -417,7 +431,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         Initialize-TestWindow $run
         Invoke-TestPreview
         $script:Ui.ResumePreviewBox.Text | Should -BeLike '*POST /beta/deviceManagement/deviceManagementScripts/*/assign*'
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         Invoke-IbrGuiResume
         $script:RunResult | Should -Not -BeNullOrEmpty -Because ($script:Messages -join ' ; ')
         $script:RunResult.Report.counts.Failed | Should -Be 0
@@ -429,12 +443,12 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
     It 'does not write again when nothing is left' {
         Initialize-TestWindow $script:Run
         Invoke-TestPreview
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         Invoke-IbrGuiResume
         $script:Sent.Clear()
         Invoke-TestPreview
         $script:Ui.ResumePreviewBox.Text | Should -BeLike '*0 Graph write(s)*'
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         Invoke-IbrGuiResume
         (Get-TestWrite).Count | Should -Be 0
     }
@@ -446,7 +460,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         Initialize-TestWindow $script:Run
         Invoke-TestPreview
         $script:Ui.ResumePreviewBox.Text | Should -BeLike '*outcome is unknown*'
-        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.ResumeConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.ResumeTermsCheck.IsChecked = $true
         Invoke-IbrGuiResume
         @(Get-TestWrite | Where-Object { $_.Uri -like '*/deviceManagementScripts' }).Count | Should -Be 0
     }
@@ -485,7 +499,7 @@ Describe 'S1: a resume from the command line' {
             $global:IbrTestTransport = Get-IbrGraphTransport
             $global:IbrTestState = @(Get-Variable -Scope Script -Name 'IbrFake*')
             Set-Alias -Name Connect-IbrGraph -Value Connect-IbrTestTenant -Scope Global
-            $named = @{}
+            $named = @{ AcceptTermsOfUse = $true }
             for ($i = 0; $i -lt $Argument.Count; $i += 2) { $named[$Argument[$i]] = $Argument[$i + 1] }
             try { $text = (& (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.ps1') @named *>&1 | Out-String -Width 4000) }
             finally { Remove-Item -LiteralPath Alias:\Connect-IbrGraph -Force }

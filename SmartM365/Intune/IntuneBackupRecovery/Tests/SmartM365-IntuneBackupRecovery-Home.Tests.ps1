@@ -67,7 +67,7 @@ Describe 'Home window: start' {
         $LASTEXITCODE | Should -Be 0
     }
 
-    It 'opens both tools, each in its own window, and reports a missing one' {
+    It 'opens the three tools, each in its own window, and reports a missing one' {
         $before = (Get-FileHash -LiteralPath $script:Config).Hash
         $output = & $script:Pwsh -NoProfile -STA -ExecutionPolicy Bypass -File $script:HomeScript -SmokeTest -ConfigPath $script:Config 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
@@ -118,6 +118,11 @@ $seen.ToolStillRunning = -not $script:State.Opened[0].Process.HasExited
         $script:Seen.SplashSeconds | Should -BeGreaterOrEqual 5.9
         $script:Seen.SplashSeconds | Should -BeLessThan 15
         $script:Seen.WindowBuilt | Should -BeTrue
+    }
+
+    It 'opens the comparison in the viewer, on its own page' {
+        $script:HomeText.Contains('if ($Key -eq ''Compare'') { $list.Add(''-Compare'') }') | Should -BeTrue
+        $script:HomeText | Should -Match 'x:Name="CompareButton"'
     }
 
     It 'does not open the same tool twice' { $script:Seen.Count | Should -Be 2 }

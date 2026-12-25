@@ -70,10 +70,12 @@ catch {
     exit 1
 }
 
-# The two tools: script to run, and prefix of their controls in the window.
+# The tools: script to run, and prefix of their controls in the window.
 $script:Tools = @{
     Restore = @{ Name = 'Backup and restore'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1' }
     Viewer  = @{ Name = 'Backup viewer'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1' }
+    # The same program as the viewer, opened on its comparison page.
+    Compare = @{ Name = 'Compare two backups'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1' }
 }
 $script:Ui = @{}
 $script:State = @{
@@ -91,10 +93,11 @@ function Get-IbrHomeArgument {
     .SYNOPSIS
         Command line of a tool, one value per argument: a path with spaces needs no quoting.
     #>
-    param([Parameter(Mandatory = $true)][ValidateSet('Restore', 'Viewer')][string]$Key, [bool]$UseDemo)
+    param([Parameter(Mandatory = $true)][ValidateSet('Restore', 'Viewer', 'Compare')][string]$Key, [bool]$UseDemo)
     $list = [Collections.Generic.List[string]]::new()
     foreach ($value in '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $script:Tools[$Key].File) { $list.Add($value) }
     if ($script:State.ConfigPath) { $list.Add('-ConfigPath'); $list.Add($script:State.ConfigPath) }
+    if ($Key -eq 'Compare') { $list.Add('-Compare') }
     if ($UseDemo) { $list.Add('-Demo') }
     if ($SmokeTest) { $list.Add('-SmokeTest') }
     return $list.ToArray()
@@ -126,7 +129,7 @@ function Open-IbrHomeTool {
         Opens a tool in its own process, or brings it to the front when it is already open in the
         same mode.
     #>
-    param([Parameter(Mandatory = $true)][ValidateSet('Restore', 'Viewer')][string]$Key)
+    param([Parameter(Mandatory = $true)][ValidateSet('Restore', 'Viewer', 'Compare')][string]$Key)
     $tool = $script:Tools[$Key]
     $useDemo = [bool]$script:Ui.DemoCheck.IsChecked
     try {
@@ -170,10 +173,10 @@ function Update-IbrHomeTool {
 function Get-IbrHomeDocument {
     <#
     .SYNOPSIS
-        Path of the documentation, or of the most recent release notes; empty when it is missing.
+        Path of the documentation, of the terms of use, or of the most recent release notes; empty when it is missing.
     #>
-    param([Parameter(Mandatory = $true)][ValidateSet('Documentation', 'ReleaseNotes')][string]$Name)
-    if ($Name -eq 'Documentation') { $path = Join-Path $script:AppRoot 'README.md'; return $(if (Test-Path -LiteralPath $path -PathType Leaf) { $path } else { '' }) }
+    param([Parameter(Mandatory = $true)][ValidateSet('Documentation', 'ReleaseNotes', 'TermsOfUse')][string]$Name)
+    if ($Name -ne 'ReleaseNotes') { $path = Join-Path $script:AppRoot $(if ($Name -eq 'TermsOfUse') { 'TERMS-OF-USE.md' } else { 'README.md' }); return $(if (Test-Path -LiteralPath $path -PathType Leaf) { $path } else { '' }) }
     $notes = @(Get-ChildItem -LiteralPath $script:AppRoot -Filter 'RELEASE-NOTES-*.md' -File | Where-Object { $_.BaseName -match '^RELEASE-NOTES-\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.BaseName -replace '^RELEASE-NOTES-', '') } -Descending)
     return $(if ($notes.Count) { $notes[0].FullName } else { '' })
 }
@@ -192,7 +195,7 @@ function Open-IbrHomeDocument {
 $script:HomeXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Smart Intune Backup &amp; Recovery" Width="940" Height="500" MinWidth="700" MinHeight="490"
+        Title="Smart Intune Backup &amp; Recovery" Width="1080" Height="510" MinWidth="820" MinHeight="490"
         WindowStartupLocation="CenterScreen" Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
     <Window.Resources>
         <!--IBR-THEME-->
@@ -215,11 +218,12 @@ $script:HomeXaml = @'
                 <CheckBox x:Name="DemoCheck" Content="_Demonstration mode (fictional data)" VerticalAlignment="Center" Margin="0,4,24,4" ToolTip="Opens the tools on invented data: no sign-in and no real tenant"/>
                 <TextBlock x:Name="VersionText" Foreground="{StaticResource Ibr.Muted}" VerticalAlignment="Center" Margin="0,4,18,4"/>
                 <TextBlock x:Name="DocumentationText" VerticalAlignment="Center" Margin="0,4,18,4"><Hyperlink x:Name="DocumentationLink" Foreground="{StaticResource Ibr.AccentText}">Documentation</Hyperlink></TextBlock>
-                <TextBlock x:Name="ReleaseNotesText" VerticalAlignment="Center" Margin="0,4,0,4"><Hyperlink x:Name="ReleaseNotesLink" Foreground="{StaticResource Ibr.AccentText}">Release notes</Hyperlink></TextBlock>
+                <TextBlock x:Name="ReleaseNotesText" VerticalAlignment="Center" Margin="0,4,18,4"><Hyperlink x:Name="ReleaseNotesLink" Foreground="{StaticResource Ibr.AccentText}">Release notes</Hyperlink></TextBlock>
+                <TextBlock x:Name="TermsOfUseText" VerticalAlignment="Center" Margin="0,4,0,4"><Hyperlink x:Name="TermsOfUseLink" Foreground="{StaticResource Ibr.AccentText}">Terms of use</Hyperlink></TextBlock>
             </WrapPanel>
         </Border>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
-            <UniformGrid Columns="2" Margin="6,0">
+            <UniformGrid Columns="3" Margin="6,0">
                 <Border Style="{StaticResource Card}" Margin="6,0" Padding="18,14">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -248,6 +252,20 @@ $script:HomeXaml = @'
                         </StackPanel>
                     </DockPanel>
                 </Border>
+                <Border Style="{StaticResource Card}" Margin="6,0" Padding="18,14">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                            <Button x:Name="CompareButton" Content="Open" Style="{StaticResource PrimaryButton}" MinWidth="96" Margin="0,0,12,0" VerticalAlignment="Center" AutomationProperties.Name="Open Compare two backups"/>
+                            <TextBlock x:Name="CompareStatus" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Ibr.Muted}" AutomationProperties.LiveSetting="Polite"/>
+                        </DockPanel>
+                        <StackPanel>
+                            <Path Data="M3,4 L12,4 L12,24 L3,24 Z M16,4 L25,4 L25,24 L16,24 Z M6,9 L9,9 M6,14 L9,14 M19,9 L22,9 M19,19 L22,19" Stroke="{StaticResource Ibr.Accent}" StrokeThickness="2" Width="28" Height="28" HorizontalAlignment="Left"/>
+                            <TextBlock Text="Compare two backups" Style="{StaticResource SectionTitle}" FontSize="17" Margin="0,8,0,4"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Ibr.Muted}" Text="See what was added, removed or changed, with the two values side by side."/>
+                            <Border Style="{StaticResource PillSuccess}" HorizontalAlignment="Left" Margin="0,10,0,0"><TextBlock Text="Offline, read only"/></Border>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
             </UniformGrid>
         </ScrollViewer>
     </DockPanel>
@@ -268,11 +286,13 @@ function Initialize-IbrHomeWindow {
     if ($CaptureHeight) { $window.Height = $CaptureHeight }
     $u.VersionText.Text = $script:VersionText
     $u.DemoCheck.IsChecked = [bool]$Demo
-    foreach ($name in 'Documentation', 'ReleaseNotes') { if (-not (Get-IbrHomeDocument -Name $name)) { $u[$name + 'Text'].Visibility = 'Collapsed' } }
+    foreach ($name in 'Documentation', 'ReleaseNotes', 'TermsOfUse') { if (-not (Get-IbrHomeDocument -Name $name)) { $u[$name + 'Text'].Visibility = 'Collapsed' } }
     $u.RestoreButton.Add_Click({ Open-IbrHomeTool -Key Restore })
     $u.ViewerButton.Add_Click({ Open-IbrHomeTool -Key Viewer })
+    $u.CompareButton.Add_Click({ Open-IbrHomeTool -Key Compare })
     $u.DocumentationLink.Add_Click({ Open-IbrHomeDocument -Name Documentation })
     $u.ReleaseNotesLink.Add_Click({ Open-IbrHomeDocument -Name ReleaseNotes })
+    $u.TermsOfUseLink.Add_Click({ Open-IbrHomeDocument -Name TermsOfUse })
     if (-not ('SmartIbr.HomeWindow' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
@@ -326,7 +346,7 @@ function Save-IbrHomeCapture {
 function Invoke-IbrHomeSmokeTick {
     <#
     .SYNOPSIS
-        One step per tick: open both tools, wait until they end, then the missing file case.
+        One step per tick: open the tools, wait until they end, then the missing file case.
     #>
     $smoke = $script:State.Smoke
     $click = { param($name) $script:Ui[$name].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent)) }
@@ -335,8 +355,8 @@ function Invoke-IbrHomeSmokeTick {
         & $assert (([datetime]::UtcNow - $smoke.Started).TotalMinutes -lt 4) 'time limit reached.'
         if ($smoke.Step -eq 0) {
             Save-IbrHomeCapture '01-home'
-            & $click 'RestoreButton'; & $click 'ViewerButton'; & $click 'ViewerButton'
-            & $assert ($script:State.Opened.Count -eq 2) 'a second click must not open the same tool twice.'
+            & $click 'RestoreButton'; & $click 'ViewerButton'; & $click 'ViewerButton'; & $click 'CompareButton'
+            & $assert ($script:State.Opened.Count -eq 3) 'a second click must not open the same tool twice.'
             Save-IbrHomeCapture '02-opening'
             $smoke.Step = 1
         }
@@ -348,7 +368,7 @@ function Invoke-IbrHomeSmokeTick {
             foreach ($entry in $script:State.Opened) { & $assert ($entry.Process.ExitCode -eq 0) ('{0} must open and end without an error.' -f $script:Tools[$entry.Key].Name) }
             $script:Tools.Viewer.File += '.missing'
             & $click 'ViewerButton'
-            & $assert ($script:State.LastError -like '*is missing*' -and $script:State.Opened.Count -eq 2) 'a missing tool must be reported.'
+            & $assert ($script:State.LastError -like '*is missing*' -and $script:State.Opened.Count -eq 3) 'a missing tool must be reported.'
             Save-IbrHomeCapture '04-missing-tool'
             $script:Ui.Window.Close()
         }

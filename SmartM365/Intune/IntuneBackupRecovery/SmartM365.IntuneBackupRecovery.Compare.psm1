@@ -34,6 +34,19 @@ function Get-IbrCompareIgnorePath {
     return $ignore
 }
 
+function ConvertTo-IbrCompareView {
+    <#
+    .SYNOPSIS
+        Copy of an object as the comparison sees it: ignored properties removed, unordered lists
+        sorted. Used to show two objects side by side, from their masked copies.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$InputObject, [Parameter(Mandatory = $true)][psobject]$Type)
+    $view = ConvertTo-IbrComparable -InputObject $InputObject -Type $Type
+    Remove-IbrObjectProperty -InputObject $view -Path (Get-IbrCompareIgnorePath -Type $Type) -Confirm:$false
+    return $view
+}
+
 function Get-IbrCompareMatchValue {
     param([psobject]$Item, [psobject]$Type)
     if ($null -eq $Item.Envelope) { return '' }
@@ -43,6 +56,21 @@ function Get-IbrCompareMatchValue {
 function Get-IbrCompareProblem {
     param([psobject]$Item, [string]$Label)
     foreach ($problem in @($Item.Problems)) { 'not compared, {0}: {1}' -f $Label, $problem }
+}
+
+function Get-IbrCompareSecretChange {
+    <#
+    .SYNOPSIS
+        Addresses (OMA-URI) of the secret values saved on both sides that differ. Never a value: a
+        secret saved on one side only cannot be compared, and is not called changed.
+    #>
+    param([psobject]$Reference, [psobject]$Difference)
+    $values = @{}
+    foreach ($secret in @(Get-IbrObjectPropertyOrDefault $Reference 'Secrets' @() | Where-Object { $_ })) { $values['{0}|{1}' -f $secret.kind, $secret.omaUri] = [string]$secret.value }
+    foreach ($secret in @(Get-IbrObjectPropertyOrDefault $Difference 'Secrets' @() | Where-Object { $_ })) {
+        $key = '{0}|{1}' -f $secret.kind, $secret.omaUri
+        if ($values.ContainsKey($key) -and $values[$key] -cne [string]$secret.value) { [string]$secret.omaUri }
+    }
 }
 
 function Compare-IbrBackupSource {
@@ -73,25 +101,44 @@ function Compare-IbrBackupSource {
         $left = [Collections.Generic.List[object]]::new(); foreach ($item in @($Reference.Items | Where-Object { $_.TypeKey -eq $typeKey } | Sort-Object -Stable { $_.Problems.Count -gt 0 })) { $left.Add($item) }
         $right = [Collections.Generic.List[object]]::new(); foreach ($item in @($Difference.Items | Where-Object { $_.TypeKey -eq $typeKey } | Sort-Object -Stable { $_.Problems.Count -gt 0 })) { $right.Add($item) }
         $pairs = [Collections.Generic.List[object]]::new()
+        # Indexes, not a search of one list for each object of the other: a type can hold thousands of objects.
+        $paired = [Collections.Generic.HashSet[object]]::new([Collections.Generic.ReferenceEqualityComparer]::Instance)
         if ($sameTenant) {
-            foreach ($item in @($left)) {
-                $match = @($right | Where-Object { $_.SourceId -and $_.SourceId -eq $item.SourceId }) | Select-Object -First 1
-                if ($null -ne $match) { $pairs.Add(@($item, $match, 'id')); [void]$left.Remove($item); [void]$right.Remove($match) }
+            $byId = [Collections.Generic.Dictionary[string, Collections.Generic.Queue[object]]]::new([StringComparer]::InvariantCultureIgnoreCase)
+            foreach ($item in $right) {
+                if (-not $item.SourceId) { continue }
+                if (-not $byId.ContainsKey([string]$item.SourceId)) { $byId[[string]$item.SourceId] = [Collections.Generic.Queue[object]]::new() }
+                $byId[[string]$item.SourceId].Enqueue($item)
+            }
+            foreach ($item in $left) {
+                if (-not $item.SourceId -or -not $byId.ContainsKey([string]$item.SourceId) -or -not $byId[[string]$item.SourceId].Count) { continue }
+                $match = $byId[[string]$item.SourceId].Dequeue()
+                $pairs.Add(@($item, $match, 'id')); [void]$paired.Add($item); [void]$paired.Add($match)
             }
         }
         if ($null -ne $type) {
-            foreach ($item in @($left)) {
-                $value = Get-IbrCompareMatchValue -Item $item -Type $type
-                if (-not $value) { continue }
-                $candidates = @($right | Where-Object { (Get-IbrCompareMatchValue -Item $_ -Type $type) -eq $value })
-                $others = @($left | Where-Object { $_ -ne $item -and (Get-IbrCompareMatchValue -Item $_ -Type $type) -eq $value })
-                if ($candidates.Count -eq 1 -and $others.Count -eq 0) { $pairs.Add(@($item, $candidates[0], 'matchKey')); [void]$left.Remove($item); [void]$right.Remove($candidates[0]) }
+            # A name pairs two objects only when it is unique on each side.
+            $byName = @(foreach ($side in $left, $right) {
+                    $index = [Collections.Generic.Dictionary[string, Collections.Generic.List[object]]]::new([StringComparer]::InvariantCultureIgnoreCase)
+                    foreach ($item in $side) {
+                        if ($paired.Contains($item)) { continue }
+                        $value = [string](Get-IbrCompareMatchValue -Item $item -Type $type)
+                        if (-not $value) { continue }
+                        if (-not $index.ContainsKey($value)) { $index[$value] = [Collections.Generic.List[object]]::new() }
+                        $index[$value].Add($item)
+                    }
+                    $index
+                })
+            foreach ($value in $byName[0].Keys) {
+                if ($byName[0][$value].Count -ne 1 -or -not $byName[1].ContainsKey($value) -or $byName[1][$value].Count -ne 1) { continue }
+                $pairs.Add(@($byName[0][$value][0], $byName[1][$value][0], 'matchKey')); [void]$paired.Add($byName[0][$value][0]); [void]$paired.Add($byName[1][$value][0])
             }
         }
+        foreach ($side in $left, $right) { for ($number = $side.Count - 1; $number -ge 0; $number--) { if ($paired.Contains($side[$number])) { $side.RemoveAt($number) } } }
         foreach ($pair in $pairs) {
             $problems = @(Get-IbrCompareProblem -Item $pair[0] -Label $ReferenceLabel) + @(Get-IbrCompareProblem -Item $pair[1] -Label $DifferenceLabel)
             if ($problems.Count -gt 0) {
-                $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$pair[0].DisplayName; status = 'NotCompared'; pairedBy = [string]$pair[2]; referenceId = [string]$pair[0].SourceId; differenceId = [string]$pair[1].SourceId; differences = $problems })
+                $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$pair[0].DisplayName; status = 'NotCompared'; pairedBy = [string]$pair[2]; referenceId = [string]$pair[0].SourceId; differenceId = [string]$pair[1].SourceId; referenceFile = [string]$pair[0].File; differenceFile = [string]$pair[1].File; differences = $problems })
                 continue
             }
             $differences = @()
@@ -99,6 +146,8 @@ function Compare-IbrBackupSource {
             if ($null -ne $type) {
                 $differences = @(Compare-IbrObject -ReferenceObject $pair[0].Envelope.object -DifferenceObject $pair[1].Envelope.object -Type $type -IgnorePath (Get-IbrCompareIgnorePath -Type $type) |
                         Where-Object { $_.path -notmatch '(^|\.)(createdDateTime|lastModifiedDateTime)$' } | ForEach-Object { '{0} ({1})' -f $_.path, $_.kind })
+                # Secret values are saved apart from the object: only their address is reported.
+                foreach ($address in @(Get-IbrCompareSecretChange -Reference $pair[0] -Difference $pair[1])) { $differences += ('secret value changed: {0}' -f $address) }
                 if ($sameTenant -and $null -ne $type.assignments) {
                     $assignments = Compare-IbrAssignmentSet -Expected @($pair[0].Assignments) -Actual @($pair[1].Assignments)
                     foreach ($key in @($assignments.missing)) { $differences += ('assignment only in {0}: {1}' -f $ReferenceLabel, $key) }
@@ -108,19 +157,19 @@ function Compare-IbrBackupSource {
             }
             $items.Add([pscustomobject][ordered]@{
                     typeKey = $typeKey; displayName = [string]$pair[0].DisplayName; status = $(if ($differences.Count -gt 0) { 'Changed' } else { 'Same' })
-                    pairedBy = [string]$pair[2]; referenceId = [string]$pair[0].SourceId; differenceId = [string]$pair[1].SourceId; differences = @($differences)
+                    pairedBy = [string]$pair[2]; referenceId = [string]$pair[0].SourceId; differenceId = [string]$pair[1].SourceId; referenceFile = [string]$pair[0].File; differenceFile = [string]$pair[1].File; differences = @($differences)
                 })
         }
         foreach ($item in @($left | Where-Object { $_.Problems.Count -gt 0 })) {
             $alone++; [void]$left.Remove($item)
-            $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'NotCompared'; pairedBy = ''; referenceId = [string]$item.SourceId; differenceId = ''; differences = @(Get-IbrCompareProblem -Item $item -Label $ReferenceLabel) })
+            $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'NotCompared'; pairedBy = ''; referenceId = [string]$item.SourceId; differenceId = ''; referenceFile = [string]$item.File; differenceFile = ''; differences = @(Get-IbrCompareProblem -Item $item -Label $ReferenceLabel) })
         }
         foreach ($item in @($right | Where-Object { $_.Problems.Count -gt 0 })) {
             $alone++; [void]$right.Remove($item)
-            $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'NotCompared'; pairedBy = ''; referenceId = ''; differenceId = [string]$item.SourceId; differences = @(Get-IbrCompareProblem -Item $item -Label $DifferenceLabel) })
+            $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'NotCompared'; pairedBy = ''; referenceId = ''; differenceId = [string]$item.SourceId; referenceFile = ''; differenceFile = [string]$item.File; differences = @(Get-IbrCompareProblem -Item $item -Label $DifferenceLabel) })
         }
-        foreach ($item in $left) { $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'OnlyInReference'; pairedBy = ''; referenceId = [string]$item.SourceId; differenceId = ''; differences = @() }) }
-        foreach ($item in $right) { $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'OnlyInDifference'; pairedBy = ''; referenceId = ''; differenceId = [string]$item.SourceId; differences = @() }) }
+        foreach ($item in $left) { $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'OnlyInReference'; pairedBy = ''; referenceId = [string]$item.SourceId; differenceId = ''; referenceFile = [string]$item.File; differenceFile = ''; differences = @() }) }
+        foreach ($item in $right) { $items.Add([pscustomobject][ordered]@{ typeKey = $typeKey; displayName = [string]$item.DisplayName; status = 'OnlyInDifference'; pairedBy = ''; referenceId = ''; differenceId = [string]$item.SourceId; referenceFile = ''; differenceFile = [string]$item.File; differences = @() }) }
     }
     $summary = [ordered]@{}
     foreach ($status in @('Same', 'Changed', 'OnlyInReference', 'OnlyInDifference', 'NotCompared')) { $summary[$status] = @($items | Where-Object { $_.status -eq $status }).Count }
@@ -173,7 +222,7 @@ $($rows -join "`n")
     return [pscustomobject]@{ Json = $jsonPath; Html = $htmlPath }
 }
 
-Export-ModuleMember -Function @('Compare-IbrBackupSource', 'Save-IbrCompareReport')
+Export-ModuleMember -Function @('Compare-IbrBackupSource', 'ConvertTo-IbrCompareView', 'Save-IbrCompareReport')
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor

@@ -47,8 +47,8 @@ Describe 'Command line' {
         $result.ExitCode | Should -Be 0
         ([regex]::Matches($result.Text, 'validated=None')).Count | Should -Be 0
         ([regex]::Matches($result.Text, 'validated=ExportOnly')).Count | Should -Be 9
-        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 12
-        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 19
+        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 10
+        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 21
     }
 
     It 'Backup -ValidateOnly checks everything and does not connect' {
@@ -161,7 +161,7 @@ Describe 'Restore command line safety' {
     }
 
     It 'Restore -ValidateOnly lists the write permissions' {
-        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfigPath', (New-TestConfig), '-ValidateOnly')
+        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfigPath', (New-TestConfig), '-AcceptTermsOfUse', '-ValidateOnly')
         $result.ExitCode | Should -Be 0
         $result.Text | Should -BeLike '*DeviceManagementScripts.ReadWrite.All*'
     }
@@ -172,23 +172,36 @@ Describe 'Restore command line safety' {
         $result.Text | Should -BeLike '*-ConfirmTenant*'
     }
 
+    It 'refuses a <Action> without the terms of use, even with every other confirmation' -ForEach @(@{ Action = 'Restore' }, @{ Action = 'Rollback' }) {
+        $result = Invoke-Cli @('-Action', $Action, '-Tenant', 'lab', '-BackupPath', $script:Backup, '-RunFolder', (Join-Path $TestDrive 'no-run'), '-ConfirmTenant', $script:Target, '-ConfirmProductionTenant', $script:Target, '-ConfigPath', (New-TestConfig -Environment Production), '-ValidateOnly')
+        $result.ExitCode | Should -Be 1
+        $result.Text | Should -BeLike '*-AcceptTermsOfUse*'
+        $result.Text | Should -Not -BeLike '*Connecting to Microsoft Graph*'
+    }
+
+    It 'does not ask the terms of use for the dry run of a rollback' {
+        $result = Invoke-Cli @('-Action', 'Rollback', '-DryRun', '-Tenant', 'lab', '-ConfirmTenant', $script:Target, '-ConfigPath', (New-TestConfig), '-ValidateOnly')
+        $result.Text | Should -Not -BeLike '*AcceptTermsOfUse*'
+        $result.Text | Should -BeLike '*-RunFolder is required*'
+    }
+
     It 'asks a second confirmation for a production tenant' {
         $config = New-TestConfig -Environment Production
-        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfigPath', $config, '-ValidateOnly')
+        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfigPath', $config, '-AcceptTermsOfUse', '-ValidateOnly')
         $result.ExitCode | Should -Be 1
         $result.Text | Should -BeLike '*-ConfirmProductionTenant*'
-        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfirmProductionTenant', $script:Target, '-ConfigPath', $config, '-ValidateOnly')
+        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfirmProductionTenant', $script:Target, '-ConfigPath', $config, '-AcceptTermsOfUse', '-ValidateOnly')
         $result.ExitCode | Should -Be 0
     }
 
     It 'allows validation mode only on a test tenant' {
-        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfirmProductionTenant', $script:Target, '-AllowUnvalidatedTypes', '-ConfigPath', (New-TestConfig -Environment Production), '-ValidateOnly')
+        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfirmProductionTenant', $script:Target, '-AllowUnvalidatedTypes', '-ConfigPath', (New-TestConfig -Environment Production), '-AcceptTermsOfUse', '-ValidateOnly')
         $result.ExitCode | Should -Be 1
         $result.Text | Should -BeLike '*Environment=Test*'
     }
 
     It 'refuses to write with an application certificate' {
-        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfigPath', (New-TestConfig -AuthMode Certificate), '-ValidateOnly')
+        $result = Invoke-Cli @('-Action', 'Restore', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfirmTenant', $script:Target, '-ConfigPath', (New-TestConfig -AuthMode Certificate), '-AcceptTermsOfUse', '-ValidateOnly')
         $result.ExitCode | Should -Be 1
         $result.Text | Should -BeLike '*AuthMode=Delegated*'
     }
@@ -196,7 +209,7 @@ Describe 'Restore command line safety' {
     It 'refuses run folders inside the application folder and a rollback without a run folder' {
         $result = Invoke-Cli @('-Action', 'Plan', '-Tenant', 'lab', '-BackupPath', $script:Backup, '-ConfigPath', (New-TestConfig -RunRoot (Join-Path $script:AppRoot 'Runs')), '-ValidateOnly')
         $result.Text | Should -BeLike '*inside the application folder*'
-        $result = Invoke-Cli @('-Action', 'Rollback', '-Tenant', 'lab', '-ConfirmTenant', $script:Target, '-ConfigPath', (New-TestConfig), '-ValidateOnly')
+        $result = Invoke-Cli @('-Action', 'Rollback', '-Tenant', 'lab', '-ConfirmTenant', $script:Target, '-ConfigPath', (New-TestConfig), '-AcceptTermsOfUse', '-ValidateOnly')
         $result.ExitCode | Should -Be 1
         $result.Text | Should -BeLike '*-RunFolder is required*'
     }

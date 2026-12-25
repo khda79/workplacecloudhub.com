@@ -18,7 +18,7 @@
 
 $script:IbrViewerJsonLimit = 200000
 # Shown in Overview, Scope tags or Assignments, not repeated in the properties.
-$script:IbrViewerSkippedProperty = @('id', 'displayName', 'name', 'description', '@odata.type', 'createdDateTime', 'lastModifiedDateTime', 'roleScopeTagIds', 'roleScopeTags', 'version')
+$script:IbrViewerSkippedProperty = @('id', 'displayName', 'name', 'description', '@odata.type', 'createdDateTime', 'lastModifiedDateTime', 'roleScopeTagIds', 'roleScopeTags', 'version', 'assignments')
 
 function ConvertTo-IbrViewerLabel {
     <#
@@ -97,6 +97,98 @@ function Add-IbrViewerPropertyRow {
     }
 }
 
+function Get-IbrViewerNameMap {
+    <#
+    .SYNOPSIS
+        Names saved in the backup for the ids an object refers to. An id without a name is left out.
+    #>
+    param([AllowNull()]$Envelope, [AllowNull()]$References)
+    $map = @{}
+    if ($null -eq $Envelope) { return $map }
+    foreach ($reference in @(Get-IbrObjectPropertyOrDefault $Envelope.ibr 'references' @() | Where-Object { $_ })) {
+        $entry = Get-IbrObjectPropertyOrDefault (Get-IbrObjectPropertyOrDefault $References ([string]$reference.kind) $null) ([string]$reference.id) $null
+        if ($null -ne $entry -and (Get-IbrObjectPropertyOrDefault $entry 'resolved' $false)) { $map[[string]$reference.id] = [string]$entry.displayName }
+    }
+    return $map
+}
+
+function ConvertTo-IbrViewerNamedText {
+    <#
+    .SYNOPSIS
+        Replaces the known ids of a value by their names. A short id such as 1 is a scope tag only in
+        a property of scope tags.
+    #>
+    param([AllowEmptyString()][string]$Text, [string]$Path = '', [Parameter(Mandatory = $true)][hashtable]$Name, [switch]$KeepId)
+    if (-not $Name.Count -or -not $Text) { return $Text }
+    $parts = foreach ($part in ($Text -split ', ')) {
+        if ($Name.ContainsKey($part) -and ($part.Length -ge 32 -or $Path -match '(?i)scopeTag')) { if ($KeepId) { '{0} ({1})' -f $Name[$part], $part } else { $Name[$part] } } else { $part }
+    }
+    return @($parts) -join ', '
+}
+
+function Add-IbrViewerPermissionRow {
+    # "Microsoft.Intune_MobileApps_Read" is the action Read on Mobile apps.
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[object]]$Rows, [string]$Label, [string]$Path, [AllowEmptyCollection()][object[]]$Action = @())
+    $resources = [ordered]@{}
+    foreach ($entry in @($Action | Where-Object { $_ } | Sort-Object -Unique)) {
+        $resource = [string]$entry; $verb = 'Allowed'
+        if ($entry -match '^Microsoft\.Intune[_/](.+)[_/]([^_/]+)$') { $resource = ConvertTo-IbrViewerLabel -Name $Matches[1]; $verb = ConvertTo-IbrViewerLabel -Name $Matches[2] }
+        if (-not $resources.Contains($resource)) { $resources[$resource] = [Collections.Generic.List[string]]::new() }
+        $resources[$resource].Add($verb)
+    }
+    foreach ($resource in $resources.Keys) { $Rows.Add([pscustomobject]@{ Property = ('{0} > {1}' -f $Label, $resource); Value = ($resources[$resource] -join ', '); Path = ('{0}.{1}' -f $Path, $resource) }) }
+}
+
+function Add-IbrViewerObjectRow {
+    <#
+    .SYNOPSIS
+        Properties of an object. Roles and policy sets have their own, shorter, presentation.
+    #>
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[object]]$Rows, [AllowNull()]$Object)
+    $kind = [string](Get-IbrObjectPropertyOrDefault $Object '@odata.type' '')
+    $special = @()
+    if ($kind -like '*RoleDefinition') { $special = @('permissions', 'rolePermissions', 'roleAssignments') }
+    elseif (@(Get-IbrObjectPropertyOrDefault $Object 'items' @() | Where-Object { $null -ne $_ -and (Get-IbrObjectPropertyOrDefault $_ 'payloadId' '') }).Count) { $special = @('items') }
+    if (-not $special.Count) { Add-IbrViewerPropertyRow -Rows $Rows -Label '' -Path '' -Value $Object; return }
+    $plain = [ordered]@{}
+    foreach ($property in $Object.PSObject.Properties) { if ($property.Name -notin $special) { $plain[$property.Name] = $property.Value } }
+    Add-IbrViewerPropertyRow -Rows $Rows -Label '' -Path '' -Value ([pscustomobject]$plain)
+    if ('items' -in $special) {
+        foreach ($item in @($Object.items | Where-Object { $null -ne $_ })) {
+            $name = [string](Get-IbrObjectPropertyOrDefault $item 'displayName' '')
+            if (-not $name) { $name = [string](Get-IbrObjectPropertyOrDefault $item 'payloadId' '') }
+            $itemType = ([string](Get-IbrObjectPropertyOrDefault $item 'itemType' (Get-IbrObjectPropertyOrDefault $item '@odata.type' ''))) -replace '^#?microsoft\.graph\.', ''
+            $intent = [string](Get-IbrObjectPropertyOrDefault $item 'intent' '')
+            $Rows.Add([pscustomobject]@{ Property = "Item > $name"; Value = (ConvertTo-IbrViewerLabel -Name $itemType) + $(if ($intent) { ', ' + $intent } else { '' }); Path = "items.$name" })
+        }
+        return
+    }
+    # Graph returns the permissions twice (permissions and rolePermissions), and each of them in two forms.
+    $permissions = @(Get-IbrObjectPropertyOrDefault $Object 'rolePermissions' @() | Where-Object { $_ })
+    if (-not $permissions.Count) { $permissions = @(Get-IbrObjectPropertyOrDefault $Object 'permissions' @() | Where-Object { $_ }) }
+    $allowed = @(); $refused = @()
+    foreach ($permission in $permissions) {
+        $actions = @(Get-IbrObjectPropertyOrDefault $permission 'resourceActions' @() | Where-Object { $_ })
+        foreach ($action in $actions) { $allowed += @(Get-IbrObjectPropertyOrDefault $action 'allowedResourceActions' @()); $refused += @(Get-IbrObjectPropertyOrDefault $action 'notAllowedResourceActions' @()) }
+        if (-not $actions.Count) { $allowed += @(Get-IbrObjectPropertyOrDefault $permission 'actions' @()) }
+    }
+    Add-IbrViewerPermissionRow -Rows $Rows -Label 'Permission' -Path 'permission' -Action $allowed
+    Add-IbrViewerPermissionRow -Rows $Rows -Label 'Not allowed' -Path 'notAllowed' -Action $refused
+    foreach ($assignment in @(Get-IbrObjectPropertyOrDefault $Object 'roleAssignments' @() | Where-Object { $_ })) {
+        $name = [string](Get-IbrObjectPropertyOrDefault $assignment 'displayName' '')
+        $scope = @(Get-IbrObjectPropertyOrDefault $assignment 'scopeMembers' @() | Where-Object { $_ })
+        if (-not $scope.Count) { $scope = @(Get-IbrObjectPropertyOrDefault $assignment 'resourceScopes' @() | Where-Object { $_ }) }
+        $values = [ordered]@{
+            'Description' = [string](Get-IbrObjectPropertyOrDefault $assignment 'description' '')
+            'Members'     = @(Get-IbrObjectPropertyOrDefault $assignment 'members' @() | Where-Object { $_ } | Sort-Object) -join ', '
+            'Scope'       = ConvertTo-IbrViewerLabel -Name ([string](Get-IbrObjectPropertyOrDefault $assignment 'scopeType' ''))
+            'Scope groups' = @($scope | Sort-Object) -join ', '
+            'Scope tags'  = @(Get-IbrObjectPropertyOrDefault $assignment 'roleScopeTagIds' @() | Where-Object { $null -ne $_ } | Sort-Object) -join ', '
+        }
+        foreach ($label in $values.Keys) { if ($values[$label]) { $Rows.Add([pscustomobject]@{ Property = ('Role assignment > {0} > {1}' -f $name, $label); Value = $values[$label]; Path = ('roleAssignment.{0}.{1}' -f $name, ($label -replace 'Scope tags', 'scopeTags')) }) } }
+    }
+}
+
 function Get-IbrViewerPathLabel {
     <#
     .SYNOPSIS
@@ -119,12 +211,14 @@ function Get-IbrViewerPropertyRow {
     <#
     .SYNOPSIS
         Readable properties of an object. Empty values are not listed; a secret that is not in the
-        backup is.
+        backup is. With the references of the backup, a known id is replaced by its name.
     #>
-    param([Parameter(Mandatory = $true)]$Detail, [switch]$ShowContent)
+    param([Parameter(Mandatory = $true)]$Detail, [switch]$ShowContent, [AllowNull()]$References)
     if ($null -eq $Detail.Envelope) { return }
     $rows = [Collections.Generic.List[object]]::new()
-    Add-IbrViewerPropertyRow -Rows $rows -Label '' -Path '' -Value (Get-IbrGuiDisplayObject -Envelope $Detail.Envelope -ShowContent:$ShowContent).Object
+    Add-IbrViewerObjectRow -Rows $rows -Object (Get-IbrGuiDisplayObject -Envelope $Detail.Envelope -ShowContent:$ShowContent).Object
+    $names = Get-IbrViewerNameMap -Envelope $Detail.Envelope -References $References
+    foreach ($row in $rows) { $row.Value = ConvertTo-IbrViewerNamedText -Text $row.Value -Path $row.Path -Name $names }
     foreach ($secret in $Detail.Secrets) {
         $text = if ($secret.State -eq 'Not in the backup') { '(secret value, not in the backup)' } else { '(secret value, hidden)' }
         $found = @($rows | Where-Object { $_.Path -eq $secret.Path -or $_.Path -eq ($secret.Path + '.value') })
@@ -149,6 +243,15 @@ function Get-IbrViewerReferenceName {
 
 function Get-IbrViewerAssignmentRow {
     param([Parameter(Mandatory = $true)]$Detail, [AllowNull()]$References)
+    # A role holds its assignments: who gets it (members), and on whom (scope).
+    $envelope = Get-IbrObjectPropertyOrDefault $Detail 'Envelope' $null
+    foreach ($role in @(if ($null -ne $envelope) { Get-IbrObjectPropertyOrDefault $envelope.object 'roleAssignments' @() | Where-Object { $_ } })) {
+        foreach ($part in @('Members', 'members'), @('Scope', 'scopeMembers')) {
+            foreach ($id in @(Get-IbrObjectPropertyOrDefault $role $part[1] @() | Where-Object { $_ })) { [pscustomobject]@{ Mode = $part[0]; Target = (Get-IbrViewerReferenceName -References $References -Kind 'Group' -Id ([string]$id)); Intent = [string](Get-IbrObjectPropertyOrDefault $role 'displayName' ''); Filter = ''; FilterMode = ''; TargetId = [string]$id } }
+        }
+        $scopeType = [string](Get-IbrObjectPropertyOrDefault $role 'scopeType' '')
+        if ($scopeType -and $scopeType -ne 'resourceScope') { [pscustomobject]@{ Mode = 'Scope'; Target = (ConvertTo-IbrViewerLabel -Name $scopeType); Intent = [string](Get-IbrObjectPropertyOrDefault $role 'displayName' ''); Filter = ''; FilterMode = ''; TargetId = '' } }
+    }
     foreach ($assignment in @($Detail.Assignments)) {
         $target = Get-IbrObjectPropertyOrDefault $assignment 'target' $null
         $kind = ([string](Get-IbrObjectPropertyOrDefault $target '@odata.type' '')) -replace '^#microsoft\.graph\.', ''

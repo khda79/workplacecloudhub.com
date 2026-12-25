@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 19 types `Full`, 12 `Partial`, 9 `ExportOnly`, 0 `None`.
+Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 21 types `Full`, 10 `Partial`, 9 `ExportOnly`, 0 `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 
@@ -79,7 +79,7 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 8 | Updates | Feature update profiles | `/deviceManagement/windowsFeatureUpdateProfiles` | Generic | Full | Full | Read |
 | 9 | Updates | Quality update profiles (expedite) | `/deviceManagement/windowsQualityUpdateProfiles` | Generic | Full | Full | Read |
 | 10 | Updates | Quality update policies (hotpatch) | `/deviceManagement/windowsQualityUpdatePolicies` | Generic | Full | Full | Read |
-| 11 | Updates | Driver update profiles | `/deviceManagement/windowsDriverUpdateProfiles` | Generic | Partial | Partial | Read |
+| 11 | Updates | Driver update profiles | `/deviceManagement/windowsDriverUpdateProfiles` | Generic | Full | Full | Read |
 | 12 | Compliance | Compliance policies | `/deviceManagement/deviceCompliancePolicies` | Compliance | Full | Full | Read |
 | 13 | Compliance | Settings Catalog compliance (Linux, newer platforms) | `/deviceManagement/compliancePolicies` | SettingsCatalog | Full | Partial | Read |
 | 14 | Compliance | Compliance scripts | `/deviceManagement/deviceComplianceScripts` | Scripts | Full | Full | Read |
@@ -103,7 +103,7 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 32 | Apps | Windows Information Protection (deprecated) | `/deviceAppManagement/windowsInformationProtectionPolicies`, `mdmWindowsInformationProtectionPolicies` | Generic | ExportOnly | ExportOnly | Read |
 | 33 | Tenant | Intune roles and role assignments | `/deviceManagement/roleDefinitions`, `roleAssignments` | Roles | ExportOnly | ExportOnly | Read |
 | 34 | Tenant | Company portal branding | `/deviceManagement/intuneBrandingProfiles` | Generic | Partial (default profile never restored) | ExportOnly | Read |
-| 35 | Tenant | Terms and conditions | `/deviceManagement/termsAndConditions` | Generic | Partial | Partial | Read |
+| 35 | Tenant | Terms and conditions | `/deviceManagement/termsAndConditions` | Generic | Full | Full | Read |
 | 36 | Tenant | Policy sets | `/deviceAppManagement/policySets` | Generic | ExportOnly | ExportOnly | Read |
 | 37 | Enrollment | Device categories | `/deviceManagement/deviceCategories` | Generic | Full | Full | Read |
 | 38 | Enrollment | Enrollment restrictions (platform, device limit) | `/deviceManagement/deviceEnrollmentConfigurations` (types `deviceEnrollmentLimitConfiguration`, `deviceEnrollmentPlatformRestriction...`) | EnrollmentConfiguration | Partial (default restrictions never restored) | ExportOnly | Read |
@@ -237,7 +237,7 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 - **Assignments**: An assignment to all devices is blocked before any write: Intune refuses it for this type (HTTP 400, test tenant 2026-12-22). Groups are accepted. An assignment with a filter is blocked before any write: Intune accepts the filter but does not keep it, so the whole group would be targeted (test tenant 2026-12-22).
 - **Not restorable**: driver approvals and inventories depend on the devices of the source tenant.
 - **Manual intervention**: approve drivers again in the target when the profile uses manual approval.
-- **Beta only**: yes. **Target level**: Partial.
+- **Beta only**: yes. **Target level**: Full for the profile, driver approvals excluded. **Validated level**: Full since 2026-12-25.
 
 ### 12. Compliance policies
 
@@ -287,7 +287,7 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 - **Update**: PATCH of the name, the description and the scope tags, then `POST /intents/{id}/updateSettings` with the settings of the backup. A setting that exists only in the target is not removed.
 - **Assignments**: `POST /intents/{id}/assign`.
 - **Not restorable**: intents whose template has been retired by Microsoft (migration to Settings Catalog templates). Graph may still allow reading them in the source.
-- **Validated on the test tenant** (2026-12-25) with one template (Microsoft Edge baseline, 17 settings): creation from another tenant, update, assignment of a group (Merge), rollback of each. Not tested on a real tenant: other templates, Replace assignments.
+- **Validated on the test tenant** (2026-12-25) with two templates (Microsoft Edge baseline, 17 settings; Windows 365 baseline, 272 settings): creation from another tenant, update, assignments (Merge, Replace), rollback of each, creation again from the real backup. Not tested on a real tenant: other templates.
 - **Target level**: Partial.
 
 ### 18. Windows PowerShell scripts
@@ -342,6 +342,7 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 - **References to remap**: `selectedMobileAppIds` (blocking apps, type 26/27), `roleScopeTagIds`.
 - **Not restorable**: the default ESP (priority 0) is never created: only updated, and only in modes that allow updates.
 - **Exclusion assignments refused**: Intune accepts an exclusion on this type but stores it as an included group (test tenant, 2026-12-22). A page whose backup holds an exclusion is Blocked before any write (catalog `restore.assign.refusedTargets`).
+- **Validated on the test tenant** (2026-12-25) with a blocking app (Win32) mapped by its name; blocked when the app is missing. The default page was not updated on a real tenant.
 - **Target level**: Partial (depends on the apps being restored first).
 
 ### 25. App categories
@@ -398,7 +399,7 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 - **Restore**: `POST /mobileAppConfigurations`.
 - **References to remap**: `targetedMobileApps` (app IDs: the target app must exist: a public store app, type 26, is enough; store-synced apps must be synced first), `roleScopeTagIds`.
 - **Not exported**: some Android Enterprise permission and connected-apps settings tied to the managed Google Play account.
-- **Not tested**: Android, the iOS XML form (`encodedSettingXml`), the effect on a real device.
+- **Validated on the test tenant**: iOS, key and value form (2026-12-23) and XML form (`encodedSettingXml`, 2026-12-25). **Not tested**: Android, the effect on a real device.
 - **Target level**: Partial. **Validated level**: Partial since 2026-12-23.
 
 ### 31. App configuration, managed apps
@@ -429,8 +430,8 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 
 - **Export**: list and assignments. The acceptances of the users are not saved.
 - **Restore**: `POST`, `PATCH`, then assignments created one by one. The version number is sent on create (Intune answered HTTP 400 to a creation without it, test tenant, 2026-12-25) and left out of an update.
-- **Not tested**: Replace assignments, the effect of an update on the acceptances of the users.
-- **Target level**: Partial. **Validated level**: Partial since 2026-12-25.
+- **Not tested**: the effect of an update on the acceptances of the users.
+- **Target level**: Full for the terms, acceptances excluded. **Validated level**: Full since 2026-12-25.
 
 ### 36. Policy sets
 

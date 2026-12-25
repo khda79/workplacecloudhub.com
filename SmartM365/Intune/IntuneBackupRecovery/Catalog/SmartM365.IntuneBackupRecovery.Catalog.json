@@ -464,9 +464,9 @@
         ]
       },
       "restoreLayer": 5,
-      "supportTarget": "Partial",
-      "supportValidated": "Partial",
-      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; approvalType sent on create only; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backups. F1: create, update, assignments Merge (two groups) then Replace, idempotence NoChange, live backup restored without change, deleted object created again from its live backup with its assignments, every rollback verified. F2: automatic approval with its deferral, and manual approval; driver approvals not restored (limitation). F3: validation Verified for each. F4: scope tag and groups mapped by name, missing and ambiguous tags blocked. F5: two distinct objects; resume after an interruption covered by the generic adapter (type 1). F6: no manual fix. Prerequisites unchanged, tenant back to its baseline, no secret in evidence.",
       "knownLimitations": ["Driver approvals and inventories depend on source devices and are not restored.", "An assignment to all devices is blocked before any write: Intune refuses it for this type (HTTP 400, test tenant 2026-12-22). Groups are accepted.", "An assignment with a filter is blocked before any write: Intune accepts the filter but does not keep it, so the whole group would be targeted (test tenant 2026-12-22)."]
     },
     {
@@ -735,8 +735,8 @@
       "restoreLayer": 5,
       "supportTarget": "Partial",
       "supportValidated": "Partial",
-      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backup on a real template of Microsoft (Microsoft Edge baseline, 17 settings), 8 writes, only the previewed ones. P1: live backup read the policy and its 17 settings, status Complete. P2: created after its dry run with the scope tag mapped by name; updated (description and one setting); assignment added to a group. P3: every validation Verified. P4: live backup over the same object, no write needed. P5: rollback of the assignment, the update and the creation verified, object absent. P6: categories no longer read, announced requests corrected, with offline tests. P7: the 32 types identical to the baseline, no secret involved.",
-      "knownLimitations": ["Intents whose template was retired by Microsoft cannot be recreated; the plan does not check it. Since March 2025 Microsoft no longer creates endpoint security policies for Windows this way; security baselines can still be created.", "Validated with one template (Microsoft Edge baseline). Not tested on a real tenant: other templates, Replace assignments, and a setting that exists only in the target: an update sends the settings of the backup and removes none."]
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backups: create, update, assignments Merge (two groups) then Replace, idempotence NoChange, live backup restored without change, deleted object created again from its live backup with its assignments, every rollback verified, every validation Verified. Two templates of Microsoft: Edge baseline (17 settings) and Windows 365 baseline (272 settings). Scope tag and groups mapped by name; missing and ambiguous tags blocked. Only the previewed writes sent; tenant back to its baseline, no secret in evidence. P1-P7 met.",
+      "knownLimitations": ["Intents whose template was retired by Microsoft cannot be recreated; the plan does not check it. Since March 2025 Microsoft no longer creates endpoint security policies for Windows this way; security baselines can still be created.", "Validated with two templates (Microsoft Edge and Windows 365 baselines). Not tested on a real tenant: other templates, and a setting that exists only in the target: an update sends the settings of the backup and removes none."]
     },
     {
       "key": "PowerShellScript",
@@ -1026,7 +1026,7 @@
       "restoreLayer": 8,
       "supportTarget": "Partial",
       "supportValidated": "Partial",
-      "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups (two included groups, no exclusion): create, update, assignments Merge then Replace, live backup restored without change, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence with no write needed after every write; only the previewed writes sent; prerequisites unchanged, no secret in evidence. Exclusion stored by Intune as an included group (2026-12-22), therefore blocked before any write (offline tests). P1-P7 met. F2 not met (blocking app and default page not run).",
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backups: create, update, assignments Merge (two groups) then Replace, idempotence NoChange, live backup restored without change, deleted object created again from its live backup with its assignments, every rollback verified, every validation Verified. Blocking app mapped by name, blocked when it is missing. Default page not run (not a test object). Exclusion stored by Intune as an included group (2026-12-22), therefore blocked before any write. Scope tag and groups mapped by name; missing and ambiguous tags blocked. Only the previewed writes sent; tenant back to its baseline, no secret in evidence. P1-P7 met.",
       "knownLimitations": ["The default Enrollment Status Page is never created, only updated.", "Blocking apps must be restored first.", "Exclusion assignments are refused before any write: Intune stores them as included groups."]
     },
     {
@@ -1325,8 +1325,8 @@
       "restoreLayer": 7,
       "supportTarget": "Partial",
       "supportValidated": "Partial",
-      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), public iOS store app: create from another tenant (app mapped by name), update, assignments Merge (exclusion) then Replace, absent app blocked, post-restore validation Verified, idempotence with no write needed, live backup restored without change, every rollback verified, object deleted then created again from its real backup with its assignments, final read-only check absent. Only the previewed writes sent; protected objects and prerequisites unchanged, no secret in evidence. P1-P7 met. Not tested: Android, iOS XML form, a real device.",
-      "knownLimitations": ["The targeted apps must exist in the target tenant (a public store app is enough); store-synced apps must be synced first.", "Android configurations, the iOS XML form (encodedSettingXml) and the effect on a real device were not tested."]
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backups: create, update, assignments Merge (two groups) then Replace, idempotence NoChange, live backup restored without change, deleted object created again from its live backup with its assignments, every rollback verified, every validation Verified. iOS XML form; key and value form validated on 2026-12-23. App mapped by name, absent app blocked. Not tested: Android, a real device. Scope tag and groups mapped by name; missing and ambiguous tags blocked. Only the previewed writes sent; tenant back to its baseline, no secret in evidence. P1-P7 met.",
+      "knownLimitations": ["The targeted apps must exist in the target tenant (a public store app is enough); store-synced apps must be synced first.", "Android configurations and the effect on a real device were not tested."]
     },
     {
       "key": "ManagedAppConfiguration",
@@ -1496,9 +1496,9 @@
         "assign": { "method": "PerAssignment", "path": "assignments" }
       },
       "restoreLayer": 8,
-      "supportTarget": "Partial",
-      "supportValidated": "Partial",
-      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backups: create, update, assignment Merge, idempotence NoChange, live backup restored without change, deleted object created again from its live backup, every rollback verified. Scope tag and group mapped by name; missing and ambiguous scope tags blocked. Not tested: Replace assignments, update effect on the acceptances of the users.",
+      "supportTarget": "Full",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backups. F1: create, update, assignments Merge (two groups) then Replace, idempotence NoChange, live backup restored without change, deleted object created again from its live backup with its assignments, every rollback verified. F2: every text, the version and the scope tags; acceptances of the users not restored (limitation). F3: validation Verified for each. F4: scope tag and groups mapped by name, missing and ambiguous tags blocked. F5: two distinct objects; resume after an interruption covered by the generic adapter (type 1). F6: no manual fix. Prerequisites unchanged, tenant back to its baseline, no secret in evidence.",
       "knownLimitations": ["The version number is sent on create only: an update keeps the version of the target. The acceptances of the users are not restored."]
     },
     {

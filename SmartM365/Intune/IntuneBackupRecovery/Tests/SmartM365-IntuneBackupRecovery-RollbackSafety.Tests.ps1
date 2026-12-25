@@ -349,7 +349,7 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
     BeforeAll {
         # Functions of the window, run here with simulated controls; background jobs run at once.
         $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
-        $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { ($_.Name -like '*IbrGui*Rollback*' -and $_.Name -notlike '*DependencyText') -or $_.Name -eq 'Test-IbrGuiWriteReady' } | ForEach-Object { $_.Extent.Text })
+        $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $_.Name -eq 'Test-IbrGuiTermsCheck' -or ($_.Name -like '*IbrGui*Rollback*' -and $_.Name -notlike '*DependencyText') -or $_.Name -eq 'Test-IbrGuiWriteReady' } | ForEach-Object { $_.Extent.Text })
         . ([scriptblock]::Create($code -join "`n"))
         $Demo = $false
         [void]$Demo
@@ -386,6 +386,7 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
                 RunsGrid = [pscustomobject]@{ SelectedItem = $row }; RollbackGrid = ([pscustomobject]@{ ItemsSource = $null } | Add-Member -MemberType ScriptMethod -Name CommitEdit -Value { $true } -PassThru)
                 RollbackSelectionText = [pscustomobject]@{ Text = '' }; RollbackConfirmPanel = [pscustomobject]@{ Visibility = 'Collapsed' }
                 RollbackConfirmTenantBox = [pscustomobject]@{ Text = '' }; RollbackProductionCheck = [pscustomobject]@{ IsChecked = $false }
+                RollbackTermsCheck = [pscustomobject]@{ IsChecked = $false }
             }
             $model = @(Get-IbrRollbackSelectionModel -RunFolder $Run.RunFolder)
             $script:RollbackModel = $model
@@ -417,7 +418,7 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
     It 'writes nothing to a Production tenant without its confirmation, then works with it' {
         Initialize-TestWindow $script:Run -Environment Production
         Invoke-IbrGuiRollbackPreview
-        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.RollbackTermsCheck.IsChecked = $true
         Invoke-IbrGuiRollback
         (Get-TestWrite).Count | Should -Be 0
         ($script:Messages -join ' ') | Should -BeLike '*tick the production confirmation*'
@@ -427,11 +428,24 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
         [string]$script:Result.Status | Should -Be 'Completed'
     }
 
+    It 'writes nothing until the terms of use are accepted, then works, and asks them again' {
+        Initialize-TestWindow $script:Run
+        Invoke-IbrGuiRollbackPreview
+        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant
+        Invoke-IbrGuiRollback
+        (Get-TestWrite).Count | Should -Be 0
+        ($script:Messages -join ' ') | Should -BeLike '*accept the terms of use*'
+        $script:Ui.RollbackTermsCheck.IsChecked = $true
+        Invoke-IbrGuiRollback
+        (Get-TestDelete).Count | Should -Be 2
+        $script:Ui.RollbackTermsCheck.IsChecked | Should -BeFalse
+    }
+
     It 'never writes with a BackupOnly profile, every confirmation given' {
         Initialize-TestWindow $script:Run
         Invoke-IbrGuiRollbackPreview
         $script:State.Profile.Environment = 'Production'; $script:State.Profile.Usage = 'BackupOnly'
-        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.RollbackTermsCheck.IsChecked = $true
         $script:Ui.RollbackProductionCheck.IsChecked = $true
         Invoke-IbrGuiRollback
         (Get-TestWrite).Count | Should -Be 0
@@ -441,7 +455,7 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
     It 'makes the dry run again, shows the real names, asks, then writes only what was shown, under the write policy' {
         Initialize-TestWindow $script:Run
         Invoke-IbrGuiRollbackPreview
-        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.RollbackTermsCheck.IsChecked = $true
         Invoke-IbrGuiRollback
         @($script:Jobs) | Should -Be @('Rollback dry run', 'Rollback check', 'Rollback')
         foreach ($entry in @(Get-TestCreation $script:Run.RunFolder)) { $script:Question | Should -BeLike ("*Delete {0} '{1}'*" -f $entry.typeKey, $entry.displayName) }
@@ -453,7 +467,7 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
     It 'writes nothing when the last question is answered No' {
         Initialize-TestWindow $script:Run
         Invoke-IbrGuiRollbackPreview
-        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.RollbackTermsCheck.IsChecked = $true
         $script:Answer = 'No'
         Invoke-IbrGuiRollback
         (Get-TestWrite).Count | Should -Be 0
@@ -463,7 +477,7 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
     It 'stops when the tenant changed <When>' -ForEach @(@{ When = 'after the dry run' }, @{ When = 'while the last question was open' }) {
         Initialize-TestWindow $script:Run
         Invoke-IbrGuiRollbackPreview
-        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.RollbackTermsCheck.IsChecked = $true
         $target = @(Get-TestCreation $script:Run.RunFolder | Where-Object typeKey -eq 'PowerShellScript')[0]
         # Same name, same writes: only a value of the object is another one.
         $change = { [void](Invoke-IbrGraphRequest -Method PATCH -Uri ('{0}/{1}' -f $target.endpoint, $target.targetId) -Body @{ description = 'Changed by somebody else' }) }.GetNewClosure()
@@ -479,7 +493,7 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
         Initialize-TestWindow $update
         $script:State.RollbackCheck.Seq = [int[]]@($script:RollbackModel | Where-Object { $_.operation -eq 'UPDATE' } | ForEach-Object { [int]$_.seq })
         Invoke-IbrGuiRollbackPreview
-        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.RollbackTermsCheck.IsChecked = $true
         $file = [string]@(Read-IbrRestoreJournal -RunFolder $update.RunFolder | Where-Object operation -eq 'UPDATE')[0].snapshotFile
         $path = Join-Path $update.RunFolder $file
         $state = Read-IbrJsonFile -Path $path
@@ -496,7 +510,7 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
         Invoke-IbrGuiRollbackPreview
         $script:State.RollbackPreview | Should -BeNullOrEmpty
         $script:Ui.RollbackConfirmPanel.Visibility | Should -Be 'Collapsed'
-        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant
+        $script:Ui.RollbackConfirmTenantBox.Text = $script:TargetTenant; $script:Ui.RollbackTermsCheck.IsChecked = $true
         Invoke-IbrGuiRollback
         (Get-TestWrite).Count | Should -Be 0
     }

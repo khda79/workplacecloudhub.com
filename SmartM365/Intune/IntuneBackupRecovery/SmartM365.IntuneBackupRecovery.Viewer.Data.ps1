@@ -24,7 +24,8 @@
 $script:IbrViewerModuleFiles = @(
     'SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1',
     'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1',
-    'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1'
+    'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1',
+    'SmartM365.IntuneBackupRecovery.Compare.psm1'
 )
 $script:IbrViewerTempName = '^SmartM365-IBR-(Open|Verify)-[0-9a-f]{32}$'
 
@@ -129,7 +130,7 @@ function ConvertTo-IbrViewerBackup {
                 Id          = [string]$item.SourceId
                 Description = $(if ($null -ne $object) { [string](Get-IbrObjectPropertyOrDefault $object 'description' '') } else { '' })
                 Modified    = $(if ($null -ne $object) { Format-IbrViewerTime -Time ([string](Get-IbrObjectPropertyOrDefault $object 'lastModifiedDateTime' '')) } else { '' })
-                Assignments = $assignments.Count
+                Assignments = $assignments.Count + @(if ($null -ne $object) { Get-IbrObjectPropertyOrDefault $object 'roleAssignments' @() | Where-Object { $_ } }).Count
                 Limited     = $limitations.Count -gt 0
                 Notes       = $limitations.Count + $warnings.Count
                 State       = $(if ($problems.Count) { 'Problem' } elseif ($limitations.Count) { 'Limited' } elseif ($missing) { 'Secret missing' } elseif ($warnings.Count) { 'Note' } else { '' })
