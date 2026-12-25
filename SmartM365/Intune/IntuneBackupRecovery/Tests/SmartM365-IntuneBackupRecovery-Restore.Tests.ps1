@@ -98,14 +98,14 @@ Describe 'Plan safety gates' {
 
     It 'blocks every unvalidated type without validation mode' {
         $planned = New-TestPlan -TargetTenant $script:TargetTenant -Strict
-        # The 26 validated types, Partial or Full (product owner decisions of 2026-12-21 to 2026-12-23): only they pass the support gate without validation mode.
+        # The 28 validated types, Partial or Full (product owner decisions of 2026-12-21 to 2026-12-25): only they pass the support gate without validation mode.
         $validatedKeys = @($script:Catalog.types | Where-Object { $_.supportValidated -ne 'None' } | ForEach-Object key)
-        @($validatedKeys | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
+        @($validatedKeys | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
         @($planned.Plan.items | Where-Object { $_.action -eq 'Create' -and $_.typeKey -notin $validatedKeys }).Count | Should -Be 0
         $blocked = @($planned.Plan.items | Where-Object { $_.reasons -like '*has not been validated on a real tenant*' })
         @($blocked | Where-Object { $_.typeKey -in $validatedKeys }).Count | Should -Be 0
-        $planned.Plan.summary.Create | Should -Be 20 -Because 'the fixture objects of the 26 validated types that the plan creates (the fixture has no custom attribute script and no expedited update)'
-        $blocked.Count | Should -Be 2 -Because 'the support gate comes before reference checks: the fixture objects of the types still None'
+        $planned.Plan.summary.Create | Should -Be 21 -Because 'the fixture objects of the 28 validated types that the plan creates (the fixture has no custom attribute script and no expedited update)'
+        $blocked.Count | Should -Be 1 -Because 'the support gate comes before reference checks: the fixture objects of the types still None'
     }
 
     It 'refuses validation mode on a production tenant' {

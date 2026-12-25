@@ -346,7 +346,7 @@
       "supportTarget": "Full",
       "supportValidated": "Full",
       "validationEvidence": "2026-12-22, tool 0.3.0, test tenant (delegated and certificate sign-in), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored without change, every rollback verified. F2: two versions, gradual and date-based rollout; Intune refuses all devices. F3: validation Verified for each. F4: scope tags and groups mapped by name, missing and ambiguous references blocked, mapping file pin read back, fictitious ids never sent. F5: distinct objects, interrupted run resumed without duplicate (generic adapter). F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
-      "knownLimitations": ["The feature update version must still be offered by Microsoft.", "An assignment to all devices is blocked before any write: Intune refuses it for this type (HTTP 400, test tenant 2026-12-22). Groups are accepted.", "Microsoft lists assignment filters as not supported for this type: an assignment with a filter was not tested."]
+      "knownLimitations": ["The feature update version must still be offered by Microsoft. The plan reads the Microsoft update catalog of the target and blocks a version that is no longer offered, or a catalog that cannot be read, unless the target profile already uses this version. A version that Intune would still accept but that the catalog does not list is blocked too: create that profile by hand. This check was tested offline only.", "An assignment to all devices is blocked before any write: Intune refuses it for this type (HTTP 400, test tenant 2026-12-22). Groups are accepted.", "Microsoft lists assignment filters as not supported for this type: an assignment with a filter was not tested."]
     },
     {
       "key": "QualityUpdateProfile",
@@ -382,9 +382,9 @@
       },
       "restoreLayer": 5,
       "supportTarget": "Full",
-      "supportValidated": "Partial",
-      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), releases read from the update catalog: create from another tenant, update (release, days before restart), assignments Merge then Replace, post-restore validation Verified, idempotence with no write needed, live backup restored without change, every rollback verified, object deleted then created again from its real backup with its assignments, final read-only check absent. Only the previewed writes sent; protected objects and prerequisites unchanged, no secret in evidence. P1-P7 met. Not tested: a release removed from the Microsoft catalog, a device.",
-      "knownLimitations": ["The expedited release must still be available. The plan reads the Microsoft update catalog of the target and blocks a release that is no longer offered, or a catalog that cannot be read. A release removed from the Microsoft catalog was blocked as expected in a dry run on the test tenant (2026-12-25)."]
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate; first runs 0.3.0, 2026-12-23), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored, every rollback verified, created again from its real backup. F2: two releases, 0, 1 and 2 days before restart, groups and exclusion. F3: validation Verified for each. F4: group and scope tag ids rewritten, missing group, missing tag and two groups of the same name blocked, mapping file pin honoured, release no longer offered blocked. F5: two distinct profiles; interrupted run resumed without duplicate for the generic adapter, on an app category. F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["The expedited release must still be available. The plan reads the Microsoft update catalog of the target and blocks a release that is no longer offered, or a catalog that cannot be read. A release removed from the Microsoft catalog was blocked as expected in a dry run on the test tenant (2026-12-25).", "Not tested on a real tenant: a device that receives the expedited update."]
     },
     {
       "key": "QualityUpdatePolicy",
@@ -931,11 +931,11 @@
       },
       "restoreLayer": 8,
       "supportTarget": "Full",
-      "supportValidated": "Partial",
-      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), only the previewed writes sent. P1: live backups read the profile and its assignments. P2: created after its dry run; Merge (exclusion) then Replace. P3: post-restore validation Verified after every write. P4: idempotence, no write needed. P5: every rollback verified, a creation with two assignments included. P6: refusals of Intune corrected or written as limitations. P7: prerequisites unchanged, no secret in evidence. Also: update from a real backup; deleted then created again from its real backup with its assignments. One user-driven Microsoft Entra join profile.",
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate; first runs 0.3.0, 2026-12-23), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored, every rollback verified, created again from its real backup. F2: user-driven, self-deploying and hybrid join profiles, device name template, language, groups and exclusion. F3: validation Verified for each. F4: group and scope tag ids rewritten, missing group, missing tag and two groups of the same name blocked, mapping file pin honoured. F5: three distinct profiles; interrupted run tested offline only for this type (accepted: the adapter has no code of its own). F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
       "knownLimitations": ["Hybrid join profiles also need an Intune Connector for Active Directory and a Domain Join profile in the target.", "Intune refuses managementServiceAppId in an update (HTTP 400, test tenant, 2026-12-23): it is sent on create only. An update keeps the value of the target and the plan reports a different one.", "Intune refuses a profile whose name or description holds a hyphen (HTTP 400, test tenant): the plan blocks its creation and its update and names the property. Nothing is replaced automatically.", "Turning preprovisioningAllowed on by an update was refused by the test tenant (HTTP 400). The restore sends the value of the backup and reports the refusal: no workaround.",
         "Rollback of a creation: the assignments made by the restore are removed and checked first, because Intune refuses to delete an assigned profile. If the profile holds any other assignment, nothing is written and the profile is kept; so are profiles of runs made before this version: remove their assignments by hand, then run the rollback again.",
-        "Not validated on a real tenant: self-deploying profile, hybrid join profile, device name template, missing or ambiguous references, several profiles in one run, resume after an interruption."]
+        "Not tested on a real tenant: a device that receives the profile, several profiles in one run, resume after an interruption (tested offline; the same restore code was interrupted and resumed on a real tenant with other types)."]
     },
     {
       "key": "AutopilotDevicePreparationPolicy",
@@ -982,8 +982,9 @@
       },
       "restoreLayer": 8,
       "supportTarget": "Partial",
-      "supportValidated": "None",
-      "knownLimitations": ["The enrollment time grouping device group must exist in the target and be owned by the Intune Provisioning Client service principal. It is not in the backup and is not restored: the backup and the plan say so.", "A policy that holds the id of an app, a script or a group is blocked before any write to another tenant: the tool does not map these ids. In the same tenant they are sent as saved."]
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backups on the real template of Microsoft (nine settings), only the previewed writes sent. P1: live backup read the policy and its settings. P2: created after its dry run. P3: every value read back as sent, result Partial for the device group only; assignment Verified. P4: live backup restored over the same object, no write needed. P5: rollback of the assignment, the update and two creations verified; created again from its real backup. P6: limitations written; an app id of another tenant blocked. P7: prerequisites and other objects unchanged, no secret in evidence.",
+      "knownLimitations": ["The enrollment time grouping device group must exist in the target and be owned by the Intune Provisioning Client service principal. It is not in the backup and is not restored: the backup and the plan say so.", "A policy that holds the id of an app, a script or a group is blocked before any write to another tenant: the tool does not map these ids. In the same tenant they are sent as saved.", "Not tested on a real tenant: a policy with allowed apps or scripts (their real form was not seen), and a device that receives the policy."]
     },
     {
       "key": "EnrollmentStatusPage",

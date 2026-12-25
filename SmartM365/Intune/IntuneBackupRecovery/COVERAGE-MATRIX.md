@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 16 types `Full`, 11 types `Partial`, 5 types `None`.
+Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 18 types `Full`, 10 types `Partial`, 4 types `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 
@@ -75,7 +75,7 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 6 | Configuration | Imported ADMX files | `/deviceManagement/groupPolicyUploadedDefinitionFiles` | Generic | ExportOnly | - | Gap |
 | 7 | Updates | Windows Update rings | `/deviceManagement/deviceConfigurations` (type `windowsUpdateForBusinessConfiguration`) | DeviceConfiguration | Full | Full | Read |
 | 8 | Updates | Feature update profiles | `/deviceManagement/windowsFeatureUpdateProfiles` | Generic | Full | Full | Read |
-| 9 | Updates | Quality update profiles (expedite) | `/deviceManagement/windowsQualityUpdateProfiles` | Generic | Full | Partial | Read |
+| 9 | Updates | Quality update profiles (expedite) | `/deviceManagement/windowsQualityUpdateProfiles` | Generic | Full | Full | Read |
 | 10 | Updates | Quality update policies (hotpatch) | `/deviceManagement/windowsQualityUpdatePolicies` | Generic | Full | Full | Read |
 | 11 | Updates | Driver update profiles | `/deviceManagement/windowsDriverUpdateProfiles` | Generic | Partial | Partial | Read |
 | 12 | Compliance | Compliance policies | `/deviceManagement/deviceCompliancePolicies` | Compliance | Full | Full | Read |
@@ -88,8 +88,8 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 19 | Scripts | macOS shell scripts | `/deviceManagement/deviceShellScripts` | Scripts | Full | Full | Read |
 | 20 | Scripts | Remediations | `/deviceManagement/deviceHealthScripts` | Scripts | Full | Full | Read |
 | 21 | Scripts | macOS custom attributes | `/deviceManagement/deviceCustomAttributeShellScripts` | Scripts | Full | Full | Read |
-| 22 | Enrollment | Windows Autopilot deployment profiles | `/deviceManagement/windowsAutopilotDeploymentProfiles` | Autopilot | Full | Partial | Read |
-| 23 | Enrollment | Autopilot device preparation policies | `/deviceManagement/configurationPolicies` (template family `enrollmentConfiguration`) | SettingsCatalog | Partial | - | Endpoint |
+| 22 | Enrollment | Windows Autopilot deployment profiles | `/deviceManagement/windowsAutopilotDeploymentProfiles` | Autopilot | Full | Full | Read |
+| 23 | Enrollment | Autopilot device preparation policies | `/deviceManagement/configurationPolicies` (template family `enrollmentConfiguration`) | SettingsCatalog | Partial | Partial | Endpoint |
 | 24 | Enrollment | Enrollment Status Page | `/deviceManagement/deviceEnrollmentConfigurations` (type `windows10EnrollmentCompletionPageConfiguration`) | EnrollmentConfiguration | Partial | Partial | Read |
 | 25 | Apps | App categories | `/deviceAppManagement/mobileAppCategories` | Generic | Full | Full | Read |
 | 26 | Apps | Apps without content (Store new, web, Microsoft 365 Apps, Edge, store links) | `/deviceAppManagement/mobileApps` | Apps | Full | Partial | Read |
@@ -206,7 +206,7 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 ### 8. Feature update profiles
 
 - **Export**: `GET /windowsFeatureUpdateProfiles/{id}?$expand=assignments`.
-- **Restore**: `POST /windowsFeatureUpdateProfiles`. `featureUpdateVersion` must still be offered by Microsoft; an expired version is reported as Failed.
+- **Restore**: `POST /windowsFeatureUpdateProfiles`. `featureUpdateVersion` must still be offered by Microsoft: the plan reads `GET /deviceManagement/windowsUpdateCatalogItems` in the target and blocks a version that is no longer offered, or a catalog that cannot be read, unless the target profile already uses this version. A version that Intune would still accept but that the catalog does not list is blocked too: create that profile by hand. This check was tested offline only.
 - **Assignments**: `POST /windowsFeatureUpdateProfiles/{id}/assign`. An assignment to all devices is blocked before any write: Intune refuses it for this type (HTTP 400, test tenant 2026-12-22). Groups are accepted. Microsoft lists assignment filters as not supported for this type: an assignment with a filter was not tested.
 - **External dependencies**: Windows Autopatch / WUfB deployment service licensing and the data processor setting in the target tenant.
 - **Beta only**: yes.
@@ -214,8 +214,8 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 
 ### 9. Quality update profiles (expedite)
 
-- Same pattern as type 8 on `/windowsQualityUpdateProfiles`. The expedited release (`expeditedUpdateSettings.qualityUpdateRelease`) must still be available: the plan reads `GET /deviceManagement/windowsUpdateCatalogItems` in the target and blocks a release that is no longer offered as an expedited update, or a catalog that cannot be read. A release removed from the Microsoft catalog was blocked as expected in a dry run on the test tenant (2026-12-25).
-- **Beta only**: yes. **Target level**: Full. **Validated level**: Partial since 2026-12-23.
+- Same pattern as type 8 on `/windowsQualityUpdateProfiles`. The expedited release (`expeditedUpdateSettings.qualityUpdateRelease`) must still be available: the plan reads `GET /deviceManagement/windowsUpdateCatalogItems` in the target and blocks a release that is no longer offered as an expedited update, or a catalog that cannot be read. A release removed from the Microsoft catalog was blocked as expected in a dry run on the test tenant (2026-12-25). Not tested on a real tenant: a device that receives the expedited update.
+- **Beta only**: yes. **Target level**: Full. **Validated level**: Full since 2026-12-25.
 
 ### 10. Quality update policies (hotpatch)
 
@@ -312,8 +312,8 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 
 - **Export**: `GET /windowsAutopilotDeploymentProfiles/{id}?$expand=assignments`.
 - **Restore**: `POST /windowsAutopilotDeploymentProfiles`. A name or a description with a hyphen is blocked in the plan, and `managementServiceAppId` is sent on creation only: Intune refuses both (HTTP 400). An assigned profile cannot be deleted: the rollback of its creation first removes the assignments made by the restore, and stops without writing when it finds any other one. Assignments: one `POST /windowsAutopilotDeploymentProfiles/{id}/assignments` per target (no bulk `assign` action).
-- **Functional limitation**: `deviceNameTemplate`, `language` and hybrid join settings are restored as-is; hybrid join also needs an Intune Connector for Active Directory and a Domain Join profile (type 3) in the target. Turning `preprovisioningAllowed` on by an update is refused by Intune. Not validated on a real tenant: self-deploying profile, hybrid join profile, device name template, missing or ambiguous references, several profiles in one run, resume after an interruption.
-- **Target level**: Full.
+- **Functional limitation**: `deviceNameTemplate`, `language` and hybrid join settings are restored as-is; hybrid join also needs an Intune Connector for Active Directory and a Domain Join profile (type 3) in the target. Turning `preprovisioningAllowed` on by an update is refused by Intune. Not tested on a real tenant: a device that receives the profile, several profiles in one run, resume after an interruption (tested offline; the same restore code was interrupted and resumed on a real tenant with other types).
+- **Target level**: Full. **Validated level**: Full since 2026-12-25.
 
 ### 23. Autopilot device preparation policies
 
@@ -322,7 +322,8 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 - **Not mapped**: a policy that holds the id of an app, a script or a group is blocked before any write to another tenant. In the same tenant the ids are sent as saved, and the plan says so.
 - **Device group**: not in the backup and not restored; the backup and the plan say so. Microsoft returns it only to a POST request (`retrieveEnrollmentTimeDeviceMembershipTarget`), which a backup never sends.
 - **Manual intervention**: create or check the device group and its owner in the target.
-- **Target level**: Partial.
+- **Not tested on a real tenant**: a policy with allowed apps or scripts (their real form was not seen), and a device that receives the policy.
+- **Target level**: Partial. **Validated level**: Partial since 2026-12-25.
 
 ### 24. Enrollment Status Page
 

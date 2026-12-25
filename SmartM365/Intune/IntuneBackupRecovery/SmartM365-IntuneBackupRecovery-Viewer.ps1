@@ -670,7 +670,7 @@ $script:ViewerXaml = @'
                         <Button x:Name="ToggleLogButton" Content="Show log"/>
                         <Button x:Name="OpenLogFolderButton" Content="Log folder" Margin="0"/>
                     </StackPanel>
-                    <ProgressBar x:Name="OperationProgress" DockPanel.Dock="Right" Width="140" Margin="10,0,14,0" VerticalAlignment="Center" Visibility="Hidden"/>
+                    <ProgressBar x:Name="OperationProgress" AutomationProperties.Name="Progress of the operation" DockPanel.Dock="Right" Width="140" Margin="10,0,14,0" VerticalAlignment="Center" Visibility="Hidden"/>
                     <TextBlock x:Name="StatusText" Text="Ready" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Ibr.Muted}" AutomationProperties.LiveSetting="Polite"/>
                 </DockPanel>
                 <TextBox x:Name="LogTextBox" Height="130" Margin="0,8,0,0" Visibility="Collapsed" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" AutomationProperties.Name="Log"/>
@@ -812,7 +812,7 @@ $script:ViewerXaml = @'
                                     <Border x:Name="ContentWarning" DockPanel.Dock="Top" Background="{StaticResource Ibr.WarningSoft}" CornerRadius="6" Padding="10,4" Margin="0,2,0,4" Visibility="Collapsed">
                                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Ibr.WarningText}" Text="Scripts and custom values are shown: they can hold a secret typed by an administrator that the tool cannot recognize."/>
                                     </Border>
-                                    <TabControl x:Name="SheetTabs">
+                                    <TabControl x:Name="SheetTabs" AutomationProperties.Name="Details of the object">
                                         <TabItem Header="Overview" Tag="Overview">
                                             <DataGrid x:Name="SheetOverviewGrid" IsReadOnly="True" HeadersVisibility="None" AutomationProperties.Name="Overview of the object">
                                                 <DataGrid.Columns>

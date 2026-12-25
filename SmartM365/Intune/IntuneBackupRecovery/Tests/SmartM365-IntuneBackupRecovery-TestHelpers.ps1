@@ -319,9 +319,9 @@ function Initialize-IbrFakeWritableGraph {
 
         # Every setting definition, template and ADMX definition exists in the simulated tenants; ErrorPatterns makes one fail.
         if ($Method -eq 'GET' -and $path -match '^/deviceManagement/(configurationSettings|complianceSettings|configurationPolicyTemplates|groupPolicyDefinitions)/([^/]+)$') { return (& $json ([ordered]@{ id = [Uri]::UnescapeDataString($Matches[2]) })) }
-        # The Microsoft update catalog of the simulated tenants offers one expedited release; a test may give its own.
+        # The Microsoft update catalog of the simulated tenants offers one expedited release and three Windows versions; a test may give its own.
         if ($Method -eq 'GET' -and $path -eq '/deviceManagement/windowsUpdateCatalogItems' -and -not $store.Collections.ContainsKey($collectionKey)) {
-            return (& $json ([ordered]@{ value = @([ordered]@{ '@odata.type' = '#microsoft.graph.windowsQualityUpdateCatalogItem'; id = 'fake-release'; displayName = 'Fake release'; releaseDateTime = '2026-12-08T00:00:00Z'; isExpeditable = $true }) }))
+            return (& $json ([ordered]@{ value = @([ordered]@{ '@odata.type' = '#microsoft.graph.windowsQualityUpdateCatalogItem'; id = 'fake-release'; displayName = 'Fake release'; releaseDateTime = '2026-12-08T00:00:00Z'; isExpeditable = $true }) + @('24H2', '25H2', '26H2' | ForEach-Object { [ordered]@{ '@odata.type' = '#microsoft.graph.windowsFeatureUpdateCatalogItem'; id = "fake-$_"; displayName = "Windows 11, version $_"; version = "Windows 11, version $_"; releaseDateTime = '2025-09-30T00:00:00Z' } }) }))
         }
         if ($Method -eq 'GET' -and $api -eq 'v1.0' -and $path -eq '/groups') {
             $ids = @([regex]::Matches($request.Query, "id in \(([^)]*)\)") | ForEach-Object { [regex]::Matches($_.Groups[1].Value, "'([^']+)'") } | ForEach-Object { $_.Groups[1].Value })

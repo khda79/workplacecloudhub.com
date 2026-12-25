@@ -2,7 +2,7 @@
 
 PowerShell 7/WPF tool that backs up the Intune configuration of a Microsoft 365 tenant through Microsoft Graph and restores it, fully or partially, to the same tenant or to another one. One engine serves the windows and the command line, and an offline viewer browses the saved backups.
 
-> **Version 1.0.0. Try a restore on a test tenant first.** Every feature is tested offline against a simulated tenant (Pester suite and a scripted GUI scenario). The restore of 27 types was also tested on a Microsoft 365 test tenant with fictitious objects only, with version 0.3.0 and then with the engine of 1.0.0: each of the 32 types shows its own validated level (16 `Full`, 11 `Partial`, 5 `None`). The types at `None` are restored only in validation mode, on a profile marked `Environment=Test`. For apps with content (Win32, MSI, LOB), only the assignments are restored, on an app already published in the target: the app package is never backed up nor restored, and the app is never created, updated or deleted. Read the levels and their criteria in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md) and the [limits](RELEASE-NOTES-1.0.0.md#limits) before a restore.
+> **Version 1.0.0. Try a restore on a test tenant first.** Every feature is tested offline against a simulated tenant (Pester suite and a scripted GUI scenario). The restore of 28 types was also tested on a Microsoft 365 test tenant with fictitious objects only, with version 0.3.0 and then with the engine of 1.0.0: each of the 32 types shows its own validated level (18 `Full`, 10 `Partial`, 4 `None`). The types at `None` are restored only in validation mode, on a profile marked `Environment=Test`. For apps with content (Win32, MSI, LOB), only the assignments are restored, on an app already published in the target: the app package is never backed up nor restored, and the app is never created, updated or deleted. Read the levels and their criteria in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md) and the [limits](RELEASE-NOTES-1.0.0.md#limits) before a restore.
 
 The application is standalone: copy the `IntuneBackupRecovery` folder anywhere and it runs without any other file from this repository.
 
@@ -194,7 +194,7 @@ The tests never call Microsoft Graph: a simulated tenant serves anonymized fixtu
 
 ### Live validation
 
-The restore of the 27 types with a validated level was tested on a Microsoft 365 test tenant with fictitious objects, for the operations that apply to each type: creation, update, assignments, mapping to the target ids, a second run that writes nothing, rollback, then a new read of the tenant. [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md) gives the criteria and the level reached by each type; the catalog summarizes the evidence (`validationEvidence`).
+The restore of the 28 types with a validated level was tested on a Microsoft 365 test tenant with fictitious objects, for the operations that apply to each type: creation, update, assignments, mapping to the target ids, a second run that writes nothing, rollback, then a new read of the tenant. [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md) gives the criteria and the level reached by each type; the catalog summarizes the evidence (`validationEvidence`).
 
 `RolledBack` and `AlreadyRolledBack` are read from the journal: they do not prove that an object is gone. The proof is a new read of the tenant.
 

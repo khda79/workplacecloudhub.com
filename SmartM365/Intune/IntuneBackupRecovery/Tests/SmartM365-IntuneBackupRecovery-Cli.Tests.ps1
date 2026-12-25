@@ -45,9 +45,9 @@ Describe 'Command line' {
     It 'ListTypes lists the 32 types with target and validated levels' {
         $result = Invoke-Cli @('-Action', 'ListTypes', '-ConfigPath', (New-TestConfig))
         $result.ExitCode | Should -Be 0
-        ([regex]::Matches($result.Text, 'validated=None')).Count | Should -Be 5
-        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 11
-        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 16
+        ([regex]::Matches($result.Text, 'validated=None')).Count | Should -Be 4
+        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 10
+        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 18
     }
 
     It 'Backup -ValidateOnly checks everything and does not connect' {

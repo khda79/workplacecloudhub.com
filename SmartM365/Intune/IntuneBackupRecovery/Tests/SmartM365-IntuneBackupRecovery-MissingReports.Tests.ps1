@@ -2,9 +2,9 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 <#
 .SYNOPSIS
-    Offline tests of two restore checks: the ids and the device group of a device preparation
-    policy (type 23), and the release of an expedited quality update that Microsoft must still
-    offer (type 9). Fictitious data only.
+    Offline tests of three restore checks: the ids and the device group of a device preparation
+    policy (type 23), and the release of an expedited quality update (type 9) or the version of a
+    feature update profile (type 8) that Microsoft must still offer. Fictitious data only.
 
 .VERSION
     1.0.0
@@ -157,6 +157,61 @@ Describe 'Expedited quality update: release still offered by Microsoft (type 9)'
         $destination = Get-IbrGraphDestination -Catalog $script:Catalog
         $destination.Read | Should -Contain '/beta/deviceManagement/windowsUpdateCatalogItems'
         $destination.Write | Should -Not -Contain '/beta/deviceManagement/windowsUpdateCatalogItems'
+    }
+}
+
+Describe 'Feature update profile: version still offered by Microsoft (type 8)' {
+    BeforeAll {
+        function New-Feature([string]$Version, [string]$Description = '') { return [ordered]@{ id = 'c0000008-0000-4000-8000-00000000a008'; displayName = 'Contoso feature'; description = $Description; featureUpdateVersion = $Version; roleScopeTagIds = @('0') } }
+        function New-Entry([string]$Id, [string]$Version, [string]$Kind = 'Feature') { return [ordered]@{ '@odata.type' = "#microsoft.graph.windows${Kind}UpdateCatalogItem"; id = $Id; displayName = $Version; version = $Version; releaseDateTime = '2025-09-30T00:00:00Z' } }
+        $script:Versions = @((New-Entry 'v1' 'Windows 11, version 25H2'), (New-Entry 'v2' 'Windows 11, version 26H2'), (New-Entry 'q1' 'Windows 11, version 22H2' 'Quality'))
+        function Get-CatalogRead($Result) { return @($Result.Reads | Where-Object { $_ -like '*windowsUpdateCatalogItems*' }).Count }
+    }
+
+    It 'plans <Expected>: <Case>' -ForEach @(
+        @{ Case = 'version offered'; Version = 'Windows 11, version 25H2'; Expected = 'Create'; Text = '' }
+        @{ Case = 'version withdrawn'; Version = 'Windows 11, version 21H2'; Expected = 'Blocked'; Text = '*no longer offers*Windows 11, version 21H2*' }
+        @{ Case = 'name of a quality update'; Version = 'Windows 11, version 22H2'; Expected = 'Blocked'; Text = '*no longer offers*' }
+        @{ Case = 'part of an offered name'; Version = '25H2'; Expected = 'Blocked'; Text = '*no longer offers*' }
+        @{ Case = 'no version'; Version = ''; Expected = 'Blocked'; Text = '*has no version*' }
+    ) {
+        $result = Invoke-CheckRun -Key 'FeatureUpdateProfile' -Object (New-Feature $Version) -Release $script:Versions
+        $result.Item.action | Should -Be $Expected
+        if ($Text) { $result.Item.reasons -join ' ' | Should -BeLike $Text } else { @($result.Item.reasons) + @($result.Item.limitations) -join ' ' | Should -Not -Match 'offers' }
+        @($result.Writes | Where-Object Method -eq 'POST').Count | Should -Be ([int]($Expected -eq 'Create'))
+    }
+
+    It 'never takes an update catalog that cannot be read for a version still offered: <Case>' -ForEach @(@{ Case = 'refused'; Code = 403; Items = $true }, @{ Case = 'no feature update'; Code = 0; Items = $false }) {
+        $result = Invoke-CheckRun -Key 'FeatureUpdateProfile' -Object (New-Feature 'Windows 11, version 25H2') -Release $(if ($Items) { $script:Versions } else { @(New-Entry 'q1' 'x' 'Quality') }) -CatalogError $Code
+        $result.Item.action | Should -Be 'Blocked'
+        $result.Item.reasons -join ' ' | Should -BeLike '*cannot tell whether*'
+        $result.Writes.Count | Should -Be 0
+    }
+
+    It 'updates a profile that already has a version no longer offered, and says it' {
+        $result = Invoke-CheckRun -Key 'FeatureUpdateProfile' -Object (New-Feature 'Windows 11, version 21H2' 'new text') -Target @(New-Feature 'Windows 11, version 21H2' 'old text') -Release $script:Versions -Mode MissingAndUpdate
+        $result.Item.action | Should -Be 'Update'
+        $result.Item.notes -join ' ' | Should -BeLike '*no longer offers*already uses it*'
+        @($result.Writes | Where-Object Method -eq 'PATCH').Count | Should -Be 1
+    }
+
+    It 'updates the same profile when the update catalog cannot be read' {
+        (Invoke-CheckRun -Key 'FeatureUpdateProfile' -Object (New-Feature 'Windows 11, version 21H2' 'new text') -Target @(New-Feature 'Windows 11, version 21H2') -Release $script:Versions -Mode MissingAndUpdate -CatalogError 403).Item.action | Should -Be 'Update'
+    }
+
+    It 'blocks an update that would bring back a version no longer offered, and a copy' {
+        $old = New-Feature 'Windows 11, version 21H2'
+        $update = Invoke-CheckRun -Key 'FeatureUpdateProfile' -Object $old -Target @(New-Feature 'Windows 11, version 25H2') -Release $script:Versions -Mode MissingAndUpdate
+        $update.Item.action | Should -Be 'Blocked'
+        $update.Writes.Count | Should -Be 0
+        (Invoke-CheckRun -Key 'FeatureUpdateProfile' -Object $old -Target @(New-Feature 'Windows 11, version 21H2') -Release $script:Versions -Mode Copy).Item.action | Should -Be 'Blocked'
+    }
+
+    It 'reads the update catalog once, and not at all for assignments only' {
+        Get-CatalogRead (Invoke-CheckRun -Key 'FeatureUpdateProfile' -Object (New-Feature 'Windows 11, version 25H2') -Release $script:Versions) | Should -Be 1
+        $assign = Invoke-CheckRun -Key 'FeatureUpdateProfile' -Object (New-Feature 'Windows 11, version 21H2') -Target @(New-Feature 'Windows 11, version 25H2') -Release $script:Versions -Mode AssignmentsOnly
+        $assign.Item.action | Should -Not -Be 'Blocked'
+        Get-CatalogRead $assign | Should -Be 0
     }
 }
 

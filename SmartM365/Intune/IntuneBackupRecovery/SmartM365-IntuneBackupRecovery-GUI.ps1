@@ -1640,7 +1640,7 @@ $script:Xaml = @'
                         <Button x:Name="OpenLogFolderButton" Content="Log folder"/>
                         <Button x:Name="ClearLogButton" Content="Clear log" Margin="0"/>
                     </StackPanel>
-                    <ProgressBar x:Name="OperationProgress" DockPanel.Dock="Right" Width="140" Margin="10,0,14,0" VerticalAlignment="Center" Visibility="Hidden"/>
+                    <ProgressBar x:Name="OperationProgress" AutomationProperties.Name="Progress of the operation" DockPanel.Dock="Right" Width="140" Margin="10,0,14,0" VerticalAlignment="Center" Visibility="Hidden"/>
                     <TextBlock x:Name="StatusText" Text="Ready" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Ibr.Muted}"/>
                 </DockPanel>
                 <TextBox x:Name="LogTextBox" Height="130" Margin="0,8,0,0" Visibility="Collapsed" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" AutomationProperties.Name="Log"/>
@@ -1648,7 +1648,7 @@ $script:Xaml = @'
         </Border>
         <!-- The order is set on a container: on the TabControl itself, Shift+Tab would skip the content of the tab. -->
         <Grid KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local" Margin="12,0,12,8">
-        <TabControl x:Name="MainTabs">
+        <TabControl x:Name="MainTabs" AutomationProperties.Name="Main tabs">
             <TabItem Header="Backup">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                 <Grid MinHeight="380" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
@@ -1663,10 +1663,10 @@ $script:Xaml = @'
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                                 <Button x:Name="SelectAllTypesButton" Content="Select all"/>
                                 <Button x:Name="SelectNoTypesButton" Content="Select none"/>
-                                <ComboBox x:Name="DomainFilterCombo" Width="160" Margin="8,0,8,0"/>
+                                <ComboBox x:Name="DomainFilterCombo" AutomationProperties.Name="Domain to add" Width="160" Margin="8,0,8,0"/>
                                 <Button x:Name="SelectDomainButton" Content="Add domain"/>
                             </StackPanel>
-                            <DataGrid x:Name="TypesGrid">
+                            <DataGrid x:Name="TypesGrid" AutomationProperties.Name="Object types to back up">
                                 <DataGrid.Columns>
                                     <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="38" ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridCheckBoxEdit}"/>
                                     <DataGridTextColumn Header="#" Binding="{Binding MatrixId}" IsReadOnly="True" Width="36"/>
@@ -1710,13 +1710,13 @@ $script:Xaml = @'
                                 </StackPanel>
                                 <DockPanel x:Name="CertificatePanel" Margin="0,0,0,6">
                                     <TextBlock Text="Certificate thumbprint" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                                    <TextBox x:Name="EncryptionThumbprintBox"/>
+                                    <TextBox x:Name="EncryptionThumbprintBox" AutomationProperties.Name="Certificate thumbprint"/>
                                 </DockPanel>
                                 <TextBlock Style="{StaticResource Hint}" Text="Include secrets stores the secret values Graph gives back (encrypted OMA-URI values), only in an encrypted backup. Wi-Fi keys, certificate passwords and other hidden values are never returned by Graph."/>
                                 <TextBlock Text="Backup folder" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
                                 <DockPanel KeyboardNavigation.TabNavigation="Local" Margin="0,0,0,10">
                                     <Button x:Name="BrowseBackupRootButton" TabIndex="2" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
-                                    <TextBox x:Name="BackupRootBox" TabIndex="1"/>
+                                    <TextBox x:Name="BackupRootBox" AutomationProperties.Name="Backup folder" TabIndex="1"/>
                                 </DockPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="StartBackupButton" Content="Start backup" Style="{StaticResource PrimaryButton}"/>
@@ -1755,7 +1755,7 @@ $script:Xaml = @'
                                 <TextBlock Text="Backups" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <TextBlock x:Name="BackupsCountText" Style="{StaticResource Hint}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0"/>
                             </DockPanel>
-                            <DataGrid x:Name="BackupsGrid" IsReadOnly="True" SelectionMode="Extended">
+                            <DataGrid x:Name="BackupsGrid" AutomationProperties.Name="Backups" IsReadOnly="True" SelectionMode="Extended">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Backup" Binding="{Binding Name}" Width="140"/>
                                     <DataGridTextColumn Header="Tenant" Binding="{Binding TenantName}" Width="180"/>
@@ -1792,7 +1792,7 @@ $script:Xaml = @'
                                     <ComboBox Grid.Column="2" x:Name="ExplorerTypeCombo" Margin="0,0,10,0" AutomationProperties.Name="Object type"/>
                                     <TextBlock Grid.Column="3" x:Name="ExplorerCountText" Style="{StaticResource FieldLabel}" Margin="0"/>
                                 </Grid>
-                                <DataGrid x:Name="ExplorerGrid" IsReadOnly="True">
+                                <DataGrid x:Name="ExplorerGrid" AutomationProperties.Name="Objects of the backup" IsReadOnly="True">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="110"/>
                                         <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="170"/>
@@ -1812,7 +1812,7 @@ $script:Xaml = @'
                                     <CheckBox x:Name="ShowContentCheck" Content="Show scripts and custom values" ToolTip="Scripts, OMA-URI values, app configuration values and command lines are hidden by default. Recognized secret values always stay hidden."/>
                                 </WrapPanel>
                                 <TextBlock x:Name="ContentWarningText" DockPanel.Dock="Top" Text="Check who can see your screen: scripts and custom values can contain passwords." Foreground="{StaticResource Ibr.WarningText}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-                                <TextBox x:Name="ObjectDetailBox" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top"/>
+                                <TextBox x:Name="ObjectDetailBox" AutomationProperties.Name="Details of the object" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top"/>
                             </DockPanel>
                         </Border>
                     </Grid>
@@ -1840,16 +1840,16 @@ $script:Xaml = @'
                             <TextBlock Text="Backup" Style="{StaticResource FieldLabel}"/>
                             <TextBlock Grid.Column="1" Grid.ColumnSpan="3" x:Name="RestoreSourceText" Text="No backup opened (Backups tab)." VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Grid.Row="1" Text="Mode" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
-                            <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ModeCombo" Margin="0,6,20,0"/>
+                            <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ModeCombo" AutomationProperties.Name="Restore mode" Margin="0,6,20,0"/>
                             <TextBlock Grid.Row="1" Grid.Column="2" Text="Assignments" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
-                            <ComboBox Grid.Row="1" Grid.Column="3" x:Name="AssignmentModeCombo" Margin="0,6,0,0"/>
+                            <ComboBox Grid.Row="1" Grid.Column="3" x:Name="AssignmentModeCombo" AutomationProperties.Name="Assignments mode" Margin="0,6,0,0"/>
                             <TextBlock Grid.Row="2" Text="Copy suffix" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="CopySuffixBox" Margin="0,6,20,0"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="CopySuffixBox" AutomationProperties.Name="Copy suffix" Margin="0,6,20,0"/>
                             <TextBlock Grid.Row="2" Grid.Column="2" Text="Mapping file" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
                             <DockPanel KeyboardNavigation.TabNavigation="Local" Grid.Row="2" Grid.Column="3" Margin="0,6,0,0">
                                 <Button x:Name="BrowseMappingButton" TabIndex="3" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
                                 <Button x:Name="ClearMappingButton" TabIndex="2" Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="50"/>
-                                <TextBox x:Name="MappingFileBox" TabIndex="1"/>
+                                <TextBox x:Name="MappingFileBox" AutomationProperties.Name="Mapping file" TabIndex="1"/>
                             </DockPanel>
                             <WrapPanel Grid.Row="3" Grid.ColumnSpan="4" Margin="0,8,0,0">
                                 <CheckBox x:Name="OnlySelectedTypesCheck" Content="Only the types selected on the Backup tab"/>
@@ -1857,7 +1857,7 @@ $script:Xaml = @'
                                 <CheckBox x:Name="ValidationModeCheck" Content="Validation mode: also write types not validated yet (Test tenants only)"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                     <TextBlock Text="Target Intune service release" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                    <TextBox x:Name="TargetIntuneReleaseBox" Width="60" MaxLength="4" ToolTip="Optional. Tenant status page of the target tenant (for example 2611). Compared with the backup; a difference is a warning, never a block."/>
+                                    <TextBox x:Name="TargetIntuneReleaseBox" AutomationProperties.Name="Target Intune service release" Width="60" MaxLength="4" ToolTip="Optional. Tenant status page of the target tenant (for example 2611). Compared with the backup; a difference is a warning, never a block."/>
                                 </StackPanel>
                             </WrapPanel>
                             <DockPanel Grid.Row="4" Grid.ColumnSpan="4" Margin="0,8,0,0">
@@ -1879,9 +1879,9 @@ $script:Xaml = @'
                     <Border Style="{StaticResource Card}">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Top" x:Name="PlanSummaryText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                            <TabControl x:Name="RestoreTabs">
+                            <TabControl x:Name="RestoreTabs" AutomationProperties.Name="Plan, mapping and results">
                                 <TabItem Header="Plan">
-                                    <DataGrid x:Name="PlanGrid" IsReadOnly="True">
+                                    <DataGrid x:Name="PlanGrid" AutomationProperties.Name="Restore plan" IsReadOnly="True">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="40"/>
                                             <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="70"/>
@@ -1894,7 +1894,7 @@ $script:Xaml = @'
                                     </DataGrid>
                                 </TabItem>
                                 <TabItem Header="Mapping">
-                                    <DataGrid x:Name="MappingGrid" IsReadOnly="True">
+                                    <DataGrid x:Name="MappingGrid" AutomationProperties.Name="Mapping" IsReadOnly="True">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Kind" Binding="{Binding kind}" Width="130"/>
                                             <DataGridTextColumn Header="Source" Binding="{Binding sourceName}" Width="220"/>
@@ -1911,7 +1911,7 @@ $script:Xaml = @'
                                             <Button x:Name="OpenReportButton" Content="Open report"/>
                                             <Button x:Name="OpenRunFolderButton" Content="Open run folder"/>
                                         </StackPanel>
-                                        <DataGrid x:Name="RestoreResultGrid" IsReadOnly="True">
+                                        <DataGrid x:Name="RestoreResultGrid" AutomationProperties.Name="Restore results" IsReadOnly="True">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="180"/>
                                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="230"/>
@@ -1961,14 +1961,14 @@ $script:Xaml = @'
                                 <TextBlock x:Name="RunsCountText" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0"/>
                             </DockPanel>
                             <StackPanel x:Name="ResumePanel" DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="Collapsed">
-                                <TextBox x:Name="ResumePreviewBox" IsReadOnly="True" Height="105" VerticalContentAlignment="Top" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/>
+                                <TextBox x:Name="ResumePreviewBox" AutomationProperties.Name="Preview of the resume" IsReadOnly="True" Height="105" VerticalContentAlignment="Top" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                     <TextBlock Text="Confirm target tenant id" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBox x:Name="ResumeConfirmTenantBox" Width="290" Margin="0,0,10,0"/>
+                                    <TextBox x:Name="ResumeConfirmTenantBox" AutomationProperties.Name="Confirm target tenant id for the resume" Width="290" Margin="0,0,10,0"/>
                                     <CheckBox x:Name="ResumeProductionCheck" Content="I confirm the resume on a Production tenant" VerticalAlignment="Center" Visibility="Collapsed"/>
                                 </StackPanel>
                             </StackPanel>
-                            <DataGrid x:Name="RunsGrid" IsReadOnly="True">
+                            <DataGrid x:Name="RunsGrid" AutomationProperties.Name="Restore runs" IsReadOnly="True">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Run" Binding="{Binding RunId}" Width="190"/>
                                     <DataGridTextColumn Header="Target tenant" Binding="{Binding TargetTenantId}" Width="270"/>
@@ -1994,10 +1994,10 @@ $script:Xaml = @'
                             <TextBlock x:Name="RollbackSelectionText" DockPanel.Dock="Top" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                             <StackPanel x:Name="RollbackConfirmPanel" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
                                 <TextBlock Text="Confirm target tenant id" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBox x:Name="RollbackConfirmTenantBox" Width="290" Margin="0,0,10,0"/>
+                                <TextBox x:Name="RollbackConfirmTenantBox" AutomationProperties.Name="Confirm target tenant id for the rollback" Width="290" Margin="0,0,10,0"/>
                                 <CheckBox x:Name="RollbackProductionCheck" Content="I confirm the rollback on a Production tenant" VerticalAlignment="Center" Visibility="Collapsed"/>
                             </StackPanel>
-                            <DataGrid x:Name="RollbackGrid">
+                            <DataGrid x:Name="RollbackGrid" AutomationProperties.Name="Operations to roll back">
                                 <DataGrid.Columns>
                                     <DataGridCheckBoxColumn Header="" Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Width="38" ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridCheckBoxEdit}">
                                         <DataGridCheckBoxColumn.CellStyle>

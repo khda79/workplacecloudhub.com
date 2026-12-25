@@ -1197,6 +1197,44 @@ function Get-IbrGlobalReferenceCheck {
     }
 }
 
+function Get-IbrUpdateCatalog {
+    <#
+    .SYNOPSIS
+        Update catalog of Microsoft as the target tenant returns it (GET only, read once per plan):
+        Items, or Error when it cannot be read.
+    #>
+    param([hashtable]$Cache)
+    if (-not $Cache.ContainsKey('updateCatalog')) {
+        $Cache['updateCatalog'] = try { [pscustomobject]@{ Error = ''; Items = @(Get-IbrGraphCollection -Uri '/deviceManagement/windowsUpdateCatalogItems' -Api beta -Step 'Update catalog') } }
+        catch { [pscustomobject]@{ Error = $_.Exception.Message; Items = @() } }
+    }
+    return $Cache['updateCatalog']
+}
+
+function Get-IbrFeatureVersionCheck {
+    <#
+    .SYNOPSIS
+        Tells whether Microsoft still offers the Windows version of a feature update profile, from the
+        update catalog of the target tenant. A block record when the version is not offered, is empty,
+        or when the catalog cannot be read: never taken as offered. An update of a profile that already
+        has this version in the target (read by its id) is not blocked: a note says it.
+    #>
+    param([psobject]$Envelope, [psobject]$PlanItem, [hashtable]$Cache)
+    $version = [string]@(Get-IbrPathValue -InputObject $Envelope.object -Path 'featureUpdateVersion' | ForEach-Object Value)[0]
+    if ([string]::IsNullOrWhiteSpace($version)) { return [pscustomobject]@{ kind = 'Block'; message = 'This feature update profile has no version in the backup.' } }
+    $updates = Get-IbrUpdateCatalog -Cache $Cache
+    $offered = @($updates.Items | Where-Object { [string](Get-IbrObjectPropertyOrDefault $_ '@odata.type' '') -like '*windowsFeatureUpdateCatalogItem' } | ForEach-Object { [string](Get-IbrObjectPropertyOrDefault $_ 'version' '') } | Where-Object { $_ })
+    if ($version -in $offered) { return }
+    $problem = if ($updates.Error) { $updates.Error } elseif ($offered.Count -eq 0) { 'the catalog has no feature update.' } else { '' }
+    $message = if ($problem) { 'The Microsoft update catalog could not be read in the target tenant, so the tool cannot tell whether "{0}" is still offered: {1}' -f $version, $problem } else { 'Microsoft no longer offers "{0}" as a feature update.' -f $version }
+    if ($PlanItem.action -eq 'Update' -and $PlanItem.targetId) {
+        try { $current = Invoke-IbrGraphRequest -Method GET -Uri ('/deviceManagement/windowsFeatureUpdateProfiles/{0}' -f [Uri]::EscapeDataString([string]$PlanItem.targetId)) -Api beta -Step 'Read the version of the target' -MaxRetries 2 }
+        catch { return [pscustomobject]@{ kind = 'Block'; message = ('{0} The version of the target profile could not be read: {1}' -f $message, $_.Exception.Message) } }
+        if ([string](Get-IbrObjectPropertyOrDefault $current 'featureUpdateVersion' '') -eq $version) { return [pscustomobject]@{ kind = 'Note'; message = ('{0} The target profile already uses it: its version does not change.' -f $message) } }
+    }
+    return [pscustomobject]@{ kind = 'Block'; message = ('{0} Create this profile by hand with a version still offered.' -f $message) }
+}
+
 function Get-IbrExpeditedReleaseCheck {
     <#
     .SYNOPSIS
@@ -1217,7 +1255,9 @@ function Get-IbrExpeditedReleaseCheck {
     if ($null -eq $release) { return [pscustomobject]@{ kind = 'Block'; message = ('The release of this expedited update is not a date ("{0}"), so the tool cannot tell whether Microsoft still offers it.' -f $text) } }
     if (-not $Cache.ContainsKey('expeditedReleases')) {
         $Cache['expeditedReleases'] = try {
-            $updates = @(Get-IbrGraphCollection -Uri '/deviceManagement/windowsUpdateCatalogItems' -Api beta -Step 'Update catalog' | Where-Object { [string](Get-IbrObjectPropertyOrDefault $_ '@odata.type' '') -like '*windowsQualityUpdateCatalogItem' })
+            $read = Get-IbrUpdateCatalog -Cache $Cache
+            if ($read.Error) { throw $read.Error }
+            $updates = @($read.Items | Where-Object { [string](Get-IbrObjectPropertyOrDefault $_ '@odata.type' '') -like '*windowsQualityUpdateCatalogItem' })
             if ($updates.Count -eq 0) { throw 'the catalog has no quality update.' }
             [pscustomobject]@{ Error = ''; Dates = @($updates | Where-Object { (Get-IbrObjectPropertyOrDefault $_ 'isExpeditable' $false) -eq $true } | ForEach-Object { & $toUtc (Get-IbrObjectPropertyOrDefault $_ 'releaseDateTime' '') }) }
         }
@@ -1389,6 +1429,11 @@ function New-IbrRestorePlan {
             foreach ($check in @(Get-IbrGlobalReferenceCheck -Envelope $sourceItem.Envelope -Map $Map -Cache $globalChecks | Where-Object { $_ })) {
                 if ($check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) }
                 elseif (-not $planItem.notes.Contains([string]$check.message)) { $planItem.notes.Add([string]$check.message) }
+            }
+            if ([string]$type.key -eq 'FeatureUpdateProfile') {
+                foreach ($check in @(Get-IbrFeatureVersionCheck -Envelope $sourceItem.Envelope -PlanItem $planItem -Cache $globalChecks | Where-Object { $_ })) {
+                    if ($check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) } else { $planItem.notes.Add([string]$check.message) }
+                }
             }
             if ([string]$type.key -eq 'QualityUpdateProfile') {
                 foreach ($check in @(Get-IbrExpeditedReleaseCheck -Envelope $sourceItem.Envelope -Cache $globalChecks | Where-Object { $_ })) {

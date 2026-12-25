@@ -40,6 +40,16 @@ Describe 'Backup and restore window: start' {
     }
 }
 
+Describe 'Names for a screen reader' {
+    It 'gives a name to every field, list, table and progress bar of <_>' -ForEach @('SmartM365-IntuneBackupRecovery-GUI.ps1', 'SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365-IntuneBackupRecovery-Home.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1') {
+        $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $_))
+        $controls = @([regex]::Matches($text, '<(TextBox|PasswordBox|ComboBox|DataGrid|ListBox|TreeView|TabControl|ProgressBar)\s[^>]*x:Name="([^"]+)"[^>]*>'))
+        @($controls | Where-Object { $_.Value -notmatch 'AutomationProperties\.Name="[^"]+"' } | ForEach-Object { $_.Groups[2].Value }) | Should -BeNullOrEmpty
+        $buttons = @([regex]::Matches($text, '<(Button|CheckBox)\s[^>]*x:Name="([^"]+)"[^>]*>'))
+        @($buttons | Where-Object { $_.Value -notmatch '(Content|AutomationProperties\.Name)="[^"]+"' -and $_.Groups[2].Value -notin 'AcceptButton', 'DeclineButton' } | ForEach-Object { $_.Groups[2].Value }) | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Keyboard' {
     BeforeAll {
         $script:Stops = @{}

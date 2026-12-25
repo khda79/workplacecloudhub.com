@@ -31,13 +31,13 @@ Describe 'Shipped catalog' {
         (@($script:Catalog.types | ForEach-Object matrixId | Sort-Object)) | Should -Be (1..32)
     }
 
-    It 'declares Partial for 11 types and Full for 16 types only (1, 2, 5, 7, 8, 10, 12, 14, 15, 18, 19, 20, 21, 25, 29, 31), each with its evidence' {
+    It 'declares Partial for 10 types and Full for 18 types only (1, 2, 5, 7, 8, 9, 10, 12, 14, 15, 18, 19, 20, 21, 22, 25, 29, 31), each with its evidence' {
         $validated = @($script:Catalog.types | Where-Object { $_.supportValidated -ne 'None' })
-        @($validated.key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
-        @($validated | Where-Object supportValidated -eq 'Full' | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AssignmentFilter', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'Remediation', 'ScopeTag', 'ShellScript', 'WindowsUpdateRing')
-        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 11
+        @($validated.key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
+        @($validated | Where-Object supportValidated -eq 'Full' | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'ShellScript', 'WindowsUpdateRing')
+        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 10
         foreach ($type in @($validated | Where-Object supportValidated -eq 'Full')) { [string]$type.validationEvidence | Should -Match 'F1:.*F2:.*F3:.*F4:.*F5:.*F6:' -Because "$($type.key): a Full level records each F criterion" }
-        foreach ($type in $validated) { [string]$type.validationEvidence | Should -Match '^2026-12-\d\d, tool 0\.(3\.0|4\.0 with the engine prepared for 1\.0\.0),' -Because $type.key }
+        foreach ($type in $validated) { [string]$type.validationEvidence | Should -Match '^2026-12-\d\d, tool (0\.3\.0|0\.4\.0 with the engine prepared for 1\.0\.0|1\.0\.0),' -Because $type.key }
     }
 
     It 'matches the summary table of COVERAGE-MATRIX.md (type id, adapter, target level)' {
@@ -76,13 +76,16 @@ Describe 'Shipped catalog' {
         foreach ($text in @($notes, $coverage)) {
             foreach ($pattern in @('Restore risk', 'letter case', '[Rr]eference.* inside', '[Ii]mported ADMX', '[Nn]otification', '[Ee]xclusion', 'published')) { $text | Should -Match $pattern }
         }
-        # Types 9 and 30 are Partial on the condition that these limitations stay written.
-        & $limits 'QualityUpdateProfile' | Should -Match 'removed from the Microsoft catalog was blocked as expected'
+        # Type 9 is Full and type 30 is Partial on the condition that these limitations stay written.
+        & $limits 'QualityUpdateProfile' | Should -Match 'removed from the Microsoft catalog was blocked as expected.*a device that receives the expedited update'
         & $limits 'ManagedDeviceAppConfiguration' | Should -Match 'Android.*iOS XML.*real device were not tested'
-        # Type 22 is Partial on the condition that these limitations stay written everywhere.
+        # Type 23 is Partial and type 8 is Full on the condition that these limitations stay written.
+        & $limits 'AutopilotDevicePreparationPolicy' | Should -Match 'not in the backup and is not restored.*their real form was not seen'
+        & $limits 'FeatureUpdateProfile' | Should -Match 'blocks a version that is no longer offered.*create that profile by hand'
+        # Type 22 is Full on the condition that these limitations stay written everywhere.
         & $limits 'AutopilotProfile' | Should -Match 'preprovisioningAllowed.*runs made before this version: remove their assignments by hand'
         foreach ($text in @((& $limits 'AutopilotProfile'), $notes, $coverage)) {
-            foreach ($pattern in @('hyphen', 'preprovisioningAllowed', 'self-deploying profile, hybrid join profile, device name template, missing or ambiguous references, several profiles in one run, resume after an interruption')) { $text | Should -Match $pattern }
+            foreach ($pattern in @('hyphen', 'preprovisioningAllowed', 'a device that receives the profile, several profiles in one run, resume after an interruption .tested offline')) { $text | Should -Match $pattern }
         }
         # Type 27 is Partial for its assignments only, on the condition that these limitations stay written everywhere.
         foreach ($text in @((& $limits 'AppWithContent'), $notes, $coverage)) {
@@ -247,7 +250,7 @@ Describe 'Settings Catalog evidence' {
         $type = @($script:Catalog.types | Where-Object key -eq 'SettingsCatalogPolicy')[0]
         $type.supportValidated | Should -Be 'Partial'
         $type.validationEvidence | Should -Be $script:Evidence
-        @($script:Catalog.types | Where-Object { $_.PSObject.Properties['validationEvidence'] } | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
+        @($script:Catalog.types | Where-Object { $_.PSObject.Properties['validationEvidence'] } | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
     }
 
     It 'passes the catalog rules with supportValidated None and with Partial' {
