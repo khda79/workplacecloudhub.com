@@ -258,7 +258,8 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 - **Export**: `GET /notificationMessageTemplates/{id}?$expand=localizedNotificationMessages`.
 - **Restore**: `POST /notificationMessageTemplates`, then one `POST .../localizedNotificationMessages` per language. `defaultLocale` is never sent, nor `locale` in the update of a translation: Intune refuses both (HTTP 400). Translations are created and updated: a restore or a rollback never deletes a translation. Intune does not keep the description.
 - **Not restorable**: `brandingOptions` that depend on the target company portal branding render with the target branding.
-- **Limitation**: a change of the default language was not tested on a real tenant.
+- **Default language**: Intune refuses to take the default flag off a translation (HTTP 400, test tenant, 2026-12-25). The new default language is written first, and an update never sends `isDefault` as false: Intune clears the old one itself. The flag is still compared after the write.
+- **Limitation**: a change of the default language was not tested on a real tenant with this correction (offline only).
 - **Target level**: Full.
 
 ### 16. Endpoint security, Settings Catalog based

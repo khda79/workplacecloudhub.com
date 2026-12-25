@@ -623,10 +623,30 @@ function New-IbrChildWriteBody {
     param($Child, $ChildSpec, [ValidateSet('Create', 'Update')][string]$Operation = 'Create')
     $body = Copy-IbrJsonValue $Child
     $remove = @('id', 'createdDateTime', 'lastModifiedDateTime', '@odata.context') + @(Get-IbrObjectPropertyOrDefault $ChildSpec 'removeOnWrite' @())
-    if ($Operation -eq 'Update') { $remove += @(Get-IbrObjectPropertyOrDefault $ChildSpec 'removeOnUpdate' @()) }
+    if ($Operation -eq 'Update') {
+        $remove += @(Get-IbrObjectPropertyOrDefault $ChildSpec 'removeOnUpdate' @())
+        # Intune refuses to take the default flag off a child (HTTP 400, test tenant, 2026-12-25): it does it itself
+        # when another child becomes the default. The post-write validation still compares the flag.
+        $flag = [string](Get-IbrObjectPropertyOrDefault $ChildSpec 'defaultFlag' '')
+        if ($flag -and (Get-IbrPropertyText $body $flag) -ne 'True') { $remove += $flag }
+    }
     Remove-IbrObjectProperty -InputObject $body -Path $remove -Confirm:$false
     Remove-IbrWriteLinkProperty -Value $body
     return $body
+}
+
+function Get-IbrChildWriteOrder {
+    <#
+    .SYNOPSIS
+        The children in the order they are written: the default one first (child spec defaultFlag),
+        the others in the order of the backup. Used by the preview and by the write.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyCollection()][object[]]$Child, [Parameter(Mandatory = $true)][psobject]$ChildSpec)
+    $values = @($Child | Where-Object { $null -ne $_ })
+    $flag = [string](Get-IbrObjectPropertyOrDefault $ChildSpec 'defaultFlag' '')
+    if (-not $flag) { return $values }
+    return @(@($values | Where-Object { (Get-IbrPropertyText $_ $flag) -eq 'True' }) + @($values | Where-Object { (Get-IbrPropertyText $_ $flag) -ne 'True' }))
 }
 
 function Test-IbrChildWriteNeeded {
@@ -662,7 +682,7 @@ function Invoke-IbrChildrenWrite {
         $matchKey = [string](Get-IbrObjectPropertyOrDefault $childSpec 'matchKey' '')
         $existing = @()
         if ($Operation -eq 'Update' -and $matchKey) { $existing = @(Get-IbrGraphCollection -Uri $childUri -Api ([string]$Type.api) -Step ("{0} {1}" -f $Step, $childSpec.name)) }
-        foreach ($value in $values) {
+        foreach ($value in @(Get-IbrChildWriteOrder -Child $values -ChildSpec $childSpec)) {
             $current = $null
             if ($matchKey) { $current = @($existing | Where-Object { (Get-IbrPropertyText $_ $matchKey) -eq (Get-IbrPropertyText $value $matchKey) }) | Select-Object -First 1 }
             if ($null -ne $current) {
@@ -959,7 +979,7 @@ Export-ModuleMember -Function @(
     'Test-IbrBackupEnvelope', 'Test-IbrBackupItem', 'ConvertTo-IbrComparable',
     'Get-IbrItemUri', 'Get-IbrRestoreSpec', 'Get-IbrRestoreIgnorePath', 'ConvertTo-IbrWriteBody', 'Get-IbrOmitWhenNullPath', 'Get-IbrCreateOnlyRule', 'Resolve-IbrCreateOnlyDifference', 'Invoke-IbrAdapterHook', 'Test-IbrAdapterHook',
     'New-IbrTargetObject', 'Update-IbrTargetObject', 'ConvertTo-IbrAssignmentWriteBody', 'Get-IbrRefusedAssignmentTarget', 'Set-IbrTargetAssignment',
-    'Get-IbrTargetObjectState', 'Remove-IbrTargetAssignment', 'Remove-IbrTargetObject', 'Get-IbrObjectPropertyOrDefault', 'Test-IbrChildWriteNeeded'
+    'Get-IbrTargetObjectState', 'Remove-IbrTargetAssignment', 'Remove-IbrTargetObject', 'Get-IbrObjectPropertyOrDefault', 'Get-IbrChildWriteOrder', 'Test-IbrChildWriteNeeded'
 )
 
 # SIG # Begin signature block

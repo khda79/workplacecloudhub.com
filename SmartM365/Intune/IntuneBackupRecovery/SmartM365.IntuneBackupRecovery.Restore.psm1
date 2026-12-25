@@ -419,7 +419,7 @@ function Get-IbrChildWritePreview {
         $parent = if ($Operation -eq 'Create') { '{0}/<new id>' -f $Root } else { '{0}/{1}' -f $Root, $TargetId }
         $matchKey = [string](Get-IbrObjectPropertyOrDefault $childSpec 'matchKey' '')
         $existing = @(if ($Operation -eq 'Update' -and $null -ne $CurrentObject -and $CurrentObject.PSObject.Properties[$name]) { @($CurrentObject.$name) | Where-Object { $null -ne $_ } })
-        foreach ($value in $values) {
+        foreach ($value in @(Get-IbrChildWriteOrder -Child $values -ChildSpec $childSpec)) {
             $current = $null
             if ($matchKey) { $current = @($existing | Where-Object { (Get-IbrPropertyText $_ $matchKey) -eq (Get-IbrPropertyText $value $matchKey) }) | Select-Object -First 1 }
             if ($null -ne $current) { if (Test-IbrChildWriteNeeded -Child $value -ChildSpec $childSpec -Current $current) { $writes.Add(('PATCH {0}/{1}/{2}' -f $parent, [string]$childSpec.path, [string]$current.id)) } }

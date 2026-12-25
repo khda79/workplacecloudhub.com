@@ -5,7 +5,7 @@
     Offline tests of the properties and names Intune refuses for notification message templates
     (type 15) and Windows Autopilot profiles (type 22), as seen on the test tenant on 2026-12-23
     (VALIDATION-MATRIX 6.63). The fake tenant answers HTTP 400 like Intune: defaultLocale in the
-    creation of a template, locale in the update of a translation, managementServiceAppId in the
+    creation of a template, locale in the update of a translation, isDefault false on the default translation, managementServiceAppId in the
     update of a profile, a hyphen in the name or the description of a profile, and
     preprovisioningAllowed turned on by an update, and the deletion of a profile that is still
     assigned (6.64). No network request is sent.
@@ -69,6 +69,7 @@ BeforeAll {
             $why = if ($Method -eq 'POST' -and $path -like '*/notificationMessageTemplates' -and $data.Contains('defaultLocale')) { 'defaultLocale' }
             elseif ($Method -eq 'PATCH' -and $path -like '*/notificationMessageTemplates/*' -and $path -notlike '*/localizedNotificationMessages/*' -and $data.Contains('defaultLocale')) { 'defaultLocale' }
             elseif ($Method -eq 'PATCH' -and $path -like '*/localizedNotificationMessages/*' -and $data.Contains('locale')) { 'Cannot Patch Locale Property.' }
+            elseif ($Method -eq 'PATCH' -and $path -like '*/localizedNotificationMessages/*' -and $data.Contains('isDefault') -and -not $data['isDefault'] -and @($store.Children[($path -replace '^/beta', 'beta ' -replace '/localizedNotificationMessages/.*$')]['localizedNotificationMessages'] | Where-Object { $_['id'] -eq $path.Split('/')[-1] -and $_['isDefault'] }).Count) { 'Cannot set isDefault to false directly.' }
             elseif ($Method -eq 'DELETE' -and $path -match '/windowsAutopilotDeploymentProfiles/([^/]+)$' -and $store.Children["$profiles/$($Matches[1])"] -and @($store.Children["$profiles/$($Matches[1])"]['assignments'] | Where-Object { $_ }).Count) { 'still assigned' }
             elseif ($path -match '/windowsAutopilotDeploymentProfiles(/[^/]+)?$' -and $Method -in 'POST', 'PATCH') {
                 if (@('displayName', 'description' | Where-Object { [string]$data[$_] -like '*-*' }).Count) { 'hyphen' }
@@ -81,7 +82,14 @@ BeforeAll {
                 $exception | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = 400; Headers = [pscustomobject]@{ RetryAfter = $null } })
                 throw $exception
             }
-            return (& $inner $Method $Uri $Body)
+            $answer = & $inner $Method $Uri $Body
+            # Like Intune: one default translation, the last one set.
+            if ($Method -in 'POST', 'PATCH' -and $path -like '*/localizedNotificationMessages*' -and $data['isDefault']) {
+                $list = $store.Children[($path -replace '^/beta', 'beta ' -replace '/localizedNotificationMessages.*$')]['localizedNotificationMessages']
+                $new = if ($Method -eq 'PATCH') { $path.Split('/')[-1] } else { [string]$list[-1]['id'] }
+                foreach ($entry in $list) { if ([string]$entry['id'] -ne $new) { $entry['isDefault'] = $false } }
+            }
+            return $answer
         }.GetNewClosure()
     }
     function New-RealBackup([string]$Key, [string]$Name) {
@@ -144,6 +152,52 @@ Describe 'Notification template: a real backup is restored without the propertie
         @($script:Refused) | Should -Be @()
         @($undo.Items.verification) | Should -Be @('Verified')
         @(Get-Message $script:TemplateId | ForEach-Object { '{0}|{1}' -f $_['locale'], $_['subject'] }) | Should -Be @('en-us|Notice', 'fr-fr|Avis')
+    }
+
+    It 'changes the default language with one write, as previewed, and the rollback puts it back' {
+        Initialize-RefusingTenant
+        $default = { @(Get-Message $script:TemplateId | Where-Object { $_['isDefault'] } | ForEach-Object { $_['locale'] }) }
+        $result = Invoke-TestRun 'NotificationMessageTemplate' $script:TemplateBackup { param($i) $m = $i.Envelope.object.localizedNotificationMessages; $m[0].isDefault = $false; $m[1].isDefault = $true }
+        @($script:Refused) | Should -Be @()
+        $result.Item.validation.status | Should -Be 'Verified'
+        & $default | Should -Be @('fr-fr')
+        $patch = @($result.Writes | Where-Object Path -like '*/localizedNotificationMessages/*')
+        @($patch.Path) | Should -BeLike '*_fr-fr'
+        @($result.Preview.writes | Where-Object { $_ -like '*/localizedNotificationMessages/*' }) | Should -BeLike 'PATCH *_fr-fr'
+        $undo = Undo-TestRun $result
+        @($script:Refused) | Should -Be @()
+        @($undo.Items.verification) | Should -Be @('Verified')
+        & $default | Should -Be @('en-us')
+    }
+
+    It 'writes the new default first when both texts change too, and never sends the flag as false' {
+        Initialize-RefusingTenant
+        $result = Invoke-TestRun 'NotificationMessageTemplate' $script:TemplateBackup { param($i) $m = $i.Envelope.object.localizedNotificationMessages; $m[0].isDefault = $false; $m[1].isDefault = $true; $m[0].subject = 'Changed'; $m[1].subject = 'Modifie' }
+        @($script:Refused) | Should -Be @()
+        $result.Item.validation.status | Should -Be 'Verified'
+        $patch = @($result.Writes | Where-Object Path -like '*/localizedNotificationMessages/*')
+        @($patch | ForEach-Object { '{0}|{1}' -f $_.Path.Split('_')[-1], $_.Body.Contains('isDefault') }) | Should -Be @('fr-fr|True', 'en-us|False')
+        @($result.Preview.writes | Where-Object { $_ -like '*/localizedNotificationMessages/*' } | ForEach-Object { $_.Split('_')[-1] }) | Should -Be @('fr-fr', 'en-us')
+    }
+
+    It 'adds a missing language that becomes the default, and creates a template with its default first' {
+        $change = { param($i) $m = $i.Envelope.object.localizedNotificationMessages; $m[0].isDefault = $false; $i.Envelope.object.localizedNotificationMessages += [pscustomobject]@{ id = 'x_de-de'; locale = 'de-de'; subject = 'Hinweis'; messageTemplate = 'Fiktiv.'; isDefault = $true } }
+        Initialize-RefusingTenant
+        $result = Invoke-TestRun 'NotificationMessageTemplate' $script:TemplateBackup $change
+        @($script:Refused) | Should -Be @()
+        $result.Item.validation.status | Should -Be 'Verified'
+        @($result.Writes | Where-Object Path -like '*/localizedNotificationMessages*').Count | Should -Be 1
+        Initialize-RefusingTenant -NoObject
+        $result = Invoke-TestRun 'NotificationMessageTemplate' $script:TemplateBackup $change
+        $result.Item.validation.status | Should -Be 'Verified'
+        @($result.Writes | Where-Object Path -like '*/localizedNotificationMessages' | ForEach-Object { '{0}|{1}' -f $_.Body['locale'], $_.Body['isDefault'] }) | Should -Be @('de-de|True', 'en-us|False', 'fr-fr|False')
+    }
+
+    It 'reports, and does not hide, a backup without any default language' {
+        Initialize-RefusingTenant
+        $result = Invoke-TestRun 'NotificationMessageTemplate' $script:TemplateBackup { param($i) $i.Envelope.object.localizedNotificationMessages[0].isDefault = $false }
+        @($script:Refused) | Should -Be @()
+        $result.Item.validation.status | Should -Not -Be 'Verified'
     }
 
     It 'adds a language missing in the target with its locale' {

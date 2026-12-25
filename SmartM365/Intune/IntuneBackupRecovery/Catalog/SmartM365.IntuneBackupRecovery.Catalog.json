@@ -627,6 +627,7 @@
             "path": "localizedNotificationMessages",
             "matchKey": "locale",
             "removeOnUpdate": ["locale"],
+            "defaultFlag": "isDefault",
             "removeOnWrite": [
               "lastModifiedDateTime"
             ]
@@ -644,7 +645,8 @@
       "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), synthetic backups. P1: live backups read the template and its translations. P2: created after its dry run, only the previewed writes sent. P3: post-restore validation Verified after every write. P4: idempotence, no write needed. P5: ROLLBACK_UPDATE and ROLLBACK_CREATE verified. P6: defaultLocale and locale corrected, three limitations written. P7: prerequisites unchanged, no secret in evidence. Also: update from a real backup, third language added, deleted then created again from its real backup with three languages. No assignment for this type. One object; change of default language not run.",
       "knownLimitations": ["Branding options render with the company portal branding of the target tenant.", "Intune refuses defaultLocale in a creation and locale in the update of a translation (HTTP 400, test tenant, 2026-12-23): the restore sends neither. The default language is the translation marked isDefault, which is sent and checked.", "Intune does not keep the description of a template.",
         "A restore or a rollback never deletes a translation: a language present in the target only stays, and the validation reports it (Failed). Delete it by hand.",
-        "A change of the default language was not tested on a real tenant (offline only)."]
+        "Intune refuses to take the default flag off a translation (HTTP 400, test tenant, 2026-12-25): the restore writes the new default language first and never sends the flag as false in an update.",
+        "A change of the default language was not tested on a real tenant with this correction (offline only)."]
     },
     {
       "key": "EndpointSecurityPolicy",
