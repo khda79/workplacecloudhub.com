@@ -1197,6 +1197,40 @@ function Get-IbrGlobalReferenceCheck {
     }
 }
 
+function Get-IbrExpeditedReleaseCheck {
+    <#
+    .SYNOPSIS
+        Tells whether Microsoft still offers the release of an expedited quality update profile, from
+        the update catalog of the target tenant (GET only, read once per plan). A block record when the
+        release is not offered, is not a date, or when the catalog cannot be read: never taken as
+        offered. A limitation when the catalog has another time on the same day.
+    #>
+    param([psobject]$Envelope, [hashtable]$Cache)
+    $toUtc = {
+        param($Value)
+        $parsed = [datetimeoffset]::MinValue
+        if ($Value -is [datetime]) { return ([datetime]$Value).ToUniversalTime() }
+        if ([datetimeoffset]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsed)) { return $parsed.UtcDateTime }
+    }
+    $text = @(Get-IbrPathValue -InputObject $Envelope.object -Path 'expeditedUpdateSettings.qualityUpdateRelease' | ForEach-Object Value)[0]
+    $release = & $toUtc $text
+    if ($null -eq $release) { return [pscustomobject]@{ kind = 'Block'; message = ('The release of this expedited update is not a date ("{0}"), so the tool cannot tell whether Microsoft still offers it.' -f $text) } }
+    if (-not $Cache.ContainsKey('expeditedReleases')) {
+        $Cache['expeditedReleases'] = try {
+            $updates = @(Get-IbrGraphCollection -Uri '/deviceManagement/windowsUpdateCatalogItems' -Api beta -Step 'Update catalog' | Where-Object { [string](Get-IbrObjectPropertyOrDefault $_ '@odata.type' '') -like '*windowsQualityUpdateCatalogItem' })
+            if ($updates.Count -eq 0) { throw 'the catalog has no quality update.' }
+            [pscustomobject]@{ Error = ''; Dates = @($updates | Where-Object { (Get-IbrObjectPropertyOrDefault $_ 'isExpeditable' $false) -eq $true } | ForEach-Object { & $toUtc (Get-IbrObjectPropertyOrDefault $_ 'releaseDateTime' '') }) }
+        }
+        catch { [pscustomobject]@{ Error = $_.Exception.Message; Dates = @() } }
+    }
+    $offered = $Cache['expeditedReleases']
+    if ($offered.Error) { return [pscustomobject]@{ kind = 'Block'; message = ('The Microsoft update catalog could not be read in the target tenant, so the tool cannot tell whether the release of this expedited update is still offered: {0}' -f $offered.Error) } }
+    if ($release -in $offered.Dates) { return }
+    $day = $release.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    if ($release.Date -in @($offered.Dates | ForEach-Object Date)) { return [pscustomobject]@{ kind = 'Limitation'; message = ('Microsoft offers the release of {0} with another time than the backup: check the release in Intune after the restore.' -f $day) } }
+    return [pscustomobject]@{ kind = 'Block'; message = ('Microsoft no longer offers the release of {0} as an expedited update. Create this profile by hand with a release still offered.' -f $day) }
+}
+
 function New-IbrRestorePlan {
     <#
     .SYNOPSIS
@@ -1355,6 +1389,11 @@ function New-IbrRestorePlan {
             foreach ($check in @(Get-IbrGlobalReferenceCheck -Envelope $sourceItem.Envelope -Map $Map -Cache $globalChecks | Where-Object { $_ })) {
                 if ($check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) }
                 elseif (-not $planItem.notes.Contains([string]$check.message)) { $planItem.notes.Add([string]$check.message) }
+            }
+            if ([string]$type.key -eq 'QualityUpdateProfile') {
+                foreach ($check in @(Get-IbrExpeditedReleaseCheck -Envelope $sourceItem.Envelope -Cache $globalChecks | Where-Object { $_ })) {
+                    if ($check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) } else { $planItem.limitations.Add([string]$check.message) }
+                }
             }
         }
     }

@@ -176,8 +176,10 @@ Describe 'Restore to another tenant' {
         $script:Run.Report.counts.Succeeded | Should -Be 22
         $script:Run.Report.counts.Failed | Should -Be 0
         # The Enrollment Status Page gets from Intune the priority of the backup (probe24): no setPriority, Verified.
-        $script:Run.Report.validation.Verified | Should -Be 18
-        $script:Run.Report.validation.Partial | Should -Be 4
+        $script:Run.Report.validation.Verified | Should -Be 17
+        $script:Run.Report.validation.Partial | Should -Be 5
+        # The device group of a device preparation policy is not restored: never Verified.
+        @($script:Run.Report.items | Where-Object typeKey -eq 'AutopilotDevicePreparationPolicy').validation.status | Should -Be 'Partial'
         $script:Run.Report.validation.Failed | Should -Be 0
     }
 

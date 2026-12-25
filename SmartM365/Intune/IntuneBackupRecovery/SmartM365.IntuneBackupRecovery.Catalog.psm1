@@ -520,7 +520,7 @@ function Get-IbrGraphDestination {
     .SYNOPSIS
         Graph addresses the tool may use, for Set-IbrGraphDestination: the endpoints of the
         catalog types (read and write), the templates that create endpoint security intents,
-        and the lists that are only read (tenant name, groups, setting and template definitions).
+        and the lists that are only read (tenant name, groups, setting and template definitions, Windows update catalog).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][psobject]$Catalog)
@@ -534,7 +534,7 @@ function Get-IbrGraphDestination {
         }
     }
     [void]$write.Add('/beta/deviceManagement/templates')
-    $read = @($write) + @('/v1.0/organization', '/v1.0/groups') + @('configurationSettings', 'complianceSettings', 'configurationPolicyTemplates', 'groupPolicyDefinitions' | ForEach-Object { '/beta/deviceManagement/' + $_ })
+    $read = @($write) + @('/v1.0/organization', '/v1.0/groups') + @('configurationSettings', 'complianceSettings', 'configurationPolicyTemplates', 'groupPolicyDefinitions', 'windowsUpdateCatalogItems' | ForEach-Object { '/beta/deviceManagement/' + $_ })
     return [pscustomobject]@{ Read = [string[]]$read; Write = [string[]]@($write) }
 }
 

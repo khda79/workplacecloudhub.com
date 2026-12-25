@@ -212,7 +212,7 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 
 ### 9. Quality update profiles (expedite)
 
-- Same pattern as type 8 on `/windowsQualityUpdateProfiles`. The expedited release (`expeditedUpdateSettings.qualityUpdateRelease`) must still be available: the plan does not check it, and a release removed from the Microsoft catalog was not tested.
+- Same pattern as type 8 on `/windowsQualityUpdateProfiles`. The expedited release (`expeditedUpdateSettings.qualityUpdateRelease`) must still be available: the plan reads `GET /deviceManagement/windowsUpdateCatalogItems` in the target and blocks a release that is no longer offered as an expedited update, or a catalog that cannot be read. A release removed from the Microsoft catalog was not tested.
 - **Beta only**: yes. **Target level**: Full. **Validated level**: Partial since 2026-12-23.
 
 ### 10. Quality update policies (hotpatch)
@@ -315,6 +315,8 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 
 - Settings Catalog policy (type 4 behaviour).
 - **References to remap**: the device security group used for enrollment time grouping, which must be owned by the Intune Provisioning Client service principal in the target; allowed apps and scripts referenced by ID.
+- **Not mapped**: a policy that holds the id of an app, a script or a group is blocked before any write to another tenant. In the same tenant the ids are sent as saved, and the plan says so.
+- **Device group**: not in the backup and not restored; the backup and the plan say so. Microsoft returns it only to a POST request (`retrieveEnrollmentTimeDeviceMembershipTarget`), which a backup never sends.
 - **Manual intervention**: create or check the device group and its owner in the target.
 - **Target level**: Partial.
 

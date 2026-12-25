@@ -383,7 +383,7 @@
       "supportTarget": "Full",
       "supportValidated": "Partial",
       "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), releases read from the update catalog: create from another tenant, update (release, days before restart), assignments Merge then Replace, post-restore validation Verified, idempotence with no write needed, live backup restored without change, every rollback verified, object deleted then created again from its real backup with its assignments, final read-only check absent. Only the previewed writes sent; protected objects and prerequisites unchanged, no secret in evidence. P1-P7 met. Not tested: a release removed from the Microsoft catalog, a device.",
-      "knownLimitations": ["The expedited release must still be available. Restoring a release removed from the Microsoft catalog was not tested; the plan does not check it."]
+      "knownLimitations": ["The expedited release must still be available. The plan reads the Microsoft update catalog of the target and blocks a release that is no longer offered, or a catalog that cannot be read. Restoring a release removed from the Microsoft catalog was not tested."]
     },
     {
       "key": "QualityUpdatePolicy",
@@ -983,7 +983,7 @@
       "restoreLayer": 8,
       "supportTarget": "Partial",
       "supportValidated": "None",
-      "knownLimitations": ["The enrollment time grouping device group must exist in the target and be owned by the Intune Provisioning Client service principal."]
+      "knownLimitations": ["The enrollment time grouping device group must exist in the target and be owned by the Intune Provisioning Client service principal. It is not in the backup and is not restored: the backup and the plan say so.", "A policy that holds the id of an app, a script or a group is blocked before any write to another tenant: the tool does not map these ids. In the same tenant they are sent as saved."]
     },
     {
       "key": "EnrollmentStatusPage",

@@ -54,6 +54,27 @@ function Find-IbrReferenceSetting {
     foreach ($property in $Value.PSObject.Properties) { Find-IbrReferenceSetting -Value $property.Value -DefinitionId $DefinitionId }
 }
 
+function Find-IbrDevicePreparationId {
+    <#
+    .SYNOPSIS
+        Setting definitions of a device preparation policy whose text values hold the id of an app, a
+        script or a group: the id alone, or inside a JSON text. One output per id; the empty id is not one.
+    #>
+    param($Value, [string]$DefinitionId = '')
+    if ($null -eq $Value -or $Value -is [string] -or $Value -is [ValueType]) { return }
+    if ($Value -is [Collections.IList]) { foreach ($element in $Value) { Find-IbrDevicePreparationId -Value $element -DefinitionId $DefinitionId }; return }
+    $own = $Value.PSObject.Properties['settingDefinitionId']
+    if ($null -ne $own -and $own.Value) { $DefinitionId = [string]$own.Value }
+    $odataType = $Value.PSObject.Properties['@odata.type']
+    if ($null -ne $odataType -and [string]$odataType.Value -like '*StringSettingValue') {
+        foreach ($match in [regex]::Matches((Get-IbrPropertyText -InputObject $Value -Path 'value'), '(?<![0-9a-fA-F])[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?![0-9a-fA-F])')) {
+            if ($match.Value -ne '00000000-0000-0000-0000-000000000000') { $DefinitionId }
+        }
+        return
+    }
+    foreach ($property in $Value.PSObject.Properties) { Find-IbrDevicePreparationId -Value $property.Value -DefinitionId $DefinitionId }
+}
+
 function Test-IbrMissingSecretSetting {
     param($Setting)
     $found = [Collections.Generic.List[string]]::new()
@@ -66,6 +87,10 @@ function Test-IbrMissingSecretSetting {
     return ($found.Count -gt 0)
 }
 
+# Microsoft returns this group only to a POST request, which a backup never sends (BackupOnly).
+$script:IbrDevicePreparationKey = 'AutopilotDevicePreparationPolicy'
+$script:IbrDeviceGroupMessage = 'The device group of this policy (enrollment time grouping) is not in the backup and is not restored: set it by hand in Intune.'
+
 Register-IbrAdapter -Name 'SettingsCatalog' -Hooks @{
     AfterItemRead = {
         param($Item, $Type, $Context)
@@ -73,6 +98,7 @@ Register-IbrAdapter -Name 'SettingsCatalog' -Hooks @{
         $settings = $Item.Body.PSObject.Properties['settings']
         if ($null -ne $settings) { Find-IbrSecretSettingValue -Value $settings.Value -Path 'settings' -Found $found }
         foreach ($entry in $found) { $Item.Meta.secretsNotExported.Add($entry) }
+        if ([string]$Type.key -eq $script:IbrDevicePreparationKey) { Add-IbrExportWarning -Item $Item -Message $script:IbrDeviceGroupMessage }
         $expected = $Item.Body.PSObject.Properties['settingCount']
         if ($null -ne $expected -and $null -ne $expected.Value -and $null -ne $settings) {
             $read = @($settings.Value).Count
@@ -83,12 +109,22 @@ Register-IbrAdapter -Name 'SettingsCatalog' -Hooks @{
     }
     PlanCheck     = {
         param($Envelope, $Type, $Context)
-        if ([bool]$Context.SameTenant -or [string]$Context.Action -notin @('Create', 'Update')) { return }
+        if ([string]$Context.Action -notin @('Create', 'Update')) { return }
         $settings = $Envelope.object.PSObject.Properties['settings']
-        if ($null -eq $settings) { return }
+        $devicePreparation = @()
+        if ([string]$Type.key -eq $script:IbrDevicePreparationKey) {
+            [pscustomobject]@{ kind = 'Limitation'; message = $script:IbrDeviceGroupMessage }
+            if ($null -ne $settings) { $devicePreparation = @(Find-IbrDevicePreparationId -Value $settings.Value | Group-Object) }
+            foreach ($group in $devicePreparation) {
+                if ([bool]$Context.SameTenant) { [pscustomobject]@{ kind = 'Limitation'; message = ('Setting {0} holds {1} id(s) of apps, scripts or groups, sent as saved: the tool does not check that these objects still exist.' -f $group.Name, $group.Count) } }
+                else { [pscustomobject]@{ kind = 'Block'; message = ('Setting {0} holds the id of an app, a script or a group of the source tenant; the tool does not map it. Create this policy by hand in the target.' -f $group.Name) } }
+            }
+        }
+        if ([bool]$Context.SameTenant -or $null -eq $settings) { return }
         $collection = if (@($Type.endpoints | ForEach-Object { [string]$_.path }) -contains '/deviceManagement/compliancePolicies') { 'complianceSettings' } else { 'configurationSettings' }
         foreach ($group in @(Find-IbrReferenceSetting -Value $settings.Value | Group-Object -Property definitionId)) {
             $definition = [string]$group.Name
+            if ($definition -in @($devicePreparation | ForEach-Object Name)) { continue }
             if (@($group.Group | Where-Object sure).Count -eq 0) {
                 # Microsoft describes these settings as text; only the definition says that the text names another object.
                 try { $read = Invoke-IbrGraphRequest -Method GET -Uri ('/deviceManagement/{0}/{1}' -f $collection, [Uri]::EscapeDataString($definition)) -Api beta -Step 'Check setting reference' -MaxRetries 2 }
