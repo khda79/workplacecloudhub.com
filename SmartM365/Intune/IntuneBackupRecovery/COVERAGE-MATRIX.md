@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 0.4.0 (preview; same engine and levels as 0.3.0, with which the live tests were done). Catalog version: 0.2.0. Validated levels: 13 types `Full`, 14 types `Partial`, 5 types `None`.
+Tool version: 0.4.0 (preview). The live tests were done with 0.3.0, then on 2026-12-25 with the engine prepared for 1.0.0. Catalog version: 0.2.0. Validated levels: 15 types `Full`, 12 types `Partial`, 5 types `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 
@@ -78,10 +78,10 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 9 | Updates | Quality update profiles (expedite) | `/deviceManagement/windowsQualityUpdateProfiles` | Generic | Full | Partial | Read |
 | 10 | Updates | Quality update policies (hotpatch) | `/deviceManagement/windowsQualityUpdatePolicies` | Generic | Full | Full | Read |
 | 11 | Updates | Driver update profiles | `/deviceManagement/windowsDriverUpdateProfiles` | Generic | Partial | Partial | Read |
-| 12 | Compliance | Compliance policies | `/deviceManagement/deviceCompliancePolicies` | Compliance | Full | Partial | Read |
+| 12 | Compliance | Compliance policies | `/deviceManagement/deviceCompliancePolicies` | Compliance | Full | Full | Read |
 | 13 | Compliance | Settings Catalog compliance (Linux, newer platforms) | `/deviceManagement/compliancePolicies` | SettingsCatalog | Full | Partial | Read |
 | 14 | Compliance | Compliance scripts | `/deviceManagement/deviceComplianceScripts` | Scripts | Full | Full | Read |
-| 15 | Compliance | Notification message templates | `/deviceManagement/notificationMessageTemplates` | Generic + children | Full | Partial | Read |
+| 15 | Compliance | Notification message templates | `/deviceManagement/notificationMessageTemplates` | Generic + children | Full | Full | Read |
 | 16 | Endpoint security | Settings Catalog based (templateReference) | `/deviceManagement/configurationPolicies` | SettingsCatalog | Full / Partial (EDR) | Partial | Read |
 | 17 | Endpoint security | Legacy intents and baselines | `/deviceManagement/intents` | EndpointSecurityIntents | Partial | - | Endpoint |
 | 18 | Scripts | Windows PowerShell scripts | `/deviceManagement/deviceManagementScripts` | Scripts | Full | Full | Read |
@@ -212,7 +212,7 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 
 ### 9. Quality update profiles (expedite)
 
-- Same pattern as type 8 on `/windowsQualityUpdateProfiles`. The expedited release (`expeditedUpdateSettings.qualityUpdateRelease`) must still be available: the plan reads `GET /deviceManagement/windowsUpdateCatalogItems` in the target and blocks a release that is no longer offered as an expedited update, or a catalog that cannot be read. A release removed from the Microsoft catalog was not tested.
+- Same pattern as type 8 on `/windowsQualityUpdateProfiles`. The expedited release (`expeditedUpdateSettings.qualityUpdateRelease`) must still be available: the plan reads `GET /deviceManagement/windowsUpdateCatalogItems` in the target and blocks a release that is no longer offered as an expedited update, or a catalog that cannot be read. A release removed from the Microsoft catalog was blocked as expected in a dry run on the test tenant (2026-12-25).
 - **Beta only**: yes. **Target level**: Full. **Validated level**: Partial since 2026-12-23.
 
 ### 10. Quality update policies (hotpatch)
@@ -237,7 +237,9 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 - **Assignments**: `POST /deviceCompliancePolicies/{id}/assign`.
 - **References to remap**: `notificationTemplateId` in scheduled action configurations (type 15), `notificationMessageCCList` (group IDs), `deviceCompliancePolicyScript.deviceComplianceScriptId` (type 14), `roleScopeTagIds`.
 - **External dependencies**: Mobile Threat Defense connector when the policy requires a threat level.
-- **Target level**: Full.
+- **Notify action**: a policy and its message template were created together in the test tenant from a backup of another tenant, and the policy refers to the new template (2026-12-25). When the template is missing in the target and not selected, the policy is blocked before any write.
+- **Limitation**: not tested on a real tenant: Android and macOS policies, and the delivery of the notification e-mail.
+- **Target level**: Full. **Validated level**: Full since 2026-12-25, with the limitation above.
 - **Permissions**: `DeviceManagementConfiguration.Read.All` / `DeviceManagementConfiguration.ReadWrite.All`.
 
 ### 13. Settings Catalog compliance
@@ -258,9 +260,8 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 - **Export**: `GET /notificationMessageTemplates/{id}?$expand=localizedNotificationMessages`.
 - **Restore**: `POST /notificationMessageTemplates`, then one `POST .../localizedNotificationMessages` per language. `defaultLocale` is never sent, nor `locale` in the update of a translation: Intune refuses both (HTTP 400). Translations are created and updated: a restore or a rollback never deletes a translation. Intune does not keep the description.
 - **Not restorable**: `brandingOptions` that depend on the target company portal branding render with the target branding.
-- **Default language**: Intune refuses to take the default flag off a translation (HTTP 400, test tenant, 2026-12-25). The new default language is written first, and an update never sends `isDefault` as false: Intune clears the old one itself. The flag is still compared after the write.
-- **Limitation**: a change of the default language was not tested on a real tenant with this correction (offline only).
-- **Target level**: Full.
+- **Default language**: Intune refuses to take the default flag off a translation (HTTP 400, test tenant, 2026-12-25). The new default language is written first, and an update never sends `isDefault` as false: Intune clears the old one itself. The flag is still compared after the write. The change and its rollback were verified on the test tenant the same day.
+- **Target level**: Full. **Validated level**: Full since 2026-12-25, with the limitations above.
 
 ### 16. Endpoint security, Settings Catalog based
 

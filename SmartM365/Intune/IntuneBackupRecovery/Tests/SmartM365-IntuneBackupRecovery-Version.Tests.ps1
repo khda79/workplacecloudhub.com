@@ -35,11 +35,12 @@ Describe 'Version' {
         & $script:Read "RELEASE-NOTES-$($script:Version).md" | Should -Match ([regex]::Escape("# Smart Intune Backup & Recovery $($script:Version) (preview)"))
     }
 
-    It 'gives the support levels of the catalog in the current release notes' {
+    It 'gives the support levels of the catalog in the current documents' {
         $types = @((& $script:Read 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json' | ConvertFrom-Json).types)
         $count = { param([string]$Level) @($types | Where-Object supportValidated -EQ $Level).Count }
         $expected = '{0} types `Full`, {1} types `Partial`, {2} types `None`' -f (& $count 'Full'), (& $count 'Partial'), (& $count 'None')
-        foreach ($name in "RELEASE-NOTES-$($script:Version).md", 'COVERAGE-MATRIX.md') { & $script:Read $name | Should -Match ([regex]::Escape($expected)) -Because $name }
+        & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape($expected))
+        & $script:Read 'README.md' | Should -Match ([regex]::Escape($expected.Replace(' types', '')))
     }
 
     It 'has no broken link to a file or a section in <_>' -ForEach @('README.md', 'ARCHITECTURE.md', 'COVERAGE-MATRIX.md', 'RELEASE-NOTES-0.4.0.md') {

@@ -46,8 +46,8 @@ Describe 'Command line' {
         $result = Invoke-Cli @('-Action', 'ListTypes', '-ConfigPath', (New-TestConfig))
         $result.ExitCode | Should -Be 0
         ([regex]::Matches($result.Text, 'validated=None')).Count | Should -Be 5
-        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 14
-        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 13
+        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 12
+        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 15
     }
 
     It 'Backup -ValidateOnly checks everything and does not connect' {

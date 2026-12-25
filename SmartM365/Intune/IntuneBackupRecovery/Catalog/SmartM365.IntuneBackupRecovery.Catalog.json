@@ -383,7 +383,7 @@
       "supportTarget": "Full",
       "supportValidated": "Partial",
       "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), releases read from the update catalog: create from another tenant, update (release, days before restart), assignments Merge then Replace, post-restore validation Verified, idempotence with no write needed, live backup restored without change, every rollback verified, object deleted then created again from its real backup with its assignments, final read-only check absent. Only the previewed writes sent; protected objects and prerequisites unchanged, no secret in evidence. P1-P7 met. Not tested: a release removed from the Microsoft catalog, a device.",
-      "knownLimitations": ["The expedited release must still be available. The plan reads the Microsoft update catalog of the target and blocks a release that is no longer offered, or a catalog that cannot be read. Restoring a release removed from the Microsoft catalog was not tested."]
+      "knownLimitations": ["The expedited release must still be available. The plan reads the Microsoft update catalog of the target and blocks a release that is no longer offered, or a catalog that cannot be read. A release removed from the Microsoft catalog was blocked as expected in a dry run on the test tenant (2026-12-25)."]
     },
     {
       "key": "QualityUpdatePolicy",
@@ -516,9 +516,9 @@
       },
       "restoreLayer": 6,
       "supportTarget": "Full",
-      "supportValidated": "Partial",
-      "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; scheduledActionsForRule ruleName read back as null, not compared; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
-      "knownLimitations": ["A Mobile Threat Defense connector is required when the policy sets a threat level.", "A notify action with a message template is not validated: the template (type 15) is restored, but no policy that refers to one was tested on a real tenant."]
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-25, tool 0.4.0 with the engine prepared for 1.0.0, test tenant (certificate; first runs 0.3.0, 2026-12-21 to 23), synthetic backups. P1-P7 met. F1: create, update, assignments Merge then Replace, idempotence NoChange, live backup restored, every rollback verified. F2: Windows and iOS policies, block and notify actions with a message template, custom compliance script, groups, exclusion, all users and assignment filter. F3: validation Verified for each. F4: created with its template from another tenant, its id and the group ids rewritten, missing template blocked, mapping file pin read back. F5: distinct objects, run interrupted after the template, resumed without duplicate. F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["A Mobile Threat Defense connector is required when the policy sets a threat level.", "Not tested on a real tenant: Android and macOS policies, and the delivery of the notification e-mail."]
     },
     {
       "key": "SettingsCatalogCompliancePolicy",
@@ -641,12 +641,9 @@
       },
       "restoreLayer": 2,
       "supportTarget": "Full",
-      "supportValidated": "Partial",
-      "validationEvidence": "2026-12-23, tool 0.3.0, test tenant (certificate sign-in, Test profile), synthetic backups. P1: live backups read the template and its translations. P2: created after its dry run, only the previewed writes sent. P3: post-restore validation Verified after every write. P4: idempotence, no write needed. P5: ROLLBACK_UPDATE and ROLLBACK_CREATE verified. P6: defaultLocale and locale corrected, three limitations written. P7: prerequisites unchanged, no secret in evidence. Also: update from a real backup, third language added, deleted then created again from its real backup with three languages. No assignment for this type. One object; change of default language not run.",
-      "knownLimitations": ["Branding options render with the company portal branding of the target tenant.", "Intune refuses defaultLocale in a creation and locale in the update of a translation (HTTP 400, test tenant, 2026-12-23): the restore sends neither. The default language is the translation marked isDefault, which is sent and checked.", "Intune does not keep the description of a template.",
-        "A restore or a rollback never deletes a translation: a language present in the target only stays, and the validation reports it (Failed). Delete it by hand.",
-        "Intune refuses to take the default flag off a translation (HTTP 400, test tenant, 2026-12-25): the restore writes the new default language first and never sends the flag as false in an update.",
-        "A change of the default language was not tested on a real tenant with this correction (offline only)."]
+      "supportValidated": "Full",
+      "validationEvidence": "2026-12-25, tool 0.4.0 with the engine prepared for 1.0.0, test tenant (certificate sign-in; first runs with 0.3.0 on 2026-12-23), synthetic backups. P1-P7 met. F1: create, update, idempotence NoChange, live backup restored, ROLLBACK_UPDATE and ROLLBACK_CREATE verified; no assignment exists for this type. F2: two and three languages, change of the default language and back. F3: validation Verified for each. F4: scope tag mapped by name, missing tag and tag that differs by letter case blocked; its new id used by a compliance policy (type 12). F5: two templates, interrupted run resumed without duplicate. F6: no manual fix. Prerequisites unchanged, no secret in evidence.",
+      "knownLimitations": ["Branding options render with the company portal branding of the target tenant.", "Intune refuses defaultLocale in a creation and locale in the update of a translation (HTTP 400, test tenant, 2026-12-23): the restore sends neither. The default language is the translation marked isDefault, which is sent and checked.", "Intune does not keep the description of a template.", "A restore or a rollback never deletes a translation: a language present in the target only stays, and the validation reports it (Failed). Delete it by hand.", "Intune refuses to take the default flag off a translation (HTTP 400, test tenant, 2026-12-25): the restore writes the new default language first and never sends the flag as false in an update."]
     },
     {
       "key": "EndpointSecurityPolicy",
