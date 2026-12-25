@@ -42,13 +42,13 @@ Describe 'Command line' {
         $result.Text | Should -BeLike '*Catalog and adapters are valid*'
     }
 
-    It 'ListTypes lists the 32 types with target and validated levels' {
+    It 'ListTypes lists the 40 types with target and validated levels' {
         $result = Invoke-Cli @('-Action', 'ListTypes', '-ConfigPath', (New-TestConfig))
         $result.ExitCode | Should -Be 0
         ([regex]::Matches($result.Text, 'validated=None')).Count | Should -Be 0
-        ([regex]::Matches($result.Text, 'validated=ExportOnly')).Count | Should -Be 3
-        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 11
-        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 18
+        ([regex]::Matches($result.Text, 'validated=ExportOnly')).Count | Should -Be 9
+        ([regex]::Matches($result.Text, 'validated=Partial')).Count | Should -Be 12
+        ([regex]::Matches($result.Text, 'validated=Full')).Count | Should -Be 19
     }
 
     It 'Backup -ValidateOnly checks everything and does not connect' {

@@ -791,12 +791,25 @@ function Get-IbrPropertyText {
     return [string]$value
 }
 
+function Get-IbrNameProperty {
+    <#
+    .SYNOPSIS
+        Property that holds the name of an Intune object. A company portal profile is named by
+        profileName; its displayName is the organization name shown to the users.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()]$InputObject)
+    foreach ($name in @('profileName', 'displayName')) { if ($null -ne $InputObject -and $null -ne $InputObject.PSObject.Properties[$name]) { return $name } }
+    return 'name'
+}
+
 function Get-IbrObjectDisplayName {
     [CmdletBinding()]
     [OutputType([string])]
     param([AllowNull()]$InputObject)
 
-    foreach ($name in @('displayName', 'name', 'fileName')) {
+    foreach ($name in @('profileName', 'displayName', 'name', 'fileName')) {
         $text = Get-IbrPropertyText -InputObject $InputObject -Path $name
         if ($text) { return $text }
     }
@@ -1176,7 +1189,7 @@ Export-ModuleMember -Function @(
     'ConvertFrom-IbrJson', 'ConvertTo-IbrJson', 'Copy-IbrJsonValue', 'Read-IbrJsonFile', 'Save-IbrJsonFile',
     'Merge-IbrObjectFromTemplate', 'Import-IbrConfiguration', 'Resolve-IbrPath', 'Test-IbrPathInside',
     'Test-IbrGuid', 'Test-IbrIdentifierGuid', 'Test-IbrTenantIdentifier', 'Get-IbrTenantProfile', 'Test-IbrTenantProfileWritable', 'Test-IbrApplicationWriteAllowed', 'Get-IbrTenantProfileUsage', 'Test-IbrTenantProfileEncryptionRequired', 'Resolve-IbrBackupEncryption',
-    'Split-IbrObjectPath', 'Get-IbrPathValue', 'Get-IbrPropertyText', 'Get-IbrObjectDisplayName',
+    'Split-IbrObjectPath', 'Get-IbrPathValue', 'Get-IbrPropertyText', 'Get-IbrObjectDisplayName', 'Get-IbrNameProperty',
     'Split-IbrConcretePath', 'Set-IbrPathValue', 'Remove-IbrObjectProperty',
     'Get-IbrSafeFileName', 'Get-IbrFileSha256', 'Get-IbrRelativePath',
     'New-IbrBackupContent', 'Get-IbrFolderContent', 'Get-IbrContentFile', 'Get-IbrContentSha256', 'Read-IbrContentJson', 'Close-IbrBackupContent',

@@ -1,7 +1,7 @@
 #Requires -Version 7.5
 <#
 .SYNOPSIS
-    Prepares the global live validation campaign of the 32 catalog types, offline: synthetic
+    Prepares the global live validation campaign of the 40 catalog types, offline: synthetic
     backups G1 to G4 (fictitious IBR-TEST - G objects), campaign file and write plan. Or writes
     the global report of a campaign that ran.
 

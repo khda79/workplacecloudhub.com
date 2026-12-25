@@ -794,7 +794,7 @@ function New-IbrLiveCampaignWriteFilter {
             $last = ([string]$Path).TrimEnd('/').Split('/')[-1]
             $objectWrite = ($Method -eq 'POST' -and $Path -in $creates) -or ($Method -in @('PATCH', 'PUT') -and $Registry.Ids.Contains($last))
             if ($NamePrefix -and $objectWrite) {
-                foreach ($name in @('displayName', 'name')) {
+                foreach ($name in @('displayName', 'name', 'profileName')) {
                     if ($data.Contains($name) -and $data[$name] -is [string] -and (-not ([string]$data[$name]).StartsWith($NamePrefix, [StringComparison]::Ordinal) -or ($exactName -and [string]$data[$name] -cne $NamePrefix))) {
                         $Registry.Refused.Add(('{0} {1}' -f $Method, $Path))
                         return ('its body names "{0}", not an object of the campaign ({1}...)' -f $data[$name], $NamePrefix)
@@ -820,7 +820,7 @@ function New-IbrLiveCampaignWriteFilter {
             $id = & $value 'id'
             if (-not $id) { $Registry.Errors.Add(('{0} {1}: the creation returned no id; the object may exist without being registered' -f $Method, $Path)) }
             if ($id) {
-                $name = & $value 'displayName'; if (-not $name) { $name = & $value 'name' }
+                $name = & $value 'profileName'; if (-not $name) { $name = & $value 'displayName' }; if (-not $name) { $name = & $value 'name' }
                 $Registry.Entries.Add([ordered]@{ id = $id; typeKey = $(if ($step) { [string]$step.TypeKey } else { '' }); collection = ($Path -replace '/templates/[^/]+/createInstance$', '/intents'); displayName = $name; createdBy = $(if ($step) { [string]$step.Scenario } else { '' }); createdAt = [datetime]::UtcNow.ToString('o'); state = 'Present'; deletedBy = '' })
                 [void]$Registry.Ids.Add($id)
                 & $saveRegistry -Registry $Registry
@@ -858,7 +858,7 @@ function Test-IbrLiveCampaignRegistryState {
         }
         if ($entry.state -eq 'Present' -and -not $exists) { $problems.Add(('{0} "{1}" ({2}) was created by the campaign but is no longer in the tenant' -f $entry.typeKey, $entry.displayName, $entry.id)) }
         if ($entry.state -eq 'Present' -and $exists -and $null -ne $current -and $entry.displayName) {
-            $nameProperty = $current.PSObject.Properties['displayName']
+            $nameProperty = $current.PSObject.Properties[$(if ($current.PSObject.Properties['profileName']) { 'profileName' } else { 'displayName' })]
             if ($null -ne $nameProperty -and [string]$nameProperty.Value -cne [string]$entry.displayName) { $problems.Add(('{0} {1} is now named "{2}", the campaign created "{3}"' -f $entry.typeKey, $entry.id, $nameProperty.Value, $entry.displayName)) }
         }
         if ($entry.state -eq 'Deleted' -and $exists) { $problems.Add(('{0} "{1}" ({2}) was deleted by the campaign but is in the tenant again' -f $entry.typeKey, $entry.displayName, $entry.id)) }

@@ -48,7 +48,7 @@
       match key): it is the same as in S11.
 
     - G1 to G4: the global campaign data set (Tools\GlobalCampaign), one fictitious
-      'IBR-TEST - G ...' object per catalog type (32 types): G1 for the creation, G2 with one
+      'IBR-TEST - G ...' object per catalog type (40 types): G1 for the creation, G2 with one
       change per updatable property, G3 = G2 with the merge assignment set (include and
       exclusion), G4 = G2 with the replace set (include only). Prerequisites (scope tag, filter,
       groups) carry fictitious ids and are mapped by name; they are never written.

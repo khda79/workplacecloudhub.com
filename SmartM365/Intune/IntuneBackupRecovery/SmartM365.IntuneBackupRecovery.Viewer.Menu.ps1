@@ -22,7 +22,9 @@ $script:IbrViewerMenu = [ordered]@{
         'Compliance'               = @('CompliancePolicy', 'SettingsCatalogCompliancePolicy', 'DeviceComplianceScript', 'NotificationMessageTemplate')
         'Scripts and remediations' = @('PowerShellScript', 'ShellScript', 'Remediation', 'CustomAttributeScript')
         'Windows updates'          = @('WindowsUpdateRing', 'FeatureUpdateProfile', 'QualityUpdateProfile', 'QualityUpdatePolicy', 'DriverUpdateProfile')
-        'Enrollment'               = @('AutopilotProfile', 'AutopilotDevicePreparationPolicy', 'EnrollmentStatusPage')
+        'Enrollment'               = @('AutopilotProfile', 'AutopilotDevicePreparationPolicy', 'EnrollmentStatusPage', 'EnrollmentRestriction', 'EnrollmentSetting')
+        'Device categories'        = @('DeviceCategory')
+        'Policy sets'              = @('PolicySet')
     }
     'Apps'                  = [ordered]@{
         'All apps'          = @('AppWithoutContent', 'AppWithContent', 'AppStoreSynced')
@@ -35,8 +37,12 @@ $script:IbrViewerMenu = [ordered]@{
         'Legacy baselines' = @('EndpointSecurityIntent')
     }
     'Tenant administration' = [ordered]@{
-        'Scope tags'         = @('ScopeTag')
-        'Assignment filters' = @('AssignmentFilter')
+        'Roles'                = @('RoleDefinition')
+        'Scope tags'           = @('ScopeTag')
+        'Assignment filters'   = @('AssignmentFilter')
+        'Customization'        = @('CompanyPortalBranding')
+        'Terms and conditions' = @('TermsAndConditions')
+        'Tenant settings'      = @('TenantSetting')
     }
 }
 

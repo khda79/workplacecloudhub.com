@@ -790,6 +790,22 @@ function Get-IbrGraphCollection {
     return $items.ToArray()
 }
 
+function Get-IbrEndpointItem {
+    <#
+    .SYNOPSIS
+        Objects of a catalog endpoint (Get-IbrEndpointGroup): every page of a collection, or the
+        one object of a singleton, with the id and the name the catalog gives it.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$Group, [string]$Step = 'Graph')
+    if ($null -eq $Group.Singleton) { return (Get-IbrGraphCollection -Uri $Group.Path -Api $Group.Api -Step $Step) }
+    $answer = Invoke-IbrGraphRequest -Method GET -Uri $Group.Path -Api $Group.Api -Step $Step
+    if ($null -eq $answer -or $null -ne $answer.PSObject.Properties['value']) { throw "[$Step] The response of $($Group.Path) is not one object." }
+    $item = [ordered]@{ id = [string]$Group.Singleton.id; displayName = [string]$Group.Singleton.displayName }
+    foreach ($property in $answer.PSObject.Properties) { if ($property.Name -notin @('id', 'displayName', '@odata.context')) { $item[$property.Name] = $property.Value } }
+    return [pscustomobject]$item
+}
+
 function Get-IbrGraphErrorStatus {
     <#
     .SYNOPSIS
@@ -869,7 +885,7 @@ Export-ModuleMember -Function @(
     'Set-IbrGraphSettings', 'Get-IbrGraphSettings', 'Set-IbrGraphDestination', 'Set-IbrGraphTransport', 'Get-IbrGraphTransport', 'Start-IbrGraphRequestJournal', 'Stop-IbrGraphRequestJournal', 'Get-IbrGraphRequestJournal', 'Set-IbrGraphWritePolicy', 'Get-IbrGraphWritePolicyState',
     'Assert-IbrGraphModule', 'Get-IbrGraphContext', 'Test-IbrAuthCertificate', 'Get-IbrGraphSessionMode', 'Set-IbrGraphSessionMode', 'New-IbrAuthException', 'Resolve-IbrSignInMode', 'Disconnect-IbrGraph', 'Connect-IbrGraph',
     'Get-IbrHttpErrorInfo', 'Format-IbrGraphErrorDiagnostic', 'Get-IbrJsonPropertyName', 'Get-IbrRetryDelaySeconds', 'Resolve-IbrGraphUri', 'Invoke-IbrGraphRequest',
-    'Get-IbrGraphCollection', 'Get-IbrGraphErrorStatus', 'Get-IbrGraphWriteAnswerCount', 'Test-IbrGraphCreateNotDone', 'Test-IbrGraphObjectNotFound'
+    'Get-IbrGraphCollection', 'Get-IbrEndpointItem', 'Get-IbrGraphErrorStatus', 'Get-IbrGraphWriteAnswerCount', 'Test-IbrGraphCreateNotDone', 'Test-IbrGraphObjectNotFound'
 )
 
 # SIG # Begin signature block

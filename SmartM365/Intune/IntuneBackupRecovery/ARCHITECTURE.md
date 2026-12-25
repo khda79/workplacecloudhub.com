@@ -32,7 +32,7 @@ IntuneBackupRecovery/
   SmartM365-IntuneBackupRecovery-Viewer.ps1     offline, read-only backup viewer (-Demo, -ValidateOnly, -SmokeTest)
   SmartM365.IntuneBackupRecovery.Gui.Theme.ps1    styles, messages and password window shared by the three windows
   SmartM365.IntuneBackupRecovery.Gui.Masking.ps1  removal of secrets and content from the objects shown
-  SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 32 types, data, object sheet, fictional backups
+  SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 40 types, data, object sheet, fictional backups
   SmartM365.IntuneBackupRecovery.Demo.ps1       two simulated tenants for the demonstration and the GUI smoke test
   SmartM365-IntuneBackupRecovery.ps1            CLI entry point (-Action Backup|Verify|Compare|ListTypes|ValidateCatalog|Plan|Restore|Rollback)
   SmartM365.IntuneBackupRecovery.Core.psm1      config, logging, redaction, JSON files, hashing, path helpers
@@ -50,7 +50,7 @@ IntuneBackupRecovery/
   Catalog/
     SmartM365.IntuneBackupRecovery.Catalog.json
   Tests/                                        Pester tests and anonymized fixtures
-  Tools/GlobalCampaign/                         generator of a validation campaign of the 32 types (Test tenant only)
+  Tools/GlobalCampaign/                         generator of a validation campaign of the 40 types (Test tenant only)
   Tools/LiveValidation/                         guarded live scenarios on a Test tenant (restore, rollback, read-only verification)
   Tools/RestoreValidation/                      read-only revalidation of a restore run
   Tools/SyntheticBackups/                       fictitious IBR-TEST backups for the validation scenarios (offline)
@@ -124,6 +124,7 @@ The catalog describes each type declaratively. The adapter named in the catalog 
 Rules:
 
 - `supportValidated` is the only value used at run time to allow writes. `None` and `ExportOnly` mean restore is refused outside validation mode. A level above them is given only after recorded restore tests on a test tenant that meet the criteria of [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), in the catalog and in the matrix together.
+- An endpoint can return one object instead of a list (`singleton`, tenant settings): the catalog then gives the id and the name that Graph does not return.
 - `references` lists every ID inside the object body that points to another object. This drives the dependency graph and the mapping. Paths use a simple syntax (`a.b[].c`), evaluated by the Core module.
 - `secretProperties` lists values that are exported (when Graph allows it) and must be redacted in logs and reports.
 - An app whose content (package) is not backed up may only restore its assignments. The catalog check holds the list of these Graph app types in the code and rejects a catalog that lets any type claiming one of them create, update or delete the app, whatever `supportTarget` and `supportValidated` are. A rejected catalog stops the command line, the window and the tools before any sign-in.
@@ -146,21 +147,22 @@ A specialized adapter registers only the hooks it needs:
 | `AfterWrite` | after create or update | `updateDefinitionValues`, `targetApps`, categories, `setPriority` |
 | `Deferred` | after every object exists; returns the request to send, or nothing when the target is already right (`Get-IbrDeferredRequest`, used by the preview, the resume and the run) | app relationships |
 
-The catalog `restore` block of each type declares: `allowedActions`, `update` (PATCH, PUT, Adapter, None), `createPath`, `removeOnWrite`, `removeOnUpdate`, `bodyChildren`, `childrenAfterCreate` (with `matchKey`), `compareIgnore`, `sideWritten` (properties written by a hook, so not compared as missing), `deferredReferencePaths`, `createOnly` (top-level properties of one `@odata.type`, or of every type, sent on create and never in an update; before an update a different value is reported as needing a new object, never recreated by the tool: web link `appUrl`), `omitWhenNull` (top-level properties of one `@odata.type` that Intune returns null and refuses null in a write: left out of create, update and rollback when null), assignment mode and body property, `assign.refusedTargets` (assignments Intune refuses or does not keep as sent, by target type `odataType` or, with `withFilter: true`, for any target that carries a filter: the plan blocks the whole object before any write, and the assignment write refuses them for every caller, resume and rollback included). `Test-IbrRestoreSpec` validates it at load time.
+The catalog `restore` block of each type declares: `allowedActions`, `update` (PATCH, PUT, Adapter, None), `createPath`, `removeOnWrite`, `removeOnUpdate`, `bodyChildren`, `childrenAfterCreate` (with `matchKey`), `compareIgnore`, `sideWritten` (properties written by a hook, so not compared as missing), `deferredReferencePaths`, `sendOnCreate` (`version` only: a property generated for the other types that Intune requires in the create request of terms and conditions), `createOnly` (top-level properties of one `@odata.type`, or of every type, sent on create and never in an update; before an update a different value is reported as needing a new object, never recreated by the tool: web link `appUrl`), `omitWhenNull` (top-level properties of one `@odata.type` that Intune returns null and refuses null in a write: left out of create, update and rollback when null), assignment mode and body property, `assign.refusedTargets` (assignments Intune refuses or does not keep as sent, by target type `odataType` or, with `withFilter: true`, for any target that carries a filter: the plan blocks the whole object before any write, and the assignment write refuses them for every caller, resume and rollback included). `Test-IbrRestoreSpec` validates it at load time.
 
 Adapters:
 
 | Adapter | Types | What differs from Generic |
 | --- | --- | --- |
-| Generic | Scope tags, filters, app categories, update profiles, notification templates, imported ADMX (export), WIP (export) | - |
+| Generic | Scope tags, filters, app categories, update profiles, notification templates, company portal, terms, device categories, imported ADMX, WIP, policy sets and tenant settings (export) | - |
 | DeviceConfiguration | Template-based profiles, update rings | subtypes, encrypted OMA-URI values, certificate navigation references |
 | SettingsCatalog | Settings Catalog, endpoint security (new), compliance Settings Catalog, device preparation | paginated settings, full PUT on update, setting definition check in the target before any write (`Assert-IbrSettingDefinition`, command line and window) |
 | AdminTemplates | Administrative templates | definition values and presentations, `updateDefinitionValues`; imported ADMX IDs are not remapped |
 | EndpointSecurityIntents | Legacy intents and baselines | `createInstance` from template; the template is not checked before the creation, a missing one is refused by Intune |
+| Roles | Intune roles (export) | each role assignment read by its id: members and scope tags |
 | Compliance | Compliance policies | scheduled actions at creation and update |
 | Scripts | PowerShell, shell, remediations, custom attributes, compliance scripts | per-item content read, side files, run schedules in assignments |
 | Autopilot | Autopilot deployment profiles | assignments created one by one |
-| EnrollmentConfiguration | Enrollment Status Page | default object update only, priority, blocking app references |
+| EnrollmentConfiguration | Enrollment Status Page, enrollment restrictions | default Enrollment Status Page updated only, default restrictions never written, priority, blocking app references |
 | Apps | Mobile apps and relationships | apps with content and store-synced apps are ExportOnly for the object (never created or updated) and restore their assignments only (`AssignOnly`), app assignment settings: VPN profile id sent only when mapped, async publishing, relationships after all apps |
 | AppProtection | App protection, managed app configuration | `targetApps` after creation |
 | AppConfiguration | Managed device app configuration | targeted app IDs, platform payloads |
@@ -352,7 +354,7 @@ A resume passes the checks of a first restore, in the command line and in the wi
 
 ### Allowed Graph addresses
 
-The address of a request can come from a backup, a journal or a Graph answer (next page). Before each request, reads included, `Assert-IbrGraphUri` refuses anything other than `https://graph.microsoft.com/beta` or `/v1.0`, a path that goes up, and an address that is not in the catalog (`Get-IbrGraphDestination`: endpoints of the types, plus the lists that are only read). Nothing is sent, so the sign-in token never goes to another server. The endpoint of a backup object or of a journal entry must also be an endpoint of its own type.
+The address of a request can come from a backup, a journal or a Graph answer (next page). Before each request, reads included, `Assert-IbrGraphUri` refuses anything other than `https://graph.microsoft.com/beta` or `/v1.0`, a path that goes up, and an address that is not in the catalog (`Get-IbrGraphDestination`: endpoints of the types, plus the lists that are only read; the endpoints of a type without a restore block can be read, never written). Nothing is sent, so the sign-in token never goes to another server. The endpoint of a backup object or of a journal entry must also be an endpoint of its own type.
 
 ### Rollback
 
@@ -408,7 +410,7 @@ Before a restore the operator types the target tenant id; a Production profile a
 2. the objects are copied without their secret values: paths listed by the backup or the catalog, Settings Catalog secrets, encrypted OMA-URI values, and property names that denote a secret. Scripts, OMA-URI and app configuration values are kept but shown only with "Show content";
 3. the menu, the references between objects and the health lines are computed once.
 
-The window then works in memory only. The type to menu table (`Viewer.Menu.ps1`) must cover the 32 types of the catalog; a test checks it. Folders left by an interrupted opening are only reported; they are removed after a confirmation, and only when they are older than 24 hours.
+The window then works in memory only. The type to menu table (`Viewer.Menu.ps1`) must cover the 40 types of the catalog; a test checks it. Folders left by an interrupted opening are only reported; they are removed after a confirmation, and only when they are older than 24 hours.
 
 ### Scheduled backups and certificate sign-in
 

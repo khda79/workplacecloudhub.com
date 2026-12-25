@@ -549,6 +549,8 @@ function ConvertTo-IbrWriteBody {
     $remove = [Collections.Generic.List[string]]::new()
     foreach ($path in @($GlobalGeneratedProperties) + @($Type.generatedProperties)) { $remove.Add([string]$path) }
     if ($null -ne $spec) {
+        # Generated for the other types, but part of the create request of this one (version of terms and conditions).
+        if ($Operation -eq 'Create') { foreach ($path in @(Get-IbrObjectPropertyOrDefault $spec 'sendOnCreate' @())) { $null = $remove.Remove([string]$path) } }
         foreach ($path in @(Get-IbrObjectPropertyOrDefault $spec 'removeOnWrite' @())) { $remove.Add([string]$path) }
         if ($Operation -eq 'Update') {
             foreach ($path in @(Get-IbrObjectPropertyOrDefault $spec 'removeOnUpdate' @())) { $remove.Add([string]$path) }
@@ -969,7 +971,8 @@ foreach ($adapterFile in @(
         'SmartM365.IntuneBackupRecovery.Adapter.EnrollmentConfiguration.ps1',
         'SmartM365.IntuneBackupRecovery.Adapter.Apps.ps1',
         'SmartM365.IntuneBackupRecovery.Adapter.AppProtection.ps1',
-        'SmartM365.IntuneBackupRecovery.Adapter.AppConfiguration.ps1'
+        'SmartM365.IntuneBackupRecovery.Adapter.AppConfiguration.ps1',
+        'SmartM365.IntuneBackupRecovery.Adapter.Roles.ps1'
     )) {
     . (Join-Path -Path $PSScriptRoot -ChildPath $adapterFile)
 }

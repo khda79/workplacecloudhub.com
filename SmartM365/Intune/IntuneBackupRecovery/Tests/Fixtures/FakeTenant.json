@@ -1,6 +1,366 @@
 {
   "description": "Anonymized fake tenant for offline tests. Shapes follow the documented Microsoft Graph beta responses; values are fictional (Contoso).",
   "routes": {
+    "GET beta /deviceManagement/roleDefinitions": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.deviceAndAppManagementRoleDefinition",
+          "id": "c1000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "displayName": "Contoso Built-in Reader",
+          "description": "Fictitious role.",
+          "isBuiltInRoleDefinition": true,
+          "isBuiltIn": true,
+          "roleScopeTagIds": [],
+          "permissions": [
+            {
+              "actions": [
+                "Microsoft.Intune_Organization_Read",
+                "Microsoft.Intune_MobileApps_Read"
+              ],
+              "resourceActions": [
+                {
+                  "allowedResourceActions": [
+                    "Microsoft.Intune_Organization_Read",
+                    "Microsoft.Intune_MobileApps_Read"
+                  ],
+                  "notAllowedResourceActions": []
+                }
+              ]
+            }
+          ],
+          "rolePermissions": [
+            {
+              "actions": [
+                "Microsoft.Intune_Organization_Read",
+                "Microsoft.Intune_MobileApps_Read"
+              ],
+              "resourceActions": [
+                {
+                  "allowedResourceActions": [
+                    "Microsoft.Intune_Organization_Read",
+                    "Microsoft.Intune_MobileApps_Read"
+                  ],
+                  "notAllowedResourceActions": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "@odata.type": "#microsoft.graph.deviceAndAppManagementRoleDefinition",
+          "id": "c1000002-1a2b-4c3d-8e4f-5a6b7c8d9e02",
+          "displayName": "Contoso Site Operator",
+          "description": "Fictitious role.",
+          "isBuiltInRoleDefinition": false,
+          "isBuiltIn": false,
+          "roleScopeTagIds": [
+            "1"
+          ],
+          "permissions": [
+            {
+              "actions": [
+                "Microsoft.Intune_Organization_Read",
+                "Microsoft.Intune_MobileApps_Read"
+              ],
+              "resourceActions": [
+                {
+                  "allowedResourceActions": [
+                    "Microsoft.Intune_Organization_Read",
+                    "Microsoft.Intune_MobileApps_Read"
+                  ],
+                  "notAllowedResourceActions": []
+                }
+              ]
+            }
+          ],
+          "rolePermissions": [
+            {
+              "actions": [
+                "Microsoft.Intune_Organization_Read",
+                "Microsoft.Intune_MobileApps_Read"
+              ],
+              "resourceActions": [
+                {
+                  "allowedResourceActions": [
+                    "Microsoft.Intune_Organization_Read",
+                    "Microsoft.Intune_MobileApps_Read"
+                  ],
+                  "notAllowedResourceActions": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "GET beta /deviceManagement/roleDefinitions/c1000001-1a2b-4c3d-8e4f-5a6b7c8d9e01/roleAssignments": {
+      "value": []
+    },
+    "GET beta /deviceManagement/roleDefinitions/c1000002-1a2b-4c3d-8e4f-5a6b7c8d9e02/roleAssignments": {
+      "value": [
+        {
+          "id": "c2000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "displayName": "Contoso Paris operators",
+          "description": "Fictitious role assignment.",
+          "scopeMembers": [
+            "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02"
+          ],
+          "scopeType": "resourceScope",
+          "resourceScopes": [
+            "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02"
+          ]
+        }
+      ]
+    },
+    "GET beta /deviceManagement/roleAssignments": {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.deviceAndAppManagementRoleAssignment",
+          "id": "c2000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "displayName": "Contoso Paris operators",
+          "description": "Fictitious role assignment.",
+          "scopeMembers": [
+            "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02"
+          ],
+          "scopeType": "resourceScope",
+          "resourceScopes": [
+            "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02"
+          ],
+          "members": [
+            "a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01"
+          ],
+          "roleScopeTagIds": [
+            "1"
+          ]
+        }
+      ]
+    },
+    "GET beta /deviceManagement/intuneBrandingProfiles": {
+      "value": [
+        {
+          "id": "c3000000-1a2b-4c3d-8e4f-5a6b7c8d9e00",
+          "profileName": "Default Branding profile.",
+          "profileDescription": null,
+          "isDefaultProfile": true,
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "displayName": null,
+          "showLogo": false,
+          "themeColor": {
+            "r": 0,
+            "g": 114,
+            "b": 198
+          },
+          "lightBackgroundLogo": null,
+          "privacyUrl": null,
+          "contactITName": null,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "companyPortalBlockedActions": []
+        },
+        {
+          "id": "c3000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "profileName": "Contoso Portal",
+          "profileDescription": "Fictitious portal.",
+          "isDefaultProfile": false,
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "displayName": "Contoso",
+          "showLogo": false,
+          "themeColor": {
+            "r": 0,
+            "g": 114,
+            "b": 198
+          },
+          "lightBackgroundLogo": null,
+          "privacyUrl": "https://contoso.example/privacy",
+          "contactITName": null,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "companyPortalBlockedActions": []
+        }
+      ]
+    },
+    "GET beta /deviceManagement/intuneBrandingProfiles/c3000000-1a2b-4c3d-8e4f-5a6b7c8d9e00": {
+      "id": "c3000000-1a2b-4c3d-8e4f-5a6b7c8d9e00",
+      "profileName": "Default Branding profile.",
+      "profileDescription": null,
+      "isDefaultProfile": true,
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "displayName": null,
+      "showLogo": false,
+      "themeColor": {
+        "r": 0,
+        "g": 114,
+        "b": 198
+      },
+      "lightBackgroundLogo": null,
+      "privacyUrl": null,
+      "contactITName": null,
+      "roleScopeTagIds": [
+        "0"
+      ],
+      "companyPortalBlockedActions": []
+    },
+    "GET beta /deviceManagement/intuneBrandingProfiles/c3000001-1a2b-4c3d-8e4f-5a6b7c8d9e01": {
+      "id": "c3000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+      "profileName": "Contoso Portal",
+      "profileDescription": "Fictitious portal.",
+      "isDefaultProfile": false,
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "displayName": "Contoso",
+      "showLogo": false,
+      "themeColor": {
+        "r": 0,
+        "g": 114,
+        "b": 198
+      },
+      "lightBackgroundLogo": {
+        "type": "image/png",
+        "value": "iVBORw0KGgo="
+      },
+      "privacyUrl": "https://contoso.example/privacy",
+      "contactITName": null,
+      "roleScopeTagIds": [
+        "0"
+      ],
+      "companyPortalBlockedActions": []
+    },
+    "GET beta /deviceManagement/intuneBrandingProfiles/c3000001-1a2b-4c3d-8e4f-5a6b7c8d9e01/assignments": {
+      "value": [
+        {
+          "id": "c3000001-1a2b-4c3d-8e4f-5a6b7c8d9e01_a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01",
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/termsAndConditions": {
+      "value": [
+        {
+          "id": "c4000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "modifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "displayName": "Contoso Terms",
+          "description": "Fictitious terms.",
+          "title": "Terms of use",
+          "bodyText": "Fictitious text.",
+          "acceptanceStatement": "I accept.",
+          "version": 2,
+          "roleScopeTagIds": [
+            "0"
+          ]
+        }
+      ]
+    },
+    "GET beta /deviceManagement/termsAndConditions/c4000001-1a2b-4c3d-8e4f-5a6b7c8d9e01/assignments": {
+      "value": [
+        {
+          "id": "c4000001-1a2b-4c3d-8e4f-5a6b7c8d9e01_a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01",
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/policySets": {
+      "value": [
+        {
+          "id": "c5000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "displayName": "Contoso Policy set",
+          "description": "Fictitious policy set.",
+          "status": "success",
+          "errorCode": "noError",
+          "guidedDeploymentTags": [],
+          "roleScopeTags": [
+            "0"
+          ]
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/policySets/c5000001-1a2b-4c3d-8e4f-5a6b7c8d9e01?$expand=items": {
+      "id": "c5000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+      "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+      "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+      "displayName": "Contoso Policy set",
+      "description": "Fictitious policy set.",
+      "status": "success",
+      "errorCode": "noError",
+      "guidedDeploymentTags": [],
+      "roleScopeTags": [
+        "0"
+      ],
+      "items": [
+        {
+          "@odata.type": "#microsoft.graph.mobileAppPolicySetItem",
+          "id": "c5000002-1a2b-4c3d-8e4f-5a6b7c8d9e02",
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "payloadId": "a0000001-c8d9-4e0f-b1a2-b3c4d5e6f701",
+          "itemType": "#microsoft.graph.officeSuiteApp",
+          "displayName": "Contoso app",
+          "status": "success",
+          "errorCode": "noError",
+          "guidedDeploymentTags": [],
+          "intent": "required",
+          "settings": null
+        }
+      ]
+    },
+    "GET beta /deviceAppManagement/policySets/c5000001-1a2b-4c3d-8e4f-5a6b7c8d9e01?$expand=assignments": {
+      "id": "c5000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+      "displayName": "Contoso Policy set",
+      "assignments": [
+        {
+          "id": "c5000001-1a2b-4c3d-8e4f-5a6b7c8d9e01_a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02",
+          "target": {
+            "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+            "groupId": "a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02"
+          }
+        }
+      ]
+    },
+    "GET beta /deviceManagement/deviceCategories": {
+      "value": [
+        {
+          "id": "c6000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "displayName": "Contoso Kiosk",
+          "description": "Fictitious category.",
+          "roleScopeTagIds": [
+            "0"
+          ]
+        }
+      ]
+    },
+    "GET beta /deviceManagement/settings": {
+      "@odata.context": "https://graph.microsoft.com/beta/$metadata#deviceManagement/settings",
+      "deviceComplianceCheckinThresholdDays": 30,
+      "isScheduledActionEnabled": true,
+      "secureByDefault": false,
+      "deviceInactivityBeforeRetirementInDay": 0
+    },
+    "GET beta /deviceManagement/managedDeviceCleanupRules": {
+      "value": [
+        {
+          "id": "c7000001-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "displayName": "Contoso cleanup",
+          "description": "Fictitious rule.",
+          "deviceCleanupRulePlatformType": "windows",
+          "deviceInactivityBeforeRetirementInDays": 90,
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z"
+        }
+      ]
+    },
     "GET beta /deviceManagement/roleScopeTags": {
       "value": [
         {
@@ -696,6 +1056,45 @@
           "createdDateTime": "2026-11-02T08:15:30.1234567Z",
           "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
           "version": 1
+        },
+        {
+          "@odata.type": "#microsoft.graph.deviceEnrollmentPlatformRestrictionConfiguration",
+          "id": "e5000003-1a2b-4c3d-8e4f-5a6b7c8d9e03_SinglePlatformRestriction",
+          "displayName": "Contoso Block personal Android",
+          "description": "Fictitious restriction.",
+          "priority": 1,
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 1,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "deviceEnrollmentConfigurationType": "singlePlatformRestriction",
+          "platformType": "android",
+          "platformRestriction": {
+            "platformBlocked": false,
+            "personalDeviceEnrollmentBlocked": true,
+            "osMinimumVersion": "",
+            "osMaximumVersion": "",
+            "blockedManufacturers": [],
+            "blockedSkus": []
+          }
+        },
+        {
+          "@odata.type": "#microsoft.graph.deviceEnrollmentWindowsHelloForBusinessConfiguration",
+          "id": "e5000004-1a2b-4c3d-8e4f-5a6b7c8d9e04_DefaultWindowsHelloForBusiness",
+          "displayName": "All users and all devices",
+          "description": "",
+          "priority": 0,
+          "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+          "lastModifiedDateTime": "2026-11-02T08:15:30.1234567Z",
+          "version": 1,
+          "roleScopeTagIds": [
+            "0"
+          ],
+          "deviceEnrollmentConfigurationType": "windowsHelloForBusiness",
+          "pinMinimumLength": 6,
+          "state": "notConfigured"
         }
       ]
     },

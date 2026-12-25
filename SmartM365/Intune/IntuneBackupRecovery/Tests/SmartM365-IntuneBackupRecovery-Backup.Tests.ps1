@@ -68,7 +68,7 @@ Describe 'Full backup of the fake tenant' {
         $script:Manifest.tenantId | Should -Be $script:TenantId
         $script:Manifest.secretsIncluded | Should -BeFalse
         $script:Manifest.createdUtc | Should -Be '2026-12-18T10:00:00Z'
-        @($script:Manifest.types).Count | Should -Be 32
+        @($script:Manifest.types).Count | Should -Be 40
     }
 
     It 'exports the expected number of objects per type' -ForEach @(
@@ -96,6 +96,14 @@ Describe 'Full backup of the fake tenant' {
         @{ Key = 'AppProtectionPolicy'; Count = 1 }
         @{ Key = 'ManagedDeviceAppConfiguration'; Count = 1 }
         @{ Key = 'QualityUpdateProfile'; Count = 0 }
+        @{ Key = 'RoleDefinition'; Count = 2 }
+        @{ Key = 'CompanyPortalBranding'; Count = 2 }
+        @{ Key = 'TermsAndConditions'; Count = 1 }
+        @{ Key = 'PolicySet'; Count = 1 }
+        @{ Key = 'DeviceCategory'; Count = 1 }
+        @{ Key = 'EnrollmentRestriction'; Count = 2 }
+        @{ Key = 'EnrollmentSetting'; Count = 1 }
+        @{ Key = 'TenantSetting'; Count = 2 }
     ) {
         (Get-TypeResult $script:Manifest $Key).count | Should -Be $Count
     }
@@ -107,9 +115,9 @@ Describe 'Full backup of the fake tenant' {
     }
 
     It 'exports unclaimed objects under _Unclassified instead of dropping them' {
-        @($script:Manifest.unclassified).Count | Should -Be 2
-        ($script:Manifest.unclassified | ForEach-Object odataType | Sort-Object) | Should -Be @('#microsoft.graph.contosoFutureApp', '#microsoft.graph.deviceEnrollmentLimitConfiguration')
-        @(Get-ChildItem -LiteralPath (Join-Path $script:Full.Path '_Unclassified') -Recurse -Filter '*.json').Count | Should -Be 2
+        @($script:Manifest.unclassified).Count | Should -Be 1
+        ($script:Manifest.unclassified | ForEach-Object odataType | Sort-Object) | Should -Be @('#microsoft.graph.contosoFutureApp')
+        @(Get-ChildItem -LiteralPath (Join-Path $script:Full.Path '_Unclassified') -Recurse -Filter '*.json').Count | Should -Be 1
     }
 
     It 'passes the integrity check' {

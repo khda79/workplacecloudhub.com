@@ -46,10 +46,11 @@ BeforeAll {
 AfterAll { Set-IbrGraphTransport -Transport $null }
 
 Describe 'Types 19 and 21: assignments read with $expand on the item' {
-    It 'declares the expand read for the shell and custom attribute scripts only' {
+    It 'declares the expand read for the shell and custom attribute scripts and the policy sets only' {
         (Get-TestType 'ShellScript').assignments.read | Should -Be 'expand'
         (Get-TestType 'CustomAttributeScript').assignments.read | Should -Be 'expand'
-        foreach ($type in @($script:Catalog.types | Where-Object { $_.key -notin @('ShellScript', 'CustomAttributeScript') -and $null -ne $_.assignments })) {
+        (Get-TestType 'PolicySet').assignments.read | Should -Be 'expand'
+        foreach ($type in @($script:Catalog.types | Where-Object { $_.key -notin @('ShellScript', 'CustomAttributeScript', 'PolicySet') -and $null -ne $_.assignments })) {
             [string](Get-IbrObjectPropertyOrDefault $type.assignments 'read' 'path') | Should -Be 'path' -Because $type.key
         }
     }
@@ -284,10 +285,10 @@ Describe 'Type 24: exclusion assignments refused before any write (f2-wavea, 202
         }
     }
 
-    It 'refuses exclusions for the Enrollment Status Page only, with its limitation' {
-        @((Get-TestType 'EnrollmentStatusPage').restore.assign.refusedTargets | ForEach-Object odataType) | Should -Be @('#microsoft.graph.exclusionGroupAssignmentTarget')
+    It 'refuses exclusions for the enrollment configurations only (types 24 and 38), with their limitation' {
+        foreach ($key in @('EnrollmentStatusPage', 'EnrollmentRestriction')) { @((Get-TestType $key).restore.assign.refusedTargets | ForEach-Object odataType) | Should -Be @('#microsoft.graph.exclusionGroupAssignmentTarget') }
         @((Get-TestType 'EnrollmentStatusPage').knownLimitations) -join ' ' | Should -Match 'Exclusion assignments are refused'
-        foreach ($type in @($script:Catalog.types | Where-Object { $_.key -ne 'EnrollmentStatusPage' -and $null -ne $_.restore -and $null -ne $_.restore.assign })) {
+        foreach ($type in @($script:Catalog.types | Where-Object { $_.key -notin @('EnrollmentStatusPage', 'EnrollmentRestriction') -and $null -ne $_.restore -and $null -ne $_.restore.assign })) {
             @(Get-IbrRefusedAssignmentTarget -Assignment @(New-TestAssignment 'g' -Exclude) -Type $type) | Should -BeNullOrEmpty -Because $type.key
         }
     }

@@ -144,7 +144,7 @@ Describe 'Viewer window: use' {
 
     It 'shows every tab of every object without an error and without a secret value' {
         $script:Seen.SheetErrors | Should -Be 0 -Because $script:Seen.LastError
-        $script:Seen.SheetCount | Should -Be 29
+        $script:Seen.SheetCount | Should -Be 41
         $script:Seen.SheetTextLength | Should -BeGreaterThan 10000
         $script:Seen.SecretShown | Should -BeFalse
     }

@@ -280,7 +280,7 @@ function Invoke-IbrBackup {
         foreach ($group in $allGroups) {
             Write-IbrLog ("Reading {0} ({1})" -f $group.Path, (($group.Selected | ForEach-Object key) -join ', '))
             try {
-                $listItems = @(Get-IbrGraphCollection -Uri $group.Path -Api $group.Api -Step ('List ' + $group.Path))
+                $listItems = @(Get-IbrEndpointItem -Group $group -Step ('List ' + $group.Path))
             }
             catch {
                 $message = $_.Exception.Message

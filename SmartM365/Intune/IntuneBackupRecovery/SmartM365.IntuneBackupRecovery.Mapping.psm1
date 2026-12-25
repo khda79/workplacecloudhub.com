@@ -91,7 +91,7 @@ function Get-IbrTargetInventory {
     foreach ($type in $Types) { $items[[string]$type.key] = [Collections.Generic.List[object]]::new() }
     if ($Types.Count -eq 0) { return [pscustomobject]@{ Items = $items; Errors = $errors } }
     foreach ($group in @(Get-IbrEndpointGroup -Catalog $Catalog -SelectedTypes $Types)) {
-        try { $listItems = @(Get-IbrGraphCollection -Uri $group.Path -Api $group.Api -Step ('Target list ' + $group.Path)) }
+        try { $listItems = @(Get-IbrEndpointItem -Group $group -Step ('Target list ' + $group.Path)) }
         catch {
             foreach ($type in $group.Selected) { $errors[[string]$type.key] = $_.Exception.Message }
             continue

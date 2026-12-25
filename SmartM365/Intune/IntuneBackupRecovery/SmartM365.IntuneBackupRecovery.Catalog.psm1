@@ -161,6 +161,9 @@ function Test-IbrRestoreSpec {
     foreach ($name in @(Get-IbrCatalogProperty $spec 'sideWritten' @())) {
         if ($name -notin $removeOnWrite) { $problems.Add("restore.sideWritten '$name' must also be in removeOnWrite.") }
     }
+    foreach ($name in @(Get-IbrCatalogProperty $spec 'sendOnCreate' @())) {
+        if ($name -ne 'version') { $problems.Add("restore.sendOnCreate '$name': only version can be sent on create.") }
+    }
     foreach ($path in @(Get-IbrCatalogProperty $spec 'deferredReferencePaths' @())) {
         if (-not @(@($Type.references) | Where-Object { ([string]$_.path).StartsWith([string]$path) })) { $problems.Add("restore.deferredReferencePaths '$path' matches no reference of the type.") }
     }
@@ -299,6 +302,12 @@ function Test-IbrCatalog {
         foreach ($endpoint in $endpoints) {
             $path = [string](Get-IbrCatalogProperty $endpoint 'path' '')
             if (-not $path.StartsWith('/') -or $path.Contains('?')) { $errors.Add("Type ${label}: endpoint path '$path' must start with / and contain no query.") ; continue }
+            # A singleton is one object without id nor name (settings of the tenant): the catalog gives both, and the tool never writes it.
+            $singleton = Get-IbrCatalogProperty $endpoint 'singleton'
+            if ($null -ne $singleton) {
+                if ([string](Get-IbrCatalogProperty $singleton 'id' '') -notmatch '^[A-Za-z][A-Za-z0-9]*$' -or -not [string](Get-IbrCatalogProperty $singleton 'displayName' '')) { $errors.Add("Type ${label}: the singleton '$path' needs an id (letters and digits) and a displayName.") }
+                if ($null -ne (Get-IbrCatalogProperty $type 'restore') -or [bool]$type.itemRead -or @($type.children).Count -gt 0 -or $null -ne $type.assignments) { $errors.Add("Type ${label}: a type with a singleton endpoint is backup only, without item read, children nor assignments.") }
+            }
             $endpointKey = '{0} {1}' -f $type.api, $path
             if (-not $endpointOwners.ContainsKey($endpointKey)) { $endpointOwners[$endpointKey] = [Collections.Generic.List[object]]::new() }
             $endpointOwners[$endpointKey].Add($type)
@@ -477,7 +486,7 @@ function Get-IbrEndpointGroup {
         foreach ($endpoint in @($type.endpoints)) {
             $groupKey = '{0} {1}' -f $type.api, $endpoint.path
             if (-not $groups.Contains($groupKey)) {
-                $groups[$groupKey] = [pscustomobject]@{ Key = $groupKey; Api = [string]$type.api; Path = [string]$endpoint.path; Types = [Collections.Generic.List[object]]::new(); Selected = [Collections.Generic.List[object]]::new() }
+                $groups[$groupKey] = [pscustomobject]@{ Key = $groupKey; Api = [string]$type.api; Path = [string]$endpoint.path; Singleton = (Get-IbrCatalogProperty $endpoint 'singleton'); Types = [Collections.Generic.List[object]]::new(); Selected = [Collections.Generic.List[object]]::new() }
             }
             $groups[$groupKey].Types.Add($type)
             if ($type.key -in $selectedKeys) { $groups[$groupKey].Selected.Add($type) }
@@ -525,16 +534,22 @@ function Get-IbrGraphDestination {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][psobject]$Catalog)
     $write = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    $listed = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     foreach ($type in @($Catalog.types)) {
-        foreach ($endpoint in @($type.endpoints)) { [void]$write.Add(('/{0}{1}' -f [string]$type.api, [string]$endpoint.path)) }
         $restore = $type.PSObject.Properties['restore']
+        # The lists of a type without restore (roles, settings of the tenant) are read, never written.
+        foreach ($endpoint in @($type.endpoints)) {
+            $address = '/{0}{1}' -f [string]$type.api, [string]$endpoint.path
+            [void]$listed.Add($address)
+            if ($null -ne $restore -and $null -ne $restore.Value) { [void]$write.Add($address) }
+        }
         if ($null -ne $restore -and $null -ne $restore.Value) {
             $createPath = $restore.Value.PSObject.Properties['createPath']
             if ($null -ne $createPath -and $createPath.Value) { [void]$write.Add(('/{0}{1}' -f [string]$type.api, [string]$createPath.Value)) }
         }
     }
     [void]$write.Add('/beta/deviceManagement/templates')
-    $read = @($write) + @('/v1.0/organization', '/v1.0/groups') + @('configurationSettings', 'complianceSettings', 'configurationPolicyTemplates', 'groupPolicyDefinitions', 'windowsUpdateCatalogItems' | ForEach-Object { '/beta/deviceManagement/' + $_ })
+    $read = @(@($write) + @($listed) | Select-Object -Unique) + @('/v1.0/organization', '/v1.0/groups') + @('configurationSettings', 'complianceSettings', 'configurationPolicyTemplates', 'groupPolicyDefinitions', 'windowsUpdateCatalogItems', 'roleAssignments' | ForEach-Object { '/beta/deviceManagement/' + $_ })
     return [pscustomobject]@{ Read = [string[]]$read; Write = [string[]]@($write) }
 }
 

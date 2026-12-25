@@ -1,7 +1,7 @@
 #Requires -Version 7.5
 <#
 .SYNOPSIS
-    Global live validation campaign of the 32 catalog types: synthetic data set (fictitious
+    Global live validation campaign of the 40 catalog types: synthetic data set (fictitious
     IBR-TEST - G objects), campaign generator, write plan and campaign report.
 
 .DESCRIPTION
@@ -232,7 +232,7 @@ function Get-IbrGlobalF2Definition {
 function Get-IbrGlobalTypeDefinition {
     <#
     .SYNOPSIS
-        The 32 type definitions of the global campaign, in matrix order: campaign mode and reason,
+        The 40 type definitions of the global campaign, in matrix order: campaign mode and reason,
         risk on a real tenant, update and assignment capabilities, dependencies on other campaign
         objects, extra writes of the engine (children, side writes, actions) and the object builder.
     .NOTES
@@ -335,6 +335,22 @@ function Get-IbrGlobalTypeDefinition {
             Build = { param($v, $id) @{ Collection = '/deviceAppManagement/targetedManagedAppConfigurations'; Object = [ordered]@{ id = $id; displayName = 'IBR-TEST - G App configuration'; description = (Get-IbrGlobalText -Variant $v -What 'app configuration'); roleScopeTagIds = $script:IbrGlobalTags; version = '1'; isAssigned = ($v -in @('G3', 'G4')); deployedAppCount = 0; appGroupType = 'selectedPublicApps'; customSettings = @([ordered]@{ name = 'com.microsoft.outlook.Mail.FocusedInbox'; value = $(if ($v -eq 'G1') { 'false' } else { 'true' }) }); createdDateTime = '2026-12-20T09:00:00Z'; lastModifiedDateTime = '2026-12-20T09:00:00Z'; apps = @([ordered]@{ id = 'com.microsoft.office.outlook.ios'; version = '1'; mobileAppIdentifier = [ordered]@{ '@odata.type' = '#microsoft.graph.iosMobileAppIdentifier'; bundleId = 'com.microsoft.office.outlook' } }) }; List = 'apps' } } }
         @{ Key = 'WindowsInformationProtection'; Short = 'wip'; Mode = 'ExportOnly'; Reason = 'Export only: Windows Information Protection is retired by Microsoft; no new policy is written.'; Risk = 'None'; Update = $false; Assign = 'User'; DependsOn = @()
             Build = { param($v, $id) @{ Collection = '/deviceAppManagement/windowsInformationProtectionPolicies'; Object = [ordered]@{ '@odata.type' = '#microsoft.graph.windowsInformationProtectionPolicy'; id = $id; displayName = 'IBR-TEST - G WIP'; description = (Get-IbrGlobalText -Variant 'G1' -What 'WIP policy'); enforcementLevel = 'noProtection'; enterpriseDomain = 'ibrtest.invalid'; version = '1'; createdDateTime = '2026-12-20T09:00:00Z'; lastModifiedDateTime = '2026-12-20T09:00:00Z' } } } }
+        @{ Key = 'RoleDefinition'; Short = 'role'; Mode = 'ExportOnly'; Reason = 'Export only: a restore would change administrative access.'; Risk = 'None'; Update = $false; Assign = $null; DependsOn = @()
+            Build = { param($v, $id) @{ Collection = '/deviceManagement/roleDefinitions'; Object = [ordered]@{ id = $id; displayName = 'IBR-TEST - G Role'; description = (Get-IbrGlobalText -Variant 'G1' -What 'role'); isBuiltIn = $false; isBuiltInRoleDefinition = $false; roleScopeTagIds = $script:IbrGlobalTags; rolePermissions = @() }; Children = @{ roleAssignments = @() } } } }
+        @{ Key = 'CompanyPortalBranding'; Short = 'portal'; Mode = 'BackupOnly'; Reason = 'Backed up only: this type has its own campaign, with one object that starts with IBR-TEST.'; Risk = 'None'; Update = $false; Assign = $null; DependsOn = @()
+            Build = { param($v, $id) @{ Collection = '/deviceManagement/intuneBrandingProfiles'; Object = [ordered]@{ id = $id; profileName = 'IBR-TEST - G Company portal'; displayName = 'IBR-TEST'; profileDescription = (Get-IbrGlobalText -Variant 'G1' -What 'portal profile'); isDefaultProfile = $false; roleScopeTagIds = $script:IbrGlobalTags; createdDateTime = '2026-12-20T09:00:00Z'; lastModifiedDateTime = '2026-12-20T09:00:00Z' } } } }
+        @{ Key = 'TermsAndConditions'; Short = 'terms'; Mode = 'BackupOnly'; Reason = 'Backed up only: this type has its own campaign, with one object that starts with IBR-TEST.'; Risk = 'None'; Update = $false; Assign = $null; DependsOn = @()
+            Build = { param($v, $id) @{ Collection = '/deviceManagement/termsAndConditions'; Object = [ordered]@{ id = $id; displayName = 'IBR-TEST - G Terms'; description = (Get-IbrGlobalText -Variant 'G1' -What 'terms'); title = 'Fictitious terms'; bodyText = 'Fictitious text.'; acceptanceStatement = 'Fictitious.'; version = 1; roleScopeTagIds = $script:IbrGlobalTags; createdDateTime = '2026-12-20T09:00:00Z'; lastModifiedDateTime = '2026-12-20T09:00:00Z' } } } }
+        @{ Key = 'PolicySet'; Short = 'polset'; Mode = 'ExportOnly'; Reason = 'Export only: a policy set only points to other objects by their ids.'; Risk = 'None'; Update = $false; Assign = $null; DependsOn = @()
+            Build = { param($v, $id) @{ Collection = '/deviceAppManagement/policySets'; Object = [ordered]@{ id = $id; displayName = 'IBR-TEST - G Policy set'; description = (Get-IbrGlobalText -Variant 'G1' -What 'policy set'); status = 'success'; errorCode = 'noError'; roleScopeTags = $script:IbrGlobalTags; items = @(); createdDateTime = '2026-12-20T09:00:00Z'; lastModifiedDateTime = '2026-12-20T09:00:00Z' } } } }
+        @{ Key = 'DeviceCategory'; Short = 'devcat'; Mode = 'BackupOnly'; Reason = 'Backed up only: this type has its own campaign, with one object that starts with IBR-TEST.'; Risk = 'None'; Update = $false; Assign = $null; DependsOn = @()
+            Build = { param($v, $id) @{ Collection = '/deviceManagement/deviceCategories'; Object = [ordered]@{ id = $id; displayName = 'IBR-TEST - G Device category'; description = (Get-IbrGlobalText -Variant 'G1' -What 'device category'); roleScopeTagIds = $script:IbrGlobalTags } } } }
+        @{ Key = 'EnrollmentRestriction'; Short = 'enrres'; Mode = 'BackupOnly'; Reason = 'Backed up only: this type has its own campaign, with one object that starts with IBR-TEST.'; Risk = 'None'; Update = $false; Assign = $null; DependsOn = @()
+            Build = { param($v, $id) @{ Collection = '/deviceManagement/deviceEnrollmentConfigurations'; Object = [ordered]@{ '@odata.type' = '#microsoft.graph.deviceEnrollmentLimitConfiguration'; id = $id; displayName = 'IBR-TEST - G Device limit'; description = (Get-IbrGlobalText -Variant 'G1' -What 'device limit'); priority = 1; limit = 5; version = 1; roleScopeTagIds = $script:IbrGlobalTags; createdDateTime = '2026-12-20T09:00:00Z'; lastModifiedDateTime = '2026-12-20T09:00:00Z' } } } }
+        @{ Key = 'EnrollmentSetting'; Short = 'enrset'; Mode = 'ExportOnly'; Reason = 'Export only: these settings apply to the enrollment of the whole tenant.'; Risk = 'None'; Update = $false; Assign = $null; DependsOn = @()
+            Build = { param($v, $id) @{ Collection = '/deviceManagement/deviceEnrollmentConfigurations'; Object = [ordered]@{ '@odata.type' = '#microsoft.graph.deviceEnrollmentWindowsHelloForBusinessConfiguration'; id = $id; displayName = 'IBR-TEST - G Windows Hello'; description = (Get-IbrGlobalText -Variant 'G1' -What 'enrollment setting'); priority = 1; state = 'notConfigured'; version = 1; roleScopeTagIds = $script:IbrGlobalTags; createdDateTime = '2026-12-20T09:00:00Z'; lastModifiedDateTime = '2026-12-20T09:00:00Z' } } } }
+        @{ Key = 'TenantSetting'; Short = 'tenset'; Mode = 'ExportOnly'; Reason = 'Export only: these settings apply to the whole tenant.'; Risk = 'None'; Update = $false; Assign = $null; DependsOn = @()
+            Build = { param($v, $id) @{ Collection = '/deviceManagement/managedDeviceCleanupRules'; Object = [ordered]@{ id = $id; displayName = 'IBR-TEST - G Cleanup rule'; description = (Get-IbrGlobalText -Variant 'G1' -What 'cleanup rule'); deviceCleanupRulePlatformType = 'windows'; deviceInactivityBeforeRetirementInDays = 270; lastModifiedDateTime = '2026-12-20T09:00:00Z' } } } }
     )
     if ($script:IbrGlobalDataSet -eq 'F2') {
         # Second objects: the F2 builder, scenario prefix f2<short>; the other types keep their G object (left out of the F2 campaigns).
@@ -397,7 +413,7 @@ function Get-IbrGlobalSyntheticRoute {
         )
     }
     # The other endpoints of the types (for example Android and Windows app protection) are empty.
-    foreach ($type in @($Catalog.types)) { foreach ($endpoint in @($type.endpoints)) { $key = '/beta' + [string]$endpoint.path; if (-not $routes.ContainsKey($key)) { $routes[$key] = @{ value = @() } } } }
+    foreach ($type in @($Catalog.types)) { foreach ($endpoint in @($type.endpoints)) { $key = '/beta' + [string]$endpoint.path; if ($routes.ContainsKey($key)) { continue }; $routes[$key] = if ($null -ne $endpoint.PSObject.Properties['singleton']) { [ordered]@{ isScheduledActionEnabled = $true } } else { @{ value = @() } } } }
     foreach ($key in @($routes.Keys)) { if ($routes[$key] -is [hashtable] -and $routes[$key].ContainsKey('value') -and $routes[$key].value -is [Collections.Generic.List[object]]) { $routes[$key] = @{ value = @($routes[$key].value) } } }
     return $routes
 }
@@ -426,7 +442,7 @@ function Get-IbrGlobalTypeInfo {
         $assign = if ($null -ne $restore -and $restore.PSObject.Properties['assign'] -and $null -ne $restore.assign) { [string]$restore.assign.method } else { '' }
         [pscustomobject]@{
             Definition = $definition; Type = $type; Key = $definition.Key; MatrixId = [int]$type.matrixId; Id = $id; SourceKey = ('{0}|{1}' -f $definition.Key, $id)
-            Name = [string]$(if ($built.Object.Contains('displayName')) { $built.Object.displayName } else { $built.Object.name })
+            Name = [string]$(if ($built.Object.Contains('profileName')) { $built.Object.profileName } elseif ($built.Object.Contains('displayName')) { $built.Object.displayName } else { $built.Object.name })
             Collection = ('/beta' + $collection); UpdateMethod = $(if ($null -ne $restore -and $restore.PSObject.Properties['update']) { [string]$restore.update } else { '' })
             AssignMethod = $assign; Layer = [int]$type.restoreLayer; Prefix = ('{0:00}-{1}' -f [int]$type.matrixId, $definition.Short)
         }
@@ -535,8 +551,8 @@ function New-IbrGlobalCampaign {
     $step = { param([hashtable]$Data) $steps.Add($Data) }
     $allTypes = @($infos | ForEach-Object Key)
 
-    # Phase 0: baseline backup of the 32 types (read only), then the preflight dry runs.
-    & $step ([ordered]@{ tool = 'Backup'; scenario = '00-baseline'; phase = 'Baseline'; typeKey = ''; includeType = $allTypes; purpose = 'Baseline backup of the 32 types of the test tenant (read only), integrity checked.' })
+    # Phase 0: baseline backup of the 40 types (read only), then the preflight dry runs.
+    & $step ([ordered]@{ tool = 'Backup'; scenario = '00-baseline'; phase = 'Baseline'; typeKey = ''; includeType = $allTypes; purpose = 'Baseline backup of the 40 types of the test tenant (read only), integrity checked.' })
     foreach ($info in @($infos | Where-Object { $_.Definition.Mode -in @('Write', 'DryRunOnly', 'ExportOnly') -and -not $excluded.Contains($_.Key) })) {
         $keys = @(@($info.Definition.DependsOn | ForEach-Object { $byKey[$_].SourceKey }) + $info.SourceKey)
         $actions = @(); $writes = @()
@@ -599,7 +615,7 @@ function New-IbrGlobalCampaign {
             & $step ([ordered]@{ tool = 'Verify'; scenario = "$p-v"; phase = 'Verify'; typeKey = $k; runFolder = "{{runFolder:$p-c}}"; prerequisiteBaseline = "{{summary:$p-c-dry}}"; purpose = 'Read-only check: rollback states of the journal, object absent, prerequisites unchanged.' })
         }
         # Phase 3: final backup, compared with the baseline.
-        & $step ([ordered]@{ tool = 'Backup'; scenario = '99-final'; phase = 'Final'; typeKey = ''; includeType = $allTypes; compareWith = '{{backupPath:00-baseline}}'; expectAbsentPrefix = $script:IbrGlobalPrefix; purpose = 'Final backup of the 32 types: nothing outside IBR-TEST - G changed since the baseline, no IBR-TEST - G object left.' })
+        & $step ([ordered]@{ tool = 'Backup'; scenario = '99-final'; phase = 'Final'; typeKey = ''; includeType = $allTypes; compareWith = '{{backupPath:00-baseline}}'; expectAbsentPrefix = $script:IbrGlobalPrefix; purpose = 'Final backup of the 40 types: nothing outside IBR-TEST - G changed since the baseline, no IBR-TEST - G object left.' })
     }
 
     $allowList = [Collections.Generic.List[object]]::new()
@@ -668,7 +684,7 @@ function New-IbrGlobalResumeCampaign {
     $byKey = @{}; foreach ($info in @(Get-IbrGlobalTypeInfo -Catalog $Catalog)) { $byKey[$info.Key] = $info }
     $steps = [Collections.Generic.List[object]]::new()
     $allTypes = @($byKey.Values | Sort-Object MatrixId | ForEach-Object Key)
-    $steps.Add([ordered]@{ tool = 'Backup'; scenario = '00-baseline'; phase = 'Baseline'; typeKey = ''; includeType = $allTypes; purpose = 'Baseline backup of the 32 types of the test tenant (read only), integrity checked.' })
+    $steps.Add([ordered]@{ tool = 'Backup'; scenario = '00-baseline'; phase = 'Baseline'; typeKey = ''; includeType = $allTypes; purpose = 'Baseline backup of the 40 types of the test tenant (read only), integrity checked.' })
     $number = 0
     foreach ($pair in $Pairs) {
         $number++
@@ -704,7 +720,7 @@ function New-IbrGlobalResumeCampaign {
         $steps.Add([ordered]@{ tool = 'Rollback'; scenario = "$p-rc"; phase = 'Rollback'; typeKey = $secondInfo.Key; afterDryRun = "$p-rc-dry"; execute = $true; maxWrites = $undoWrites.Count; purpose = "Rollback of the creations of $p-i and $p-r (ROLLBACK_CREATE), verified absent." } + $undo)
         $steps.Add([ordered]@{ tool = 'Verify'; scenario = "$p-v"; phase = 'Verify'; typeKey = $secondInfo.Key; runFolder = "{{runFolder:$p-r}}"; prerequisiteBaseline = "{{summary:$p-i-dry}}"; purpose = 'Read-only check: rollback states of the journal, objects absent, prerequisites unchanged.' })
     }
-    $steps.Add([ordered]@{ tool = 'Backup'; scenario = '99-final'; phase = 'Final'; typeKey = ''; includeType = $allTypes; compareWith = '{{backupPath:00-baseline}}'; expectAbsentPrefix = $script:IbrGlobalPrefix; purpose = 'Final backup of the 32 types: nothing outside IBR-TEST - G changed since the baseline, no IBR-TEST - G object left.' })
+    $steps.Add([ordered]@{ tool = 'Backup'; scenario = '99-final'; phase = 'Final'; typeKey = ''; includeType = $allTypes; compareWith = '{{backupPath:00-baseline}}'; expectAbsentPrefix = $script:IbrGlobalPrefix; purpose = 'Final backup of the 40 types: nothing outside IBR-TEST - G changed since the baseline, no IBR-TEST - G object left.' })
     $allowList = [Collections.Generic.List[object]]::new()
     foreach ($item in $steps) {
         if (-not [bool]$item['execute']) { continue }

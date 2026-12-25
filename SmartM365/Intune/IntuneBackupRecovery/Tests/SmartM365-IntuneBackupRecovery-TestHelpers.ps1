@@ -378,6 +378,8 @@ function Initialize-IbrFakeWritableGraph {
                     if ($null -eq $list -and $owner.Item.Contains($owner.Suffix) -and $owner.Item[$owner.Suffix] -is [Collections.IList]) { $list = $owner.Item[$owner.Suffix] }
                     return (& $json ([ordered]@{ value = @($list | Where-Object { $null -ne $_ }) }))
                 }
+                # One object, not a list (settings of the tenant).
+                if ($path -eq '/deviceManagement/settings') { return '{"deviceComplianceCheckinThresholdDays":30,"isScheduledActionEnabled":true}' }
                 if ($segments.Count -eq 2) { return '{"value":[]}' }
             }
             'POST' {

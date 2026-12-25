@@ -2051,7 +2051,7 @@ function Get-IbrResumePreview {
             if ($state.State -eq 'Unknown') {
                 $object = Get-IbrMappedObject -Envelope $sourceItem.Envelope -Type $type -Map $Map
                 if ([string]$Plan.mode -eq 'Copy') {
-                    $nameProperty = if ($object.PSObject.Properties['displayName']) { 'displayName' } else { 'name' }
+                    $nameProperty = Get-IbrNameProperty $object
                     if ($object.PSObject.Properties[$nameProperty]) { $object.$nameProperty = [string]$object.$nameProperty + [string]$Plan.copySuffix }
                 }
                 $found = @(Find-IbrInterruptedCreate -Catalog $Catalog -Type $type -Object $object)
@@ -2198,7 +2198,7 @@ function Invoke-IbrRestorePlan {
         try {
             $object = Get-IbrMappedObject -Envelope $envelope -Type $type -Map $Map
             if ($Plan.mode -eq 'Copy') {
-                $nameProperty = if ($object.PSObject.Properties['displayName']) { 'displayName' } else { 'name' }
+                $nameProperty = Get-IbrNameProperty $object
                 if ($object.PSObject.Properties[$nameProperty]) { $object.$nameProperty = [string]$object.$nameProperty + [string]$Plan.copySuffix }
             }
             $context.Object = $object

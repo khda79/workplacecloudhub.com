@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 18 types `Full`, 11 `Partial`, 3 `ExportOnly`, 0 `None`.
+Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 19 types `Full`, 12 `Partial`, 9 `ExportOnly`, 0 `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 
@@ -101,21 +101,26 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 30 | Apps | App configuration, managed devices | `/deviceAppManagement/mobileAppConfigurations` | AppConfiguration | Partial | Partial | Read |
 | 31 | Apps | App configuration, managed apps | `/deviceAppManagement/targetedManagedAppConfigurations` | AppProtection | Full | Full | Read |
 | 32 | Apps | Windows Information Protection (deprecated) | `/deviceAppManagement/windowsInformationProtectionPolicies`, `mdmWindowsInformationProtectionPolicies` | Generic | ExportOnly | ExportOnly | Read |
+| 33 | Tenant | Intune roles and role assignments | `/deviceManagement/roleDefinitions`, `roleAssignments` | Roles | ExportOnly | ExportOnly | Read |
+| 34 | Tenant | Company portal branding | `/deviceManagement/intuneBrandingProfiles` | Generic | Partial (default profile never restored) | ExportOnly | Read |
+| 35 | Tenant | Terms and conditions | `/deviceManagement/termsAndConditions` | Generic | Partial | Partial | Read |
+| 36 | Tenant | Policy sets | `/deviceAppManagement/policySets` | Generic | ExportOnly | ExportOnly | Read |
+| 37 | Enrollment | Device categories | `/deviceManagement/deviceCategories` | Generic | Full | Full | Read |
+| 38 | Enrollment | Enrollment restrictions (platform, device limit) | `/deviceManagement/deviceEnrollmentConfigurations` (types `deviceEnrollmentLimitConfiguration`, `deviceEnrollmentPlatformRestriction...`) | EnrollmentConfiguration | Partial (default restrictions never restored) | ExportOnly | Read |
+| 39 | Enrollment | Other enrollment settings (Windows Hello for Business, Windows restore, others) | `/deviceManagement/deviceEnrollmentConfigurations` (every other type) | Generic | ExportOnly | ExportOnly | Read |
+| 40 | Tenant | Intune tenant settings and device cleanup rules | `/deviceManagement/settings`, `managedDeviceCleanupRules` | Generic | ExportOnly | ExportOnly | Read |
 
 ### Not in v1
 
 | Type | Planned | Reason |
 | --- | --- | --- |
-| RBAC roles and role assignments | v2 | Restore changes administrative access; needs its own safety design. |
-| Intune branding (company portal) | v2 | Low risk, low priority. |
-| Terms and conditions | v2 | |
-| Policy sets | v2 | Pure references to other objects; needs all referenced types validated first. |
-| Device categories | v2 | |
-| Enrollment restrictions (platform, limit), Windows Hello for Business enrollment settings | v2 | Same endpoint as ESP, different safety rules (default objects). |
+| Restore of Intune roles and role assignments (33) | v2 | It changes administrative access; needs its own safety design. |
+| Restore of company portal branding (34) and enrollment restrictions (38) | v2 | See their cards: Intune replaces values at the creation, or refuses an application. |
+| Restore of policy sets (36) | v2 | Pure references to other objects, by their ids. |
+| Restore of the other enrollment settings (39) and of the tenant settings (40) | v2 | They apply to the whole tenant. |
 | Apple ADE profiles, VPP tokens, APNs certificate, Android Enterprise binding | NotSupported | Tenant-bound tokens and certificates; must be configured manually in each tenant. |
 | Connectors (Defender for Endpoint, NDES, Jamf, partner compliance, Mobile Threat Defense) | NotSupported | External services; documented as external dependency of the objects that use them. |
 | Autopilot device identities (hardware hashes) | NotSupported | Device inventory, not configuration. |
-| Tenant-wide Intune settings (compliance validity period, device cleanup rules) | v2 | |
 
 ## Per-type details
 
@@ -407,26 +412,72 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 
 - Retired by Microsoft. Export kept for documentation, never restored. Checked on the test tenant with one policy (2026-12-25): every field is saved, except `@odata.type` that Microsoft does not return. **Target level**: ExportOnly.
 
+### 33. Intune roles and role assignments
+
+- **Export**: `GET /roleDefinitions`, `GET /roleDefinitions/{id}/roleAssignments`, then `GET /roleAssignments/{id}` for each one: the list of a role does not give the members nor the scope tags. When one assignment cannot be read, the role is reported as failed, never saved as whole. Group names are saved. Checked on the test tenant with ten built-in roles and one custom role with its assignment (2026-12-25).
+- **Restore**: never. The tool refuses any write to these addresses.
+- **Not exported**: Microsoft Entra roles (for example Intune Administrator), Windows Autopatch roles, Windows 365 roles.
+- **Target level**: ExportOnly.
+
+### 34. Company portal branding
+
+- **Export**: list, then a read by id for the images; assignments. The name shown by the tool is the profile name (`profileName`); `displayName` is the organization name the users see.
+- **Restore**: refused outside validation mode. Test tenant, 2026-12-25: at the creation Intune ignores `companyPortalBlockedActions`, `isRemoveDeviceDisabled`, `isFactoryResetDisabled` and `showConfigurationManagerApps`; an update then keeps the last three, not an empty list of blocked actions; `disableClientTelemetry` cannot be patched (HTTP 400). The default profile is never restored: users of the whole tenant see it.
+- **Target level**: Partial. **Validated level**: ExportOnly since 2026-12-25.
+
+### 35. Terms and conditions
+
+- **Export**: list and assignments. The acceptances of the users are not saved.
+- **Restore**: `POST`, `PATCH`, then assignments created one by one. The version number is sent on create (Intune answered HTTP 400 to a creation without it, test tenant, 2026-12-25) and left out of an update.
+- **Not tested**: Replace assignments, the effect of an update on the acceptances of the users.
+- **Target level**: Partial. **Validated level**: Partial since 2026-12-25.
+
+### 36. Policy sets
+
+- **Export**: list, read by id with `$expand=items`, then with `$expand=assignments`: Graph has no route for the assignments alone (HTTP 400, test tenant, 2026-12-25). The items hold the ids of other objects. Checked on the test tenant with an empty policy set; items and assignments were tested offline only.
+- **Restore**: never. **Target level**: ExportOnly.
+
+### 37. Device categories
+
+- **Export**: list. The category of each device is not saved.
+- **Restore**: `POST`, `PATCH`. No assignments.
+- **Target level**: Full. **Validated level**: Full since 2026-12-25.
+
+### 38. Enrollment restrictions
+
+- **Export**: the device limit and platform restrictions of the enrollment configurations, with their assignments.
+- **Restore**: refused outside validation mode. `POST`, `PATCH`, `setPriority` when needed, `assign`, tested offline only: Intune refuses the creation to an application (HTTP 403, "Tenant is not Global Admin or Intune Service Admin", test tenant, 2026-12-25). The default restrictions (priority 0) are never restored: a wrong value can stop every enrollment. An assignment with an exclusion is blocked, as for type 24.
+- **Target level**: Partial. **Validated level**: ExportOnly since 2026-12-25.
+
+### 39. Other enrollment settings
+
+- Every other enrollment configuration: Windows Hello for Business, Windows restore, co-management, notifications. Saved with its assignments, never restored: these settings apply to the enrollment of the whole tenant. **Target level**: ExportOnly.
+
+### 40. Intune tenant settings and device cleanup rules
+
+- **Export**: `GET /deviceManagement/settings`, one object without id nor name: the tool gives it both (`deviceManagementSettings`, `Intune tenant settings`). `GET /deviceManagement/managedDeviceCleanupRules`. The device cleanup rules were tested offline only: the test tenant has none.
+- **Restore**: never. **Target level**: ExportOnly.
+
 ## Permissions summary
 
 | Action | Permissions (delegated or application) |
 | --- | --- |
-| Backup | `DeviceManagementConfiguration.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementServiceConfig.Read.All`, `DeviceManagementScripts.Read.All`, `DeviceManagementRBAC.Read.All`, `Group.Read.All` |
+| Backup | `DeviceManagementConfiguration.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementServiceConfig.Read.All`, `DeviceManagementScripts.Read.All`, `DeviceManagementRBAC.Read.All`, `DeviceManagementManagedDevices.Read.All`, `Group.Read.All` |
 | Restore | The `ReadWrite.All` equivalents of the Intune permissions above, plus `Group.Read.All` (groups are never created) |
 | Compare | Same as Backup |
 
-`DeviceManagementServiceConfig` covers enrollment configurations and Autopilot profiles; notification message templates use `DeviceManagementConfiguration` (Microsoft Graph documentation). `Group.Read.All` is used to save group names with assignments and to resolve them in the target. Delegated sign-in also requires an Intune role that allows the operation (for example Intune Administrator, or a custom role).
+`DeviceManagementServiceConfig` covers enrollment configurations, Autopilot profiles, company portal branding and terms and conditions; `DeviceManagementManagedDevices` covers device categories and device cleanup rules; notification message templates use `DeviceManagementConfiguration` (Microsoft Graph documentation). `Group.Read.All` is used to save group names with assignments and to resolve them in the target. Delegated sign-in also requires an Intune role that allows the operation (for example Intune Administrator, or a custom role).
 
 ## Restore order (dependency layers)
 
 1. Scope tags
-2. Assignment filters, app categories, notification message templates, compliance scripts
+2. Assignment filters, app categories, device categories, notification message templates, compliance scripts
 3. Apps (26), then app relationships
 4. Certificate trusted root profiles
 5. Other device configuration profiles, Settings Catalog, administrative templates, endpoint security, update profiles, scripts
 6. Compliance policies (need templates and compliance scripts)
 7. App protection and app configuration policies (need apps)
-8. Autopilot profiles, device preparation, Enrollment Status Page (need apps and scripts)
+8. Autopilot profiles, device preparation, Enrollment Status Page (need apps and scripts), terms and conditions
 
 Assignments are written right after each object, because they only reference groups (never created) and objects of earlier layers. App relationships are written after every object exists (deferred step). The final order is computed from the references and the catalog layers (see ARCHITECTURE.md); this list is the expected result.
 
@@ -445,7 +496,7 @@ The restore engine is tested offline against a stateful fake tenant built from t
 
 | Scenario | Result expected and checked |
 | --- | --- |
-| Cross-tenant into an empty tenant with groups of the same names | 22 objects created, 5 blocked (imported ADMX and store-synced apps export only, app with content, compliance policy whose group no longer exists, default ESP), 2 skipped (default scope tag, built-in remediation); 17 Verified, 5 Partial (3 secrets not exported: OMA-URI, Wi-Fi key, Settings Catalog; legacy intent being migrated; ESP priority shifted by Intune), 0 Failed; no source id sent |
+| Cross-tenant into an empty tenant with groups of the same names | 26 objects created in validation mode, 11 blocked (imported ADMX, store-synced apps, roles, policy set, other enrollment settings and tenant settings export only, app with content, compliance policy whose group no longer exists, default ESP), 4 skipped (default scope tag, built-in remediation, default portal profile, default restriction); 21 Verified, 5 Partial (3 secrets not exported: OMA-URI, Wi-Fi key, Settings Catalog; legacy intent being migrated; ESP priority shifted by Intune), 0 Failed; no source id sent |
 | Same tenant, nothing changed | no write in any mode |
 | Same tenant, object deleted / property changed / assignments changed | object recreated / updated with snapshot / assignments merged or replaced; each rolled back |
 | Copy with suffix | copies created without assignments, originals unchanged |

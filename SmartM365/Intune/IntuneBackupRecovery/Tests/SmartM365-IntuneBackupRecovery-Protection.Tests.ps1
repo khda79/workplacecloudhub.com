@@ -199,7 +199,7 @@ Describe 'Encrypted backups and Include secrets' {
         $list = @(Get-IbrBackupList -BackupRoot (Join-Path $TestDrive 'secret-backups'))
         $list[0].Encrypted | Should -BeTrue
         $list[0].Secrets | Should -BeTrue
-        $list[0].Objects | Should -Be 29
+        $list[0].Objects | Should -Be 41
         (Test-IbrBackupPathIntegrity -Path $script:SecretBackup.Path -Protection (New-TestProtection)).Valid | Should -BeTrue
     }
 
@@ -610,7 +610,7 @@ Describe 'Compare' {
 
     It 'finds nothing between a backup and itself' {
         $same = Compare-IbrBackupSource -Reference $script:Before -Difference $script:Before -Catalog $script:Catalog
-        $same.summary.Same | Should -Be 29
+        $same.summary.Same | Should -Be 41
         $same.summary.Changed + $same.summary.OnlyInReference + $same.summary.OnlyInDifference | Should -Be 0
     }
 

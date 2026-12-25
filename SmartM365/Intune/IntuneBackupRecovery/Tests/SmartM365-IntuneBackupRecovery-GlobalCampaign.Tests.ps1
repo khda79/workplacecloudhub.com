@@ -2,7 +2,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 <#
 .SYNOPSIS
-    Offline tests of the global live validation campaign of the 32 catalog types: data set,
+    Offline tests of the global live validation campaign of the 40 catalog types: data set,
     synthetic backups G1 to G4, campaign generator, the full campaign on the stateful fake tenant
     (one sign-in), Graph errors 400, 403, 429 and 503, interruption and resume, writes outside the
     allow list, missing and ambiguous cross-tenant references, secrets and assignments.
@@ -117,15 +117,15 @@ AfterAll {
 }
 
 Describe 'Global campaign data set and synthetic backups' {
-    It 'defines the 32 catalog types once, with a mode and a reason for every type not written' {
+    It 'defines the 40 catalog types once, with a mode and a reason for every type not written' {
         $definitions = @(Get-IbrGlobalTypeDefinition)
-        $definitions.Count | Should -Be 32
-        @($definitions.Key | Sort-Object -Unique).Count | Should -Be 32
+        $definitions.Count | Should -Be 40
+        @($definitions.Key | Sort-Object -Unique).Count | Should -Be 40
         @($definitions.Key | Where-Object { $_ -notin @($script:Catalog.types.key) }).Count | Should -Be 0
         foreach ($definition in @($definitions | Where-Object Mode -ne 'Write')) { $definition.Reason | Should -Not -BeNullOrEmpty -Because $definition.Key }
         @($definitions | Where-Object Mode -eq 'Write').Count | Should -Be 23
-        @($definitions | Where-Object Mode -eq 'ExportOnly').Key | Sort-Object | Should -Be @('AppStoreSynced', 'AppWithContent', 'ImportedAdmxFile', 'WindowsInformationProtection')
-        @($definitions | Where-Object Mode -eq 'BackupOnly').Key | Sort-Object | Should -Be @('AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'EndpointSecurityIntent', 'ManagedDeviceAppConfiguration')
+        @($definitions | Where-Object Mode -eq 'ExportOnly').Key | Sort-Object | Should -Be @('AppStoreSynced', 'AppWithContent', 'EnrollmentSetting', 'ImportedAdmxFile', 'PolicySet', 'RoleDefinition', 'TenantSetting', 'WindowsInformationProtection')
+        @($definitions | Where-Object Mode -eq 'BackupOnly').Key | Sort-Object | Should -Be @('AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'DeviceCategory', 'EndpointSecurityIntent', 'EnrollmentRestriction', 'ManagedDeviceAppConfiguration', 'TermsAndConditions')
         @($definitions | Where-Object Mode -eq 'DryRunOnly').Key | Should -Be @('QualityUpdateProfile')
     }
 
@@ -138,11 +138,11 @@ Describe 'Global campaign data set and synthetic backups' {
         $routes['/v1.0/groups'].value.displayName | Sort-Object | Should -Be @('IBR-TEST - Devices', 'IBR-TEST - Exclusion', 'IBR-TEST - Users')
     }
 
-    It 'writes four valid backups of the 32 types; G1 and G2 without assignments, G4 a subset of G3' {
+    It 'writes four valid backups of the 40 types; G1 and G2 without assignments, G4 a subset of G3' {
         foreach ($variant in @('G1', 'G2', 'G3', 'G4')) {
             (Test-IbrBackupIntegrity -Path $script:Backups[$variant]).Valid | Should -BeTrue -Because $variant
             $source = Open-IbrBackupSource -Path $script:Backups[$variant] -Catalog $script:Catalog -Protection $null
-            @($source.Items | Where-Object { ([string]$_.DisplayName).StartsWith('IBR-TEST - G ') } | ForEach-Object TypeKey | Sort-Object -Unique).Count | Should -Be 32 -Because $variant
+            @($source.Items | Where-Object { ([string]$_.DisplayName).StartsWith('IBR-TEST - G ') } | ForEach-Object TypeKey | Sort-Object -Unique).Count | Should -Be 40 -Because $variant
         }
         $g1 = Open-IbrBackupSource -Path $script:Backups.G1 -Catalog $script:Catalog -Protection $null
         $g3 = Open-IbrBackupSource -Path $script:Backups.G3 -Catalog $script:Catalog -Protection $null
@@ -244,7 +244,7 @@ Describe 'Global campaign generator' {
     }
 }
 
-Describe 'Global campaign: the 32 types on the fake tenant in one session' {
+Describe 'Global campaign: the 40 types on the fake tenant in one session' {
     BeforeAll {
         Reset-GlobalFake
         $script:FullDoc = New-GlobalDocument
@@ -300,8 +300,8 @@ Describe 'Global campaign: the 32 types on the fake tenant in one session' {
         @($script:IbrFakeStore.Writes | Where-Object { (ConvertTo-Json $_.Body -Depth 30 -Compress) -match '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64|a1b2c3d4-00(05|20)-4000-8000-1b7e570000(11|12|13|31)' }).Count | Should -Be 0
     }
 
-    It 'reports the 32 types with their results, permissions and limitations, and changes no support level' {
-        $script:FullReport.types.Count | Should -Be 32
+    It 'reports the 40 types with their results, permissions and limitations, and changes no support level' {
+        $script:FullReport.types.Count | Should -Be 40
         $script:FullReport.status | Should -Be 'Passed'
         $script:FullReport.supportLevels | Should -Match 'never raises'
         foreach ($t in @($script:FullReport.types | Where-Object mode -eq 'Write')) {
@@ -316,7 +316,7 @@ Describe 'Global campaign: the 32 types on the fake tenant in one session' {
     }
 }
 
-Describe 'Global campaign: the 32 types while every list lags behind the creations' {
+Describe 'Global campaign: the 40 types while every list lags behind the creations' {
     BeforeAll {
         Reset-GlobalFake
         # Every object created during the campaign stays out of its list (Intune list lag); reads by id see it.
