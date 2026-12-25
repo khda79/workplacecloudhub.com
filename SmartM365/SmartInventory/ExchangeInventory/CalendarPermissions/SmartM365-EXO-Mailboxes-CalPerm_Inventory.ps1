@@ -9,6 +9,9 @@
     Since 2.12, the mailbox list is checked before collection: a mailbox listed twice (same ExchangeGuid) is
     processed once; distinct mailboxes that share one address are left out, logged as a warning and reported
     as one collection error row. More than 1 % of such mailboxes stops the run before collection.
+    Since 2.14, a parallel primary-calendar lookup that finds nothing is retried, and NoCalendarFolder is
+    reported only when Exchange returned the folder list without a calendar. Any other failure is reported
+    as a collection error with its cause instead of a missing calendar.
     The script tries the canonical Calendar name, folder statistics, then common localized names.
     It exports mailbox coverage, collection status, stable permission-principal identifiers when Exchange exposes them,
     and an explicit diagnostic when a display-name-only principal collision cannot be resolved safely.
@@ -27,7 +30,7 @@
     Limits mailbox processing to the first N mailboxes for smoke tests. Default 0 processes all mailboxes.
 
 .VERSION
-2.13
+2.14
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; ExchangeOnlineManagement.
@@ -35,7 +38,7 @@
     Conditional: Sites.Selected write is required only when SharePoint upload is enabled; Mail.Send is required only when Graph mail is enabled.
 
 .NOTES
-    Version : 2.13
+    Version : 2.14
     Author: https://github.com/khda79/workplacecloudhub.com
     Environment : Exchange Online
 #>
@@ -147,7 +150,7 @@ function Join-ModulePath {
     throw "SmartM365.Core module file not found: $FileName"
 }
 
-$ScriptVersion = '2.13'
+$ScriptVersion = '2.14'
 $OutputPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'ExoCalendarPermissionsCsvLogFolderPath' -DefaultValue $OutputPath
 $TaskName = "$([System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)) v$ScriptVersion ..."
 
@@ -992,6 +995,13 @@ if ($PrimaryOnly -and $ParallelThrottle -gt 1) {
             }
         }
 
+        function ConvertTo-WorkerErrorText {
+            param([AllowNull()][AllowEmptyString()][string]$Message)
+            $text = (([string]$Message) -replace '\s+', ' ').Trim()
+            if ($text.Length -gt 300) { $text = $text.Substring(0, 300) + '...' }
+            return $text
+        }
+
         function New-WorkerCalendarStatusRow {
             param([string]$Mailbox, [string]$UPN, [string]$CalendarFolder, [string]$Status, [string]$Message, [bool]$UseLegacyPlaceholder)
             $userValue = ''; $accessRightsValue = ''
@@ -1019,6 +1029,7 @@ if ($PrimaryOnly -and $ParallelThrottle -gt 1) {
                 [string]$UserPrincipalName
             )
 
+            $lastError = ''
             foreach ($mailboxId in @($MailboxIds | Where-Object { $_ } | Select-Object -Unique)) {
                 foreach ($folderName in @($FolderNames | Where-Object { $_ } | Select-Object -Unique)) {
                     $identity = '{0}:\{1}' -f $mailboxId, $folderName
@@ -1028,13 +1039,78 @@ if ($PrimaryOnly -and $ParallelThrottle -gt 1) {
                             ForEach-Object {
                                 New-WorkerCalendarPermissionRow -Mailbox $PrimarySmtp -UPN $UserPrincipalName -CalendarFolder $folderName -Permission $_
                             })
-                        return [pscustomobject]@{ Found = $true; FolderName = $folderName; Rows = $permissionRows }
+                        return [pscustomobject]@{ Found = $true; FolderName = $folderName; Rows = $permissionRows; LastError = '' }
                     }
-                    catch {}
+                    catch { $lastError = ConvertTo-WorkerErrorText $_.Exception.Message }
                 }
             }
-            return [pscustomobject]@{ Found = $false; FolderName = ''; Rows = @() }
+            return [pscustomobject]@{ Found = $false; FolderName = ''; Rows = @(); LastError = $lastError }
         }
+
+        function Invoke-WorkerCalendarLookup {
+            # A lookup that finds nothing is retried: Exchange calls also fail for transient reasons.
+            # ConfirmedMissing is true only when Exchange returned the folder list without a calendar.
+            param(
+                [Parameter(Mandatory)][object]$Mailbox,
+                [Parameter(Mandatory)][hashtable]$RetryState,
+                [int]$MaxAttempts = 3
+            )
+
+            $primarySmtp = [string]$Mailbox.PrimarySmtpAddress
+            $upn = [string]$Mailbox.UserPrincipalName
+            $mailboxIds = @($upn, $primarySmtp)
+            $firstReason = ''
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+                $confirmedMissing = $false
+                $reason = ''
+                $query = Invoke-WorkerFolderPermissionQuery -MailboxIds $mailboxIds -FolderNames @('Calendar') -PrimarySmtp $primarySmtp -UserPrincipalName $upn
+
+                if (-not $query.Found) {
+                    try {
+                        $statsIdentity = [string]$Mailbox.ExchangeGuid
+                        if ([string]::IsNullOrWhiteSpace($statsIdentity) -or $statsIdentity -eq [guid]::Empty.ToString()) { $statsIdentity = $upn }
+                        if ([string]::IsNullOrWhiteSpace($statsIdentity)) { $statsIdentity = $primarySmtp }
+                        $calendarFolders = @(Get-EXOMailboxFolderStatistics -Identity $statsIdentity -FolderScope Calendar -ErrorAction Stop -WarningAction SilentlyContinue 6>$null |
+                            Where-Object { $_.FolderType -eq 'Calendar' })
+                        $calendarFolder = $calendarFolders | Where-Object { $_.FolderPath -match '^/[^/]+$' } |
+                            Sort-Object ItemsInFolder -Descending | Select-Object -First 1
+                        if (-not $calendarFolder) { $calendarFolder = $calendarFolders | Select-Object -First 1 }
+                        if ($calendarFolder) {
+                            $folderPath = ([string]$calendarFolder.FolderPath).TrimStart('/')
+                            $query = Invoke-WorkerFolderPermissionQuery -MailboxIds $mailboxIds -FolderNames @($folderPath) -PrimarySmtp $primarySmtp -UserPrincipalName $upn
+                            if (-not $query.Found) { $reason = "permissions of folder '{0}' could not be read: {1}" -f $folderPath, $query.LastError }
+                        }
+                        else {
+                            $confirmedMissing = $true
+                            $reason = 'Exchange returned no calendar folder'
+                        }
+                    }
+                    catch { $reason = 'folder list could not be read: {0}' -f (ConvertTo-WorkerErrorText $_.Exception.Message) }
+                }
+
+                if (-not $query.Found) {
+                    $query = Invoke-WorkerFolderPermissionQuery -MailboxIds $mailboxIds -FolderNames @('Calendrier','Kalender','Calendario') -PrimarySmtp $primarySmtp -UserPrincipalName $upn
+                }
+                if ($query.Found) { break }
+                if (-not $firstReason) { $firstReason = $reason }
+                # One retry is enough when Exchange answers twice that the mailbox has no calendar.
+                if ($attempt -ge $MaxAttempts -or ($confirmedMissing -and $attempt -ge 2)) { break }
+                # Bounded per worker: a long Exchange outage must not add hours to the collection.
+                $delaySeconds = @(10, 30)[[math]::Min($attempt, 2) - 1]
+                if ($RetryState.RemainingSeconds -lt $delaySeconds) { break }
+                $RetryState.RemainingSeconds -= $delaySeconds
+                Start-Sleep -Seconds $delaySeconds
+            }
+            return [pscustomobject]@{
+                Query            = $query
+                ConfirmedMissing = (-not $query.Found -and $confirmedMissing)
+                Attempts         = [math]::Min($attempt, $MaxAttempts)
+                Reason           = $reason
+                RecoveredFrom    = $(if ($query.Found) { $firstReason } else { '' })
+            }
+        }
+
+        $retryState = @{ RemainingSeconds = 1800 }
 
         foreach ($mbx in $workerMailboxes) {
             $primarySmtp = [string]$mbx.PrimarySmtpAddress
@@ -1054,37 +1130,19 @@ if ($PrimaryOnly -and $ParallelThrottle -gt 1) {
             }
 
             try {
-                $mailboxIds = @($upn, $primarySmtp)
-                $query = Invoke-WorkerFolderPermissionQuery -MailboxIds $mailboxIds -FolderNames @('Calendar') -PrimarySmtp $primarySmtp -UserPrincipalName $upn
-
-                if (-not $query.Found) {
-                    try {
-                        $statsIdentity = [string]$mbx.ExchangeGuid
-                        if ([string]::IsNullOrWhiteSpace($statsIdentity) -or $statsIdentity -eq [guid]::Empty.ToString()) { $statsIdentity = $upn }
-                        if ([string]::IsNullOrWhiteSpace($statsIdentity)) { $statsIdentity = $primarySmtp }
-                        $calendarFolders = @(Get-EXOMailboxFolderStatistics -Identity $statsIdentity -FolderScope Calendar -ErrorAction Stop -WarningAction SilentlyContinue 6>$null |
-                            Where-Object { $_.FolderType -eq 'Calendar' })
-                        $calendarFolder = $calendarFolders | Where-Object { $_.FolderPath -match '^/[^/]+$' } |
-                            Sort-Object ItemsInFolder -Descending | Select-Object -First 1
-                        if (-not $calendarFolder) { $calendarFolder = $calendarFolders | Select-Object -First 1 }
-                        if ($calendarFolder) {
-                            $folderPath = ([string]$calendarFolder.FolderPath).TrimStart('/')
-                            $query = Invoke-WorkerFolderPermissionQuery -MailboxIds $mailboxIds -FolderNames @($folderPath) -PrimarySmtp $primarySmtp -UserPrincipalName $upn
-                        }
-                    }
-                    catch {}
-                }
-
-                if (-not $query.Found) {
-                    $query = Invoke-WorkerFolderPermissionQuery -MailboxIds $mailboxIds -FolderNames @('Calendrier','Kalender','Calendario') -PrimarySmtp $primarySmtp -UserPrincipalName $upn
-                }
+                $lookup = Invoke-WorkerCalendarLookup -Mailbox $mbx -RetryState $retryState
+                $query = $lookup.Query
 
                 $rows = @($query.Rows)
                 $warning = ''
+                $lookupError = ''
                 if ($query.Found -and $rows.Count -eq 0) {
                     $rows = @(New-WorkerCalendarStatusRow -Mailbox $primarySmtp -UPN $upn -CalendarFolder ([string]$query.FolderName) `
                         -Status 'NoExplicitPermissions' -Message 'Calendar folder exists but has no explicit permissions.' `
                         -UseLegacyPlaceholder ([bool]$using:p_EmitNoPermRow))
+                }
+                elseif (-not $query.Found -and -not $lookup.ConfirmedMissing) {
+                    $lookupError = "Calendar lookup failed for {0} after {1} attempt(s): {2}" -f $primarySmtp, $lookup.Attempts, $lookup.Reason
                 }
                 elseif (-not $query.Found) {
                     $warning = "No calendar folder found for $primarySmtp"
@@ -1098,8 +1156,9 @@ if ($PrimaryOnly -and $ParallelThrottle -gt 1) {
                     UPN = $upn
                     Rows = $rows
                     Warning = $warning
-                    Error = ''
+                    Error = $lookupError
                     ConnectionFailure = $false
+                    RecoveredFrom = $lookup.RecoveredFrom
                 }
             }
             catch {
@@ -1148,6 +1207,11 @@ if ($PrimaryOnly -and $ParallelThrottle -gt 1) {
             Add-CalendarErrorDetail -Mailbox ([string]$calendarOutput.Mailbox) -UPN ([string]$calendarOutput.UPN) `
                 -Message ([string]$calendarOutput.Error)
         }
+    }
+    $recoveredLookups = @($parallelCalendarOutput | Where-Object { $_.PSObject.Properties['RecoveredFrom'] -and $_.RecoveredFrom })
+    if ($recoveredLookups.Count -gt 0) {
+        WriteLog -Message ("Calendar lookup recovered after retry for {0} mailbox(es). First causes: {1}" -f $recoveredLookups.Count,
+            (@($recoveredLookups | Select-Object -First 5 | ForEach-Object { '{0} ({1})' -f $_.Mailbox, $_.RecoveredFrom }) -join ' | ')) 'INFO'
     }
     $processed = $parallelCalendarOutput.Count
     WriteLog -Message ("Parallel calendar permission collection completed with exact mailbox parity: {0}/{1}; permission rows={2}." -f $processed, $mailboxes.Count, $results.Count) "INFO"
@@ -1209,10 +1273,8 @@ foreach ($mbx in $mailboxes) {
                                 Add-CalendarResultRows -Rows (Add-NoPermissionRow -Mailbox $primarySMTP -UPN $upn -CalendarFolder $folderName)
                             }
                         } else {
-                            $missingCalendarMessage = "No calendar folder found for $primarySMTP"
-                            WriteLog -Message $missingCalendarMessage "WARNING"
-                            Add-CalendarResultRows -Rows (New-CalendarStatusRow -Mailbox $primarySMTP -UPN $upn `
-                                -Status 'NoCalendarFolder' -Message $missingCalendarMessage)
+                            # The folder exists: the mailbox is a collection error, not a missing calendar.
+                            throw "calendar folder '$folderPath' exists but its permissions could not be read."
                         }
                     }
                 } else {
@@ -1411,8 +1473,8 @@ if($smartM365RunGuard.ExitCode -ne 0){exit $smartM365RunGuard.ExitCode}
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBMmj+pAGU3hEgB
-# G8WNtvv0wLw6Svu3xUvF+g+dU9AgtqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDslLJ/xbRML72A
+# /y0S23hB8U1VIT0GsKxcjW6xYV1ZU6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1545,31 +1607,31 @@ if($smartM365RunGuard.ExitCode -ne 0){exit $smartM365RunGuard.ExitCode}
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIK0Ae4/QgrrfvBMdKKbm2e1yEekTdGnqAwQTYIZyrd4BMA0GCSqG
-# SIb3DQEBAQUABIIBgDeR03BVcAQn5RnLiHo3yj6Sai4aPNEPg0hwrI1f9bNzOOcN
-# n0QwwkRx9zi8bYwoopo3dOOFGz8yvBj0Up5JKNqsFtTJGJfWiZIXG/KY5UfZa1CA
-# /Di3XcbqfqDfcnwidpz3TpME0+QVWLQygBOIYGPxpS0uH8rRCcyx9ODtKhXXIwtZ
-# KI1U/flun3C5YqxWm7BiF9R8r4FvopfjdF26i6adD/zHoSH14Suhz2Tl6bfaLPXN
-# WkeIVKfFONI86iYbZYchfb5lYQeTuDYtaacblz51KNt/1FBt/kxpxNz34oYbqITS
-# zLmflXR5RlARyBcDnmSDaWHid0Ui2t9kVvRIih/akGwclJ2hVsC2hUCxnsothL2u
-# OU8UtWADjXpFSKQxYpp4ys0dLUXDjT2nPFOtDBddx3kDdz/Pv3nBpxnkzR3Af2xm
-# 9VuWs+/MFNXy3zoRkNWR9mOKSRsCM+aD+LPEW1dF7bD74mLXW9IpEH9uEQ0cGe48
-# KzVbELoVPzQanFfBk6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEINmP44juM4oDqXXKTPDcgJjZt6y8cb3KO4nLaDVJNTckMA0GCSqG
+# SIb3DQEBAQUABIIBgDIJhMHmQ9vffbQ4NhNY1wGBahpfzr6Ajwqq3LRt2yCLEJHF
+# ZSNS4pE7mzAdP835SglofLtT3UvMFX2TDGfJZ1lWTDZ1sz3BtRHXtUI1lBQ/DpYp
+# 40hRxkI5qmq3231EgRI+89AExhM3tcv7WuQarZZ83QsKG36CXv0bsiBPuP7uE4ZS
+# LRMib9q3xxedmAii+D8HTbmMj2CC5cBbs1WEm7hM9Jdnm7ZpQ1Ngi4BmdaEhnLHr
+# PfxEo09hHhiI7L1PTIHzbmZcK4XJDjz+mRu8kIn41PXzO7kEkxKAD3WG9v8rreUb
+# nTtvm6eAUiOjlpXJkdBLnJd8w5FXZDJIFvGoipQ8B04gRnPwasXSUHJnsSgwUvO2
+# gr7NWAbHsvBZwo14+pmMKuKcTYLjwsFP6m0Eye0kTlo9lRsDd2rFq+KZ/BwwY86R
+# lSYt5QaouDJ8ksMrmzXFXXbjmMZve/lGLsWwdDvabwPDZykyebxIQ8QPJoGETDrt
+# lFnEa62HxQe3ToJy+KGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjExMzAwNzI2
-# MjJaMC8GCSqGSIb3DQEJBDEiBCCM7h/p+tAJqe8Lja0PqQotI6VaDu7F+YXFotck
-# 4MnPMzANBgkqhkiG9w0BAQEFAASCAgArz3CbtMaUvLGFcKhwge7ZosbuWwu8/FVx
-# 1dBfzy1U/XCqqQoCOCUYxqKPSstUcS+E4HZczDbmzKjJQpgGPeipStjiyG1lgqv/
-# 3Q9eA6loeOtoEw8KzACdpO79pJTkqTpxS0srX32CSMGJFTYUq9JWJF0VlaQ4WmYh
-# +2W6J9cwfq3Yr/RC02ySOnmlkbNcKXp3VjsgA84nostLKnX2GVR6oNMP4te+gbib
-# eLo0jAXf2mDvb+QjiRFA+ZLRVVoZC+uhEhZHALeKPzTtYkS4rltYAf0qho8XHZ2s
-# Vcgwm7juIQhO9/phMzY/FkLLyDuQJsjtJc9nxt7sUCLzINeRweBRX3BKEfR4s/Xe
-# P94R7RoWYYJpK0loaTHSsWqx4C/srKCEjU9bBBzoibkEQqUhJZG9uaXFOsxmtlCy
-# hK4Kyx+UYW7NzE3n4hNsigt0Oy+Yx2gqXdFN+T1Go3eGQ3J4H8dMBuLyRqldL0qw
-# p6lxPEBxs5OoKIA/BapJmk9vvoTFEUItcqhBgB+AJ6VxrFs/72Hg9Y9qRVbOupNS
-# MOTXbCN6H+fwdrq9u9JOKAjiycfHp6RbCMr3ZUbPq8VwbNBf0ettYVfiqzkXS/K1
-# kGOaQ7G6uIjrEESLXy+II0ZSpd+zp5jJiXcrcjgOQllBP+9sv7Buffvpu2nEzAy3
-# CB/Wrh2b9A==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjUxMzEz
+# MTVaMC8GCSqGSIb3DQEJBDEiBCCE0KrINGtCwxY56UjBFfMTAiXY/ItTlIrXQfMa
+# 4XgpuTANBgkqhkiG9w0BAQEFAASCAgBj6fAUr8iqdd0iMMPJiFR09HspeZ15R30U
+# 8mFowfGabzqAsASZLpoCKe6X1XaODdsMuoYH24nzlcyZt0TBgPvHPVJeb3D2dolh
+# Mif0fX4sLs4cdqkxPIumwR/dhd1cIenhA/WrUTzA2eV4Z0svQ+9x/4c8Efi9N83m
+# XLYRcvJeIvfIZn9gvwUKgjl0raqDjvjjdBPRTnZf/XP5MrxNBA/ffDs7jSMXdE1R
+# I7c2hwuAfevV3i8qfNj+gdecUqPHWCyhwVHCSL4xHEHlTOp9PfXN6vKul4IbZd8a
+# M4wedgfgiOLLRgOGxGiGdIEOQ8vfCGYMPJ4vNTJsMz2L/Rfz+D+jCmRZlYw1/fB+
+# MZgiLQfcZ/vj4DmGfItoRa7a+l6a/WnI5z5eJXSM2Sg60rifZRT7T4GjB5v+RbrC
+# c2T5fXW6tYES0zKO4hhxVZdtW4zRuhMNR+VgB/ZNPPgNapQI+U8w277LklWCGSYY
+# cVW+40yY4C8vBoeV5y16p4ZNLIH/J7VOAUVQj6nVD7c06JPDh7KtIlssK+EPYBjF
+# 0yyqmQlPYjIv5myi93eKu0HOMadZiUVrD04ouBLU39MFYYR1M+Y16bqqdO4H/pkj
+# 0GYyYnxPEe0Fyg5XrNzvP5598soYB/7eC9W9oY//s1iKoOW4lLPBUC5i82LWFqwx
+# P14vL+8Jsw==
 # SIG # End signature block
