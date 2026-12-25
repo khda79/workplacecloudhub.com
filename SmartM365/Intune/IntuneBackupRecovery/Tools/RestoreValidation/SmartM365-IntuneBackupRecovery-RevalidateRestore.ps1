@@ -92,9 +92,11 @@ try {
         if ($null -eq $state) { Write-IbrLog ('{0} {1}: Failed - object not found in the target.' -f $entry.displayName, $entry.targetId) -Level ERROR; $exitCode = 2; continue }
 
         $normalized = [Collections.Generic.List[string]]::new()
-        $differences = @(Get-IbrRestoreDifference -Type $sourceItem.Type -ExpectedObject $expected -ActualObject $state.Body -Normalized $normalized)
+        $secrets = Get-IbrSecretComparison -Envelope $sourceItem.Envelope -ExpectedObject $expected -ActualObject $state.Body
+        $differences = @(Get-IbrRestoreDifference -Type $sourceItem.Type -ExpectedObject $expected -ActualObject $secrets.Object -Normalized $normalized)
         $result = Get-IbrValidationStatus -Difference $differences -DocumentedPath @(Get-IbrDocumentedRestorePath -Type $sourceItem.Type -Envelope $sourceItem.Envelope)
         $undocumented = [Collections.Generic.List[string]]::new([string[]]@($result.undocumented))
+        $result.documented = @(@($result.documented) + @($secrets.Documented))
         if ($IncludeAssignments) {
             # Only global targets here (checked above): the assignment set must be the same.
             $assignmentDiff = Compare-IbrAssignmentSet -Expected @($sourceItem.Envelope.assignments) -Actual @($state.Assignments)

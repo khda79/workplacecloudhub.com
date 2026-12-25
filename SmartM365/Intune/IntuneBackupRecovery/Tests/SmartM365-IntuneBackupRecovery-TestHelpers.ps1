@@ -176,6 +176,12 @@ function New-IbrFakeStoredItem {
     # Like Graph: the real creation time, which the rollback compares with the journal.
     $item['createdDateTime'] = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
     $item['lastModifiedDateTime'] = '2026-12-18T12:00:00Z'
+    # Like Intune (C4, 2026-12-25): a secret OMA-URI value is encrypted, then returned hidden with its reference.
+    foreach ($setting in @($item['omaSettings'] | Where-Object { $null -ne $_ -and [string]$_['omaUri'] -in $script:IbrFakeStore.EncryptedOmaUri })) {
+        $reference = [guid]::NewGuid().ToString()
+        $script:IbrFakeStore.Secrets[$reference] = [string]$setting['value']
+        $setting['value'] = '****'; $setting['isEncrypted'] = $true; $setting['secretReferenceValueId'] = $reference
+    }
     if ($CollectionKey -like '* /deviceManagement/deviceEnrollmentConfigurations') {
         # Like Intune (probe24): a new enrollment configuration gets the next priority of its kind, whatever the body says.
         $highest = 0
@@ -218,6 +224,7 @@ function Initialize-IbrFakeWritableGraph {
         Requests    = [Collections.Generic.List[string]]::new()
         Definitions = @{}
         # Clear-text values of encrypted OMA-URI settings (getOmaSettingPlainTextValue), by secret reference id.
+        EncryptedOmaUri = @('./Device/Vendor/MSFT/Contoso/Token')
         Secrets     = @{ '4f2a8c1e-0000-4a00-8000-secretref0001' = 'FakeOmaSecret-7Q2x-NotReal' }
     }
     $script:IbrFakeStore = $store

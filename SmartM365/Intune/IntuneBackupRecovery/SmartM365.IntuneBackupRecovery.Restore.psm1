@@ -1678,10 +1678,45 @@ function Get-IbrDocumentedRestorePath {
     $paths = [Collections.Generic.List[string]]::new()
     foreach ($path in @(Get-IbrRestoreIgnorePath -Type $Type)) { $paths.Add($path) }
     foreach ($secret in @($Envelope.ibr.secretsNotExported)) { $paths.Add(([string]$secret -replace ' \(.*$', '')) }
-    # Restored secret values are encrypted again by Intune and never returned: not comparable.
-    foreach ($secret in @(Get-IbrObjectPropertyOrDefault $Envelope.ibr 'secretsIncluded' @())) { $paths.Add(([string]$secret -replace ' \(.*$', '')) }
     foreach ($child in @($Type.children)) { if ([bool](Get-IbrObjectPropertyOrDefault $child 'optional' $false)) { $paths.Add([string]$child.name) } }
     return $paths.ToArray()
+}
+
+function Get-IbrSecretComparison {
+    <#
+    .SYNOPSIS
+        Target object to compare when the restore wrote secret OMA-URI values of an encrypted backup.
+    .DESCRIPTION
+        Intune encrypts such a value again and returns it hidden, with isEncrypted and
+        secretReferenceValueId. For these settings only (listed by secretsIncluded, found by OMA-URI,
+        and encrypted in the target), the three properties are taken from the expected object and
+        the value is reported in Documented: never as Verified. Any other difference is still
+        compared. The target object given is not changed.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Envelope, [AllowNull()]$ExpectedObject, [AllowNull()]$ActualObject)
+    $result = [pscustomobject]@{ Object = $ActualObject; Documented = [Collections.Generic.List[string]]::new() }
+    if ($null -eq $ExpectedObject -or $null -eq $ActualObject) { return $result }
+    $read = { param($Object) @(Get-IbrPathValue -InputObject $Object -Path 'omaSettings[]' | ForEach-Object Value) }
+    $source = @(& $read $Envelope.object)
+    foreach ($secret in @(Get-IbrObjectPropertyOrDefault $Envelope.ibr 'secretsIncluded' @())) {
+        if ([string]$secret -notmatch '^omaSettings\[(\d+)\]\.value' -or [int]$Matches[1] -ge $source.Count) { continue }
+        $omaUri = Get-IbrPropertyText -InputObject $source[[int]$Matches[1]] -Path 'omaUri'
+        if (-not $omaUri) { continue }
+        $expected = @((& $read $ExpectedObject) | Where-Object { (Get-IbrPropertyText -InputObject $_ -Path 'omaUri') -ceq $omaUri })
+        $isTarget = { (Get-IbrPropertyText -InputObject $_ -Path 'omaUri') -ceq $omaUri -and (Get-IbrPropertyText -InputObject $_ -Path 'isEncrypted') -eq 'True' }
+        # The same OMA-URI twice: nothing says which value is which, so nothing is set aside.
+        if ($expected.Count -ne 1 -or @((& $read $result.Object) | Where-Object $isTarget).Count -ne 1) { continue }
+        if ([object]::ReferenceEquals($result.Object, $ActualObject)) { $result.Object = Copy-IbrJsonValue $ActualObject }
+        $actual = @((& $read $result.Object) | Where-Object $isTarget)[0]
+        foreach ($name in 'value', 'isEncrypted', 'secretReferenceValueId') {
+            Remove-IbrObjectProperty -InputObject $actual -Path @($name) -Confirm:$false
+            $property = $expected[0].PSObject.Properties[$name]
+            if ($null -ne $property) { $actual | Add-Member -NotePropertyName $name -NotePropertyValue $property.Value }
+        }
+        $result.Documented.Add(('omaSettings {0}: value encrypted by Intune, not compared' -f $omaUri))
+    }
+    return $result
 }
 
 function Get-IbrRestoreDifference {
@@ -1740,7 +1775,8 @@ function Test-IbrRestoredItem {
     if ($null -eq $state) { return (Get-IbrValidationStatus -ObjectFound $false) }
     $differences = @()
     $normalized = [Collections.Generic.List[string]]::new()
-    if ($null -ne $ExpectedObject) { $differences = @(Get-IbrRestoreDifference -Type $Type -ExpectedObject $ExpectedObject -ActualObject $state.Body -Normalized $normalized) }
+    $secrets = Get-IbrSecretComparison -Envelope $Envelope -ExpectedObject $ExpectedObject -ActualObject $state.Body
+    if ($null -ne $ExpectedObject) { $differences = @(Get-IbrRestoreDifference -Type $Type -ExpectedObject $ExpectedObject -ActualObject $secrets.Object -Normalized $normalized) }
     # Root @odata.type omitted by Graph on an item read from the collection of that very type (app protection).
     $expectedType = if ($null -ne $ExpectedObject -and $ExpectedObject.PSObject.Properties['@odata.type']) { [string]$ExpectedObject.'@odata.type' } else { '' }
     $actualType = if ($null -ne $state.Body -and $state.Body.PSObject.Properties['@odata.type']) { [string]$state.Body.'@odata.type' } else { '' }
@@ -1757,9 +1793,9 @@ function Test-IbrRestoredItem {
         foreach ($change in @($assignmentDiff.changed)) { $undocumented.Add('assignment changed: ' + $change) }
         if ($AssignmentMode -eq 'Replace') { foreach ($key in @($assignmentDiff.extra)) { $undocumented.Add('assignment not expected: ' + $key) } }
     }
-    $status = if ($undocumented.Count -gt 0) { 'Failed' } elseif ($result.documented.Count -gt 0 -or $Limitation.Count -gt 0) { 'Partial' } else { 'Verified' }
+    $status = if ($undocumented.Count -gt 0) { 'Failed' } elseif ($result.documented.Count -gt 0 -or $secrets.Documented.Count -gt 0 -or $Limitation.Count -gt 0) { 'Partial' } else { 'Verified' }
     # Optional @odata.type annotations treated as equivalent are listed, never hidden.
-    return [pscustomobject][ordered]@{ status = $status; documented = @($result.documented); undocumented = @($undocumented); normalized = @($normalized) }
+    return [pscustomobject][ordered]@{ status = $status; documented = @(@($result.documented) + @($secrets.Documented)); undocumented = @($undocumented); normalized = @($normalized) }
 }
 
 function Test-IbrAssignmentOnlyFailure {
@@ -2768,7 +2804,7 @@ Export-ModuleMember -Function @(
     'Get-IbrPlanWritePattern', 'Test-IbrSettingDefinitionAvailability', 'Assert-IbrSettingDefinition', 'Get-IbrDocumentedRestorePath',
     'Get-IbrPlanChangePreview', 'Get-IbrResumePreview', 'Get-IbrPlanAssignmentNote', 'Get-IbrRollbackPreview', 'Get-IbrRollbackFingerprint', 'Read-IbrRollbackSnapshot', 'Get-IbrRollbackWritePattern', 'Get-IbrRollbackSelectionModel', 'Test-IbrRollbackSelection',
     'Import-IbrRestoreSource', 'New-IbrRestorePlan', 'Invoke-IbrRestorePlan', 'Invoke-IbrRestoreRollback',
-    'Read-IbrRestoreJournal', 'Get-IbrMappedObject', 'Get-IbrRestoreDifference', 'Test-IbrRestoredItem', 'Test-IbrCollectionODataType',
+    'Read-IbrRestoreJournal', 'Get-IbrMappedObject', 'Get-IbrRestoreDifference', 'Get-IbrSecretComparison', 'Test-IbrRestoredItem', 'Test-IbrCollectionODataType',
     'Get-IbrRollbackVerificationState', 'Add-IbrRollbackReconciliation', 'Add-IbrCreateReconciliation', 'Get-IbrRestoreRunList', 'Open-IbrBackupSource'
 )
 
