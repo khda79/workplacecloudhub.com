@@ -157,7 +157,7 @@ Properties removed before any create or update, for every type: `id`, `createdDa
 
 Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, Wi-Fi, VPN, email, certificates (trusted root, SCEP, PKCS, imported PKCS), kiosk, Defender legacy, iOS/macOS custom profiles (`.mobileconfig`), Android Enterprise profiles, etc.
 
-- **Export**: list, then `GET /deviceConfigurations/{id}?$expand=assignments`. Encrypted OMA-URI values are not exported: they are recorded as missing secrets. The opt-in **Include secrets** option (off by default, encrypted backup required) reads them with `GET /deviceConfigurations/{id}/getOmaSettingPlainTextValue(secretReferenceValueId='...')` (beta), when Graph returns them.
+- **Export**: list, then `GET /deviceConfigurations/{id}?$expand=assignments`. Encrypted OMA-URI values are not exported: they are recorded as missing secrets. The opt-in **Include secrets** option (off by default, encrypted backup required) reads them with `GET /deviceConfigurations/{id}/getOmaSettingPlainTextValue(secretReferenceValueId='...')` (beta), when Graph returns them: it asks for `DeviceManagementConfiguration.ReadWrite.All`, and refuses a sign-in that has only the read permission (HTTP 403).
 - **Restore**: `POST /deviceConfigurations` with the full `@odata.type`. Match key: `displayName` + `@odata.type`. Certificate profiles that reference a trusted root use a navigation reference (`rootCertificate@odata.bind` or equivalent for each subtype), set after the trusted root profile is created.
 - **Assignments**: `POST /deviceConfigurations/{id}/assign`.
 - **References to remap**: trusted root certificate profile (SCEP, PKCS, Wi-Fi/VPN EAP server validation), identity certificate profile (Wi-Fi, VPN), `roleScopeTagIds`, app IDs in some kiosk and Android Enterprise profiles.
@@ -322,7 +322,8 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 - **Not mapped**: a policy that holds the id of an app, a script or a group is blocked before any write to another tenant. In the same tenant the ids are sent as saved, and the plan says so.
 - **Device group**: not in the backup and not restored; the backup and the plan say so. Microsoft returns it only to a POST request (`retrieveEnrollmentTimeDeviceMembershipTarget`), which a backup never sends.
 - **Manual intervention**: create or check the device group and its owner in the target.
-- **Not tested on a real tenant**: a policy with allowed apps or scripts (their real form was not seen), and a device that receives the policy.
+- **Allowed apps and scripts**: checked on the test tenant on 2026-12-25 with a policy made in the Intune admin center: backed up, copied in the same tenant with the same ids, read back, copy deleted. An app is saved as a text that holds its id and its type (`{"id":"...","type":"#microsoft.graph.win32LobApp"}`), a script as its id alone.
+- **Not tested on a real tenant**: a device that receives the policy.
 - **Target level**: Partial. **Validated level**: Partial since 2026-12-25.
 
 ### 24. Enrollment Status Page
@@ -451,6 +452,6 @@ The restore engine is tested offline against a stateful fake tenant built from t
 
 - Settings Catalog: `PUT` on update with the secret settings of the target kept; behaviour of each kind of secret setting; policies with more than one page of settings.
 - Legacy intents: `createInstance` with `settingsDelta`, then `updateSettings` on update.
-- Include secrets: `getOmaSettingPlainTextValue` with `DeviceManagementConfiguration.Read.All` alone, and with an application sign-in in a backup. The backup and the restore of a secret OMA-URI value were verified on the test tenant on 2026-12-25 with a delegated sign-in that also held the write permission.
+- Include secrets: `getOmaSettingPlainTextValue` with an application sign-in that holds the write permission. With `DeviceManagementConfiguration.Read.All` alone, Graph refuses the value (HTTP 403, test tenant, 2026-12-25). The backup and the restore of a secret OMA-URI value were verified on the test tenant on 2026-12-25 with a delegated sign-in that also held the write permission.
 - Certificate profiles: names of the reference properties of each subtype (trusted root, identity certificate).
 - Archive size and duration for a large tenant.

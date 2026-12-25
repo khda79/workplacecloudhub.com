@@ -80,7 +80,7 @@ Describe 'Shipped catalog' {
         & $limits 'QualityUpdateProfile' | Should -Match 'removed from the Microsoft catalog was blocked as expected.*a device that receives the expedited update'
         & $limits 'ManagedDeviceAppConfiguration' | Should -Match 'Android.*iOS XML.*real device were not tested'
         # Type 23 is Partial and type 8 is Full on the condition that these limitations stay written.
-        & $limits 'AutopilotDevicePreparationPolicy' | Should -Match 'not in the backup and is not restored.*their real form was not seen'
+        & $limits 'AutopilotDevicePreparationPolicy' | Should -Match 'not in the backup and is not restored.*a device that receives the policy'
         & $limits 'FeatureUpdateProfile' | Should -Match 'blocks a version that is no longer offered.*create that profile by hand'
         # Type 22 is Full on the condition that these limitations stay written everywhere.
         & $limits 'AutopilotProfile' | Should -Match 'preprovisioningAllowed.*runs made before this version: remove their assignments by hand'
