@@ -58,7 +58,7 @@ $ErrorActionPreference = 'Stop'
 
 $script:AppRoot = $PSScriptRoot
 $script:ModuleFiles = @(
-    'SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1',
+    'SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'SmartM365.IntuneBackupRecovery.Seal.psm1',
     'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1',
     'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1',
     'SmartM365.IntuneBackupRecovery.Compare.psm1'
@@ -281,13 +281,17 @@ function Initialize-IbrGuiWorker {
     $runspace.SessionStateProxy.SetVariable('IbrGuiLogQueue', $script:LogQueue)
     # State kept by the worker between operations (catalog, opened backup, map, plan).
     $runspace.SessionStateProxy.SetVariable('IbrGuiWorker', [hashtable]::Synchronized(@{ Catalog = $null; Demo = $false; Source = $null; Map = $null; Plan = $null; Resume = $null }))
+    # New runs are sealed, and a seal is checked before a resume or a rollback. The demonstration has its own key, removed with it.
+    $sealKeyPath = if ($Demo) { Join-Path $script:State.DemoRoot 'run-seal.key' } else { '' }
+    Initialize-IbrRunSeal -KeyPath $sealKeyPath
     $initialize = [PowerShell]::Create()
     $initialize.Runspace = $runspace
     [void]$initialize.AddScript({
-            param($AppRoot, $ModuleFiles, $LogPath, $GraphSettings, $DemoMode)
+            param($AppRoot, $ModuleFiles, $LogPath, $GraphSettings, $DemoMode, $SealKeyPath)
             Set-StrictMode -Version Latest
             $ErrorActionPreference = 'Stop'
             foreach ($file in $ModuleFiles) { Import-Module (Join-Path $AppRoot $file) -Force }
+            Initialize-IbrRunSeal -KeyPath $SealKeyPath
             Set-IbrLogPath -Path $LogPath
             Set-IbrLogSink -Sink { param($line, $level) [void]$level; $IbrGuiLogQueue.Enqueue($line) } -Console $false
             Set-IbrGraphSettings -BaseUri ([string]$GraphSettings.BaseUri) -V1BaseUri ([string]$GraphSettings.V1BaseUri) -MaxRetries ([int]$GraphSettings.MaxRetries)
@@ -300,7 +304,7 @@ function Initialize-IbrGuiWorker {
                 . (Join-Path $AppRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1')
                 Initialize-IbrDemoTenant
             }
-        }.ToString()).AddArgument($script:AppRoot).AddArgument($script:ModuleFiles).AddArgument((Get-IbrLogPath)).AddArgument($script:State.Config.Graph).AddArgument([bool]$Demo)
+        }.ToString()).AddArgument($script:AppRoot).AddArgument($script:ModuleFiles).AddArgument((Get-IbrLogPath)).AddArgument($script:State.Config.Graph).AddArgument([bool]$Demo).AddArgument($sealKeyPath)
     try {
         [void]$initialize.Invoke()
         if ($initialize.HadErrors -and $initialize.Streams.Error.Count -gt 0) { throw $initialize.Streams.Error[0].Exception }
@@ -1159,6 +1163,23 @@ function Update-IbrGuiRunList {
     $script:Ui.RollbackGrid.ItemsSource = $null
 }
 
+function Show-IbrGuiRunSeal {
+    <#
+    .SYNOPSIS
+        Shows the seal of the selected run. A run whose seal cannot be checked also says it in the last
+        question of its resume and rollback; a changed run is refused by the engine.
+    #>
+    param($Run)
+    $script:State['RunSealNote'] = ''
+    $script:Ui.RunSealText.Text = ''
+    if ($null -eq $Run) { return }
+    $seal = Test-IbrRunSeal -RunFolder ([string]$Run.Folder)
+    $label = switch ($seal.State) { 'Valid' { 'Seal valid' } 'Altered' { 'RUN CHANGED - resume and rollback refused' } default { 'Seal not checked' } }
+    $script:Ui.RunSealText.Text = '{0}: {1}' -f $label, $seal.Message
+    $script:Ui.RunSealText.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $(switch ($seal.State) { 'Valid' { 'Ibr.SuccessText' } 'Altered' { 'Ibr.Danger' } default { 'Ibr.WarningText' } }))
+    if ($seal.State -notin @('Valid', 'Altered')) { $script:State['RunSealNote'] = "`n`nNo seal could be checked for this run: {0} Continue only if you know that nobody changed its folder." -f $seal.Message }
+}
+
 function Show-IbrGuiRunDetail {
     <#
     .SYNOPSIS
@@ -1171,6 +1192,7 @@ function Show-IbrGuiRunDetail {
     Clear-IbrGuiRollbackPreview
     $script:State.RollbackCheck = $null
     Clear-IbrGuiResumePreview
+    Show-IbrGuiRunSeal -Run $run
     if ($null -eq $run) { $script:Ui.RollbackGrid.ItemsSource = $null; $script:RollbackTable = $null; $script:Ui.RollbackSelectionText.Text = ''; Update-IbrGuiCommandState; return }
     $table = [Data.DataTable]::new('Rollback')
     [void]$table.Columns.Add('Selected', [bool])
@@ -1392,9 +1414,11 @@ function Invoke-IbrGuiRollbackWrite {
     $lines = @($preview.Items | Where-Object status -eq 'WillWrite' | ForEach-Object { "{0} {1} '{2}': {3}" -f $(switch ($_.operation) { 'CREATE' { 'Delete' } 'UPDATE' { 'Put back' } default { 'Put back the assignments of' } }), $_.typeKey, $_.targetName, (@($_.writes) -join ' ; ') })
     $deletes = @($preview.Items | Where-Object { $_.status -eq 'WillWrite' -and $_.operation -eq 'CREATE' }).Count
     $text = "Roll back {0} operation(s) of run {1} on tenant {2} ({3})?`n`nGraph writes from the dry run: {4} (objects deleted: {5})`nNot needed (undone by a deletion): {6}`n`n{7}" -f @($preview.Seq).Count, $run.RunId, $run.TargetTenantId, $script:State.Profile.Environment, @($preview.Writes).Count, $deletes, @($preview.Items | Where-Object status -eq 'NotNeeded').Count, ((@($lines | Select-Object -First 20) -join "`n") + $(if ($lines.Count -gt 20) { "`n... ({0} more in the list)" -f ($lines.Count - 20) } else { '' }))
+    $text += [string]$script:State['RunSealNote']
     if ((Show-IbrGuiMessage -Text $text -Icon Warning -Buttons YesNo) -ne 'Yes') { Write-IbrLog 'Rollback not confirmed: nothing was written.'; return }
-    [void](Start-IbrGuiJob -Title 'Rollback' -Context @{ Then = $Then } -Arguments @([string]$run.Folder, [int[]]@($preview.Seq), [string]$preview.Fingerprint) -Script {
-            param($Folder, $Seqs, $Fingerprint)
+    [void](Start-IbrGuiJob -Title 'Rollback' -Context @{ Then = $Then } -Arguments @([string]$run.Folder, [int[]]@($preview.Seq), [string]$preview.Fingerprint, [bool]$script:State['RunSealNote']) -Script {
+            param($Folder, $Seqs, $Fingerprint, $UnsealedAccepted)
+            if ($UnsealedAccepted) { Approve-IbrUnsealedRun -RunFolder $Folder }
             Set-IbrGraphWritePolicy -AllowedPattern @('^$') -Confirm:$false
             try {
                 $current = @(Get-IbrRollbackPreview -RunFolder $Folder -Catalog $IbrGuiWorker.Catalog -Seq $Seqs)
@@ -1498,6 +1522,7 @@ function Invoke-IbrGuiResumePreview {
             # The preview only reads: no write is allowed while it runs.
             Set-IbrGraphWritePolicy -AllowedPattern @('^$') -Confirm:$false
             try {
+                [void](Assert-IbrRunSeal -RunFolder $Folder)
                 $plan = Read-IbrJsonFile -Path (Join-Path $Folder 'plan.json')
                 if ([string]$plan.targetTenantId -ne $TenantId) { throw 'The saved plan is for another target tenant. Nothing was written.' }
                 $source = Open-IbrBackupSource -Path ([string]$plan.backupPath) -Catalog $IbrGuiWorker.Catalog -Protection $Protection
@@ -1559,6 +1584,7 @@ function Confirm-IbrGuiResume {
     $writes = @($script:State.ResumePreview.Writes)
     $shown = (@($writes | Select-Object -First 20) -join "`n") + $(if ($writes.Count -gt 20) { "`n..." } else { '' })
     $text = "Resume run {0} on tenant {1} ({2})?`n`nGraph writes from the preview: {3}`n{4}`n`nOperations already done are not repeated." -f $run.RunId, $connection.TenantId, $script:State.Profile.Environment, $writes.Count, $shown
+    $text += [string]$script:State['RunSealNote']
     return ((Show-IbrGuiMessage -Text $text -Icon Question -Buttons YesNo) -eq 'Yes')
 }
 
@@ -1573,8 +1599,9 @@ function Invoke-IbrGuiResume {
     if (-not (Test-IbrGuiResumePreviewCurrent)) { [void](Show-IbrGuiMessage -Text 'Run the preview of this resume first: the resume sends only the writes it lists.' -Icon Warning); return }
     if (-not (Confirm-IbrGuiResume)) { Write-IbrLog 'Resume not confirmed: nothing was written.'; return }
     $run = $script:Ui.RunsGrid.SelectedItem
-    [void](Start-IbrGuiJob -Title 'Resume restore' -Context @{ Then = $Then } -Arguments @([string]$run.Folder, (Get-IbrGuiRoot -Name RunRoot), [string]$script:State.Connection.TenantId, [string]$script:State.Profile.Environment) -Script {
-            param($Folder, $RunRoot, $TenantId, $Environment)
+    [void](Start-IbrGuiJob -Title 'Resume restore' -Context @{ Then = $Then } -Arguments @([string]$run.Folder, (Get-IbrGuiRoot -Name RunRoot), [string]$script:State.Connection.TenantId, [string]$script:State.Profile.Environment, [bool]$script:State['RunSealNote']) -Script {
+            param($Folder, $RunRoot, $TenantId, $Environment, $UnsealedAccepted)
+            if ($UnsealedAccepted) { Approve-IbrUnsealedRun -RunFolder $Folder }
             $shown = $IbrGuiWorker.Resume
             $IbrGuiWorker.Resume = $null
             if ($null -eq $shown -or $shown.Folder -ne $Folder -or $shown.TenantId -ne $TenantId -or $shown.Environment -ne $Environment) { throw 'Run the preview of this resume first. Nothing was written.' }
@@ -2035,6 +2062,7 @@ $script:Xaml = @'
                                 <TextBlock Text="Rollback" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" Text="Newest operation first. Created objects are deleted (with the changes made to them by the run); updated objects and assignments are put back from their snapshots. Relationships are listed for a manual check. A dry run of the selection comes before the rollback."/>
                             </DockPanel>
+                            <TextBlock x:Name="RunSealText" AutomationProperties.LiveSetting="Polite" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"/>
                             <TextBlock x:Name="RollbackSelectionText" DockPanel.Dock="Top" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                             <WrapPanel x:Name="RollbackConfirmPanel" DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="Collapsed">
                                 <TextBlock Text="Confirm target tenant id" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -2250,7 +2278,7 @@ function Initialize-IbrGuiSmokeTest {
         $steps.Add(@{ Name = 'Resume the finished run (nothing left to write)'; Check = { (Test-IbrGuiResumePreviewCurrent) -and $script:Ui.ResumeRunButton.IsEnabled -and @($script:State.ResumePreview.Writes).Count -eq 0 }; Run = { $script:State.LastRun = $null; $script:Ui.ResumeConfirmTenantBox.Text = $script:State.Connection.TenantId; $script:Ui.ResumeTermsCheck.IsChecked = $true; Invoke-IbrGuiResume } })
         $steps.Add(@{ Name = 'Dry run of the rollback'; Check = { $null -ne $script:State.LastRun -and [int]$script:State.LastRun.Report.counts.Failed -eq 0 -and [int]$script:State.LastRun.Report.validation.Failed -eq 0 }; Run = { $script:Ui.MainTabs.SelectedIndex = 3; Update-IbrGuiRunList; $script:Ui.RunsGrid.SelectedIndex = 0; Show-IbrGuiRunDetail; if ($script:Ui.RollbackButton.IsEnabled) { throw 'The rollback is available before its dry run.' }; if (@($script:RollbackTable.Rows | Where-Object { [int]$_['CoveredBy'] -gt 0 -and ([bool]$_['Selected'] -or [bool]$_['Selectable']) }).Count -gt 0) { throw 'A change undone by a ticked deletion can still be ticked.' }; Invoke-IbrGuiRollbackPreview } })
         $steps.Add(@{ Name = 'Roll back the restore'; Check = { (Test-IbrGuiRollbackPreviewCurrent) -and $script:Ui.RollbackButton.IsEnabled -and @($script:State.RollbackPreview.Writes).Count -gt 0 }; Run = { $script:Ui.RollbackConfirmTenantBox.Text = $script:State.Connection.TenantId; $script:Ui.RollbackTermsCheck.IsChecked = $true; Invoke-IbrGuiRollback }; Capture = '06-runs-rollback' })
-        $steps.Add(@{ Name = 'Check the rollback'; Check = { @($script:RollbackTable.Rows | Where-Object { [string]$_['State'] -eq '' }).Count -eq 0 -and [string]$script:State.LastRollback.Status -eq 'Completed' -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -eq 'Verified' }).Count -gt 0 -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -ne 'Verified' }).Count -eq 0 }; Run = { Write-IbrLog '[Smoke test] Every operation of the restore was rolled back.' } })
+        $steps.Add(@{ Name = 'Check the rollback'; Check = { @($script:RollbackTable.Rows | Where-Object { [string]$_['State'] -eq '' }).Count -eq 0 -and [string]$script:State.LastRollback.Status -eq 'Completed' -and $script:Ui.RunSealText.Text -like 'Seal valid*' -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -eq 'Verified' }).Count -gt 0 -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -ne 'Verified' }).Count -eq 0 }; Run = { Write-IbrLog '[Smoke test] Every operation of the restore was rolled back.' } })
     }
     $script:State.Smoke = @{ Steps = $steps; Index = 0; Started = [datetime]::UtcNow; Done = $false; Failed = $false; Close = $null; PendingCapture = '' }
 }

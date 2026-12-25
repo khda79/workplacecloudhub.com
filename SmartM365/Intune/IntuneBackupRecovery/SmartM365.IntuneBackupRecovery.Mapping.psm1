@@ -34,6 +34,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupR
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Graph.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Backup.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Seal.psm1') -Scope Local
 
 $script:IbrMappingSchemaVersion = 1
 $script:IbrDefaultScopeTagId = '0'
@@ -314,6 +315,10 @@ function Read-IbrJournalCreateEvidence {
             if ([string](Get-IbrPropertyText $plan 'mode') -eq 'Copy' -and -not $IncludeCopy) { continue }
             if ($SourceTenantId -and (Get-IbrPropertyText $plan 'sourceTenantId') -and (Get-IbrPropertyText $plan 'sourceTenantId') -ne $SourceTenantId) { continue }
             if ((Get-IbrPropertyText $plan 'targetTenantId') -ne $TargetTenantId) { $problems.Add('its plan names another target tenant') }
+        }
+        if (Test-IbrRunSealEnabled) {
+            $seal = Test-IbrRunSeal -RunFolder $folder.FullName -JournalOnly
+            if ($seal.State -eq 'Altered') { $problems.Add(('its seal shows that it changed after the tool wrote it: {0}' -f $seal.Message)) }
         }
         $copySuffix = if ($null -ne $plan -and [string](Get-IbrPropertyText $plan 'mode') -eq 'Copy') { [string](Get-IbrPropertyText $plan 'copySuffix') } else { '' }
         $entries = [Collections.Generic.List[object]]::new()

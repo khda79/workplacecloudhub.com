@@ -13,7 +13,7 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'SmartM365.IntuneBackupRecovery.Seal.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -495,14 +495,19 @@ Describe 'S1: a resume from the command line' {
             Set-IbrGraphTransport -Transport $global:IbrTestTransport
             return [pscustomobject]@{ TenantId = [string]$TenantProfile.TenantId; Identity = 'admin@contoso.example'; DisplayName = 'Fabrikam'; Scopes = @($Scopes) }
         }
-        function Invoke-TestCli([string[]]$Argument) {
+        function Invoke-TestCli([string[]]$Argument, [switch]$NoSealSwitch) {
             $global:IbrTestTransport = Get-IbrGraphTransport
             $global:IbrTestState = @(Get-Variable -Scope Script -Name 'IbrFake*')
             Set-Alias -Name Connect-IbrGraph -Value Connect-IbrTestTenant -Scope Global
-            $named = @{ AcceptTermsOfUse = $true }
+            # The interrupted runs of these tests have no seal.
+            $named = @{ AcceptTermsOfUse = $true; AcceptUnsealedRun = -not $NoSealSwitch }
             for ($i = 0; $i -lt $Argument.Count; $i += 2) { $named[$Argument[$i]] = $Argument[$i + 1] }
             try { $text = (& (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.ps1') @named *>&1 | Out-String -Width 4000) }
-            finally { Remove-Item -LiteralPath Alias:\Connect-IbrGraph -Force }
+            finally {
+                Remove-Item -LiteralPath Alias:\Connect-IbrGraph -Force
+                # Same process: the seal turned on by the command line must not seal the next runs with the key of this Windows account.
+                & (Get-Module SmartM365.IntuneBackupRecovery.Seal) { $script:IbrSealKeyPath = ''; $script:IbrSealKey = $null }
+            }
             return [pscustomobject]@{ Text = $text; ExitCode = $LASTEXITCODE }
         }
     }
@@ -532,6 +537,20 @@ Describe 'S1: a resume from the command line' {
         $result.ExitCode | Should -Be 1
         $result.Text | Should -BeLike '*Resume refused*'
         (Get-TestWrite).Count | Should -Be 0
+    }
+
+    It 'asks for -AcceptUnsealedRun when the run has no seal, and never accepts a changed run' {
+        $run = New-TestInterruptedRun $script:CliSource '^POST /beta/deviceAppManagement/mobileAppCategories$'
+        $arguments = @('Action', 'Restore', 'Tenant', 'lab', 'ResumeRunFolder', $run.RunFolder, 'ConfirmTenant', $script:TargetTenant, 'ConfigPath', $script:CliConfig)
+        $before = $script:Sent.Count
+        $result = Invoke-TestCli $arguments -NoSealSwitch
+        $result.ExitCode | Should -Be 1
+        $result.Text | Should -BeLike '*no seal that can be checked*-AcceptUnsealedRun*'
+        [IO.File]::WriteAllText((Join-Path $run.RunFolder 'seal.json'), '{')
+        $result = Invoke-TestCli $arguments
+        $result.ExitCode | Should -Be 1
+        $result.Text | Should -BeLike '*changed after the tool wrote it*'
+        $script:Sent.Count | Should -Be $before -Because 'both stop before the sign-in'
     }
 
     It 'limits the requests to the addresses of the catalog' {

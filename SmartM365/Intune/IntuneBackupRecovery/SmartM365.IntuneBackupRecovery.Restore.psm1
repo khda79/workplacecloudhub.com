@@ -30,6 +30,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupR
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Backup.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Mapping.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Seal.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Validate.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Protection.psm1') -Scope Local
 
@@ -871,6 +872,7 @@ function Get-IbrRollbackPreview {
     param([Parameter(Mandatory = $true)][string]$RunFolder, [Parameter(Mandatory = $true)][psobject]$Catalog, [int[]]$Seq = @())
     $selectedSeq = @($Seq)
     $folder = (Resolve-Path -LiteralPath $RunFolder -ErrorAction Stop).ProviderPath
+    [void](Assert-IbrRunSeal -RunFolder $folder)
     if ($selectedSeq.Count -gt 0) {
         $check = Test-IbrRollbackSelection -Model @(Get-IbrRollbackSelectionModel -RunFolder $folder) -Seq $selectedSeq
         if (-not $check.Valid) { throw ('Rollback selection refused: ' + ($check.Problems -join ' ')) }
@@ -1621,11 +1623,19 @@ function Read-IbrRestoreJournal {
 }
 
 function New-IbrJournalWriter {
-    param([string]$RunFolder, [string]$RunId)
+    param([string]$RunFolder, [string]$RunId, [switch]$New)
+    # Stops here, before a write, when the run changed after the tool wrote it.
+    $seal = Open-IbrRunSeal -RunFolder $RunFolder -New:$New
     $existing = @(Read-IbrRestoreJournal -RunFolder $RunFolder)
     $last = 0
     foreach ($entry in $existing) { if ([int]$entry.seq -gt $last) { $last = [int]$entry.seq } }
-    return [pscustomobject]@{ Path = (Join-Path $RunFolder $script:IbrJournalName); RunId = $RunId; Seq = $last }
+    $path = Join-Path $RunFolder $script:IbrJournalName
+    # A line cut by an interruption stays alone: the next entry starts on its own line and is not lost with it.
+    if (Test-Path -LiteralPath $path -PathType Leaf) {
+        $bytes = [IO.File]::ReadAllBytes($path)
+        if ($bytes.Length -gt 0 -and $bytes[-1] -ne 10) { [IO.File]::AppendAllText($path, "`n") }
+    }
+    return [pscustomobject]@{ Path = $path; RunId = $RunId; Seq = $last; Seal = $seal }
 }
 
 function Add-IbrJournalEntry {
@@ -1636,7 +1646,16 @@ function Add-IbrJournalEntry {
         if ($Data.ContainsKey($name)) { $entry[$name] = $Data[$name] }
     }
     $line = ConvertTo-IbrJson -InputObject ([pscustomobject]$entry) -Compress
-    [IO.File]::AppendAllText($Writer.Path, $line + "`n", [Text.UTF8Encoding]::new($false))
+    $seal = $Writer.Seal
+    if ($null -eq $seal) {
+        [IO.File]::AppendAllText($Writer.Path, $line + "`n", [Text.UTF8Encoding]::new($false))
+        return $Writer.Seq
+    }
+    $before = @($seal.Entries, $seal.Last)
+    try { [IO.File]::AppendAllText($Writer.Path, (Protect-IbrSealedLine -Seal $seal -Line $line) + "`n", [Text.UTF8Encoding]::new($false)) }
+    # The line is not in the journal: the next one follows the line before it.
+    catch { $seal.Entries, $seal.Last = $before; throw }
+    Save-IbrRunSeal -Seal $seal
     return $Writer.Seq
 }
 
@@ -1711,7 +1730,7 @@ function Join-IbrAssignmentSet {
 }
 
 function Save-IbrSnapshot {
-    param([string]$RunFolder, [int]$Seq, [psobject]$Type, [string]$TargetId, [string]$Endpoint, $State)
+    param([string]$RunFolder, [int]$Seq, [psobject]$Type, [string]$TargetId, [string]$Endpoint, $State, [AllowNull()][psobject]$Seal)
     $folder = Join-Path $RunFolder $script:IbrSnapshotFolder
     [IO.Directory]::CreateDirectory($folder) | Out-Null
     $name = '{0:D4}-{1}-{2}.json' -f $Seq, $Type.key, (Get-IbrSafeFileName -Name $TargetId -MaxLength 80)
@@ -1722,8 +1741,11 @@ function Save-IbrSnapshot {
         object      = if ($null -ne $State) { $State.Body } else { $null }
         assignments = if ($null -ne $State -and $null -ne $State.Assignments) { @($State.Assignments) } else { $null }
     }
+    $relative = '{0}/{1}' -f $script:IbrSnapshotFolder, $name
+    Remove-IbrSealedFile -Seal $Seal -Name $relative
     Save-IbrJsonFile -Path (Join-Path $folder $name) -InputObject $document -Confirm:$false
-    return ('{0}/{1}' -f $script:IbrSnapshotFolder, $name)
+    Add-IbrSealedFile -Seal $Seal -Name $relative
+    return $relative
 }
 
 function Remove-IbrMissingSecretProperty {
@@ -2047,6 +2069,7 @@ function Get-IbrResumePreview {
         [Parameter(Mandatory = $true)][string]$RunFolder,
         [Parameter(Mandatory = $true)][ValidateSet('Test', 'Production')][string]$TargetEnvironment
     )
+    [void](Assert-IbrRunSeal -RunFolder $RunFolder)
     Assert-IbrResumablePlan -Plan $Plan -Source $Source -Map $Map -TargetEnvironment $TargetEnvironment
     $journal = @(Read-IbrRestoreJournal -RunFolder $RunFolder)
     $remaining = [Collections.Generic.List[object]]::new()
@@ -2167,6 +2190,7 @@ function Invoke-IbrRestorePlan {
     $resume = [bool]$ResumeRunFolder
     if ($resume) {
         $runFolder = (Resolve-Path -LiteralPath $ResumeRunFolder -ErrorAction Stop).ProviderPath
+        [void](Assert-IbrRunSeal -RunFolder $runFolder)
         $savedPlan = Read-IbrJsonFile -Path (Join-Path $runFolder $script:IbrPlanName)
         if ([string]$savedPlan.targetTenantId -ne [string]$Plan.targetTenantId) { throw 'The run folder belongs to another target tenant.' }
         $runId = Split-Path -Path $runFolder -Leaf
@@ -2186,7 +2210,7 @@ function Invoke-IbrRestorePlan {
     if (-not $resume) { Save-IbrJsonFile -Path (Join-Path $runFolder $script:IbrPlanName) -InputObject $Plan -Confirm:$false }
     $journalPath = Join-Path $runFolder $script:IbrJournalName
     if (-not (Test-Path -LiteralPath $journalPath -PathType Leaf)) { [IO.File]::WriteAllText($journalPath, '', [Text.UTF8Encoding]::new($false)) }
-    $writer = New-IbrJournalWriter -RunFolder $runFolder -RunId $runId
+    $writer = New-IbrJournalWriter -RunFolder $runFolder -RunId $runId -New:(-not $resume)
     $previous = @(Read-IbrRestoreJournal -RunFolder $runFolder)
     Write-IbrLog ("Restore {0} started. Target={1}; Mode={2}; Resume={3}; Folder={4}" -f $runId, $Plan.targetTenantId, $Plan.mode, $resume, $runFolder)
 
@@ -2303,7 +2327,7 @@ function Invoke-IbrRestorePlan {
                     }
                 }
                 if (-not $done.ContainsKey('UPDATE|Succeeded') -and @($result.operations | Where-Object { $_ -like 'UPDATE*' }).Count -eq 0) {
-                    $snapshotFile = Save-IbrSnapshot -RunFolder $runFolder -Seq ($writer.Seq + 1) -Type $type -TargetId $targetId -Endpoint $endpoint -State $snapshotState
+                    $snapshotFile = Save-IbrSnapshot -Seal $writer.Seal -RunFolder $runFolder -Seq ($writer.Seq + 1) -Type $type -TargetId $targetId -Endpoint $endpoint -State $snapshotState
                     $body = ConvertTo-IbrWriteBody -InputObject $object -Type $type -Operation Update -EndpointPath $endpoint
                     Remove-IbrMissingSecretProperty -Body $body -Envelope $envelope
                     $seq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'UPDATE'; status = 'Started'; targetId = $targetId; reversibility = 'Reversible'; snapshotFile = $snapshotFile })
@@ -2351,7 +2375,7 @@ function Invoke-IbrRestorePlan {
                     if ($changes.Count -gt 0 -and $applied.Count -eq 0) { $result.expectedAssignments = @(Join-IbrAssignmentSet -Current $current -Wanted $final -Mode 'Merge' | Where-Object { (Get-IbrAssignmentKey -Assignment $_) -in $finalKeys }) }
                     if ($applied.Count -eq 0 -and ($currentKeys -join ';') -eq ($finalKeys -join ';')) { $result.operations.Add('ASSIGN (already up to date)') }
                     else {
-                        $assignSnapshot = Save-IbrSnapshot -RunFolder $runFolder -Seq ($writer.Seq + 1) -Type $type -TargetId $targetId -Endpoint $endpoint -State $snapshotState
+                        $assignSnapshot = Save-IbrSnapshot -Seal $writer.Seal -RunFolder $runFolder -Seq ($writer.Seq + 1) -Type $type -TargetId $targetId -Endpoint $endpoint -State $snapshotState
                         $assignData = $common + @{ operation = 'ASSIGN'; status = 'Started'; targetId = $targetId; reversibility = 'Reversible'; snapshotFile = $assignSnapshot }
                         # Written before the requests: the rollback of the creation removes these assignments and no other one.
                         if (Test-IbrUnassignBeforeDelete -Type $type) { $assignData.assignmentKeys = [string[]]@($finalKeys | Where-Object { $_ -notin $currentKeys }) }
@@ -2426,8 +2450,11 @@ function Invoke-IbrRestorePlan {
         }
     }
 
+    Remove-IbrSealedFile -Seal $writer.Seal -Name $script:IbrReportName, $script:IbrRunMappingName
     $report = Save-IbrRestoreReport -RunFolder $runFolder -RunId $runId -Plan $Plan -Result @($results.Values) -Resumed $resume
+    Add-IbrSealedFile -Seal $writer.Seal -Name $script:IbrReportName
     Export-IbrReferenceMap -Map $Map -Path (Join-Path $runFolder $script:IbrRunMappingName) -Confirm:$false
+    Add-IbrSealedFile -Seal $writer.Seal -Name $script:IbrRunMappingName
     Write-IbrLog ("Restore {0} finished. Status={1}; Succeeded={2}; Failed={3}; Folder={4}" -f $runId, $report.status, $report.counts.Succeeded, $report.counts.Failed, $runFolder)
     return [pscustomobject]@{ RunId = $runId; RunFolder = $runFolder; Status = $report.status; Report = $report; Items = @($results.Values) }
 }
@@ -2526,6 +2553,7 @@ function Invoke-IbrRestoreRollback {
     $folder = (Resolve-Path -LiteralPath $RunFolder -ErrorAction Stop).ProviderPath
     $runId = Split-Path -Path $folder -Leaf
     if (-not (Test-Path -LiteralPath (Join-Path $folder $script:IbrJournalName) -PathType Leaf)) { throw "Folder $folder is not a restore run folder (no journal)." }
+    [void](Assert-IbrRunSeal -RunFolder $folder)
     if ($selectedSeq.Count -gt 0) {
         $check = Test-IbrRollbackSelection -Model @(Get-IbrRollbackSelectionModel -RunFolder $folder) -Seq $selectedSeq
         if (-not $check.Valid) { throw ('Rollback selection refused: ' + ($check.Problems -join ' ')) }

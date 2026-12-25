@@ -20,6 +20,7 @@ The application is standalone: copy the `IntuneBackupRecovery` folder anywhere a
   - groups mapped by name, never created; ambiguous matches block the object; an editable mapping file pins any choice;
   - confirmation by typing the target tenant id, plus a production confirmation for `Environment=Production`;
   - terms of use accepted before each write, in addition to these confirmations;
+  - seal of each run: a run folder changed after the tool wrote it is never resumed nor rolled back;
   - snapshot of every object changed, journal of every write, resume after an interruption (same checks, preview and confirmations as a first restore);
   - post-restore validation: each object read back and compared (Verified, Partial with documented limits, Failed).
 - **Rollback** of a restore run, fully or operation by operation, from its journal.
@@ -159,6 +160,8 @@ pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tena
 pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -ResumeRunFolder <run folder> -ConfirmTenant <target tenant id> -AcceptTermsOfUse
 pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Rollback -Tenant test -RunFolder <run folder> -ConfirmTenant <target tenant id> -AcceptTermsOfUse
 ```
+
+A run made before 1.0.0, by another Windows account or on another computer has no seal that can be checked: after checking its folder, add `-AcceptUnsealedRun` to resume it or roll it back.
 
 `-ValidateOnly` checks the configuration, the profile, the certificates and the inputs without connecting. A password archive asks for its password (or takes `-ArchivePassword` as a `SecureString` from a script); a certificate archive finds its certificate in the store.
 

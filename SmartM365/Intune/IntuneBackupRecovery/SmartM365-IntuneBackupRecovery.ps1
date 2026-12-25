@@ -28,6 +28,11 @@
     restore was not validated on a real tenant are written only with -AllowUnvalidatedTypes
     on a profile with Environment=Test. -ResumeRunFolder continues an interrupted run.
 
+    Seal of the runs: a run folder that changed after the tool wrote it is never resumed nor rolled
+    back. A run whose seal cannot be checked (made before 1.0.0, by another Windows account or on
+    another computer) is resumed or rolled back only with -AcceptUnsealedRun; a dry run of the
+    rollback does not need it.
+
     Plan and Restore read each object to update or to assign first (GET only) and list the
     properties and assignments that differ; an object already up to date is not written, and
     during the run the Graph engine accepts only the writes found needed.
@@ -112,6 +117,8 @@ param(
     [string]$ConfirmProductionTenant = '',
     # Restore and Rollback: TERMS-OF-USE.md was read and is accepted for this run.
     [switch]$AcceptTermsOfUse,
+    # Resume and Rollback: the run has no seal that can be checked here; its folder was checked by other means.
+    [switch]$AcceptUnsealedRun,
     [switch]$AllowUnvalidatedTypes,
     [switch]$SkipUnresolvedAssignments,
     [switch]$Force,
@@ -140,6 +147,7 @@ try {
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
+    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Seal.psm1') -Force
     Import-Module (Join-Path $appRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Backup.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Validate.psm1') -Force
@@ -149,6 +157,8 @@ try {
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
 
     . (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Terms.ps1')
+    # New runs are sealed, and the seal of a run is checked before its resume or its rollback.
+    Initialize-IbrRunSeal
 
     function Read-IbrCliPassword([string]$Prompt) {
         try { return (Read-Host -Prompt $Prompt -AsSecureString) }
@@ -314,6 +324,14 @@ try {
             }
             if ($AllowUnvalidatedTypes -and $tenantProfile.Environment -ne 'Test') { throw '-AllowUnvalidatedTypes (validation mode) is allowed only for a tenant profile with Environment=Test.' }
 
+            # Before the run folder is used: its plan and its journal say what is written or deleted.
+            $usedRunFolder = if ($Action -eq 'Rollback') { $RunFolder } elseif ($Action -eq 'Restore') { $ResumeRunFolder } else { '' }
+            if ($usedRunFolder -and (Test-Path -LiteralPath $usedRunFolder -PathType Container)) {
+                $runSeal = Assert-IbrRunSeal -RunFolder (Resolve-Path -LiteralPath $usedRunFolder).ProviderPath
+                if ($runSeal.State -eq 'Valid') { Write-IbrLog ('Seal of the run {0}: valid, {1}' -f $runSeal.RunId, $runSeal.Message) }
+                elseif (-not $DryRun -and -not $AcceptUnsealedRun) { throw ('The run {0} has no seal that can be checked: {1} Check that nobody changed its folder, then give -AcceptUnsealedRun. Nothing was written.' -f $runSeal.RunId, $runSeal.Message) }
+                elseif (-not $DryRun) { Approve-IbrUnsealedRun -RunFolder $usedRunFolder }
+            }
             $resumePlan = $null
             if ($Action -eq 'Restore' -and $ResumeRunFolder) {
                 $resumePlan = Read-IbrJsonFile -Path (Join-Path $ResumeRunFolder 'plan.json')

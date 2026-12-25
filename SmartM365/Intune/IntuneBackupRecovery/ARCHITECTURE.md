@@ -42,6 +42,7 @@ IntuneBackupRecovery/
   SmartM365.IntuneBackupRecovery.Backup.psm1    backup service, manifest, integrity, schema migrations, backup job, retention
   SmartM365.IntuneBackupRecovery.Protection.psm1  encrypted archives (AES-256-GCM, password or certificate)
   SmartM365.IntuneBackupRecovery.Compare.psm1   comparison of two backups (or a backup and the tenant), reports
+  SmartM365.IntuneBackupRecovery.Seal.psm1      seal of the restore runs: key, journal chain, check before a resume or a rollback
   SmartM365.IntuneBackupRecovery.Mapping.psm1   target inventory, match keys, group resolution, mapping file
   SmartM365.IntuneBackupRecovery.Restore.psm1   source loading, plan, dependency order, execution, journal, resume, rollback, report
   SmartM365.IntuneBackupRecovery.Validate.psm1  comparison, post-restore validation status, assignment comparison
@@ -363,11 +364,11 @@ The address of a request can come from a backup, a journal or a Graph answer (ne
 
 - `CREATE`: delete the created object, confirmed object by object (ConfirmImpact High; `-Force` in the CLI). An object already gone before the delete (HTTP 404, or HTTP 400 `ResourceNotFound` on the read of that id) is counted as rolled back. Updates and assignments of an object created by the run are `NotNeeded` when this rollback deletes the object (or a previous one did), selected or not; without that deletion they are put back from their snapshots like any other.
 - `UPDATE` / `ASSIGN`: write back the snapshot through the adapter.
-- Checks of each operation, in the dry run and again in the rollback. The journal, the plan and the state files are not signed, so none of them is trusted alone:
+- Checks of each operation, in the dry run and again in the rollback. The seal of the run is checked first (see [Seal of the runs](#seal-of-the-runs)). Runs without a seal stay possible, so the journal, the plan and the state files are still not trusted alone:
   - Run (`Assert-IbrRollbackOperation`): the run id of the entries is the name of the run folder, each sequence number is used once, `targetId` is an object id, and `plan.json` holds the object once with the same type, source id and name. For a `CREATE`, the plan action is `Create`, the plan did not know the target id, and the journal holds one creation with its start. For any other operation on an object that existed before the run, the target is the one of the plan.
   - State file (`Read-IbrRollbackSnapshot`): only `snapshot/<file>.json` of the run folder, named after the operation; absolute paths, `..`, sub-folders and links are refused; its type, target id, Graph path and object id must be those of the operation.
   - Object to delete (`Assert-IbrCreatedObject`): read before the confirmation, which shows its real name, and again just before the DELETE. Its id, exact name (with the suffix of a copy) and type must be those of the plan; when Graph returns `createdDateTime`, it must fall within the creation recorded by the journal, 15 minutes of clock difference allowed. A difference keeps the object: check it and delete it by hand. In the CLI one refused operation stops the whole rollback before any write.
-  - Limit: somebody who can change the plan, the journal and the state files together can still make them agree. Protect the run folder like the backups.
+  - Limit: when a run has no seal, somebody who can change the plan, the journal and the state files together can make them agree. Protect the run folder like the backups.
 - `RELATIONSHIP` and other `ManualOnly` operations: listed, never attempted.
 - Selection (`-Seq`, GUI ticks): `Get-IbrRollbackSelectionModel` lists the operations with their dependencies (a change undone by deleting its object; an older `UPDATE` or `ASSIGN` that needs the newer ones of the same kind on the same object first) and `Test-IbrRollbackSelection` refuses an empty selection, an operation that cannot be rolled back, and an older change without the newer ones. The engine and its dry run apply the same check before any request. Operations left out are reported `NotSelected`.
 - GUI: the Rollback screen shows the dependencies, locks the changes undone by a ticked deletion, and enables "Roll back selected" only after a dry run of the selection as it is now; the rollback then runs under a write policy limited to the writes of that dry run. The operator types the target tenant id and, on a Production profile, ticks the production confirmation. The dry run is made and shown again before the last question, which lists the real names, and once more just before the first write: when its fingerprint (`Get-IbrRollbackFingerprint`: operations, writes, content of the objects, assignments and state files) is another one, nothing is written and the new dry run has to be confirmed. The screen shows each result (`RolledBack`, `NotNeeded`, `NotSelected`, `Failed`...) and its verification.
@@ -376,6 +377,28 @@ The address of a request can come from a backup, a journal or a Graph answer (ne
 - Status words: `RolledBack` is the status of the engine result for one operation; the journal keeps `ROLLBACK_*` (`Succeeded` or `Failed`) and `VERIFY_ROLLBACK_*` (`Verified` or `Failed`). The state of the tenant always prevails: check it with a new read (for example `Tools\LiveValidation\SmartM365-IntuneBackupRecovery-LiveVerify.ps1`).
 
 Rollback is itself journaled. It is never started automatically after a failure.
+
+### Seal of the runs
+
+`plan.json` and `journal.jsonl` say what a resume writes and what a rollback deletes. `Seal.psm1` shows whether they changed after the tool wrote them.
+
+- Each journal line ends with a `seal`: HMAC-SHA256 of the line, of the run id and of the seal of the line before. A line that is changed, added, moved or removed breaks the chain.
+- `seal.json` holds the SHA-256 of `plan.json`, `mapping.json`, `report.json` and each state file, the number of journal lines and the last line seal, with its own HMAC. `report.html` is not sealed.
+- The key is random (32 bytes), made at the first sealed run, protected by Windows for the current account (DPAPI) in `%LOCALAPPDATA%\SmartM365\IntuneBackupRecovery\run-seal.key`. A key that Windows cannot open is kept aside, never overwritten. No object value is in the seal.
+- The journal is written first, then `seal.json`. After an interruption the journal can be ahead of `seal.json`, or end with a cut line: neither is a change. A file written during the interruption gives `Unsealed`.
+
+| State | Meaning | Resume and rollback |
+| --- | --- | --- |
+| Valid | Nothing changed since the tool wrote it | Allowed, with every other check |
+| Altered | Plan, journal, mapping, report or state file changed, or the seal of a run sealed here removed or replaced | Refused before a request, dry run included; no switch allows it. The run is not used either to match the objects of a next restore |
+| Unsealed | Run of an earlier version, or continued without its key | Command line: `-AcceptUnsealedRun`. Window: said under the run and in the last question |
+| OtherKey | Made by another Windows account or on another computer | As Unsealed. Continuing it there ends its seal: its owner can still check what was sealed before |
+
+The engine itself refuses to write to an Unsealed or OtherKey run until the entry point records the acceptance (`Approve-IbrUnsealedRun`), so a tool cannot skip it. The runs sealed by an account are listed next to its key (`run-seal.key.runs`, an HMAC of each run id).
+
+An older run is never sealed afterwards: that would approve what it holds. The entry points turn the seal on (`Initialize-IbrRunSeal`); the engine then checks it in the resume and rollback previews and again before the first write. When Windows refuses to make the key, the restore goes on without a seal and logs a warning.
+
+Limits: a program running as the same Windows user can use the same key; on another computer or account, or when the run folder and the ids inside it are renamed, removing every trace of the seal gives an unsealed run, not an altered one, which is why it has to be accepted; a complete older copy of a run folder is still valid.
 
 ## 10. Post-restore validation
 
@@ -473,12 +496,12 @@ Run the offline tests with `pwsh -NoProfile -File .\Tests\SmartM365-IntuneBackup
 
 ### Static analysis
 
-PSScriptAnalyzer (severity Warning and Error) reports no error (1.25.0, 109 files, 445 warnings, 2026-12-25). The remaining warnings are accepted:
+PSScriptAnalyzer (severity Warning and Error) reports no error (1.25.0, 111 files, 448 warnings, 2026-12-25). The remaining warnings are accepted:
 
 | Rule | Count | Where | Why it is accepted |
 | --- | --- | --- | --- |
 | PSReviewUnusedParameter | 133 | adapter hooks, fake Graph transports, test helpers and test cases | The parameters are part of a fixed contract: every hook receives `Item` or `Object`, `Type` and `Context`, and every transport receives `Method`, `Uri` and `Body`, whether it uses them or not. |
-| PSUseShouldProcessForStateChangingFunctions | 226 with the windows (next row), the tools and the tests | `New-*` helpers that only build in-memory objects (`New-IbrExportItem`, `New-IbrTypeResult`, `New-IbrGraphRequestException`, `New-IbrAuthException`, `New-IbrProtectionException`, `New-IbrPasswordProtection`, `New-IbrCertificateProtection`, `New-IbrArchiveKey`, `New-IbrChildWriteBody`, `New-IbrMapEntry`, `New-IbrReferenceMap`, `New-IbrPlanItem`, `New-IbrRestorePlan`, `New-IbrRunId`, `New-IbrJournalWriter`, test helpers); in-memory setters and cleaners (`Set-IbrMapResult`, `Set-IbrPlanBlocked`, `Set-IbrPathValue`, `Remove-IbrPathProperty`, `Remove-IbrWriteLinkProperty`, `Remove-IbrMissingSecretProperty`); module settings (`Set-IbrLogSink`, `Set-IbrLogPath`, `Set-IbrGraphSettings`, `Set-IbrGraphTransport`); `Update-IbrBackupSchema` (in-memory migration); `Remove-IbrPlainFile` and `Remove-IbrPlainFolder` (wipe the temporary plaintext copies the tool itself created); `Start-IbrSleep` | None of them changes a tenant or a user file. `-WhatIf` would have no meaning. Functions that write to a tenant or a file (`Invoke-IbrRestorePlan`, `Invoke-IbrRestoreRollback`, `Remove-IbrTargetObject`, `Save-IbrJsonFile`, `Export-IbrReferenceMap`) support ShouldProcess. |
+| PSUseShouldProcessForStateChangingFunctions | 229 with the windows (next row), the tools and the tests | `New-*` helpers that only build in-memory objects (`New-IbrExportItem`, `New-IbrTypeResult`, `New-IbrGraphRequestException`, `New-IbrAuthException`, `New-IbrProtectionException`, `New-IbrPasswordProtection`, `New-IbrCertificateProtection`, `New-IbrArchiveKey`, `New-IbrChildWriteBody`, `New-IbrMapEntry`, `New-IbrReferenceMap`, `New-IbrPlanItem`, `New-IbrRestorePlan`, `New-IbrRunId`, `New-IbrJournalWriter`, test helpers); in-memory setters and cleaners (`Set-IbrMapResult`, `Set-IbrPlanBlocked`, `Set-IbrPathValue`, `Remove-IbrPathProperty`, `Remove-IbrWriteLinkProperty`, `Remove-IbrMissingSecretProperty`); module settings (`Set-IbrLogSink`, `Set-IbrLogPath`, `Set-IbrGraphSettings`, `Set-IbrGraphTransport`); `Update-IbrBackupSchema` (in-memory migration); `Remove-IbrPlainFile` and `Remove-IbrPlainFolder` (wipe the temporary plaintext copies the tool itself created); `Start-IbrSleep` | None of them changes a tenant or a user file. `-WhatIf` would have no meaning. Functions that write to a tenant or a file (`Invoke-IbrRestorePlan`, `Invoke-IbrRestoreRollback`, `Remove-IbrTargetObject`, `Save-IbrJsonFile`, `Export-IbrReferenceMap`) support ShouldProcess. |
 | PSUseShouldProcessForStateChangingFunctions (windows) | 60 + 2 | helpers of the three windows that only change window state or build one (`Set-IbrGuiStatus`, `Set-IbrGuiBusy`, `Set-IbrGuiPlan`, `Update-IbrGui*`, `Start-IbrGuiJob`, `Stop-IbrGuiWorker`, `Start-IbrGui`, `New-IbrGui*Window`, `Set-IbrViewer*`, `Update-IbrViewer*`, `Set-IbrHomeStatus`...), and 2 in the shared splash screen | They change controls or the background runspace, never a tenant or a file. Tenant writes go through the engine functions, which support ShouldProcess, after the confirmations of the window. |
 | PSAvoidUsingWriteHost | 22 | console tools of `Tools` and the test runner | Their output is for the person at the console; the engine does not use it. |
 | PSAvoidGlobalVars, PSUseDeclaredVarsMoreThanAssignments | 18 + 24 | tests only | State shared with a stub during a test, or variables set in a Pester block and read in another one. |
