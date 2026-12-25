@@ -259,7 +259,8 @@
       "restore": null,
       "restoreLayer": 2,
       "supportTarget": "ExportOnly",
-      "supportValidated": "None",
+      "supportValidated": "ExportOnly",
+      "validationEvidence": "2026-12-18, tool 0.3.0, read-only backup of a real tenant (certificate): two imported files read, saved with their metadata and reported with the missing ADMX and ADML content; a second read confirmed that Graph never returns this content. The plan always blocks this type (offline tests). Backup only: no restore exists.",
       "knownLimitations": ["Graph does not return the uploaded ADMX and ADML content (null, also with $select): the backup keeps the metadata only. Keep the original files outside the tool.", "Restore is not available in v1: import the original ADMX and ADML files manually."]
     },
     {
@@ -704,7 +705,7 @@
       "api": "beta",
       "endpoints": [ { "path": "/deviceManagement/intents" } ],
       "itemRead": false,
-      "children": [ { "name": "settings", "path": "settings" }, { "name": "categories", "path": "categories" } ],
+      "children": [ { "name": "settings", "path": "settings" } ],
       "assignments": { "path": "assignments" },
       "contentFiles": [],
       "flags": [],
@@ -733,8 +734,9 @@
       },
       "restoreLayer": 5,
       "supportTarget": "Partial",
-      "supportValidated": "None",
-      "knownLimitations": ["Intents whose template was retired by Microsoft cannot be recreated; the plan does not check it. Since March 2025 Microsoft no longer creates endpoint security policies for Windows this way; security baselines can still be created."]
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in, Test profile), synthetic backup on a real template of Microsoft (Microsoft Edge baseline, 17 settings), 8 writes, only the previewed ones. P1: live backup read the policy and its 17 settings, status Complete. P2: created after its dry run with the scope tag mapped by name; updated (description and one setting); assignment added to a group. P3: every validation Verified. P4: live backup over the same object, no write needed. P5: rollback of the assignment, the update and the creation verified, object absent. P6: categories no longer read, announced requests corrected, with offline tests. P7: the 32 types identical to the baseline, no secret involved.",
+      "knownLimitations": ["Intents whose template was retired by Microsoft cannot be recreated; the plan does not check it. Since March 2025 Microsoft no longer creates endpoint security policies for Windows this way; security baselines can still be created.", "Validated with one template (Microsoft Edge baseline). Not tested on a real tenant: other templates, Replace assignments, and a setting that exists only in the target: an update sends the settings of the backup and removes none."]
     },
     {
       "key": "PowerShellScript",
@@ -1228,7 +1230,8 @@
       },
       "restoreLayer": 3,
       "supportTarget": "ExportOnly",
-      "supportValidated": "None",
+      "supportValidated": "ExportOnly",
+      "validationEvidence": "2026-12-18, tool 0.3.0, read-only backup of a real tenant (certificate): at least one store-synced app read and saved, no failed object. The plan blocks this type outside validation mode (offline tests). Restoring its assignments was tested offline only: the test tenant has no store-synced app.",
       "knownLimitations": ["Assignments only: a store-synced app is created and updated by the store sync of the tenant (Apple VPP, managed Google Play, Microsoft Store for Business), never by the tool. Sync and approve the app in the target store first; the tool then applies the backup assignments to the app matched by bundle id, package id or name. Licenses are not restored.", "An assignment whose settings refer to a VPN profile (vpnConfigurationId) is applied only when that profile is mapped in the target; otherwise it is skipped and reported."]
     },
     {
@@ -1400,7 +1403,8 @@
       "restore": null,
       "restoreLayer": 7,
       "supportTarget": "ExportOnly",
-      "supportValidated": "None",
+      "supportValidated": "ExportOnly",
+      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in): one policy with enrollment read and saved, every field identical to the one sent; Microsoft does not return its @odata.type. The plan always blocks this type (offline tests, with that backup). Backup only: no restore exists.",
       "knownLimitations": ["Retired by Microsoft: export kept for documentation."]
     }
   ]

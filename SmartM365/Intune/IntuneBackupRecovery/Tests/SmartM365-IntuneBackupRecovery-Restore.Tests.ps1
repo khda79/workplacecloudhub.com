@@ -98,14 +98,40 @@ Describe 'Plan safety gates' {
 
     It 'blocks every unvalidated type without validation mode' {
         $planned = New-TestPlan -TargetTenant $script:TargetTenant -Strict
-        # The 28 validated types, Partial or Full (product owner decisions of 2026-12-21 to 2026-12-25): only they pass the support gate without validation mode.
-        $validatedKeys = @($script:Catalog.types | Where-Object { $_.supportValidated -ne 'None' } | ForEach-Object key)
-        @($validatedKeys | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
+        # The 29 types at Partial or Full (product owner decisions of 2026-12-21 to 2026-12-25): only they pass the support gate without validation mode.
+        $validatedKeys = @($script:Catalog.types | Where-Object { $_.supportValidated -in 'Partial', 'Full' } | ForEach-Object key)
+        @($validatedKeys | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
         @($planned.Plan.items | Where-Object { $_.action -eq 'Create' -and $_.typeKey -notin $validatedKeys }).Count | Should -Be 0
         $blocked = @($planned.Plan.items | Where-Object { $_.reasons -like '*has not been validated on a real tenant*' })
         @($blocked | Where-Object { $_.typeKey -in $validatedKeys }).Count | Should -Be 0
-        $planned.Plan.summary.Create | Should -Be 21 -Because 'the fixture objects of the 28 validated types that the plan creates (the fixture has no custom attribute script and no expedited update)'
-        $blocked.Count | Should -Be 1 -Because 'the support gate comes before reference checks: the fixture objects of the types still None'
+        $planned.Plan.summary.Create | Should -Be 22 -Because 'the fixture objects of the 29 validated types that the plan creates (the fixture has no custom attribute script and no expedited update)'
+        $exportOnly = @($planned.Plan.items | Where-Object { $_.typeKey -in @($script:Catalog.types | Where-Object supportValidated -eq 'ExportOnly' | ForEach-Object key) })
+        $exportOnly.Count | Should -BeGreaterThan 1
+        @($exportOnly.action | Select-Object -Unique) | Should -Be @('Blocked') -Because 'a type at the level ExportOnly is never written without validation mode'
+    }
+
+    It 'blocks a type at the level ExportOnly like one that is not validated, its assignments included' {
+        $path = Join-Path $TestDrive 'vpp-export-only'
+        Copy-Item -LiteralPath $script:BackupPath -Destination $path -Recurse
+        Initialize-IbrFakeWritableGraph
+        $source = Import-IbrRestoreSource -Path $path -Catalog $script:Catalog
+        $vpp = @($source.Items | Where-Object { $_.TypeKey -eq 'AppStoreSynced' })[0]
+        $vpp.Assignments = @([pscustomobject]@{ intent = 'required'; target = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.allDevicesAssignmentTarget' }; settings = $null })
+        $type = @($script:Catalog.types | Where-Object key -eq 'AppStoreSynced')[0]
+        $before = $type.supportValidated
+        try {
+            foreach ($level in @('None', 'ExportOnly')) {
+                $type.supportValidated = $level
+                $arguments = @{ TargetTenant = $script:SourceTenant; Source = $source; PlanArgs = @{ Mode = 'AssignmentsOnly'; IncludeKey = @($vpp.Key) } }
+                $item = @((New-TestPlan @arguments -Strict).Plan.items)[0]
+                $item.action | Should -Be 'Blocked' -Because $level
+                ($item.reasons -join ' ') | Should -BeLike '*not been validated on a real tenant*' -Because $level
+                $open = @((New-TestPlan @arguments).Plan.items)[0]
+                $open.action | Should -Be 'Assign' -Because "validation mode, $level"
+                ($open.notes -join ' ') | Should -BeLike '*Validation mode*' -Because $level
+            }
+        }
+        finally { $type.supportValidated = $before; Initialize-IbrFakeWritableGraph -Empty -Groups $script:TargetGroups }
     }
 
     It 'refuses validation mode on a production tenant' {
@@ -390,6 +416,60 @@ Describe 'Read-only revalidation tool and synthetic scenario' {
     It 'writes the S1 choice value as Graph returns it, without an @odata.type annotation' {
         $script:Synthetic | Should -Match "choiceSettingValue\s+= \[ordered\]@\{\s+value"
         $script:Synthetic | Should -Not -Match 'deviceManagementConfigurationChoiceSettingValue'
+    }
+}
+
+Describe 'Legacy endpoint security policy (type 17)' {
+    BeforeAll {
+        $script:Legacy = @($script:Source.Items | Where-Object TypeKey -eq 'EndpointSecurityIntent')[0]
+        function New-LegacyPlan([string]$Mode, $Source = $script:Source) { New-TestPlan -TargetTenant $script:TargetTenant -Source $Source -PlanArgs @{ Mode = $Mode; IncludeKey = @($script:Legacy.Key) } }
+        # Preview, then the run with the write policy of that preview, as the command line and the window do.
+        function Invoke-LegacyRun($Planned, $Source = $script:Source) {
+            $preview = @(Get-IbrPlanChangePreview -Plan $Planned.Plan -Source $Source -Map $Planned.Map)
+            $writes = Get-IbrPlanWritePattern -Plan $Planned.Plan -Source $Source -Preview $preview
+            $allowed = @($writes.Allowed); if ($allowed.Count -eq 0) { $allowed = @('^$') }
+            $before = $script:IbrFakeStore.Writes.Count
+            Set-IbrGraphWritePolicy -AllowedPattern $allowed -CreatePattern $writes.Create -Confirm:$false
+            try { $run = Invoke-TestRun -Planned $Planned -Source $Source; $tripped = (Get-IbrGraphWritePolicyState).Tripped }
+            finally { Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false }
+            return [pscustomobject]@{ Run = $run; Item = @($run.Report.items)[0]; Tripped = $tripped; Preview = $preview[0]; Sent = @($script:IbrFakeStore.Writes | Select-Object -Skip $before | ForEach-Object { '{0} /beta{1}' -f $_.Method, $_.Path }) }
+        }
+    }
+
+    It 'is backed up without its categories, that Graph refuses to list' {
+        $script:Legacy | Should -Not -BeNullOrEmpty
+        @($script:Legacy.Envelope.object.settings).Count | Should -Be 1
+        $script:Legacy.Envelope.object.PSObject.Properties['categories'] | Should -BeNullOrEmpty
+        @($script:Source.Manifest.types | Where-Object key -eq 'EndpointSecurityIntent')[0].failed | Should -Be 0
+    }
+
+    It 'announces every write it sends: template at the creation, settings at the update, then rolls both back' {
+        Initialize-IbrFakeWritableGraph -Empty -Groups $script:TargetGroups
+        $created = Invoke-LegacyRun (New-LegacyPlan 'MissingOnly')
+        @($created.Preview.writes)[0] | Should -Be "POST /beta/deviceManagement/templates/$($script:Legacy.Envelope.object.templateId)/createInstance"
+        $created.Sent[0] | Should -Be @($created.Preview.writes)[0]
+        $created.Tripped | Should -BeFalse
+        $created.Item.validation.status | Should -Not -Be 'Failed'
+        $id = [string]$created.Item.targetId
+        (Invoke-LegacyRun (New-LegacyPlan 'MissingAndUpdate')).Sent.Count | Should -Be 0 -Because 'the same restore again writes nothing'
+
+        $changed = Import-IbrRestoreSource -Path $script:BackupPath -Catalog $script:Catalog
+        $setting = @(@($changed.Items | Where-Object Key -eq $script:Legacy.Key)[0].Envelope.object.settings)[0]
+        $setting.value = $false; $setting.valueJson = 'false'
+        $updated = Invoke-LegacyRun (New-LegacyPlan 'MissingAndUpdate' $changed) $changed
+        $updated.Tripped | Should -BeFalse -Because 'the second write of the update is announced too'
+        @($updated.Preview.writes) | Should -Be $updated.Sent -Because 'the preview names each request as it is sent'
+        $updated.Sent | Should -Be @("PATCH /beta/deviceManagement/intents/$id", "POST /beta/deviceManagement/intents/$id/updateSettings")
+        $updated.Item.validation.status | Should -Not -Be 'Failed'
+
+        foreach ($run in @($updated, $created)) {
+            $announced = @(Get-IbrRollbackPreview -RunFolder $run.Run.RunFolder -Catalog $script:Catalog)
+            Set-IbrGraphWritePolicy -AllowedPattern @(Get-IbrRollbackWritePattern -Preview $announced) -Confirm:$false
+            try { $rollback = Invoke-IbrRestoreRollback -RunFolder $run.Run.RunFolder -Catalog $script:Catalog -VerifyDelaySeconds 0 -Confirm:$false }
+            finally { Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false }
+            $rollback.Status | Should -Be 'Completed'
+            @($rollback.Items | ForEach-Object verification | Select-Object -Unique) | Should -Be @('Verified')
+        }
     }
 }
 

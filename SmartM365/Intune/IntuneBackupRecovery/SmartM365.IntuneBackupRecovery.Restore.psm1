@@ -12,7 +12,7 @@
          assignments, deferred operations, post-restore validation, JSON and HTML report.
       5. Resume (-ResumeRunFolder) and rollback (Invoke-IbrRestoreRollback) from the journal.
     Modes: MissingOnly, MissingAndUpdate, Copy (new objects with a suffix, no assignments),
-    AssignmentsOnly. Types whose real restore was not validated (supportValidated None) are
+    AssignmentsOnly. Types whose real restore was not validated (None, ExportOnly) are
     written only to a Test target with -AllowUnvalidatedTypes. Nothing in the journal, the
     report or the log contains object values.
 
@@ -41,6 +41,8 @@ $script:IbrReportName = 'report.json'
 $script:IbrReportHtmlName = 'report.html'
 $script:IbrSnapshotFolder = 'snapshot'
 $script:IbrWriteActions = @('Create', 'Update', 'Assign')
+# Levels whose restore was never proved on a real tenant: validation mode on a Test tenant only.
+$script:IbrUnvalidatedLevels = @('None', 'ExportOnly')
 
 #region Source
 
@@ -517,7 +519,7 @@ function Get-IbrPlanChangePreview {
             if ($item.assign) { $wanted = @(Get-IbrMappedAssignment -Assignment @($sourceItem.Assignments) -Map $Map -Dropped @($item.droppedAssignments) -Limitations ([Collections.Generic.List[string]]::new())) }
             if ($item.action -eq 'Create') {
                 $createPath = [string](Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $type) 'createPath' '')
-                $preview.writes.Add('POST ' + $(if ($createPath) { '/{0}{1}' -f [string]$type.api, $createPath } else { $root }))
+                $preview.writes.Add('POST ' + $(if ($createPath) { '/{0}{1}' -f [string]$type.api, $createPath } elseif ([string]$type.adapter -eq 'EndpointSecurityIntents') { '/{0}/deviceManagement/templates/{1}/createInstance' -f [string]$type.api, [Uri]::EscapeDataString([string](Get-IbrPropertyText $sourceItem.Envelope.object 'templateId')) } else { $root }))
                 foreach ($childWrite in @(Get-IbrChildWritePreview -Type $type -Object $sourceItem.Envelope.object -Root $root -Operation Create)) { $preview.writes.Add($childWrite) }
                 # Writes the adapter sends after the creation (target apps, categories, priority, definition values).
                 $createContext = @{ MapId = $mapId; Limitations = [Collections.Generic.List[string]]::new(); Object = $sourceItem.Envelope.object; CurrentObject = $null; EndpointPath = $endpoint; TargetId = '<new id>'; Operation = 'Create'; Secrets = $sourceItem.Secrets }
@@ -543,7 +545,7 @@ function Get-IbrPlanChangePreview {
                 $omittedType = $object.PSObject.Properties['@odata.type'] -and -not ($null -ne $state.Body -and $state.Body.PSObject.Properties['@odata.type']) -and (Test-IbrCollectionODataType -Endpoint $endpoint -ODataType ([string]$object.'@odata.type'))
                 foreach ($difference in @(Get-IbrRestoreDifference -Type $type -ExpectedObject $object -ActualObject $state.Body | Where-Object { -not ($omittedType -and [string]$_.path -eq '@odata.type' -and [string]$_.kind -eq 'Missing') })) { $preview.objectChanges.Add(('{0} ({1})' -f $difference.path, $difference.kind)) }
                 if ($preview.objectChanges.Count -gt 0) {
-                    $method = switch ([string](Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $type) 'update' 'PATCH')) { 'PUT' { 'PUT' } 'Adapter' { 'PATCH/PUT (adapter)' } default { 'PATCH' } }
+                    $method = switch ([string](Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $type) 'update' 'PATCH')) { 'PUT' { 'PUT' } default { 'PATCH' } }
                     $preview.writes.Add(('{0} {1}/{2}' -f $method, $root, $item.targetId))
                     foreach ($childWrite in @(Get-IbrChildWritePreview -Type $type -Object $object -Root $root -TargetId ([string]$item.targetId) -Operation Update -CurrentObject $state.Body)) { $preview.writes.Add($childWrite) }
                     # Writes an adapter sends besides the PATCH/PUT (they also open the write policy of the run).
@@ -1414,11 +1416,11 @@ function New-IbrRestorePlan {
         }
 
         $validated = [string]$type.supportValidated
-        if ($validated -eq 'None' -and -not $AllowUnvalidatedTypes) {
+        if ($validated -in $script:IbrUnvalidatedLevels -and -not $AllowUnvalidatedTypes) {
             Set-IbrPlanBlocked -PlanItem $planItem -Reason ("The restore of {0} has not been validated on a real tenant yet. Use validation mode (-AllowUnvalidatedTypes) on a Test tenant." -f $type.key)
             continue
         }
-        if ($validated -eq 'None') { $planItem.notes.Add('Validation mode: restore of this type not yet validated on a real tenant.') }
+        if ($validated -in $script:IbrUnvalidatedLevels) { $planItem.notes.Add('Validation mode: restore of this type not yet validated on a real tenant.') }
         if (Test-IbrAdapterHook -Type $type -Hook 'PlanCheck') {
             foreach ($check in @(Invoke-IbrAdapterHook -Type $type -Hook 'PlanCheck' -Arguments @($sourceItem.Envelope, $type, @{ SameTenant = [bool]$Map.SameTenant; Action = [string]$planItem.action }))) {
                 if ($null -eq $check) { continue }
@@ -1982,7 +1984,7 @@ function Assert-IbrResumablePlan {
         $needed = if ([string]$item.action -eq 'Assign') { 'AssignOnly' } else { [string]$item.action }
         if ($needed -notin @(Get-IbrAllowedAction -Type $sourceItem.Type)) { & $stop ('{0}: the action {1} is not allowed for this type.' -f $label, $item.action) }
         if ([string]$item.action -ne 'Create' -and [string]$item.targetId -notmatch '^[A-Za-z0-9_.\-]+$') { & $stop ('{0}: the saved plan has no usable target id for the action {1}.' -f $label, $item.action) }
-        if ([string]$sourceItem.Type.supportValidated -eq 'None' -and -not $validationMode) { & $stop ('the restore of {0} has not been validated on a real tenant yet.' -f $item.typeKey) }
+        if ([string]$sourceItem.Type.supportValidated -in $script:IbrUnvalidatedLevels -and -not $validationMode) { & $stop ('the restore of {0} has not been validated on a real tenant yet.' -f $item.typeKey) }
     }
 }
 

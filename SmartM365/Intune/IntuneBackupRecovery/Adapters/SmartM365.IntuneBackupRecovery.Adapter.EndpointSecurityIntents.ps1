@@ -31,6 +31,11 @@ Register-IbrAdapter -Name 'EndpointSecurityIntents' -Hooks @{
             [pscustomobject]@{ kind = 'Limitation'; message = 'Microsoft is migrating this legacy intent to a Settings Catalog policy; the template may refuse new instances.' }
         }
     }
+    # An update sends the settings in a second request: announced, so that the write policy of the run allows it.
+    PreviewWrites  = {
+        param($Object, $Root, $TargetId, $Type, $Context)
+        if ($Context.Operation -eq 'Update') { return ('POST {0}/{1}/updateSettings' -f $Root, $TargetId) }
+    }
     CreateOverride = {
         param($Body, $Envelope, $Type, $Context)
         $source = if ($Context.ContainsKey('Object') -and $null -ne $Context.Object) { $Context.Object } else { $Envelope.object }

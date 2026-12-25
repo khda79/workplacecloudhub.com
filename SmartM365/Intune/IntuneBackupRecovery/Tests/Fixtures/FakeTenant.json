@@ -513,15 +513,6 @@
         }
       ]
     },
-    "GET beta /deviceManagement/intents/1e000001-d3e4-4f5a-86b7-c8d9e0f1a201/categories": {
-      "value": [
-        {
-          "id": "ic000001-0000-4000-8000-000000000c02",
-          "displayName": "BitLocker",
-          "hasRequiredSetting": false
-        }
-      ]
-    },
     "GET beta /deviceManagement/deviceManagementScripts": {
       "value": [
         {
@@ -909,6 +900,10 @@
     }
   },
   "errors": {
+    "GET beta /deviceManagement/intents/1e000001-d3e4-4f5a-86b7-c8d9e0f1a201/categories": {
+      "status": 400,
+      "message": "No OData route exists that match template ~/singleton/navigation/key/navigation with http verb GET."
+    },
     "GET beta /deviceManagement/windowsQualityUpdatePolicies": {
       "status": 403,
       "message": "Forbidden: the application does not have the required permission."

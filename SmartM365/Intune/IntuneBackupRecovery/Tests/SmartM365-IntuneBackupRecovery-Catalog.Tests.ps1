@@ -31,11 +31,15 @@ Describe 'Shipped catalog' {
         (@($script:Catalog.types | ForEach-Object matrixId | Sort-Object)) | Should -Be (1..32)
     }
 
-    It 'declares Partial for 10 types and Full for 18 types only (1, 2, 5, 7, 8, 9, 10, 12, 14, 15, 18, 19, 20, 21, 22, 25, 29, 31), each with its evidence' {
-        $validated = @($script:Catalog.types | Where-Object { $_.supportValidated -ne 'None' })
-        @($validated.key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
+    It 'declares ExportOnly for types 6, 28 and 32, Partial for 11 types and Full for 18 types only (1, 2, 5, 7, 8, 9, 10, 12, 14, 15, 18, 19, 20, 21, 22, 25, 29, 31), each with its evidence' {
+        $validated = @($script:Catalog.types)
+        @($validated.key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppStoreSynced', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ImportedAdmxFile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsInformationProtection', 'WindowsUpdateRing')
         @($validated | Where-Object supportValidated -eq 'Full' | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'ShellScript', 'WindowsUpdateRing')
-        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 10
+        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 11
+        # Types 6 and 32 have no restore; the assignments of type 28 need validation mode (support gate of the plan).
+        $exportOnly = @($validated | Where-Object supportValidated -eq 'ExportOnly')
+        @($exportOnly.key | Sort-Object) | Should -Be @('AppStoreSynced', 'ImportedAdmxFile', 'WindowsInformationProtection')
+        foreach ($type in $exportOnly) { if ($type.key -eq 'AppStoreSynced') { $type.restore.allowedActions | Should -Be @('AssignOnly') } else { $type.restore | Should -BeNullOrEmpty -Because $type.key } }
         foreach ($type in @($validated | Where-Object supportValidated -eq 'Full')) { [string]$type.validationEvidence | Should -Match 'F1:.*F2:.*F3:.*F4:.*F5:.*F6:' -Because "$($type.key): a Full level records each F criterion" }
         foreach ($type in $validated) { [string]$type.validationEvidence | Should -Match '^2026-12-\d\d, tool (0\.3\.0|0\.4\.0 with the engine prepared for 1\.0\.0|1\.0\.0),' -Because $type.key }
     }
@@ -97,7 +101,8 @@ Describe 'Shipped catalog' {
         & $limits 'NotificationMessageTemplate' | Should -Match 'defaultLocale'
         foreach ($text in @($notes, $coverage)) { foreach ($pattern in @('removed from the Microsoft catalog', 'Android, (the )?iOS XML form', 'creation')) { $text | Should -Match $pattern } }
         $refused = [regex]::Match($notes, '\*\*Not validated, not operational\*\*[^\r\n]+').Value
-        foreach ($type in @($script:Catalog.types | Where-Object supportValidated -ne 'None')) { $refused | Should -Not -Match ('\({0}[,)]' -f $type.matrixId) -Because "$($type.key) has a validated level" }
+        foreach ($type in @($script:Catalog.types | Where-Object supportValidated -in 'Full', 'Partial')) { $refused | Should -Not -Match ('\({0}[,)]' -f $type.matrixId) -Because "$($type.key) has a validated level" }
+        $refused | Should -Match '\(28\).*refused outside validation mode'
         foreach ($type in @($script:Catalog.types | Where-Object supportValidated -eq 'None')) { $notes.Substring($notes.IndexOf('**Not validated, not operational**'), 900) | Should -Match ('\({0}[,)]' -f $type.matrixId) -Because $type.key }
     }
 
@@ -130,7 +135,7 @@ Describe 'Catalog validation rules' {
     It 'rejects <Case>' -ForEach @(
         @{ Case = 'a duplicate key'; Change = { param($c) $c.types[1].key = $c.types[0].key }; Expected = '*duplicate key*' }
         @{ Case = 'an unknown adapter'; Change = { param($c) $c.types[0].adapter = 'Nope' }; Expected = '*unknown adapter*' }
-        @{ Case = 'a validated level without evidence'; Change = { param($c) ($c.types | Where-Object key -eq 'EndpointSecurityIntent').supportValidated = 'Full' }; Expected = '*requires validationEvidence*' }
+        @{ Case = 'a validated level without evidence'; Change = { param($c) ($c.types | Where-Object key -eq 'EndpointSecurityIntent').validationEvidence = '' }; Expected = '*requires validationEvidence*' }
         @{ Case = 'a validated level above the target'; Change = { param($c) $t = $c.types | Where-Object key -eq 'DeviceConfiguration'; $t.supportValidated = 'Full'; $t | Add-Member validationEvidence 'test' -Force }; Expected = '*above supportTarget*' }
         @{ Case = 'an unknown reference kind'; Change = { param($c) $c.types[1].references[0].kind = 'Unknown' }; Expected = '*reference kind*' }
         @{ Case = 'a shared endpoint without partition'; Change = { param($c) ($c.types | Where-Object key -eq 'WindowsUpdateRing').PSObject.Properties.Remove('partition') }; Expected = '*needs a partition*' }
@@ -250,7 +255,7 @@ Describe 'Settings Catalog evidence' {
         $type = @($script:Catalog.types | Where-Object key -eq 'SettingsCatalogPolicy')[0]
         $type.supportValidated | Should -Be 'Partial'
         $type.validationEvidence | Should -Be $script:Evidence
-        @($script:Catalog.types | Where-Object { $_.PSObject.Properties['validationEvidence'] } | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsUpdateRing')
+        @($script:Catalog.types | Where-Object { $_.PSObject.Properties['validationEvidence'] } | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppStoreSynced', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ImportedAdmxFile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'WindowsInformationProtection', 'WindowsUpdateRing')
     }
 
     It 'passes the catalog rules with supportValidated None and with Partial' {

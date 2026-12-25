@@ -123,7 +123,7 @@ The catalog describes each type declaratively. The adapter named in the catalog 
 
 Rules:
 
-- `supportValidated` is the only value used at run time to allow writes. `None` means restore is refused (ExportOnly behaviour). It is raised only after recorded restore tests on a test tenant that meet the criteria of [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), in the catalog and in the matrix together.
+- `supportValidated` is the only value used at run time to allow writes. `None` and `ExportOnly` mean restore is refused outside validation mode. A level above them is given only after recorded restore tests on a test tenant that meet the criteria of [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), in the catalog and in the matrix together.
 - `references` lists every ID inside the object body that points to another object. This drives the dependency graph and the mapping. Paths use a simple syntax (`a.b[].c`), evaluated by the Core module.
 - `secretProperties` lists values that are exported (when Graph allows it) and must be redacted in logs and reports.
 - An app whose content (package) is not backed up may only restore its assignments. The catalog check holds the list of these Graph app types in the code and rejects a catalog that lets any type claiming one of them create, update or delete the app, whatever `supportTarget` and `supportValidated` are. A rejected catalog stops the command line, the window and the tools before any sign-in.
@@ -319,7 +319,7 @@ Plan actions: `Create`, `Update`, `Assign`, `Skip`, `Blocked`, each with its rea
 
 ### Validation mode and production guard
 
-- Types whose `supportValidated` is `None` are never written, except in **validation mode** (`-AllowUnvalidatedTypes`), which is refused unless the tenant profile has `Environment = Test`. The live validation tools use it on a test tenant.
+- Types whose `supportValidated` is `None` or `ExportOnly` are never written, except in **validation mode** (`-AllowUnvalidatedTypes`), which is refused unless the tenant profile has `Environment = Test`. The live validation tools use it on a test tenant.
 - Restore and rollback need a delegated sign-in (an administrator) and `-ConfirmTenant <tenantId>`, checked against the connected tenant before any write. A profile with `Environment = Production` (the default) also needs `-ConfirmProductionTenant <tenantId>`. Write permissions missing from the sign-in stop the run before any write.
 - Plan (`-Action Plan`) only reads the target.
 

@@ -821,7 +821,7 @@ function New-IbrLiveCampaignWriteFilter {
             if (-not $id) { $Registry.Errors.Add(('{0} {1}: the creation returned no id; the object may exist without being registered' -f $Method, $Path)) }
             if ($id) {
                 $name = & $value 'displayName'; if (-not $name) { $name = & $value 'name' }
-                $Registry.Entries.Add([ordered]@{ id = $id; typeKey = $(if ($step) { [string]$step.TypeKey } else { '' }); collection = $Path; displayName = $name; createdBy = $(if ($step) { [string]$step.Scenario } else { '' }); createdAt = [datetime]::UtcNow.ToString('o'); state = 'Present'; deletedBy = '' })
+                $Registry.Entries.Add([ordered]@{ id = $id; typeKey = $(if ($step) { [string]$step.TypeKey } else { '' }); collection = ($Path -replace '/templates/[^/]+/createInstance$', '/intents'); displayName = $name; createdBy = $(if ($step) { [string]$step.Scenario } else { '' }); createdAt = [datetime]::UtcNow.ToString('o'); state = 'Present'; deletedBy = '' })
                 [void]$Registry.Ids.Add($id)
                 & $saveRegistry -Registry $Registry
             }

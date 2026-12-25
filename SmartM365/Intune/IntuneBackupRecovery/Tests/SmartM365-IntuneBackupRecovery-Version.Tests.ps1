@@ -38,11 +38,13 @@ Describe 'Version' {
     It 'gives the support levels of the catalog in the current documents' {
         $types = @((& $script:Read 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json' | ConvertFrom-Json).types)
         $count = { param([string]$Level) @($types | Where-Object supportValidated -EQ $Level).Count }
-        $expected = '{0} types `Full`, {1} types `Partial`, {2} types `None`' -f (& $count 'Full'), (& $count 'Partial'), (& $count 'None')
+        $expected = '{0} types `Full`, {1} `Partial`, {2} `ExportOnly`, {3} `None`' -f (& $count 'Full'), (& $count 'Partial'), (& $count 'ExportOnly'), (& $count 'None')
         & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape($expected))
         & $script:Read 'README.md' | Should -Match ([regex]::Escape($expected.Replace(' types', '')))
         $notes = & $script:Read "RELEASE-NOTES-$($script:Version).md"
-        foreach ($level in 'Full', 'Partial', 'None') { $notes | Should -Match ([regex]::Escape(('| `{0}` ({1}) |' -f $level, (& $count $level)))) }
+        foreach ($level in 'Full', 'Partial', 'ExportOnly', 'None') {
+            if ((& $count $level) -gt 0) { $notes | Should -Match ([regex]::Escape(('| `{0}` ({1}) |' -f $level, (& $count $level)))) } else { $notes | Should -Not -Match ('\| `{0}` \(' -f $level) }
+        }
     }
 
     It 'has no broken link to a file or a section in <_>' -ForEach @('README.md', 'ARCHITECTURE.md', 'COVERAGE-MATRIX.md', 'RELEASE-NOTES-1.0.0.md') {

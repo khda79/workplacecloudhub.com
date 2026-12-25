@@ -397,10 +397,10 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         ($script:Messages -join ' ') | Should -BeLike $Text
     }
 
-    It 'refuses types that are not validated when the profile is not a Test tenant' {
+    It 'refuses a type at the level <_> when the profile is not a Test tenant' -ForEach @('None', 'ExportOnly') {
         $type = @($script:Catalog.types | Where-Object key -eq 'PowerShellScript')[0]
         $before = $type.supportValidated
-        $type.supportValidated = 'None'
+        $type.supportValidated = $_
         try {
             $plan = Read-IbrJsonFile -Path (Join-Path $script:Run.RunFolder 'plan.json')
             $plan.targetEnvironment = 'Production'

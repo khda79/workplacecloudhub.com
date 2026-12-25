@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 18 types `Full`, 10 types `Partial`, 4 types `None`.
+Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 18 types `Full`, 11 `Partial`, 3 `ExportOnly`, 0 `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 
@@ -19,7 +19,7 @@ A successful backup is not a successful restore, and a successful restore is not
 | **ExportOnly** | Backup only. The object is kept for documentation, comparison and manual rebuild; the tool never writes it. |
 | **NotSupported** | Not exported in this version. |
 
-Each type has a **target level** (what the design aims for) and a **validated level** (what tests proved). Until a type is validated, the tool treats it as **ExportOnly** for restore, whatever its target level. The validated level only changes after recorded restore tests on a test tenant that meet the criteria below. A successful creation alone never changes it.
+Each type has a **target level** (what the design aims for) and a **validated level** (what tests proved). Until a type is validated, the tool treats it as **ExportOnly** for restore, whatever its target level. The validated level only changes after recorded restore tests on a test tenant that meet the criteria below. A successful creation alone never changes it. `ExportOnly` is the exception: it is about the backup only, so it needs no restore test.
 
 ## Validation criteria
 
@@ -48,6 +48,8 @@ Every criterion is checked on a test tenant, with fictitious objects only, by a 
 | F5 | At least two distinct objects, and an interrupted run resumed without duplicate (once per adapter family). |
 | F6 | No manual fix outside the documented steps. |
 
+`ExportOnly`: a backup of a real tenant read at least one object of the type; what Graph does not return is written in the known limitations and shown by the tool; the plan blocks the type. For type 28 only, validation mode on a Test tenant opens the restore of assignments, not validated yet.
+
 A later failure on a validated type lowers its level until the cause is fixed and the test passes again.
 
 ## Column Verified
@@ -72,7 +74,7 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 3 | Configuration | Device configuration profiles (templates) | `/deviceManagement/deviceConfigurations` | DeviceConfiguration | Partial | Partial | Read |
 | 4 | Configuration | Settings Catalog policies | `/deviceManagement/configurationPolicies` | SettingsCatalog | Full | Partial | Read |
 | 5 | Configuration | Administrative templates (ADMX) | `/deviceManagement/groupPolicyConfigurations` | AdminTemplates | Full | Full | Read |
-| 6 | Configuration | Imported ADMX files | `/deviceManagement/groupPolicyUploadedDefinitionFiles` | Generic | ExportOnly | - | Gap |
+| 6 | Configuration | Imported ADMX files | `/deviceManagement/groupPolicyUploadedDefinitionFiles` | Generic | ExportOnly | ExportOnly | Gap |
 | 7 | Updates | Windows Update rings | `/deviceManagement/deviceConfigurations` (type `windowsUpdateForBusinessConfiguration`) | DeviceConfiguration | Full | Full | Read |
 | 8 | Updates | Feature update profiles | `/deviceManagement/windowsFeatureUpdateProfiles` | Generic | Full | Full | Read |
 | 9 | Updates | Quality update profiles (expedite) | `/deviceManagement/windowsQualityUpdateProfiles` | Generic | Full | Full | Read |
@@ -83,7 +85,7 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 14 | Compliance | Compliance scripts | `/deviceManagement/deviceComplianceScripts` | Scripts | Full | Full | Read |
 | 15 | Compliance | Notification message templates | `/deviceManagement/notificationMessageTemplates` | Generic + children | Full | Full | Read |
 | 16 | Endpoint security | Settings Catalog based (templateReference) | `/deviceManagement/configurationPolicies` | SettingsCatalog | Full / Partial (EDR) | Partial | Read |
-| 17 | Endpoint security | Legacy intents and baselines | `/deviceManagement/intents` | EndpointSecurityIntents | Partial | - | Endpoint |
+| 17 | Endpoint security | Legacy intents and baselines | `/deviceManagement/intents` | EndpointSecurityIntents | Partial | Partial | Read |
 | 18 | Scripts | Windows PowerShell scripts | `/deviceManagement/deviceManagementScripts` | Scripts | Full | Full | Read |
 | 19 | Scripts | macOS shell scripts | `/deviceManagement/deviceShellScripts` | Scripts | Full | Full | Read |
 | 20 | Scripts | Remediations | `/deviceManagement/deviceHealthScripts` | Scripts | Full | Full | Read |
@@ -94,11 +96,11 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 25 | Apps | App categories | `/deviceAppManagement/mobileAppCategories` | Generic | Full | Full | Read |
 | 26 | Apps | Apps without content (Store new, web, Microsoft 365 Apps, Edge, store links) | `/deviceAppManagement/mobileApps` | Apps | Full | Partial | Read |
 | 27 | Apps | Apps with content (Win32, MSI, MSIX, LOB iOS/Android/macOS) | `/deviceAppManagement/mobileApps` | Apps | Partial (assignments only) | Partial | Read |
-| 28 | Apps | Apps synced from a store account (VPP, managed Google Play) | `/deviceAppManagement/mobileApps` | Apps | ExportOnly | - | Read |
+| 28 | Apps | Apps synced from a store account (VPP, managed Google Play) | `/deviceAppManagement/mobileApps` | Apps | ExportOnly | ExportOnly | Read |
 | 29 | Apps | App protection policies (iOS, Android, Windows MAM) | `/deviceAppManagement/iosManagedAppProtections`, `androidManagedAppProtections`, `windowsManagedAppProtections` | AppProtection | Full | Full | Read |
 | 30 | Apps | App configuration, managed devices | `/deviceAppManagement/mobileAppConfigurations` | AppConfiguration | Partial | Partial | Read |
 | 31 | Apps | App configuration, managed apps | `/deviceAppManagement/targetedManagedAppConfigurations` | AppProtection | Full | Full | Read |
-| 32 | Apps | Windows Information Protection (deprecated) | `/deviceAppManagement/windowsInformationProtectionPolicies`, `mdmWindowsInformationProtectionPolicies` | Generic | ExportOnly | - | Endpoint |
+| 32 | Apps | Windows Information Protection (deprecated) | `/deviceAppManagement/windowsInformationProtectionPolicies`, `mdmWindowsInformationProtectionPolicies` | Generic | ExportOnly | ExportOnly | Read |
 
 ### Not in v1
 
@@ -275,10 +277,12 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 
 ### 17. Endpoint security legacy intents and baselines
 
-- **Export**: `GET /intents/{id}?$expand=settings,categories,assignments` and the template id/version (`templateId`).
+- **Export**: list, then `GET /intents/{id}/settings` and `/assignments`; the policy holds the id of its template (`templateId`). The categories are not read: Graph has no such request (HTTP 400, test tenant 2026-12-25), and a restore does not need them.
 - **Restore**: `POST /templates/{templateId}/createInstance` with `settingsDelta`. The plan does not check the template: when it is retired or missing in the target, Intune is expected to refuse the creation (not tested on a real tenant). Since March 2025 Microsoft no longer creates endpoint security policies for Windows with intents; security baselines can still be created.
+- **Update**: PATCH of the name, the description and the scope tags, then `POST /intents/{id}/updateSettings` with the settings of the backup. A setting that exists only in the target is not removed.
 - **Assignments**: `POST /intents/{id}/assign`.
 - **Not restorable**: intents whose template has been retired by Microsoft (migration to Settings Catalog templates). Graph may still allow reading them in the source.
+- **Validated on the test tenant** (2026-12-25) with one template (Microsoft Edge baseline, 17 settings): creation from another tenant, update, assignment of a group (Merge), rollback of each. Not tested on a real tenant: other templates, Replace assignments.
 - **Target level**: Partial.
 
 ### 18. Windows PowerShell scripts
@@ -401,7 +405,7 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 
 ### 32. Windows Information Protection
 
-- Retired by Microsoft. Export kept for documentation. **Target level**: ExportOnly.
+- Retired by Microsoft. Export kept for documentation, never restored. Checked on the test tenant with one policy (2026-12-25): every field is saved, except `@odata.type` that Microsoft does not return. **Target level**: ExportOnly.
 
 ## Permissions summary
 
