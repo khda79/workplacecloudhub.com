@@ -657,12 +657,17 @@ $script:IbrGuiThemeXaml = @'
             </Style.Triggers>
         </Style>
 
+        <!-- The selected line is the Tab stop, not the tree: a tree gives the focus back to that line, and Shift+Tab could never leave it. -->
         <Style TargetType="TreeView">
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="KeyboardNavigation.TabNavigation" Value="Local"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
         </Style>
         <Style TargetType="TreeViewItem">
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="KeyboardNavigation.TabNavigation" Value="Continue"/>
             <Setter Property="Foreground" Value="{StaticResource Ibr.Ink}"/>
             <Setter Property="Padding" Value="8,6"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -715,6 +720,11 @@ $script:IbrGuiThemeXaml = @'
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="IsTabStop" Value="True"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style TargetType="ProgressBar">
@@ -865,7 +875,14 @@ function Move-IbrGuiGridFocus {
     if ($Element -isnot [Windows.Controls.DataGridCell] -or $Element.IsEditing) { return $false }
     $panel = [Windows.Media.VisualTreeHelper]::GetParent($Element)
     $edge = [Windows.Media.VisualTreeHelper]::GetChild($panel, $(if ($Back) { 0 } else { [Windows.Media.VisualTreeHelper]::GetChildrenCount($panel) - 1 }))
-    return $edge.MoveFocus([Windows.Input.TraversalRequest]::new($(if ($Back) { 'Previous' } else { 'Next' })))
+    $grid = $panel
+    while ($grid -and $grid -isnot [Windows.Controls.DataGrid]) { $grid = [Windows.Media.VisualTreeHelper]::GetParent($grid) }
+    if (-not $grid) { return $false }
+    # 'Once' leaves the whole table, but WPF never enters such a table with Shift+Tab: set for this move only.
+    $usual = [Windows.Input.KeyboardNavigation]::GetTabNavigation($grid)
+    [Windows.Input.KeyboardNavigation]::SetTabNavigation($grid, 'Once')
+    try { return $edge.MoveFocus([Windows.Input.TraversalRequest]::new($(if ($Back) { 'Previous' } else { 'Next' }))) }
+    finally { [Windows.Input.KeyboardNavigation]::SetTabNavigation($grid, $usual) }
 }
 
 function Switch-IbrGuiCheckCell {
@@ -891,11 +908,11 @@ function Initialize-IbrGuiGrid {
     <#
     .SYNOPSIS
         Table texts that do not fit end with an ellipsis and show in full in a tooltip. A column
-        never gets narrower than its set width: the table scrolls instead. Tab enters and leaves a
-        table once; the arrow keys move inside it.
+        never gets narrower than its set width: the table scrolls instead. Tab and Shift+Tab enter and
+        leave a table once; the arrow keys move inside it.
     #>
     param([Parameter(Mandatory = $true)][Windows.Controls.DataGrid]$Grid)
-    [Windows.Input.KeyboardNavigation]::SetTabNavigation($Grid, 'Once')
+    [Windows.Input.KeyboardNavigation]::SetTabNavigation($Grid, 'Local')
     $Grid.Add_PreviewKeyDown({
             param($eventSource, $eventData)
             [void]$eventSource

@@ -1591,7 +1591,9 @@ $script:Xaml = @'
                 <TextBox x:Name="LogTextBox" Height="130" Margin="0,8,0,0" Visibility="Collapsed" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" AutomationProperties.Name="Log"/>
             </DockPanel>
         </Border>
-        <TabControl x:Name="MainTabs" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local" Margin="12,0,12,8">
+        <!-- The order is set on a container: on the TabControl itself, Shift+Tab would skip the content of the tab. -->
+        <Grid KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local" Margin="12,0,12,8">
+        <TabControl x:Name="MainTabs">
             <TabItem Header="Backup">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                 <Grid MinHeight="380" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
@@ -1657,9 +1659,9 @@ $script:Xaml = @'
                                 </DockPanel>
                                 <TextBlock Style="{StaticResource Hint}" Text="Include secrets stores the secret values Graph gives back (encrypted OMA-URI values), only in an encrypted backup. Wi-Fi keys, certificate passwords and other hidden values are never returned by Graph."/>
                                 <TextBlock Text="Backup folder" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                <DockPanel Margin="0,0,0,10">
-                                    <Button x:Name="BrowseBackupRootButton" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
-                                    <TextBox x:Name="BackupRootBox"/>
+                                <DockPanel KeyboardNavigation.TabNavigation="Local" Margin="0,0,0,10">
+                                    <Button x:Name="BrowseBackupRootButton" TabIndex="2" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="BackupRootBox" TabIndex="1"/>
                                 </DockPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="StartBackupButton" Content="Start backup" Style="{StaticResource PrimaryButton}"/>
@@ -1789,10 +1791,10 @@ $script:Xaml = @'
                             <TextBlock Grid.Row="2" Text="Copy suffix" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
                             <TextBox Grid.Row="2" Grid.Column="1" x:Name="CopySuffixBox" Margin="0,6,20,0"/>
                             <TextBlock Grid.Row="2" Grid.Column="2" Text="Mapping file" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
-                            <DockPanel Grid.Row="2" Grid.Column="3" Margin="0,6,0,0">
-                                <Button x:Name="BrowseMappingButton" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
-                                <Button x:Name="ClearMappingButton" Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="50"/>
-                                <TextBox x:Name="MappingFileBox"/>
+                            <DockPanel KeyboardNavigation.TabNavigation="Local" Grid.Row="2" Grid.Column="3" Margin="0,6,0,0">
+                                <Button x:Name="BrowseMappingButton" TabIndex="3" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                <Button x:Name="ClearMappingButton" TabIndex="2" Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="50"/>
+                                <TextBox x:Name="MappingFileBox" TabIndex="1"/>
                             </DockPanel>
                             <WrapPanel Grid.Row="3" Grid.ColumnSpan="4" Margin="0,8,0,0">
                                 <CheckBox x:Name="OnlySelectedTypesCheck" Content="Only the types selected on the Backup tab"/>
@@ -1969,6 +1971,7 @@ $script:Xaml = @'
                 </ScrollViewer>
             </TabItem>
         </TabControl>
+        </Grid>
     </DockPanel>
 </Window>
 '@

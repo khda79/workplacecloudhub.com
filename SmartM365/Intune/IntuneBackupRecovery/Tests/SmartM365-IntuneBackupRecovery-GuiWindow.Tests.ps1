@@ -40,6 +40,35 @@ Describe 'Backup and restore window: start' {
     }
 }
 
+Describe 'Keyboard' {
+    BeforeAll {
+        $script:Stops = @{}
+        foreach ($name in 'Home', 'GUI') {
+            $folder = Join-Path $TestDrive "keyboard-$name"
+            [void][IO.Directory]::CreateDirectory($folder)
+            $result = Join-Path $folder 'result.json'
+            $output = & $script:Pwsh -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-KeyboardDriver.ps1') -AppFolder $script:AppRoot -Name $name -ConfigPath (Join-Path $folder 'config.json') -ResultPath $result 2>&1 | Out-String
+            $seen = if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable } else { @{ Failure = $output } }
+            foreach ($key in $seen.Keys) { if ($key -ne 'Failure') { $script:Stops[$key] = $seen[$key] } }
+            $script:Stops["Failure-$name"] = $seen.Failure
+        }
+    }
+
+    It 'goes through <Place> in reading order with Tab, a table being one stop, and back with Shift+Tab' -ForEach @(
+        @{ Place = 'Home'; Expected = 'RestoreButton ViewerButton DemoCheck DocumentationLink ReleaseNotesLink' }
+        @{ Place = 'Backup'; Expected = 'Tab:Backup SelectAllTypesButton SelectNoTypesButton DomainFilterCombo SelectDomainButton DataGridCell EncryptionCombo IntuneReleaseBox BackupRootBox BrowseBackupRootButton OpenBackupFolderButton' }
+        @{ Place = 'Backups'; Expected = 'Tab:Backups RefreshBackupsButton VerifyBackupButton CompareBackupButton LoadBackupButton DataGridCell ExplorerSearchBox ExplorerTypeCombo DataGridCell ShowContentCheck ObjectDetailBox' }
+        @{ Place = 'Restore'; Expected = 'Tab:Restore ModeCombo AssignmentModeCombo CopySuffixBox MappingFileBox ClearMappingButton BrowseMappingButton OnlySelectedTypesCheck SkipUnresolvedCheck TargetIntuneReleaseBox ExportMappingButton ConfirmTenantBox Tab:Plan DataGridCell' }
+        @{ Place = 'Runs'; Expected = 'Tab:Runs RefreshRunsButton OpenRunReportButton DataGridCell DataGridCell' }
+    ) {
+        $script:Stops['Failure-Home'] | Should -BeNullOrEmpty
+        $script:Stops['Failure-GUI'] | Should -BeNullOrEmpty
+        if ($Place -ne 'Home') { $Expected = "TenantCombo RequestWriteCheck ConnectButton $Expected ToggleLogButton ExportLogButton OpenLogFolderButton ClearLogButton" }
+        $script:Stops[$Place][0] | Should -Be $Expected
+        $script:Stops[$Place][1] | Should -Be $Expected
+    }
+}
+
 Describe 'Backup and restore window: display' {
     It 'shows the object detail through the masking only' {
         $start = $script:GuiText.IndexOf('function Show-IbrGuiExplorerDetail {')

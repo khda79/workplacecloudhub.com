@@ -92,16 +92,19 @@ try {
     $u.SearchBox.Text = ''; Update-IbrViewerObjectList
     $window.UpdateLayout()
     $window.Dispatcher.Invoke([action] {}, 'ApplicationIdle')
-    [void]$window.MoveFocus([Windows.Input.TraversalRequest]::new('First'))
-    $stops = [Collections.Generic.List[string]]::new()
-    $first = [Windows.Input.Keyboard]::FocusedElement
-    for ($step = 0; $step -lt 40; $step++) {
-        $focused = [Windows.Input.Keyboard]::FocusedElement
-        if ($null -eq $focused -or ($step -and [object]::ReferenceEquals($focused, $first))) { break }
-        $stops.Add($(if ($focused.Name) { $focused.Name } else { $focused.GetType().Name }))
-        if (-not (Move-IbrGuiGridFocus -Element $focused -Back $false)) { [void]$focused.MoveFocus([Windows.Input.TraversalRequest]::new('Next')) }
+    foreach ($back in $false, $true) {
+        [void]$window.MoveFocus([Windows.Input.TraversalRequest]::new($(if ($back) { 'Last' } else { 'First' })))
+        $stops = [Collections.Generic.List[string]]::new()
+        $first = [Windows.Input.Keyboard]::FocusedElement
+        for ($step = 0; $step -lt 40; $step++) {
+            $focused = [Windows.Input.Keyboard]::FocusedElement
+            if ($null -eq $focused -or ($step -and [object]::ReferenceEquals($focused, $first))) { break }
+            $stops.Add($(if ($focused.Name) { $focused.Name } else { $focused.GetType().Name }))
+            if (-not (Move-IbrGuiGridFocus -Element $focused -Back $back)) { [void]$focused.MoveFocus([Windows.Input.TraversalRequest]::new($(if ($back) { 'Previous' } else { 'Next' }))) }
+        }
+        if ($back) { $stops.Reverse() }
+        $seen[$(if ($back) { 'TabStopsBack' } else { 'TabStops' })] = $stops -join ' '
     }
-    $seen.TabStops = $stops -join ' '
 
     # The content is hidden again for the next object.
     Select-TestObject 'Contoso set wallpaper'

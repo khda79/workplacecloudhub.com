@@ -124,8 +124,9 @@ Describe 'Viewer window: use' {
         $script:Seen.SearchById | Should -Be 'Contoso OMA custom'
     }
 
-    It 'reaches every control with Tab, a table being one stop' {
+    It 'reaches every control with Tab and with Shift+Tab, a table being one stop' {
         $script:Seen.TabStops | Should -Be 'ChangeBackupButton TreeViewItem SearchBox TypeCombo ShowCombo DataGridCell ShowContentCheck TabItem DataGridCell ToggleLogButton OpenLogFolderButton'
+        $script:Seen.TabStopsBack | Should -Be $script:Seen.TabStops
     }
 
     It 'hides scripts again when another object is selected' {
