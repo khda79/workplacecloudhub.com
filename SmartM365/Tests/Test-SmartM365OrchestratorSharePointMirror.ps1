@@ -2,7 +2,7 @@
 .SYNOPSIS
 Runs offline tests for the orchestrator SharePoint operational-folder mirror.
 .VERSION
-1.0.5
+1.0.6
 #>
 #Requires -Version 7.0
 [CmdletBinding()]
@@ -223,6 +223,36 @@ try {
     & $mirrorModule { Invoke-OrchestratorSharePointMirror }
     Assert-True -Condition ((& $mirrorModule { $script:Deletes.Count }) -eq ($deletesBeforeArchive + 2)) -Message 'Archived request deletion was repeated or a missing request was deleted remotely.'
     Assert-True -Condition (@(& $mirrorModule { $script:Logs.ToArray() } | Where-Object { $_ -like '*archivedRequestFilesDeleted=2*' }).Count -eq 1) -Message 'Archived request deletions were not reported in the mirror log.'
+
+    # A failed upload is named in the summary; a file removed by a peer during the scan is not a failure.
+    $configPath = Join-Path $sharedRoot 'Config\Orchestrator-Jobs.json'
+    Set-Content -LiteralPath $configPath -Value '{"Jobs":[{"Name":"FailedUpload"}]}' -Encoding utf8
+    & $mirrorModule { param($Path) $script:FailUploadPath = $Path; Invoke-OrchestratorSharePointMirror } $configPath
+    $lastLog = & $mirrorModule { $script:Logs[$script:Logs.Count - 1] }
+    Assert-True -Condition ($lastLog -match 'fileFailures=1; filesRemovedDuringScan=0\. Failed files: DATA-ALL/Orchestrator/Config/Orchestrator-Jobs\.json\.$') -Message "Failed mirror file was not named: $lastLog"
+    & $mirrorModule {
+        param($Path)
+        $script:FailUploadPath = $Path
+        function script:Invoke-OrchestratorSharePointUpload {
+            param([string]$LocalFilePath, [string]$Reason, [switch]$Force)
+            if ($LocalFilePath -eq $script:FailUploadPath) { Move-Item -LiteralPath $LocalFilePath -Destination ($LocalFilePath + '.moved'); return $false }
+            return $true
+        }
+        Invoke-OrchestratorSharePointMirror
+    } $configPath
+    $lastLog = & $mirrorModule { $script:Logs[$script:Logs.Count - 1] }
+    Assert-True -Condition ($lastLog -match 'fileFailures=0; filesRemovedDuringScan=1\.$') -Message "A file removed during the scan was reported as a failure: $lastLog"
+    Move-Item -LiteralPath ($configPath + '.moved') -Destination $configPath
+    & $mirrorModule {
+        $script:FailUploadPath = ''
+        function script:Invoke-OrchestratorSharePointUpload {
+            param([string]$LocalFilePath, [string]$Reason, [switch]$Force)
+            $script:Uploads.Add($LocalFilePath)
+            if ($LocalFilePath -eq $script:FailUploadPath) { return $false }
+            return $true
+        }
+        Invoke-OrchestratorSharePointMirror
+    }
 
     # Execute the actual finalization call, with only remote operations mocked.
     $finalCall = $ast.FindAll({ param($node)

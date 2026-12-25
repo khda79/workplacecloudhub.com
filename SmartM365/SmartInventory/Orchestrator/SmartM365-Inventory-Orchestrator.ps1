@@ -110,7 +110,7 @@ detailed tables for the last 24 hours and 7 days, then exits without acquiring t
 lock or launching inventory jobs.
 
 .VERSION
-1.5.101
+1.5.102
 
 .REQUIREMENTS
     PowerShell 7+.
@@ -123,7 +123,7 @@ lock or launching inventory jobs.
     inside its own child process.
 
 .NOTES
-    Version : 1.5.101
+    Version : 1.5.102
     Author: https://github.com/khda79/workplacecloudhub.com
     Exit codes: 0 = normal end (recycle, DryRun, Once, summary sent), 1 = fatal error or summary send failure,
     2 = configuration or manifest error at startup, 3 = another live instance holds the lock,
@@ -161,7 +161,7 @@ $smartM365RunGuard=Start-SmartM365InventoryRun -ScriptPath $PSCommandPath -Requi
 try {
 $ErrorActionPreference = 'Stop'
 
-$ScriptVersion = "1.5.101"
+$ScriptVersion = "1.5.102"
 $ScriptName = 'SmartM365-Inventory-Orchestrator'
 $global:SmartM365ScriptFileName = [System.IO.Path]::GetFileName($PSCommandPath)
 $global:SmartM365ScriptVersion = $ScriptVersion
@@ -702,6 +702,8 @@ function Invoke-OrchestratorSharePointMirror {
         $unchanged = 0
         $deleted = 0
         $failed = 0
+        $vanished = 0
+        $failedPaths = [System.Collections.Generic.List[string]]::new()
 
         foreach ($folder in @($snapshot.Folders)) {
             if (-not (Invoke-OrchestratorEnsureSharePointFolder -RelativePath ([string]$folder.RelativePath))) { $folderFailures++ }
@@ -723,7 +725,15 @@ function Invoke-OrchestratorSharePointMirror {
             }
             else {
                 if ($null -ne $previous) { $nextByPath[$relativePath] = $previous }
-                $failed++
+                # Leases and claims can be removed by another server between the scan and the upload:
+                # not a failure, as long as the share itself still answers.
+                if (-not [IO.File]::Exists([string]$entry.LocalFilePath) -and [IO.Directory]::Exists([string]$script:Settings.SharedDataFolderPath)) {
+                    $vanished++
+                }
+                else {
+                    $failed++
+                    $failedPaths.Add($relativePath)
+                }
             }
         }
 
@@ -755,6 +765,7 @@ function Invoke-OrchestratorSharePointMirror {
                     else {
                         $nextByPath[$relativePath] = $previous
                         $failed++
+                        $failedPaths.Add($relativePath)
                     }
                     continue
                 }
@@ -769,6 +780,7 @@ function Invoke-OrchestratorSharePointMirror {
                 else {
                     $nextByPath[$relativePath] = $previous
                     $failed++
+                    $failedPaths.Add($relativePath)
                 }
                 continue
             }
@@ -792,6 +804,7 @@ function Invoke-OrchestratorSharePointMirror {
                 else {
                     $nextByPath[$relativePath] = $previous
                     $failed++
+                    $failedPaths.Add($relativePath)
                 }
             }
             else {
@@ -801,7 +814,13 @@ function Invoke-OrchestratorSharePointMirror {
 
         Save-OrchestratorSharePointMirrorState -Path $script:Settings.SharePointMirrorStatePath -Files @($nextByPath.Values)
         $level = if ($failed -gt 0 -or $folderFailures -gt 0) { 'ERROR' } else { 'INFO' }
-        Write-OrchestratorLog -Message ("SharePoint operational mirror complete: folders={0}; files={1}; uploaded={2}; unchanged={3}; expiredLeasesDeleted={4}; expiredClaimsDeleted={5}; archivedRequestFilesDeleted={6}; deletionsDeferred={7}; folderFailures={8}; fileFailures={9}." -f @($snapshot.Folders).Count, @($snapshot.Files).Count, $uploaded, $unchanged, $deleted, $claimsDeleted, $archivedRequestFilesDeleted, $claimsDeferred, $folderFailures, $failed) -Level $level
+        $failedDetail = ''
+        if ($failedPaths.Count -gt 0) {
+            $failedDetail = ' Failed files: ' + (@($failedPaths | Select-Object -First 5) -join ', ')
+            if ($failedPaths.Count -gt 5) { $failedDetail += (' and {0} more' -f ($failedPaths.Count - 5)) }
+            $failedDetail += '.'
+        }
+        Write-OrchestratorLog -Message ("SharePoint operational mirror complete: folders={0}; files={1}; uploaded={2}; unchanged={3}; expiredLeasesDeleted={4}; expiredClaimsDeleted={5}; archivedRequestFilesDeleted={6}; deletionsDeferred={7}; folderFailures={8}; fileFailures={9}; filesRemovedDuringScan={10}.{11}" -f @($snapshot.Folders).Count, @($snapshot.Files).Count, $uploaded, $unchanged, $deleted, $claimsDeleted, $archivedRequestFilesDeleted, $claimsDeferred, $folderFailures, $failed, $vanished, $failedDetail) -Level $level
     }
     catch {
         Write-OrchestratorLog -Message ("SharePoint operational mirror failed safely; no remote cleanup was inferred from the incomplete scan: {0}" -f $_.Exception.Message) -Level ERROR
