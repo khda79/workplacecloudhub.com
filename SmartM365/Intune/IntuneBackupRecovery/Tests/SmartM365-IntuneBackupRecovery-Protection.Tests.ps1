@@ -276,12 +276,14 @@ Describe 'Encrypted backups and Include secrets' {
 
 Describe 'Validation of a restored secret OMA-URI value' {
     BeforeAll {
-        function Get-TestSecretResult([bool]$Second = $true, [scriptblock]$Change, [string[]]$Included = @('omaSettings[0].value (encrypted, included)')) {
+        function Get-TestSecretResult([bool]$Second = $true, [scriptblock]$Change, [string[]]$Included = @('omaSettings[0].value (encrypted, included)'), [switch]$PlainOnly, [string]$PlainValue = '') {
             $source = '{"@odata.type":"#microsoft.graph.windows10CustomConfiguration","displayName":"T","omaSettings":[{"omaUri":"./a","displayName":"a","value":"****","isEncrypted":true,"secretReferenceValueId":"old"},{"omaUri":"./b","displayName":"b","value":"1","isEncrypted":false}]}' | ConvertFrom-Json
             $sent = '{"@odata.type":"#microsoft.graph.windows10CustomConfiguration","displayName":"T","omaSettings":[{"omaUri":"./a","displayName":"a","value":"CLEAR-FICTITIOUS"},{"omaUri":"./b","displayName":"b","value":"1","isEncrypted":false}]}' | ConvertFrom-Json
             $target = '{"@odata.type":"#microsoft.graph.windows10CustomConfiguration","displayName":"T","omaSettings":[{"omaUri":"./a","displayName":"a","value":"****","isEncrypted":true,"secretReferenceValueId":"new"},{"omaUri":"./b","displayName":"b","value":"1","isEncrypted":false}]}' | ConvertFrom-Json
             if (-not $Second) { foreach ($object in $source, $sent, $target) { $object.omaSettings = @($object.omaSettings[0]) } }
+            if ($PlainValue) { foreach ($object in $source, $sent) { $object.omaSettings[1].value = $PlainValue } }
             if ($Change) { & $Change $target }
+            if ($PlainOnly) { foreach ($object in $source, $sent, $target) { $object.omaSettings = @($object.omaSettings[1]) } }
             $before = $target | ConvertTo-Json -Depth 10
             $script:TestTarget = $target
             Mock -ModuleName SmartM365.IntuneBackupRecovery.Restore Get-IbrTargetObjectState { [pscustomobject]@{ Body = $script:TestTarget; Assignments = @() } }
@@ -305,7 +307,7 @@ Describe 'Validation of a restored secret OMA-URI value' {
 
     It 'stays Failed when <Case>' -ForEach @(
         @{ Case = 'another value differs'; Change = { param($t) $t.omaSettings[1].value = '2' }; Path = '*omaSettings*value*' }
-        @{ Case = 'another setting became encrypted'; Change = { param($t) $t.omaSettings[1].isEncrypted = $true }; Path = '*isEncrypted*' }
+        @{ Case = 'another setting is said encrypted but shows its value'; Change = { param($t) $t.omaSettings[1].isEncrypted = $true }; Path = '*isEncrypted*' }
         @{ Case = 'the name of the secret setting differs'; Change = { param($t) $t.omaSettings[0].displayName = 'z' }; Path = '*displayName*' }
         @{ Case = 'the target holds another value that is not encrypted'; Change = { param($t) $t.omaSettings[0].value = 'other'; $t.omaSettings[0].isEncrypted = $false }; Path = '*value*' }
         @{ Case = 'the secret setting is missing'; Change = { param($t) $t.omaSettings = @($t.omaSettings[1]) }; Path = '*omaSettings*' }
@@ -313,6 +315,34 @@ Describe 'Validation of a restored secret OMA-URI value' {
         $result = Get-TestSecretResult -Change $Change
         $result.status | Should -Be 'Failed'
         (@($result.undocumented) -join '; ') | Should -BeLike $Path
+    }
+
+    It 'is Partial when Intune encrypted a value that the backup holds in clear: <Case>' -ForEach @(
+        @{ Case = 'next to a secret of the backup'; Included = @('omaSettings[0].value (encrypted, included)'); Expected = 2 }
+        @{ Case = 'the only one to compare'; Included = @(); Expected = 1 }
+    ) {
+        $hide = { param($t) $t.omaSettings[1].value = '****'; $t.omaSettings[1].isEncrypted = $true; $t.omaSettings[1] | Add-Member secretReferenceValueId 'new-b' }
+        $result = if ($Included) { Get-TestSecretResult -Change $hide -Included $Included } else { Get-TestSecretResult -Change $hide -Included @() -PlainOnly }
+        $result.status | Should -Be 'Partial' -Because (@($result.undocumented) -join '; ')
+        @($result.documented).Count | Should -Be $Expected
+        (@($result.documented) -join ' ') | Should -BeLike '*./b*encrypted by Intune, not compared*'
+    }
+
+    It 'stays Failed for a clear value that Intune encrypted when <Case>' -ForEach @(
+        @{ Case = 'its name differs'; Change = { param($t) $t.omaSettings[1].displayName = 'z' }; Path = '*displayName*' }
+        @{ Case = 'its type differs'; Change = { param($t) $t.omaSettings[1] | Add-Member '@odata.type' '#microsoft.graph.omaSettingInteger' }; Path = '*odata.type*' }
+        @{ Case = 'the object has another name'; Change = { param($t) $t.displayName = 'z' }; Path = '*displayName*' }
+        @{ Case = 'the same address is there twice'; Change = { param($t) $t.omaSettings = @($t.omaSettings) + @($t.omaSettings[1]) }; Path = '*omaSettings*' }
+    ) {
+        $hide = { param($t) $t.omaSettings[1].value = '****'; $t.omaSettings[1].isEncrypted = $true; & $Change $t }.GetNewClosure()
+        $result = Get-TestSecretResult -Change $hide
+        $result.status | Should -Be 'Failed'
+        (@($result.undocumented) -join '; ') | Should -BeLike $Path
+    }
+
+    It 'stays Failed when the value of the backup is only a mask' {
+        $hide = { param($t) $t.omaSettings[1].value = '****'; $t.omaSettings[1].isEncrypted = $true }
+        (Get-TestSecretResult -Change $hide -PlainValue '****').status | Should -Be 'Failed'
     }
 
     It 'stays Failed when the value does not come from the backup' {

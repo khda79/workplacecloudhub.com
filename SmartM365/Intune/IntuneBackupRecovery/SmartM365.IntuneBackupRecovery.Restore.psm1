@@ -1730,13 +1730,15 @@ function Get-IbrDocumentedRestorePath {
 function Get-IbrSecretComparison {
     <#
     .SYNOPSIS
-        Target object to compare when the restore wrote secret OMA-URI values of an encrypted backup.
+        Target object to compare when the restore wrote OMA-URI values that Intune encrypts.
     .DESCRIPTION
         Intune encrypts such a value again and returns it hidden, with isEncrypted and
         secretReferenceValueId. For these settings only (listed by secretsIncluded, found by OMA-URI,
         and encrypted in the target), the three properties are taken from the expected object and
         the value is reported in Documented: never as Verified. Any other difference is still
         compared. The target object given is not changed.
+        The same rule serves a value that the backup holds in clear and that Intune encrypted when
+        it was restored: the target must say it is encrypted and return only a mask.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Envelope, [AllowNull()]$ExpectedObject, [AllowNull()]$ActualObject)
@@ -1744,12 +1746,22 @@ function Get-IbrSecretComparison {
     if ($null -eq $ExpectedObject -or $null -eq $ActualObject) { return $result }
     $read = { param($Object) @(Get-IbrPathValue -InputObject $Object -Path 'omaSettings[]' | ForEach-Object Value) }
     $source = @(& $read $Envelope.object)
+    $candidates = [ordered]@{}
     foreach ($secret in @(Get-IbrObjectPropertyOrDefault $Envelope.ibr 'secretsIncluded' @())) {
         if ([string]$secret -notmatch '^omaSettings\[(\d+)\]\.value' -or [int]$Matches[1] -ge $source.Count) { continue }
-        $omaUri = Get-IbrPropertyText -InputObject $source[[int]$Matches[1]] -Path 'omaUri'
+        $candidates[[string][int]$Matches[1]] = $false
+    }
+    for ($index = 0; $index -lt $source.Count; $index++) {
+        if ($candidates.Contains([string]$index) -or (Get-IbrPropertyText -InputObject $source[$index] -Path 'isEncrypted') -eq 'True') { continue }
+        $clear = Get-IbrPropertyText -InputObject $source[$index] -Path 'value'
+        if ($clear -and $clear -notmatch '^\*+$') { $candidates[[string]$index] = $true }
+    }
+    foreach ($candidate in $candidates.GetEnumerator()) {
+        $wasClear = [bool]$candidate.Value
+        $omaUri = Get-IbrPropertyText -InputObject $source[[int]$candidate.Key] -Path 'omaUri'
         if (-not $omaUri) { continue }
         $expected = @((& $read $ExpectedObject) | Where-Object { (Get-IbrPropertyText -InputObject $_ -Path 'omaUri') -ceq $omaUri })
-        $isTarget = { (Get-IbrPropertyText -InputObject $_ -Path 'omaUri') -ceq $omaUri -and (Get-IbrPropertyText -InputObject $_ -Path 'isEncrypted') -eq 'True' }
+        $isTarget = { (Get-IbrPropertyText -InputObject $_ -Path 'omaUri') -ceq $omaUri -and (Get-IbrPropertyText -InputObject $_ -Path 'isEncrypted') -eq 'True' -and (-not $wasClear -or (Get-IbrPropertyText -InputObject $_ -Path 'value') -match '^\**$') }
         # The same OMA-URI twice: nothing says which value is which, so nothing is set aside.
         if ($expected.Count -ne 1 -or @((& $read $result.Object) | Where-Object $isTarget).Count -ne 1) { continue }
         if ([object]::ReferenceEquals($result.Object, $ActualObject)) { $result.Object = Copy-IbrJsonValue $ActualObject }
