@@ -82,7 +82,7 @@ Describe 'Home window: opened tools' {
         # A harmless script takes the place of the tool. The home process ends before it.
         $script:Marker = Join-Path $script:Work 'marker.json'
         $tool = Join-Path $script:Work 'fake tool.ps1'
-        [IO.File]::WriteAllText($tool, 'param([string]$ConfigPath, [switch]$Demo) Start-Sleep -Seconds 8; [IO.File]::WriteAllText((Join-Path $PSScriptRoot "marker.json"), (@{ ConfigPath = $ConfigPath; Demo = [bool]$Demo; Apartment = [string][Threading.Thread]::CurrentThread.GetApartmentState() } | ConvertTo-Json))')
+        [IO.File]::WriteAllText($tool, 'param([string]$ConfigPath, [switch]$Demo) $native = Add-Type -Namespace IbrTest -Name Native -PassThru -MemberDefinition "[DllImport(`"kernel32.dll`")] public static extern IntPtr GetConsoleWindow(); [DllImport(`"user32.dll`")] public static extern bool IsWindowVisible(IntPtr window);"; $console = $native::GetConsoleWindow(); Start-Sleep -Seconds 8; [IO.File]::WriteAllText((Join-Path $PSScriptRoot "marker.json"), (@{ ConfigPath = $ConfigPath; Demo = [bool]$Demo; Apartment = [string][Threading.Thread]::CurrentThread.GetApartmentState(); Console = $console -ne [IntPtr]::Zero; ConsoleVisible = $native::IsWindowVisible($console) } | ConvertTo-Json))')
         $failing = Join-Path $script:Work 'failing tool.ps1'
         [IO.File]::WriteAllText($failing, 'param([string]$ConfigPath, [switch]$Demo) exit 3')
         $driver = Join-Path $script:Work 'driver.ps1'
@@ -134,6 +134,9 @@ $seen.ToolStillRunning = -not $script:State.Opened[0].Process.HasExited
         $marker.ConfigPath | Should -Be $script:Config
         $marker.Demo | Should -BeTrue
         $marker.Apartment | Should -Be 'STA'
+        # The Windows sign-in needs the console window of the tool; the user must not see it.
+        $marker.Console | Should -BeTrue
+        $marker.ConsoleVisible | Should -BeFalse
     }
 }
 

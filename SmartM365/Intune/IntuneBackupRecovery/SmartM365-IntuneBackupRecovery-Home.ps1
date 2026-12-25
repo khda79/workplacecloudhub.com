@@ -105,8 +105,10 @@ function Start-IbrHomeProcess {
     $information = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
     foreach ($argument in $ArgumentList) { $information.ArgumentList.Add($argument) }
     $information.WorkingDirectory = $script:AppRoot
-    $information.UseShellExecute = $false
-    $information.CreateNoWindow = $true
+    # A hidden console, not none: the Windows sign-in (WAM) attaches its window to the console of the
+    # tool, and fails with "A window handle must be configured" when there is no console.
+    $information.UseShellExecute = $true
+    $information.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
     return [Diagnostics.Process]::Start($information)
 }
 
@@ -341,7 +343,9 @@ function Invoke-IbrHomeSmokeTick {
         elseif ($smoke.Step -eq 1) {
             if (-not $smoke.Captured -and -not @($script:State.Opened | Where-Object { -not $_.Opened }).Count) { $smoke.Captured = $true; Save-IbrHomeCapture '03-open' }
             if (@($script:State.Opened | Where-Object { -not $_.Reported }).Count) { return }
-            foreach ($entry in $script:State.Opened) { & $assert ($entry.Opened -and $entry.Process.ExitCode -eq 0) ('{0} must open and end without an error.' -f $script:Tools[$entry.Key].Name) }
+            # The smoke test of a tool ends with 0 only after its window was shown. That window can close
+            # between two ticks, so Opened is not checked here.
+            foreach ($entry in $script:State.Opened) { & $assert ($entry.Process.ExitCode -eq 0) ('{0} must open and end without an error.' -f $script:Tools[$entry.Key].Name) }
             $script:Tools.Viewer.File += '.missing'
             & $click 'ViewerButton'
             & $assert ($script:State.LastError -like '*is missing*' -and $script:State.Opened.Count -eq 2) 'a missing tool must be reported.'

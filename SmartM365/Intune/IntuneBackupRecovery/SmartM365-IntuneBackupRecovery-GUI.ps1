@@ -447,6 +447,56 @@ function Get-IbrGuiScope {
     return @($scopes | Select-Object -Unique)
 }
 
+function Set-IbrGuiSignInOwner {
+    <#
+    .SYNOPSIS
+        Makes a window the owner of the Windows sign-in (WAM), or gives the console its first state
+        back when no window is given.
+    .DESCRIPTION
+        Microsoft Graph PowerShell opens the sign-in over the root owner of the console. That console
+        is hidden, so the sign-in opened behind this window. A console that the user sees is left as
+        it is. The state must be given back before the window closes: Windows closes what it owns.
+    #>
+    param([Windows.Window]$Window)
+    if (-not ('SmartIbr.SignInOwner' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+namespace SmartIbr {
+    public static class SignInOwner {
+        [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int size);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetValue(IntPtr window, int index);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetValue(IntPtr window, int index, IntPtr value);
+        const int Style = -16, Owner = -8;
+        static IntPtr console = IntPtr.Zero, firstStyle, firstOwner;
+        public static bool Attach(IntPtr window) {
+            Detach();
+            IntPtr found = GetConsoleWindow();
+            if (found == IntPtr.Zero || window == IntPtr.Zero) { return false; }
+            StringBuilder name = new StringBuilder(64);
+            GetClassNameW(found, name, name.Capacity);
+            if (name.ToString() != "PseudoConsoleWindow" && IsWindowVisible(found)) { return false; }
+            firstStyle = GetValue(found, Style); firstOwner = GetValue(found, Owner); console = found;
+            SetValue(found, Style, new IntPtr(firstStyle.ToInt64() | 0x80000000L));
+            SetValue(found, Owner, window);
+            return true;
+        }
+        public static void Detach() {
+            if (console == IntPtr.Zero) { return; }
+            SetValue(console, Owner, firstOwner); SetValue(console, Style, firstStyle);
+            console = IntPtr.Zero;
+        }
+    }
+}
+'@
+    }
+    if ($Window) { return [SmartIbr.SignInOwner]::Attach([Windows.Interop.WindowInteropHelper]::new($Window).Handle) }
+    [SmartIbr.SignInOwner]::Detach()
+}
+
 function Invoke-IbrGuiConnect {
     param([switch]$Write, [scriptblock]$Then)
     $name = [string]$script:Ui.TenantCombo.SelectedItem
@@ -457,7 +507,10 @@ function Invoke-IbrGuiConnect {
     $scopes = Get-IbrGuiScope -Write:$wantWrite
     if (-not $Demo -and -not $SmokeTest) {
         $script:Ui.SignInBanner.Visibility = 'Visible'
-        $script:Ui.SignInBannerText.Text = ("Sign in to the tenant of profile '{0}' in the browser window that opens. Permissions: {1}" -f $name, ($scopes -join ', '))
+        $script:Ui.SignInBannerText.Text = ("Sign in to the tenant of profile '{0}' in the window that opens. Permissions: {1}" -f $name, ($scopes -join ', '))
+        if ((Resolve-IbrSignInMode -TenantProfile $tenantProfile) -eq 'Wam') {
+            try { [void](Set-IbrGuiSignInOwner -Window $script:Ui.Window) } catch { Write-IbrLog ('The sign-in window can open behind this window: ' + $_.Exception.Message) -Level WARN }
+        }
     }
     [void](Start-IbrGuiJob -Title ('Connect to ' + $name) -Context @{ Profile = $tenantProfile; Then = $Then; Write = $wantWrite } -Arguments @($tenantProfile, $scopes, $name) -Script {
             param($TenantProfile, $Scopes, $Name)
@@ -470,6 +523,7 @@ function Invoke-IbrGuiConnect {
             return $connection
         } -OnSuccess {
             param($Connection, $Context)
+            Set-IbrGuiSignInOwner
             $script:Ui.SignInBanner.Visibility = 'Collapsed'
             $script:State.Connection = $Connection
             $script:State.Profile = $Context.Profile
@@ -481,6 +535,7 @@ function Invoke-IbrGuiConnect {
             if ($Context.Then) { & $Context.Then }
         } -OnFailure {
             param($Message)
+            Set-IbrGuiSignInOwner
             $script:Ui.SignInBanner.Visibility = 'Collapsed'
             [void](Show-IbrGuiMessage -Text ("Sign-in failed:`n`n{0}" -f $Message) -Icon Error)
         })
@@ -899,7 +954,7 @@ function Set-IbrGuiPlan {
             Assign = $(if ($item.assign) { 'Yes' } else { '' }); Notes = (@(@($item.reasons) + @($Result.AssignmentNotes[[string]$item.key]) + @($item.limitations) | Where-Object { $_ }) -join ' | ')
         }
     }
-    $u.PlanGrid.ItemsSource = ConvertTo-IbrGuiItems @($planRows | Sort-Object { if ($_.Order -gt 0) { [int]$_.Order } else { 100000 } }, Type, Name)
+    $u.PlanGrid.ItemsSource = ConvertTo-IbrGuiItems @($planRows | Sort-Object { if ($null -ne $_.Order -and [int]$_.Order -ge 0) { [int]$_.Order } else { 100000 } }, Type, Name)
     $u.MappingGrid.ItemsSource = ConvertTo-IbrGuiItems @($Result.Mapping | Where-Object { $_.kind -in @('Group', 'AssignmentFilter', 'ScopeTag', 'App') -or $_.status -ne 'Mapped' })
     $summary = $Result.Plan.summary
     $u.PlanSummaryText.Text = ("Target {0}   Mode {1}   Create {2}   Update {3}   Assign {4}   Skip {5}   Blocked {6}" -f $Result.Plan.targetTenantId, $Result.Plan.mode, $summary.Create, $summary.Update, $summary.Assign, $summary.Skip, $summary.Blocked)
@@ -2091,6 +2146,7 @@ function Register-IbrGuiEventHandler {
                 $answer = Show-IbrGuiMessage -Text ("'{0}' is still running. Close anyway? A restore stopped in the middle can be resumed from the Runs tab." -f $script:State.Job.Title) -Icon Warning -Buttons YesNo
                 if ($answer -ne 'Yes') { $closeArgs.Cancel = $true }
             }
+            if (-not $closeArgs.Cancel) { Set-IbrGuiSignInOwner }
         })
 }
 

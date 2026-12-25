@@ -69,6 +69,42 @@ Describe 'Keyboard' {
     }
 }
 
+Describe 'Backup and restore window: Windows sign-in' {
+    It 'opens the sign-in over the window, then gives the hidden console its first state back' {
+        $start = $script:GuiText.IndexOf('function Set-IbrGuiSignInOwner {')
+        $function = $script:GuiText.Substring($start, $script:GuiText.IndexOf('function Invoke-IbrGuiConnect {') - $start)
+        $driver = Join-Path $TestDrive 'sign-in owner.ps1'
+        $result = Join-Path $TestDrive 'sign-in owner.txt'
+        [IO.File]::WriteAllText($driver, 'param($Result)' + "`n" + $function + @'
+try {
+    Add-Type -AssemblyName PresentationFramework
+    # GetAncestor with GA_ROOTOWNER is how Microsoft Graph PowerShell finds the parent of the sign-in.
+    $native = Add-Type -Namespace IbrTest -Name Owner -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint flags); [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);'
+    $window = [Windows.Window]@{ Width = 200; Height = 100; ShowActivated = $false; ShowInTaskbar = $false; WindowStartupLocation = 'Manual'; Left = -20000 }
+    $window.Show()
+    $handle = [Windows.Interop.WindowInteropHelper]::new($window).Handle
+    $console = $native::GetConsoleWindow()
+    $before = $native::GetAncestor($console, 3)
+    $attached = Set-IbrGuiSignInOwner -Window $window
+    $during = $native::GetAncestor($console, 3)
+    Set-IbrGuiSignInOwner
+    $after = $native::GetAncestor($console, 3)
+    $window.Close()
+    $text = "attached=$attached before=$($before -eq $handle) during=$($during -eq $handle) restored=$($after -eq $before) console=$($native::IsWindow($console))"
+}
+catch { $text = "$_" }
+[IO.File]::WriteAllText($Result, $text)
+'@)
+        $process = Start-Process -FilePath $script:Pwsh -WindowStyle Hidden -PassThru -ArgumentList ('-NoProfile -STA -ExecutionPolicy Bypass -File "{0}" -Result "{1}"' -f $driver, $result)
+        $process.WaitForExit(60000) | Should -BeTrue
+        Get-Content -LiteralPath $result -Raw | Should -Be 'attached=True before=False during=True restored=True console=True'
+    }
+
+    It 'gives the console back after a sign-in, a failure and before the window closes' {
+        [regex]::Matches($script:GuiText, '(?m)^\s+(if \(-not \$closeArgs\.Cancel\) \{ )?Set-IbrGuiSignInOwner( \})?\r?$').Count | Should -Be 3
+    }
+}
+
 Describe 'Backup and restore window: display' {
     It 'shows the object detail through the masking only' {
         $start = $script:GuiText.IndexOf('function Show-IbrGuiExplorerDetail {')
