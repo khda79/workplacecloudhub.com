@@ -526,6 +526,82 @@ Describe 'S1: a resume from the command line' {
     }
 }
 
+Describe 'Protected objects of the target (default and built-in)' {
+    BeforeAll {
+        $script:ProtectedTypes = @('ScopeTag', 'Remediation', 'EnrollmentStatusPage', 'CompanyPortalBranding', 'EnrollmentRestriction')
+        $script:ProtectedBackup = New-TestBackup 'protected' ($script:ProtectedTypes + @('AppWithoutContent', 'AppCategory'))
+        # The target holds the same objects; the ordinary ones of the type become the protected object of the tenant.
+        function Reset-ProtectedTarget {
+            Initialize-IbrFakeWritableGraph -Groups $script:TargetGroups
+            Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false
+            $script:ProtectedSource = Import-IbrRestoreSource -Path $script:ProtectedBackup -Catalog $script:Catalog
+        }
+        function Set-ProtectedTarget([string]$Key, [string]$Path, $Value) {
+            $ids = @($script:ProtectedSource.Items | Where-Object { $_.TypeKey -eq $Key -and @($_.Envelope.ibr.flags) -notcontains 'BuiltIn' -and @($_.Envelope.ibr.flags) -notcontains 'Default' } | ForEach-Object SourceId)
+            $ids.Count | Should -BeGreaterThan 0
+            foreach ($id in $ids) {
+                $item = @($script:IbrFakeStore.Collections.Values | Where-Object { $_.Contains($id) } | ForEach-Object { $_[$id] })[0]
+                $item | Should -Not -BeNullOrEmpty
+                $item[$Path] = $Value
+                $item['description'] = 'Changed in the target'
+                $item['profileDescription'] = 'Changed in the target'
+            }
+            return $ids
+        }
+        function Get-ProtectedPlan([string]$Key, [string]$Mode) {
+            return (Get-TestPlan $script:ProtectedSource @{ Mode = $Mode; AssignmentMode = 'Replace'; IncludeType = @($Key); SkipUnresolvedAssignments = $true })
+        }
+    }
+
+    It 'blocks <Mode> of an ordinary <Key> on a target object that is protected' -ForEach @(
+        foreach ($mode in @('MissingAndUpdate', 'AssignmentsOnly')) {
+            @{ Key = 'Remediation'; Path = 'isGlobalScript'; Value = $true; Mode = $mode }
+            @{ Key = 'EnrollmentStatusPage'; Path = 'priority'; Value = 0; Mode = $mode }
+            @{ Key = 'CompanyPortalBranding'; Path = 'isDefaultProfile'; Value = $true; Mode = $mode }
+            @{ Key = 'EnrollmentRestriction'; Path = 'priority'; Value = 0; Mode = $mode }
+        }
+        @{ Key = 'ScopeTag'; Path = 'isBuiltIn'; Value = $true; Mode = 'MissingAndUpdate' }
+    ) {
+        Reset-ProtectedTarget
+        $control = Get-ProtectedPlan $Key $Mode
+        $ids = @(Set-ProtectedTarget $Key $Path $Value)
+        @($control.Plan.items | Where-Object { $_.sourceId -in $ids -and $_.action -in 'Update', 'Assign' }).Count | Should -BeGreaterThan 0 -Because 'the same object is written when the target one is ordinary'
+        $items = @((Get-ProtectedPlan $Key $Mode).Plan.items | Where-Object { $_.sourceId -in $ids })
+        @($items | Where-Object { $_.action -in 'Create', 'Update', 'Assign' }).Count | Should -Be 0
+        @($items | Where-Object { $_.action -eq 'Blocked' -and ($_.reasons -join ' ') -like '*protected object of the target*' }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'checks <Key> again just before the write (<Mode>): the target object became protected after the plan' -ForEach @(
+        @{ Key = 'EnrollmentStatusPage'; Path = 'priority'; Value = 0; Mode = 'MissingAndUpdate' }
+        @{ Key = 'EnrollmentStatusPage'; Path = 'priority'; Value = 0; Mode = 'AssignmentsOnly' }
+        @{ Key = 'Remediation'; Path = 'isGlobalScript'; Value = $true; Mode = 'MissingAndUpdate' }
+        @{ Key = 'ScopeTag'; Path = 'isBuiltIn'; Value = $true; Mode = 'MissingAndUpdate' }
+    ) {
+        Reset-ProtectedTarget
+        $planned = Get-ProtectedPlan $Key $Mode
+        $ids = @(Set-ProtectedTarget $Key $Path $Value)
+        $planned.Plan.items = @($planned.Plan.items | Where-Object { $_.sourceId -in $ids })
+        $run = Invoke-IbrRestorePlan -Plan $planned.Plan -Source $script:ProtectedSource -Catalog $script:Catalog -Map $planned.Map -RunRoot $script:RunRoot -SkipValidation -Confirm:$false
+        @($script:IbrFakeStore.Writes).Count | Should -Be 0
+        @(Read-IbrRestoreJournal -RunFolder $run.RunFolder | Where-Object { $_.status -eq 'Failed' -and $_.message -like '*protected object of the target*' }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'does not trust the flags of the backup file: the object itself says it is the default one' {
+        Reset-ProtectedTarget
+        $item = @($script:ProtectedSource.Items | Where-Object { $_.TypeKey -eq 'CompanyPortalBranding' -and @($_.Envelope.ibr.flags) -contains 'BuiltIn' })[0]
+        $item.Envelope.ibr.flags = @()
+        $planItem = @((Get-ProtectedPlan 'CompanyPortalBranding' 'MissingAndUpdate').Plan.items | Where-Object sourceId -eq $item.SourceId)[0]
+        $planItem.action | Should -Be 'Skip'
+        $planItem.reasons[0] | Should -BeLike 'Built-in object*'
+    }
+
+    It 'still updates the default Enrollment Status Page from the default one of the backup' {
+        Reset-ProtectedTarget
+        $item = @($script:ProtectedSource.Items | Where-Object { $_.TypeKey -eq 'EnrollmentStatusPage' -and @($_.Envelope.ibr.flags) -contains 'Default' })[0]
+        @((Get-ProtectedPlan 'EnrollmentStatusPage' 'MissingAndUpdate').Plan.items | Where-Object sourceId -eq $item.SourceId)[0].action | Should -Be 'Update'
+    }
+}
+
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG

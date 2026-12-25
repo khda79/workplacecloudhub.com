@@ -1154,6 +1154,24 @@ function Test-IbrDeferredReferencePath {
     return $false
 }
 
+function Get-IbrProtectedTargetReason {
+    <#
+    .SYNOPSIS
+        Reason why a target object must not be written, or an empty string. A built-in object is never
+        written; a default object is written only from the default object of the backup. The object
+        itself decides, not the flags recorded in the backup file.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)][psobject]$Type, [Parameter(Mandatory = $true)][psobject]$SourceObject, [AllowNull()]$TargetObject)
+
+    if ($null -eq $TargetObject) { return '' }
+    $targetFlags = @(Get-IbrItemFlag -Type $Type -Item $TargetObject)
+    if ($targetFlags -contains 'BuiltIn') { return 'The match is a protected object of the target: a built-in or default object of the tenant is never changed.' }
+    if ($targetFlags -contains 'Default' -and @(Get-IbrItemFlag -Type $Type -Item $SourceObject) -notcontains 'Default') { return 'The match is a protected object of the target: the default object of the tenant is changed only from the default object of a backup.' }
+    return ''
+}
+
 function Get-IbrAllowedAction {
     param([psobject]$Type)
     $spec = Get-IbrRestoreSpec -Type $Type
@@ -1350,7 +1368,7 @@ function New-IbrRestorePlan {
             $planItem.match = [string]$entry.method
         }
         $ambiguous = $null -ne $entry -and $entry.status -in @('Ambiguous', 'Unconfirmed')
-        $flags = @($sourceItem.Envelope.ibr.flags)
+        $flags = @(@($sourceItem.Envelope.ibr.flags) + @(Get-IbrItemFlag -Type $type -Item $sourceItem.Envelope.object) | Where-Object { $_ } | Select-Object -Unique)
         $hasAssignments = $null -ne $sourceItem.Assignments -and @($sourceItem.Assignments).Count -gt 0
         $canAssign = $null -ne (Get-IbrObjectPropertyOrDefault $spec 'assign' $null)
 
@@ -1396,6 +1414,12 @@ function New-IbrRestorePlan {
             }
         }
         if ($planItem.action -notin $script:IbrWriteActions) { continue }
+        # The name can match a default or built-in object of the target; the target object is read again before the write.
+        if ($planItem.action -ne 'Create' -and $Map.PSObject.Properties['Lookup'] -and $null -ne $Map.Lookup) {
+            $targetRow = @($Map.Lookup.Inventory.Items[[string]$type.key]) | Where-Object { $null -ne $_ -and (Get-IbrPropertyText $_ 'id') -eq $planItem.targetId } | Select-Object -First 1
+            $protected = Get-IbrProtectedTargetReason -Type $type -SourceObject $sourceItem.Envelope.object -TargetObject $targetRow
+            if ($protected) { Set-IbrPlanBlocked -PlanItem $planItem -Reason $protected; continue }
+        }
         if ($hasAssignments -and -not $canAssign) { $planItem.limitations.Add('The tool does not restore assignments of this type.') }
         if ($planItem.action -in @('Create', 'Update')) {
             foreach ($secret in @($sourceItem.Envelope.ibr.secretsNotExported)) { $planItem.limitations.Add(('Secret value not in the backup: ' + ([string]$secret -replace ' \(.*$', ''))) }
@@ -2267,6 +2291,8 @@ function Invoke-IbrRestorePlan {
                 else {
                     $snapshotState = Get-IbrTargetObjectState -Type $type -EndpointPath $endpoint -TargetId $targetId
                     if ($null -eq $snapshotState) { throw 'The target object no longer exists.' }
+                    $protected = Get-IbrProtectedTargetReason -Type $type -SourceObject $envelope.object -TargetObject $snapshotState.Body
+                    if ($protected) { throw $protected }
                     $context.Operation = 'Update'
                     $context.CurrentObject = $snapshotState.Body
                     [void](Invoke-IbrAdapterHook -Type $type -Hook 'BeforeWrite' -Arguments @($object, $envelope, $type, $context))
@@ -2311,6 +2337,8 @@ function Invoke-IbrRestorePlan {
                     if ($planItem.action -ne 'Create' -or $done.ContainsKey('CREATE|Succeeded')) {
                         if ($null -eq $snapshotState -or $planItem.action -eq 'Update') { $snapshotState = Get-IbrTargetObjectState -Type $type -EndpointPath $endpoint -TargetId $targetId }
                         if ($null -eq $snapshotState) { throw 'The target object no longer exists.' }
+                        $protected = if ($planItem.action -ne 'Create') { Get-IbrProtectedTargetReason -Type $type -SourceObject $envelope.object -TargetObject $snapshotState.Body } else { '' }
+                        if ($protected) { throw $protected }
                         $current = @($snapshotState.Assignments | Where-Object { $null -ne $_ })
                     }
                     $final = @(Join-IbrAssignmentSet -Current $current -Wanted $wanted -Mode ([string]$Plan.assignmentMode))
