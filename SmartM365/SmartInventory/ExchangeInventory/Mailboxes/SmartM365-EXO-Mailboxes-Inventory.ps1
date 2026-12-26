@@ -20,6 +20,8 @@
       - SchedulingMailbox added to system types filter
       - AssignedLicenses no longer fetched (column kept empty)
       - Graph HTTP code logging and NOC-style error summary
+      - Graph reads hit by a network or DNS failure are retried for about 3 minutes (30 extra minutes at most per run);
+        a user that still cannot be read is named in a warning and in the Errors CSV
       - -PermissionsOnly (with -IncludePerm) accelerates by collecting permissions only; other columns are left empty (NOT "N/A")
       - Parallel permission collection logs "Mailbox permissions progress" every 1,000 mailboxes or after 5 minutes
         with new work (processed/total, errors, rate, ETA, per-worker counts), so long runs are not reported as stalled
@@ -30,7 +32,7 @@
         expensive at scale ~9800 mailboxes). Without -IncludeLastUserActionTime, the column is intentionally empty
         even when -IncludeStats is active.
 .VERSION
-1.33
+1.34
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; ExchangeOnlineManagement; Microsoft.Graph.Authentication when Graph enrichment is used. SmartM365 mail/SharePoint upload uses Graph REST direct from SmartM365.Core.
@@ -286,7 +288,7 @@ function Publish-MailboxInventoryDiagnosticCsv {
     }
 }
 #region Init
-$ScriptVersion = "1.33"
+$ScriptVersion = "1.34"
 $script:StatsCompletenessDiagnosticPath = $null
 $script:StatsCompletenessIssueRows = @()
 $StatsCompletenessFailMinRows = [int](Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'StatsCompletenessFailMinRows' -DefaultValue 50)
@@ -411,29 +413,55 @@ function Add-PerfSeconds {
 }
 # -----------------------------------------------------------------------------
 # --- Resilient wrappers (Graph/EXO) -------------------------------------------
+# Extra waiting time allowed per run for network failures: a long outage must not add minutes to every mailbox.
+$script:GraphNetworkRetryBudgetSeconds = 1800
+$script:GraphSafeLastError = ''
+
+function Test-GraphNetworkFailure {
+    param([AllowNull()][System.Exception]$Exception)
+
+    $current = $Exception
+    while ($current) {
+        if ($current -is [System.Net.Sockets.SocketException]) { return $true }
+        if ($current.Message -match 'No such host is known|requested name is valid, but no data|name resolution|SSL connection could not be established|connection attempt failed|actively refused|forcibly closed|network is unreachable|HttpClient\.Timeout') { return $true }
+        $current = $current.InnerException
+    }
+    return $false
+}
+
 function Invoke-GraphSafe {
     param(
         [Parameter(Mandatory)][scriptblock]$ScriptBlock,
         [Parameter(Mandatory)][string]$Context,
         [int]$MaxRetries = 4,
-        [int]$BaseDelaySeconds = 2
+        [int]$BaseDelaySeconds = 2,
+        [int]$MaxNetworkRetries = 7
     )
 
-    for ($i = 0; $i -le $MaxRetries; $i++) {
+    # GraphSafeLastError stays empty when the call succeeds: callers use it to tell a failed read from an empty one.
+    $script:GraphSafeLastError = ''
+    for ($i = 0; $i -le [Math]::Max($MaxRetries, $MaxNetworkRetries); $i++) {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         try {
             $result = & $ScriptBlock
             $sw.Stop()
             Add-PerfSeconds -Key "Graph_SafeCalls_Seconds" -Seconds $sw.Elapsed.TotalSeconds
+            $script:GraphSafeLastError = ''
+            if ($i -gt 0) { WriteLog ("Graph call recovered in {0} after {1} failed attempt(s)." -f $Context,$i) "INFO" }
             return $result
         } catch {
             $sw.Stop()
             Add-PerfSeconds -Key "Graph_SafeCalls_Seconds" -Seconds $sw.Elapsed.TotalSeconds
             $msg = $_.Exception.Message
+            $script:GraphSafeLastError = [string]$msg
             Log-GraphHttpError -ExceptionObj $_.Exception -Context $Context
-            if ($i -ge $MaxRetries) { return $null }
             $isThrottle = ($msg -match '429|TooManyRequests|throttl|ResponseEnded|prematurely')
             $delay = if ($isThrottle) { [Math]::Min(120, (60 * ($i + 1))) } else { [Math]::Min(60, ($BaseDelaySeconds * [Math]::Pow(2, $i))) }
+            if ($i -ge $MaxRetries) {
+                if ($isThrottle -or $i -ge $MaxNetworkRetries -or -not (Test-GraphNetworkFailure -Exception $_.Exception)) { return $null }
+                if ($script:GraphNetworkRetryBudgetSeconds -lt $delay) { return $null }
+                $script:GraphNetworkRetryBudgetSeconds -= $delay
+            }
             if ($isThrottle) { WriteLog ("Graph throttle detected in {0} - back-off {1}s" -f $Context,$delay) "WARNING" }
             Start-Sleep -Seconds $delay
         }
@@ -1726,6 +1754,7 @@ return @{
     }
 
     $errors=@()
+    $graphUnreadUsers = [System.Collections.Generic.List[string]]::new()
     $resultsDetailed=@()
     $resultsArchiveOnly=@()
     $resultsPerm=@()
@@ -2316,6 +2345,14 @@ Connect-ExchangeOnline -AppId $AppId -CertificateThumbprint $Thumbprint -Organiz
                     } elseif ($mb.UserPrincipalName) {
                         $graphData = Get-GraphUserDetails -UserId $mb.UserPrincipalName -ResolveManager:$ResolveManager.IsPresent
                     }
+                    # A user that does not exist in Entra ID is a normal answer, not a failed read.
+                    if (-not $graphData -and $script:GraphSafeLastError -and $script:GraphSafeLastError -notmatch 'Request_ResourceNotFound|does not exist') {
+                        $graphUnreadUsers.Add([string]$mb.UserPrincipalName)
+                        $errors += [PSCustomObject]@{
+                            UserPrincipalName = $mb.UserPrincipalName
+                            Error             = "Graph user details could not be read; UserType, OfficeLocation and other Graph-only fields may be empty: $($script:GraphSafeLastError)"
+                        }
+                    }
                 } catch {
                     Add-ErrorBucket "Graph:Unknown"
                 }
@@ -2541,6 +2578,10 @@ Connect-ExchangeOnline -AppId $AppId -CertificateThumbprint $Thumbprint -Organiz
     } # end else (sequential loop)
 
     $swStageLoop.Stop(); Add-PerfSeconds -Key "Stage_MailboxLoop_Seconds" -Seconds $swStageLoop.Elapsed.TotalSeconds
+
+    if ($graphUnreadUsers.Count -gt 0) {
+        WriteLog ("Graph details could not be read for {0} mailbox user(s) after all retries; UserType, OfficeLocation and other Graph-only fields may be empty in the export. First users: {1}. Full list in the Errors CSV." -f $graphUnreadUsers.Count, (@($graphUnreadUsers | Select-Object -First 10) -join ', ')) "WARNING"
+    }
 
     #region Export
     if ($MaxRunExceeded) {
