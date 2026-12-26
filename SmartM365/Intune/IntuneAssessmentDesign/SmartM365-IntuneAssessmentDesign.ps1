@@ -42,7 +42,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'ImportProfiles', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Export', 'ListAliases', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
+    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'Import', 'ImportProfiles', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Export', 'ListAliases', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
     # Collect: tenant profile of the configuration file. A production profile must always be written.
     [string]$Tenant = 'test',
     # Collect: types to read, all by default. With pwsh -File, write them with commas.
@@ -52,6 +52,8 @@ param(
     # ImportProfiles: file to copy the profiles from, and names of the profiles (all by default).
     [string]$Path,
     [string[]]$ProfileName,
+    # Import, optional: folder or .ibrenc file of a backup of Smart Intune Backup & Recovery.
+    [string]$BackupPath,
     [string]$CollectionPath,
     [string]$AssessmentPath,
     # Assess: earlier assessment of the same tenant, whose decisions are kept.
@@ -99,7 +101,7 @@ function Get-CliProtection {
     elseif ($ArchivePassword) { $script:CliProtection = New-IadPasswordProtection -Password $ArchivePassword }
     elseif ($Path -and (Test-Path -LiteralPath $Path -PathType Leaf)) {
         # An archive protected by a certificate finds it alone.
-        $header = Read-IadArchiveHeader -Path $Path
+        $header = if ($Action -eq 'Import') { Read-IadBackupHeader -Path $Path } else { Read-IadArchiveHeader -Path $Path }
         if ($header.protection.kind -eq 'Password') { $script:CliProtection = New-IadPasswordProtection -Password (Read-Host -Prompt 'Archive password' -AsSecureString) }
         else { $script:CliProtection = New-IadCertificateProtection -Thumbprint $header.protection.thumbprint }
     }
@@ -115,7 +117,7 @@ $script:CliProtection = $null
 $exitCode = 0
 try {
     $dataRoot = if ($OutputPath) { $OutputPath } else { Get-IadDataRoot }
-    if ($Action -in 'Collect', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Export', 'Verify') {
+    if ($Action -in 'Collect', 'Import', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Export', 'Verify') {
         $dataRoot = Assert-IadOutputFolder -Path $dataRoot
         [void](Initialize-IadLog -Directory (Join-Path $dataRoot 'Logs'))
         Write-IadLog ('{0} {1} - {2} - READ ONLY, {3}' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $Action, $(if ($Action -eq 'Collect') { 'GET requests only' } else { 'offline' }))
@@ -136,6 +138,13 @@ try {
             $types = @($Type | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             $result = Invoke-IadTenantCollection -TenantProfile $tenantProfile -TypeKey (Get-IadTypeSelection -TypeKey $types -IncludeEntra:$IncludeEntra) -Protection $protection -DataRoot $dataRoot
             if ($result.NotRead -gt 0) { $exitCode = 2 }
+        }
+        'Import' {
+            Assert-CliValue -Name BackupPath -Value $BackupPath
+            $module = Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.IbrSource.psm1'
+            if (-not (Test-Path -LiteralPath $module)) { throw (New-IadException -Message 'The optional file that reads backups is not in the folder of the tool.') }
+            Import-Module $module
+            if ((Import-IadBackup -Path $BackupPath -Protection (Get-CliProtection -Path $BackupPath) -DataRoot $dataRoot).NotRead -gt 0) { $exitCode = 2 }
         }
         { $_ -in 'Verify', 'Assess' } {
             Assert-CliValue -Name CollectionPath -Value $CollectionPath

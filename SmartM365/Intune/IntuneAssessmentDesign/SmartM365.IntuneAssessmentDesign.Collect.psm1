@@ -81,6 +81,7 @@ function New-IadCollection {
         tenant           = $Source.tenant
         managedPlatforms = (Get-IadObjectPropertyOrDefault -Object $Source -Name 'managedPlatforms' -Default $null)
         identity         = (Get-IadObjectPropertyOrDefault -Object $Source -Name 'identity' -Default $null)
+        importedFrom     = (Get-IadObjectPropertyOrDefault -Object $Source -Name 'importedFrom' -Default '')
         types            = $states
         groups           = [ordered]@{ file = 'groups.json'; sha256 = (Get-IadTextSha256 -Text $files['groups.json']) }
         labels           = [ordered]@{ file = 'labels.json'; sha256 = (Get-IadTextSha256 -Text $files['labels.json']) }

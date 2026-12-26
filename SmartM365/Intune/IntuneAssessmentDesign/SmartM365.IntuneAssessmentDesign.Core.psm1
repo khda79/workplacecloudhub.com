@@ -19,7 +19,7 @@ Set-StrictMode -Version Latest
 
 $script:IadToolInfo = [pscustomobject]@{
     ToolName                = 'Smart Intune Assessment & Design'
-    ToolVersion             = '0.7.0'
+    ToolVersion             = '0.8.0'
     CollectionSchemaVersion = 1
     AssessmentSchemaVersion = 1
     DecisionSchemaVersion   = 1

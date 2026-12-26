@@ -45,6 +45,15 @@ function Get-IadObjectLabel {
     return $Labels.newObject
 }
 
+function Get-IadSourceText {
+    # Date of the data, and the tool that read them when it was another one.
+    param([Parameter(Mandatory = $true)][hashtable]$Labels, [Parameter(Mandatory = $true)]$Assessment)
+    $date = Get-IadDateText $Assessment.collection.createdAt
+    $from = Get-IadPropertyText -InputObject $Assessment -Path 'collection.importedFrom'
+    if ($from) { return (Format-IadLabel $Labels 'importedFrom' $date, $from) }
+    return $date
+}
+
 function Get-IadDateText {
     [OutputType([string])]
     param([AllowEmptyString()][AllowNull()][string]$Value)
@@ -213,7 +222,7 @@ function New-IadDesignDocument {
     Add-IadTable $state @($labels.item, $labels.value) @(3, 7) @(
         , @($labels.tenant, $tenant)
         , @($labels.environment, [string]$Assessment.collection.tenant.environment)
-        , @($labels.collectionDate, (Get-IadDateText $Assessment.collection.createdAt))
+        , @($labels.collectionDate, (Get-IadSourceText $labels $Assessment))
         , @($labels.documentDate, (Get-Date -Format 'yyyy-MM-dd'))
         , @($labels.versionLabel, [string]$Assessment.toolVersion)
         , @($labels.detailLevel, $labels["detail.$Detail"])
@@ -496,7 +505,7 @@ function New-IadChangeWorkbook {
     $columns = $labels.order, 'Id', $labels.priority, $labels.type, $labels.domain, $labels.platform, $labels.recommendation, $labels.result, $labels.finding, $labels.object, $labels.current, $labels.targetValue, $labels.assignment, $labels.effort, $labels.risk, $labels.userImpact, $labels.dependencies, $labels.decision, $labels.reason, $labels.owner, $labels.dueDate, $labels.origin, $labels.source, $labels.calculatedPriority, $labels.priorityReason
     $about = @(
         , @($labels.tenant, [string]$Assessment.collection.tenant.displayName)
-        , @($labels.collectionDate, (Get-IadDateText $Assessment.collection.createdAt))
+        , @($labels.collectionDate, (Get-IadSourceText $labels $Assessment))
         , @($labels.assessmentId, $Assessment.assessmentId)
         , @($labels.versionLabel, $Assessment.toolVersion)
         , @($labels.ruleSet, $Assessment.ruleSet.version)

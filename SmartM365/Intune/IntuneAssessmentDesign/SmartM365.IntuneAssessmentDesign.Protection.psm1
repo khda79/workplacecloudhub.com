@@ -238,9 +238,9 @@ function Read-IadStreamBlock {
 }
 
 function Read-IadArchiveHeaderBlock {
-    param([IO.Stream]$Stream)
-    $magic = [byte[]]::new(8)
-    if ($Stream.Read($magic, 0, 8) -ne 8 -or -not [Linq.Enumerable]::SequenceEqual($magic, $script:IadArchiveMagic)) { throw (New-IadProtectionException -Message 'This file is not a Smart Intune Assessment & Design archive.' -Reason Unsupported) }
+    param([IO.Stream]$Stream, [string]$Magic = 'IADENC01')
+    $start = [byte[]]::new(8)
+    if ($Stream.Read($start, 0, 8) -ne 8 -or -not [Linq.Enumerable]::SequenceEqual($start, [Text.Encoding]::ASCII.GetBytes($Magic))) { throw (New-IadProtectionException -Message 'This file is not an archive of the expected tool.' -Reason Unsupported) }
     $length = [BitConverter]::ToUInt32((Read-IadStreamBlock -Stream $Stream -Count 4), 0)
     if ($length -lt 2 -or $length -gt $script:IadArchiveMaxHeader) { throw (New-IadProtectionException -Message 'The archive header is damaged.' -Reason Corrupted) }
     $bytes = Read-IadStreamBlock -Stream $Stream -Count ([int]$length)
@@ -257,9 +257,9 @@ function Read-IadArchiveHeader {
         authenticated only when the archive is opened.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path)
+    param([Parameter(Mandatory = $true)][string]$Path, [string]$Magic = 'IADENC01')
     $stream = [IO.File]::OpenRead($Path)
-    try { return (Read-IadArchiveHeaderBlock -Stream $stream).Header }
+    try { return (Read-IadArchiveHeaderBlock -Stream $stream -Magic $Magic).Header }
     finally { $stream.Dispose() }
 }
 
@@ -389,12 +389,12 @@ function Invoke-IadArchiveDecryption {
         with -OutputStream it is written to that stream, which the caller must not use before this
         function has returned; otherwise the chunks are only authenticated. Throws on the first failure.
     #>
-    param([string]$Path, [AllowNull()][psobject]$Protection, [string]$OutputPath = '', [AllowNull()][IO.Stream]$OutputStream)
+    param([string]$Path, [AllowNull()][psobject]$Protection, [string]$OutputPath = '', [AllowNull()][IO.Stream]$OutputStream, [string]$Magic = 'IADENC01')
     $stream = [IO.File]::OpenRead($Path)
     $output = $OutputStream
     $material = $null
     try {
-        $block = Read-IadArchiveHeaderBlock -Stream $stream
+        $block = Read-IadArchiveHeaderBlock -Stream $stream -Magic $Magic
         $header = $block.Header
         $chunkSize = [int]$header.chunkSize
         if ($chunkSize -lt 1024 -or $chunkSize -gt 67108864) { throw (New-IadProtectionException -Message 'The archive header is damaged (chunk size).' -Reason Corrupted) }
@@ -457,7 +457,7 @@ function Open-IadArchiveContent {
         the caller closes it with Close-IadCollectionContent.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection)
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection, [string]$Magic = 'IADENC01')
     $resolved = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
     $size = [IO.FileInfo]::new($resolved).Length
     if ($size -gt $script:IadArchiveMemoryLimit) { throw (New-IadProtectionException -Message 'This archive is larger than 512 MB: it is refused, so that no plaintext file is written.' -Reason Unsupported) }
@@ -468,7 +468,7 @@ function Open-IadArchiveContent {
     $opened = $false
     try {
         $stream = [IO.MemoryStream]::new($content.Buffer)
-        [void](Invoke-IadArchiveDecryption -Path $resolved -Protection $Protection -OutputStream $stream)
+        [void](Invoke-IadArchiveDecryption -Path $resolved -Protection $Protection -OutputStream $stream -Magic $Magic)
         # Authenticated: only now the zip is opened. The same paths are refused as in an extraction.
         $stream.SetLength($stream.Position)
         $content.Archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read)

@@ -47,6 +47,10 @@ if ($SmokeTest -and -not $Demo) { Write-Error '-SmokeTest needs -Demo.' -ErrorAc
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) { Write-Error 'Start the window with the .cmd file, or with pwsh -STA.' -ErrorAction Continue; exit 1 }
 
 $script:EngineModules = @('Core', 'Catalog', 'Protection', 'Config', 'Collect', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Tenant', 'Workflow' | ForEach-Object { Join-Path $script:AppRoot "SmartM365.IntuneAssessmentDesign.$_.psm1" })
+# Optional: opens backups of Smart Intune Backup & Recovery.
+$script:BackupModule = Join-Path $script:AppRoot 'SmartM365.IntuneAssessmentDesign.IbrSource.psm1'
+$script:CanOpenBackup = Test-Path -LiteralPath $script:BackupModule
+if ($script:CanOpenBackup) { $script:EngineModules += $script:BackupModule }
 try {
     foreach ($file in 'Gui.Theme', 'Gui.Window', 'Gui.SignIn', 'Gui.Data', 'Gui.Smoke') { . (Join-Path $script:AppRoot "SmartM365.IntuneAssessmentDesign.$file.ps1") }
     foreach ($file in $script:EngineModules) { Import-Module $file }
@@ -291,6 +295,8 @@ function Read-IadGuiPassword {
     return $window.FindName('PasswordInput').SecurePassword
 }
 
+function Test-IadGuiBackup { param([Parameter(Mandatory = $true)][string]$Path) return ($script:CanOpenBackup -and (Test-IadBackupPath -Path $Path)) }
+
 function Get-IadGuiProtection {
     <#
     .SYNOPSIS
@@ -299,7 +305,7 @@ function Get-IadGuiProtection {
     #>
     param([Parameter(Mandatory = $true)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return [pscustomobject]@{ Protection = $null; Canceled = $false } }
-    $header = Read-IadArchiveHeader -Path $Path
+    $header = if (Test-IadGuiBackup -Path $Path) { Read-IadBackupHeader -Path $Path } else { Read-IadArchiveHeader -Path $Path }
     if ($header.protection.kind -ne 'Password') { return [pscustomobject]@{ Protection = (New-IadCertificateProtection -Thumbprint $header.protection.thumbprint); Canceled = $false } }
     $password = Read-IadGuiPassword -FileName (Split-Path $Path -Leaf)
     if ($null -eq $password) { return [pscustomobject]@{ Protection = $null; Canceled = $true } }
@@ -319,13 +325,18 @@ function Set-IadGuiPrevious {
 }
 
 function Open-IadGuiSource {
-    # Opens an assessment, or a collection that is then assessed and saved.
+    # Opens an assessment, or a collection (or a backup, converted first) that is then assessed and saved.
     param([Parameter(Mandatory = $true)][string]$Path)
     $access = Get-IadGuiProtection -Path $Path
     if ($access.Canceled) { return }
     $previous = $script:State.Previous
-    Start-IadGuiJob -Title 'Open' -Arguments @($Path, $access.Protection, $previous, $script:State.DataRoot) -Script {
-        param($Path, $Protection, $Previous, $DataRoot)
+    $protection = $access.Protection
+    $backup = Test-IadGuiBackup -Path $Path
+    # A backup folder is not encrypted: the encryption chosen in the page protects the result.
+    if ($backup -and $null -eq $protection) { Set-IadGuiErrorText -Name CollectError; try { $protection = Get-IadGuiNewProtection } catch { Set-IadGuiErrorText -Name CollectError -Text $_.Exception.Message; return } }
+    Start-IadGuiJob -Title 'Open' -Arguments @($Path, $protection, $previous, $script:State.DataRoot, $backup) -Script {
+        param($Path, $Protection, $Previous, $DataRoot, $Backup)
+        if ($Backup) { $Path = (Import-IadBackup -Path $Path -Protection $Protection -DataRoot $DataRoot).Path }
         $kind = if (Test-Path -LiteralPath $Path -PathType Leaf) { Get-IadPropertyText -InputObject (Read-IadArchiveHeader -Path $Path) -Path 'metadata.kind' } elseif (Test-Path -LiteralPath (Join-Path $Path 'assessment.json')) { 'IadAssessment' } else { 'IadCollection' }
         if ($kind -ceq 'IadAssessment') { return [pscustomobject]@{ Opened = (Read-IadAssessment -Path $Path -Protection $Protection); Protection = $Protection; Collected = $null; UsedPrevious = $false } }
         $collection = Read-IadCollection -Path $Path -Protection $Protection
@@ -776,11 +787,11 @@ function Register-IadGuiEvent {
         KeepDecisionsButton = { Set-IadGuiPrevious -Item $script:Ui.ItemsGrid.SelectedItem }
         ClearPreviousButton = { Set-IadGuiPrevious }
         OpenFolderButton = {
-            $dialog = [Microsoft.Win32.OpenFolderDialog]::new(); $dialog.Title = 'Folder of a collection or of an assessment'
+            $dialog = [Microsoft.Win32.OpenFolderDialog]::new(); $dialog.Title = $(if ($script:CanOpenBackup) { 'Folder of a collection, of an assessment or of a backup' } else { 'Folder of a collection or of an assessment' })
             if ($dialog.ShowDialog($script:Ui.Window)) { Open-IadGuiSource -Path $dialog.FolderName }
         }
         OpenFileButton = {
-            $dialog = [Microsoft.Win32.OpenFileDialog]::new(); $dialog.Title = 'Encrypted collection or assessment'; $dialog.Filter = 'Encrypted file (*.iadenc)|*.iadenc'
+            $dialog = [Microsoft.Win32.OpenFileDialog]::new(); $dialog.Title = 'Encrypted collection or assessment'; $dialog.Filter = $(if ($script:CanOpenBackup) { 'Encrypted file (*.iadenc, *.ibrenc)|*.iadenc;*.ibrenc' } else { 'Encrypted file (*.iadenc)|*.iadenc' })
             if ($dialog.ShowDialog($script:Ui.Window)) { Open-IadGuiSource -Path $dialog.FileName }
         }
         ImportProfilesButton = {

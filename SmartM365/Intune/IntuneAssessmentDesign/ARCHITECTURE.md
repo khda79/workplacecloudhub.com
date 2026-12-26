@@ -14,6 +14,7 @@ Microsoft Graph (GET) > Collection > Facts > Rules > Findings > Recommendations 
 | `Graph` | The only network code: sign-in and one GET function |
 | `Tenant` | Reads the types of the catalog in the tenant |
 | `Collect` | Writes, reads and checks a collection |
+| `IbrSource` | Optional: converts a backup of Smart Intune Backup & Recovery into a collection. No other module needs it |
 | `Facts` | Settings of every format, platforms, assignments, conflicts, documentation model |
 | `Rules` | Rule engine |
 | `Recommend` | Grouping of the gaps, priority, order |

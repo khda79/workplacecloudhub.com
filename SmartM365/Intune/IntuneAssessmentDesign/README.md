@@ -11,6 +11,7 @@ It reads the tenant once with Microsoft Graph (GET requests only), writes a coll
 - Can also read Conditional Access and the automatic enrollment scope of Microsoft Entra: see [The Entra option](#the-entra-option).
 - Applies 70 rules. Each one names the Microsoft page it comes from: see [RULES-CATALOG.md](RULES-CATALOG.md).
 - Gives each recommendation a priority from P1 to P4, and shows how it was calculated.
+- Can also start from a backup of Smart Intune Backup & Recovery, without any sign-in: see [Start from a backup](#start-from-a-backup-optional).
 - Records your decisions: accepted, rejected or deferred. Nothing is applied. You can change a priority, with a reason; the calculated one stays visible.
 - Records accepted exceptions to a rule, with a reason and an end date.
 - Gives a score for each area, always with the part that could not be evaluated and the number of points to check by hand. Above 30 %, there is no score.
@@ -28,7 +29,7 @@ Start `Start-SmartM365-IntuneAssessmentDesign-GUI.cmd`. To try it without a tena
 
 | Page | Use |
 | --- | --- |
-| Source | Read a tenant, or open a collection or an assessment. Keep the decisions of an earlier assessment |
+| Source | Read a tenant, or open a collection, an assessment or a backup. Keep the decisions of an earlier assessment |
 | Coverage | What was read, empty or refused, with the reason and the permission |
 | Configuration | Objects, settings and assignments |
 | Findings | Result of each rule with its evidence and source, score, exceptions |
@@ -65,6 +66,19 @@ pwsh -File $app -Action Collect -Tenant test -IncludeEntra
 - Microsoft Graph gives the MDM and MAM user scopes with a delegated sign-in only. With a certificate, nothing is sent and the scope must be checked by hand.
 - User accounts named in a policy are counted, never stored. Roles and applications are shown by their id.
 - A policy in report-only mode does not count as a protection. When a policy covers only a part of the users, resources or platforms, the result is "Check by hand": several policies can cover everything together.
+
+### Start from a backup (optional)
+
+A backup of Smart Intune Backup & Recovery (folder or `.ibrenc`, backup format 1 to 3) can be converted into a collection, offline. In the window, open it like a collection. The other tool is not needed, and this tool works without the file `SmartM365.IntuneAssessmentDesign.IbrSource.psm1`.
+
+```powershell
+pwsh -File $app -Action Import -BackupPath <backup>
+```
+
+- The backup is only read. Its file of secrets is never opened, and script contents are removed from the collection.
+- A backup does not hold the connectors, the licenses, the Entra option or the number of devices: these types are "Not in the source" and their rules "Not evaluated". A backup of version 0.3.0 or 0.4.0 holds 32 types instead of 41.
+- A backup does not hold the names of the settings either: the documents build them from the technical names, marked `*`.
+- The collection must be encrypted, unless a `Test` profile of this tool names the same tenant.
 
 ## Try it with fictitious data
 

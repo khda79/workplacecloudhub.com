@@ -42,7 +42,7 @@ function New-IadAssessment {
         assessmentId = 'A-{0}-{1}' -f (Get-Date -Format 'yyyyMMddHHmmss'), [guid]::NewGuid().ToString('N').Substring(0, 6)
         createdAt = (Get-Date -Format 'yyyy-MM-ddTHH:mm:sszzz'); toolVersion = (Get-IadToolInfo).ToolVersion
         ruleSet = [ordered]@{ version = $RuleSet.Version; sha256 = $RuleSet.Sha256 }
-        collection = [ordered]@{ id = $Collection.Manifest.collectionId; createdAt = $Collection.Manifest.createdAt; tenant = $Collection.Manifest.tenant; fictitious = $Collection.Fictitious; incomplete = $Collection.Incomplete; platforms = $context.Platforms; platformsKnown = $context.PlatformsKnown }
+        collection = [ordered]@{ id = $Collection.Manifest.collectionId; createdAt = $Collection.Manifest.createdAt; tenant = $Collection.Manifest.tenant; fictitious = $Collection.Fictitious; importedFrom = (Get-IadPropertyText -InputObject $Collection.Manifest -Path 'importedFrom'); incomplete = $Collection.Incomplete; platforms = $context.Platforms; platformsKnown = $context.PlatformsKnown }
         coverage = @($coverage); problems = @($Collection.Problems); findings = $findings; recommendations = $recommendations
         rules = @($RuleSet.Rules); configuration = @($context.Documents); conflicts = @($context.Conflicts)
     }
