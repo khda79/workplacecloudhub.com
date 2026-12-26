@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.9.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "d0cf04678826f7c95c70",
   "position": {
     "x": 336,
     "y": 296,
-    "width": 1552,
-    "height": 720,
     "z": 110,
+    "height": 720,
+    "width": 1552,
     "tabOrder": 672
   },
   "visual": {
@@ -615,6 +615,36 @@
             }
           ]
         }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Account Explorer Inventory"
+                  }
+                },
+                "Property": "M365 License Count"
+              }
+            },
+            "direction": "Descending"
+          },
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Account Explorer Inventory"
+                  }
+                },
+                "Property": "Last Activity Date"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
       }
     },
     "objects": {
@@ -951,9 +981,6 @@
           }
         },
         {
-          "selector": {
-            "metadata": "Account Explorer Inventory.SAM Account Name"
-          },
           "properties": {
             "alignment": {
               "expr": {
@@ -983,6 +1010,9 @@
                 }
               }
             }
+          },
+          "selector": {
+            "metadata": "Account Explorer Inventory.SAM Account Name"
           }
         },
         {
@@ -1021,9 +1051,41 @@
           }
         },
         {
+          "properties": {
+            "alignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Center'"
+                }
+              }
+            },
+            "styleHeader": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleValues": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleTotal": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Account State"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1053,12 +1115,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.AD Account State"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1088,12 +1150,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Entra Account State"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1123,12 +1185,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Account Type"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1158,47 +1220,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.User Type"
-          },
-          "properties": {
-            "alignment": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Center'"
-                }
-              }
-            },
-            "styleHeader": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleValues": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleTotal": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            }
           }
         },
         {
-          "selector": {
-            "metadata": "Account Explorer Inventory.Job Title"
-          },
           "properties": {
             "alignment": {
               "expr": {
@@ -1228,6 +1255,9 @@
                 }
               }
             }
+          },
+          "selector": {
+            "metadata": "Account Explorer Inventory.Job Title"
           }
         },
         {
@@ -1301,9 +1331,41 @@
           }
         },
         {
+          "properties": {
+            "alignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Center'"
+                }
+              }
+            },
+            "styleHeader": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleValues": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleTotal": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Workforce Persona"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1333,12 +1395,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Site Type"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1368,12 +1430,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Directory Site Code"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1403,47 +1465,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Country"
-          },
-          "properties": {
-            "alignment": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Center'"
-                }
-              }
-            },
-            "styleHeader": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleValues": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleTotal": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            }
           }
         },
         {
-          "selector": {
-            "metadata": "Account Explorer Inventory.AD Domain"
-          },
           "properties": {
             "alignment": {
               "expr": {
@@ -1473,6 +1500,9 @@
                 }
               }
             }
+          },
+          "selector": {
+            "metadata": "Account Explorer Inventory.AD Domain"
           }
         },
         {
@@ -1511,9 +1541,41 @@
           }
         },
         {
+          "properties": {
+            "alignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Center'"
+                }
+              }
+            },
+            "styleHeader": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleValues": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleTotal": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Last Activity Date"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1543,12 +1605,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Days Since Last Activity"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1578,12 +1640,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Activity Source"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1613,12 +1675,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Last Activity Workload"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1648,12 +1710,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.M365 License Count"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1683,12 +1745,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Has Microsoft 365 F3"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -1718,47 +1780,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.Has Microsoft 365 E3"
-          },
-          "properties": {
-            "alignment": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Center'"
-                }
-              }
-            },
-            "styleHeader": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleValues": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleTotal": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            }
           }
         },
         {
-          "selector": {
-            "metadata": "Account Explorer Inventory.Has Microsoft 365 E5"
-          },
           "properties": {
             "alignment": {
               "expr": {
@@ -1788,6 +1815,9 @@
                 }
               }
             }
+          },
+          "selector": {
+            "metadata": "Account Explorer Inventory.Has Microsoft 365 E5"
           }
         },
         {
@@ -1826,9 +1856,6 @@
           }
         },
         {
-          "selector": {
-            "metadata": "Account Explorer Inventory.Identity Match Method"
-          },
           "properties": {
             "alignment": {
               "expr": {
@@ -1858,6 +1885,9 @@
                 }
               }
             }
+          },
+          "selector": {
+            "metadata": "Account Explorer Inventory.Identity Match Method"
           }
         },
         {
@@ -2281,9 +2311,41 @@
           }
         },
         {
+          "properties": {
+            "alignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Center'"
+                }
+              }
+            },
+            "styleHeader": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleValues": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "styleTotal": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.License Products"
-          },
+          }
+        },
+        {
           "properties": {
             "alignment": {
               "expr": {
@@ -2313,47 +2375,12 @@
                 }
               }
             }
-          }
-        },
-        {
+          },
           "selector": {
             "metadata": "Account Explorer Inventory.License Count"
-          },
-          "properties": {
-            "alignment": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Center'"
-                }
-              }
-            },
-            "styleHeader": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleValues": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "styleTotal": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            }
           }
         },
         {
-          "selector": {
-            "metadata": "Account Explorer Inventory.Account Key"
-          },
           "properties": {
             "alignment": {
               "expr": {
@@ -2383,6 +2410,9 @@
                 }
               }
             }
+          },
+          "selector": {
+            "metadata": "Account Explorer Inventory.Account Key"
           }
         }
       ]
@@ -2594,7 +2624,6 @@
           }
         },
         "type": "Advanced",
-        "howCreated": "User",
         "filter": {
           "Version": 2,
           "From": [
@@ -2628,7 +2657,8 @@
               }
             }
           ]
-        }
+        },
+        "howCreated": "User"
       }
     ]
   }

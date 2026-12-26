@@ -4,7 +4,7 @@ table 'User Inventory Evidence'
 
 	/// Original enabled-workforce population retained. Intersects the new global-account and full-license selections through native source IDs.
 	measure 'Enabled Workforce Accounts' =
-
+			
 			VAR _countries=VALUES('Country Selection'[Country])
 			VAR _domains=VALUES('Daily Domain'[Domain])
 			VAR _cf=ISFILTERED('Country Selection')
@@ -51,11 +51,6 @@ table 'User Inventory Evidence'
 		displayFolder: Workforce | Coverage
 		lineageTag: b02d36e2-d12b-4d7a-b61e-aa2b6e899481
 
-	measure 'Observed Never Used Accounts' = CALCULATE ( [Enabled Workforce Accounts], 'User Inventory Evidence'[Activity State] = "Observed never used" )
-		formatString: #,0
-		displayFolder: Workforce | Risk
-		lineageTag: 0a1c5961-e76d-440c-85da-df7f30b220af
-
 	measure 'Accounts Stale >90D' = CALCULATE ( [Enabled Workforce Accounts], 'User Inventory Evidence'[Activity State] = "Stale >90D" )
 		formatString: #,0
 		displayFolder: Workforce | Risk
@@ -70,11 +65,6 @@ table 'User Inventory Evidence'
 		formatString: 0.0%
 		displayFolder: Workforce | Coverage
 		lineageTag: 65fcb01f-a10a-4481-891f-5a497023aeab
-
-	measure 'Licensed Workforce Users' = CALCULATE ( [Enabled Workforce Accounts], 'User Inventory Evidence'[Has M365 License] = "Yes" )
-		formatString: #,0
-		displayFolder: Workforce | Current
-		lineageTag: be7652fc-54f5-4510-aae5-db02069a23f2
 
 	/// Accounts still classified explicitly as Human by the governed AD rules.
 	measure 'Confirmed Human Users' = CALCULATE ( [Enabled Workforce Accounts], 'User Inventory Evidence'[Account Population] = "Human" )
@@ -128,35 +118,17 @@ table 'User Inventory Evidence'
 		displayFolder: Workforce | Personas | Licenses
 		lineageTag: 9336c541-b393-4388-b6aa-66cb01b53ef7
 
-	/// Share of enabled workforce accounts in the current persona/filter context assigned Microsoft 365 F3.
-	measure 'M365 F3 Assigned (%)' = DIVIDE ( [M365 F3 Assigned], [Enabled Workforce Accounts] )
-		formatString: 0.0%
-		displayFolder: Workforce | Personas | Licenses
-		lineageTag: b46683a5-92bd-4e5f-9d56-be9e5b94f209
-
 	/// Distinct enabled workforce accounts assigned Microsoft 365 E3 (SPE_E3); users with more than one plan appear in each applicable count.
 	measure 'M365 E3 Assigned' = CALCULATE ( [Enabled Workforce Accounts], KEEPFILTERS ( 'User Inventory Evidence'[Has Microsoft 365 E3] = "Yes" ) )
 		formatString: #,0
 		displayFolder: Workforce | Personas | Licenses
 		lineageTag: f30c90b7-8ff1-4a16-81b3-2e97b59e96ea
 
-	/// Share of enabled workforce accounts in the current persona/filter context assigned Microsoft 365 E3.
-	measure 'M365 E3 Assigned (%)' = DIVIDE ( [M365 E3 Assigned], [Enabled Workforce Accounts] )
-		formatString: 0.0%
-		displayFolder: Workforce | Personas | Licenses
-		lineageTag: 08d68a72-1c90-4f3c-be92-8211ad47a2df
-
 	/// Distinct enabled workforce accounts assigned Microsoft 365 E5 (SPE_E5); users with more than one plan appear in each applicable count.
 	measure 'M365 E5 Assigned' = CALCULATE ( [Enabled Workforce Accounts], KEEPFILTERS ( 'User Inventory Evidence'[Has Microsoft 365 E5] = "Yes" ) )
 		formatString: #,0
 		displayFolder: Workforce | Personas | Licenses
 		lineageTag: c5367697-2ea6-43df-aaf7-8f4abf92ebe2
-
-	/// Share of enabled workforce accounts in the current persona/filter context assigned Microsoft 365 E5.
-	measure 'M365 E5 Assigned (%)' = DIVIDE ( [M365 E5 Assigned], [Enabled Workforce Accounts] )
-		formatString: 0.0%
-		displayFolder: Workforce | Personas | Licenses
-		lineageTag: 0aa6a944-8b6b-4a66-b5f9-679fd7714d2f
 
 	/// Entitled workforce accounts with observed Exchange activity in the 30 days before report refresh.
 	measure 'Exchange Active Users (30D)' = CALCULATE ( [Enabled Workforce Accounts], KEEPFILTERS ( 'User Inventory Evidence'[Exchange Usage State (30D)] = "Active in 30D" ) )
@@ -169,12 +141,6 @@ table 'User Inventory Evidence'
 		formatString: #,0
 		displayFolder: Workforce | Personas | Service use
 		lineageTag: 9c7c3255-3cee-43a2-9710-f2e2b444b708
-
-	/// Workforce accounts without trustworthy Exchange usage evidence; not counted as no activity.
-	measure 'Exchange Unknown Usage Users' = CALCULATE ( [Enabled Workforce Accounts], KEEPFILTERS ( 'User Inventory Evidence'[Exchange Usage State (30D)] IN { "Unknown — no current report row", "Unknown — missing report date" } ) )
-		formatString: #,0
-		displayFolder: Workforce | Personas | Service use
-		lineageTag: 6ca74ce9-98c9-4f4e-9e81-fa0cc2e8a69d
 
 	/// Share active in 30 days among Exchange-entitled workforce accounts covered by the Graph D180 usage report. No report row and not entitled are excluded.
 	measure 'Exchange Usage (30D %)' = DIVIDE ( [Exchange Active Users (30D)], [Exchange Active Users (30D)] + [Exchange No Activity Users (30D)] )
@@ -194,12 +160,6 @@ table 'User Inventory Evidence'
 		displayFolder: Workforce | Personas | Service use
 		lineageTag: 02849abf-68f9-4417-b670-ac348769c145
 
-	/// Workforce accounts without trustworthy Teams usage evidence; not counted as no activity.
-	measure 'Teams Unknown Usage Users' = CALCULATE ( [Enabled Workforce Accounts], KEEPFILTERS ( 'User Inventory Evidence'[Teams Usage State (30D)] IN { "Unknown — no current report row", "Unknown — missing report date" } ) )
-		formatString: #,0
-		displayFolder: Workforce | Personas | Service use
-		lineageTag: 30b940db-c467-4ed7-b02d-b0106f43c822
-
 	/// Share active in 30 days among Teams-entitled workforce accounts covered by the Graph D180 usage report. No report row and not entitled are excluded.
 	measure 'Teams Usage (30D %)' = DIVIDE ( [Teams Active Users (30D)], [Teams Active Users (30D)] + [Teams No Activity Users (30D)] )
 		formatString: 0.0%
@@ -217,12 +177,6 @@ table 'User Inventory Evidence'
 		formatString: #,0
 		displayFolder: Workforce | Personas | Service use
 		lineageTag: 0acc9b9e-34b0-489a-900b-11ecc382038a
-
-	/// Workforce accounts without trustworthy SharePoint usage evidence; not counted as no activity.
-	measure 'SharePoint Unknown Usage Users' = CALCULATE ( [Enabled Workforce Accounts], KEEPFILTERS ( 'User Inventory Evidence'[SharePoint Usage State (30D)] IN { "Unknown — no current report row", "Unknown — missing report date" } ) )
-		formatString: #,0
-		displayFolder: Workforce | Personas | Service use
-		lineageTag: ba72ccd4-f46d-499a-a043-5f19cbd70bb4
 
 	/// Share active in 30 days among SharePoint-entitled workforce accounts covered by the Graph D180 usage report. No report row and not entitled are excluded.
 	measure 'SharePoint Usage (30D %)' = DIVIDE ( [SharePoint Active Users (30D)], [SharePoint Active Users (30D)] + [SharePoint No Activity Users (30D)] )
@@ -242,12 +196,6 @@ table 'User Inventory Evidence'
 		displayFolder: Workforce | Personas | Service use
 		lineageTag: 8935fb08-9a9c-4d03-a6af-146a6fe5b838
 
-	/// Workforce accounts without trustworthy OneDrive usage evidence; not counted as no activity.
-	measure 'OneDrive Unknown Usage Users' = CALCULATE ( [Enabled Workforce Accounts], KEEPFILTERS ( 'User Inventory Evidence'[OneDrive Usage State (30D)] IN { "Unknown — no current report row", "Unknown — missing report date" } ) )
-		formatString: #,0
-		displayFolder: Workforce | Personas | Service use
-		lineageTag: 60820885-d50e-41a3-a2ee-8d1103078f96
-
 	/// Share active in 30 days among OneDrive-entitled workforce accounts covered by the Graph D180 usage report. No report row and not entitled are excluded.
 	measure 'OneDrive Usage (30D %)' = DIVIDE ( [OneDrive Active Users (30D)], [OneDrive Active Users (30D)] + [OneDrive No Activity Users (30D)] )
 		formatString: 0.0%
@@ -259,30 +207,6 @@ table 'User Inventory Evidence'
 		formatString: #,0
 		displayFolder: Workforce | Personas | Service use
 		lineageTag: 23c3b23c-d925-451f-a90b-5576b3e6dcc7
-
-	/// Share without observed Exchange activity in the prior 30 days among entitled workforce accounts covered by the Graph usage report. Missing evidence and not-entitled accounts are excluded.
-	measure 'Exchange No Activity (30D %)' = DIVIDE ( [Exchange No Activity Users (30D)], [Exchange Active Users (30D)] + [Exchange No Activity Users (30D)] )
-		formatString: 0.0%
-		displayFolder: Workforce | Personas | Service use
-		lineageTag: 45bff87a-c318-42ad-b2e2-26604e4a46cb
-
-	/// Share without observed Teams activity in the prior 30 days among entitled workforce accounts covered by the Graph usage report. Missing evidence and not-entitled accounts are excluded.
-	measure 'Teams No Activity (30D %)' = DIVIDE ( [Teams No Activity Users (30D)], [Teams Active Users (30D)] + [Teams No Activity Users (30D)] )
-		formatString: 0.0%
-		displayFolder: Workforce | Personas | Service use
-		lineageTag: 4c5e8ef7-3eee-47c4-b1f1-b21c9d2eb1e4
-
-	/// Share without observed SharePoint activity in the prior 30 days among entitled workforce accounts covered by the Graph usage report. Missing evidence and not-entitled accounts are excluded.
-	measure 'SharePoint No Activity (30D %)' = DIVIDE ( [SharePoint No Activity Users (30D)], [SharePoint Active Users (30D)] + [SharePoint No Activity Users (30D)] )
-		formatString: 0.0%
-		displayFolder: Workforce | Personas | Service use
-		lineageTag: 1e37e8a2-de38-438b-a7df-bd5b89f2cc10
-
-	/// Share without observed OneDrive activity in the prior 30 days among entitled workforce accounts covered by the Graph usage report. Missing evidence and not-entitled accounts are excluded.
-	measure 'OneDrive No Activity (30D %)' = DIVIDE ( [OneDrive No Activity Users (30D)], [OneDrive Active Users (30D)] + [OneDrive No Activity Users (30D)] )
-		formatString: 0.0%
-		displayFolder: Workforce | Personas | Service use
-		lineageTag: 5bc82cd9-99ae-4f00-9728-8baaf26a9d7c
 
 	/// Share of all F3 users in the remaining report filter context who belong to the current persona; persona filter is removed only for the denominator.
 	measure 'M365 F3 Persona Share of All Assigned (%)' = DIVIDE ( [M365 F3 Assigned], CALCULATE ( [M365 F3 Assigned], REMOVEFILTERS ( 'User Inventory Evidence'[Workforce Persona] ) ) )
@@ -320,13 +244,6 @@ table 'User Inventory Evidence'
 		displayFolder: Workforce | Personas | Service use
 		lineageTag: 131e1bfd-c54c-4d61-9054-637d0a4642ba
 
-	/// Recent Microsoft 365 Apps for enterprise Windows or Mac activation among workforce accounts with an Apps activation report row. Activation is not proof of app usage.
-	measure 'Office Desktop Activation (30D %)' = DIVIDE ( CALCULATE ( [Enabled Workforce Accounts], 'User Inventory Evidence'[Office Desktop Activation State (30D)] = "Activated on PC in 30D" ), CALCULATE ( [Enabled Workforce Accounts], 'User Inventory Evidence'[Office Desktop Activation State (30D)] IN { "Activated on PC in 30D", "No PC activation in 30D" } ) )
-		formatString: 0.0%
-		isHidden
-		displayFolder: Activation diagnostics
-		lineageTag: fa8f8904-d70d-4c24-82db-a401aa947be2
-
 	/// F3/E3/E5 assignments with no active four-service signal, at least one explicit no-activity workload, and explicit no Office PC app use in the covered 30-day report. Review candidates only.
 	measure 'M365 Assignments Without Observed Use (30D)' = SUMX ( FILTER ( 'User Inventory Evidence', 'User Inventory Evidence'[Exchange Usage State (30D)] <> "Active in 30D" && 'User Inventory Evidence'[Teams Usage State (30D)] <> "Active in 30D" && 'User Inventory Evidence'[SharePoint Usage State (30D)] <> "Active in 30D" && 'User Inventory Evidence'[OneDrive Usage State (30D)] <> "Active in 30D" && 'User Inventory Evidence'[Office Desktop Usage State (30D)] = "No PC app use in 30D" && ( 'User Inventory Evidence'[Exchange Usage State (30D)] = "No activity in 30D" || 'User Inventory Evidence'[Teams Usage State (30D)] = "No activity in 30D" || 'User Inventory Evidence'[SharePoint Usage State (30D)] = "No activity in 30D" || 'User Inventory Evidence'[OneDrive Usage State (30D)] = "No activity in 30D" ) ), IF ( 'User Inventory Evidence'[Has Microsoft 365 F3] = "Yes", 1, 0 ) + IF ( 'User Inventory Evidence'[Has Microsoft 365 E3] = "Yes", 1, 0 ) + IF ( 'User Inventory Evidence'[Has Microsoft 365 E5] = "Yes", 1, 0 ) )
 		formatString: #,0
@@ -344,12 +261,6 @@ table 'User Inventory Evidence'
 		formatString: 0.0%
 		displayFolder: Workforce | Personas | Service use
 		lineageTag: 7882c11c-89ef-4276-8e77-25386aba5f6e
-
-	/// Share of enabled workforce accounts with a governed AD site code matched to the private site mapping.
-	measure 'Workforce Site Classification Coverage (%)' = DIVIDE ( CALCULATE ( [Enabled Workforce Accounts], 'User Inventory Evidence'[Site Match State] = "Mapped" ), [Enabled Workforce Accounts] )
-		formatString: 0.0%
-		displayFolder: Workforce | Personas | Coverage
-		lineageTag: cd3d7e9b-4756-418d-93be-6cb5b771a439
 
 	/// Enabled workforce accounts with qualified, SID-attributed local-console evidence. Absence is an evidence gap, not inactivity.
 	measure 'Workforce With Qualified Console Evidence' = CALCULATE([Enabled Workforce Accounts], 'User Inventory Evidence'[Console Activity Evidence State] = "Observed")
@@ -373,12 +284,6 @@ table 'User Inventory Evidence'
 		isHidden
 		displayFolder: Presentation | KPI alerts
 		lineageTag: bf62cba5-521b-4be2-ad2e-62c72b43d555
-
-	/// User-visible threshold explanation for Accounts Without Activity >30D
-	measure 'KPI Alert Details Accounts Without Activity >30D' = VAR _s=[KPI Alert Level Accounts Without Activity >30D] RETURN SWITCH(_s,0,"Normal",1,"Attention",2,"Critical",3,"Unknown") & " | Inactivity among enabled workforce: amber >5% to 10%; red >10%; otherwise existing color. Missing activity evidence is not inactivity."
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: 7dd1d76e-fa02-4187-b368-f442c7bbc199
 
 	/// SAM display resolved by qualified native identity, same tenant and loaded batch. Empty text when no qualified SAM; preserves unresolved source rows in table projections.
 	measure 'SAM · User Inventory Evidence' = VAR _display = (VAR _key=SELECTEDVALUE('User Inventory Evidence'[User Source ID]) VAR _tenant=SELECTEDVALUE('User Inventory Evidence'[TenantKey]) VAR _batch=SELECTEDVALUE('User Inventory Evidence'[Loaded Batch ID]) RETURN IF(NOT ISBLANK(_key),LOOKUPVALUE('Native User Evidence'[SAM Account Name],'Native User Evidence'[SourceUserId],_key,'Native User Evidence'[TenantKey],_tenant,'Native User Evidence'[Loaded Batch ID],_batch))) RETURN IF(COUNTROWS('User Inventory Evidence') > 0, COALESCE(_display, ""))
@@ -485,11 +390,6 @@ table 'User Inventory Evidence'
 		summarizeBy: none
 		sourceColumn: Last Activity Date
 
-		variation Variation
-			isDefault
-			relationship: d8de528d-fe71-42de-bf5f-dd1e90ccaae6
-			defaultHierarchy: LocalDateTable_0b3d0881-ea5e-47e6-be43-df832464f67b.'Date Hierarchy'
-
 	column 'Last Activity Workload'
 		dataType: string
 		lineageTag: 8ab1967f-0243-45fd-b0ad-d33e1a3aff21
@@ -542,11 +442,6 @@ table 'User Inventory Evidence'
 		summarizeBy: none
 		sourceColumn: Evidence Date
 
-		variation Variation
-			isDefault
-			relationship: 9187c498-78ab-4b52-ad4d-af3185bc6817
-			defaultHierarchy: LocalDateTable_7ed3f920-2740-4f06-b5e4-1235160ee31a.'Date Hierarchy'
-
 	/// Governed AD account type resolved through strong identity keys.
 	column 'Account Type'
 		dataType: string
@@ -588,22 +483,12 @@ table 'User Inventory Evidence'
 		summarizeBy: none
 		sourceColumn: AD Last Activity Date
 
-		variation Variation
-			isDefault
-			relationship: af25d72b-f474-4d3f-a099-a855a6159f66
-			defaultHierarchy: LocalDateTable_0cd5f2d1-5431-442e-98f7-a997ef72119f.'Date Hierarchy'
-
 	column 'M365 Last Activity Date'
 		dataType: dateTime
 		formatString: Short Date
 		lineageTag: 4f4e04c9-a2a1-47ab-bc5c-c23fc00629dc
 		summarizeBy: none
 		sourceColumn: M365 Last Activity Date
-
-		variation Variation
-			isDefault
-			relationship: cf8775ad-03fc-454c-a4ea-923e741dc3d4
-			defaultHierarchy: LocalDateTable_e67025e1-0027-4578-ac67-8d29bff0dee2.'Date Hierarchy'
 
 	column 'Activity Source'
 		dataType: string
@@ -692,11 +577,6 @@ table 'User Inventory Evidence'
 		summarizeBy: none
 		sourceColumn: M365 Usage Report Date
 
-		variation Variation
-			isDefault
-			relationship: b76347bc-6359-4e8f-9618-c13519b9d16b
-			defaultHierarchy: LocalDateTable_992ffd8b-7f92-4f3a-bd88-9b41a35b51d2.'Date Hierarchy'
-
 	column 'Office Desktop Activation State (30D)'
 		dataType: string
 		lineageTag: 0d0d5979-641e-4799-8f90-48a2db2bd445
@@ -716,11 +596,6 @@ table 'User Inventory Evidence'
 		lineageTag: 1bab9ad7-4d14-4986-8273-e3e33aaf3fed
 		summarizeBy: none
 		sourceColumn: Office Desktop Usage Report Date
-
-		variation Variation
-			isDefault
-			relationship: 860d3156-60bd-4d7c-946f-616889068225
-			defaultHierarchy: LocalDateTable_a7bac2e8-dc96-494a-803b-01fa833a644d.'Date Hierarchy'
 
 	/// Site code from the configured AD user attribute, preserved as text including leading zeroes.
 	column 'Directory Site Code'
@@ -1071,3 +946,4 @@ table 'User Inventory Evidence'
 				    Table.AddColumn(Readers[Finish](BusinessRows), "TenantKey", each PreparedExpectedTenantKey, type text)
 
 	annotation PBI_ResultType = Exception
+

@@ -20,24 +20,6 @@ table 'Endpoint Protection Evidence'
 		displayFolder: Endpoint Protection
 		lineageTag: 3dbf82a8-cec3-421a-a6cd-78df6262c673
 
-	/// Current comparable registration not detected. Does not prove absence of AV/EDR protection.
-	measure 'Endpoint Protection AV Not Registered Devices' = IF([Endpoint Protection AV Scope Devices] > 0, COALESCE(CALCULATE(COUNTROWS(SUMMARIZE('Endpoint Protection Evidence', 'Endpoint Protection Evidence'[TenantKey], 'Endpoint Protection Evidence'[Device Source ID])), KEEPFILTERS('Endpoint Protection Evidence'[Role] = "Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Registration State] = "NotDetected"), KEEPFILTERS('Endpoint Protection Evidence'[Freshness] = "Current")), 0), BLANK())
-		formatString: #,##0
-		displayFolder: Endpoint Protection
-		lineageTag: 1501975c-df78-4c6c-ac37-0b940c436ee6
-
-	/// Antivirus evidence outside the policy observation-age limit.
-	measure 'Endpoint Protection AV Stale Devices' = IF([Endpoint Protection AV Scope Devices] > 0, COALESCE(CALCULATE(COUNTROWS(SUMMARIZE('Endpoint Protection Evidence', 'Endpoint Protection Evidence'[TenantKey], 'Endpoint Protection Evidence'[Device Source ID])), KEEPFILTERS('Endpoint Protection Evidence'[Role] = "Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Freshness] = "Stale")), 0), BLANK())
-		formatString: #,##0
-		displayFolder: Endpoint Protection
-		lineageTag: 4b87c9d0-f2eb-4a44-ba09-e557047cc0c4
-
-	/// Missing, errored, invalid or conflicting registration; excludes the separately displayed stale category.
-	measure 'Endpoint Protection AV Unknown Devices' = IF([Endpoint Protection AV Scope Devices] > 0, COALESCE(CALCULATE(COUNTROWS(SUMMARIZE('Endpoint Protection Evidence', 'Endpoint Protection Evidence'[TenantKey], 'Endpoint Protection Evidence'[Device Source ID])), KEEPFILTERS('Endpoint Protection Evidence'[Role] = "Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Registration State] = "Unknown"), KEEPFILTERS('Endpoint Protection Evidence'[Freshness] <> "Stale")), 0), BLANK())
-		formatString: #,##0
-		displayFolder: Endpoint Protection
-		lineageTag: bb14d337-2c54-4bc8-9d30-cdedbcc3d883
-
 	/// Current comparable antivirus registration observations only.
 	measure 'Endpoint Protection AV Comparable Devices' = IF([Endpoint Protection AV Scope Devices] > 0, COALESCE(CALCULATE(COUNTROWS(SUMMARIZE('Endpoint Protection Evidence', 'Endpoint Protection Evidence'[TenantKey], 'Endpoint Protection Evidence'[Device Source ID])), KEEPFILTERS('Endpoint Protection Evidence'[Role] = "Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Registration State] IN {"Detected", "NotDetected"}), KEEPFILTERS('Endpoint Protection Evidence'[Freshness] = "Current")), 0), BLANK())
 		formatString: #,##0
@@ -49,12 +31,6 @@ table 'Endpoint Protection Evidence'
 		formatString: 0.0%
 		displayFolder: Endpoint Protection
 		lineageTag: 1cee2356-75f8-47f8-8d81-9b442ac5ed28
-
-	/// Share of antivirus policy-scope device identities with current comparable registration evidence.
-	measure 'Endpoint Protection AV Evidence Coverage (%)' = DIVIDE([Endpoint Protection AV Comparable Devices], [Endpoint Protection AV Scope Devices])
-		formatString: 0.0%
-		displayFolder: Endpoint Protection
-		lineageTag: 87ad276f-3c22-4167-af60-ae3ecb33589a
 
 	/// Confirmed policy gaps. Blank when no applicable requirement has qualified health evidence; not a healthy zero.
 	measure 'Endpoint Protection Confirmed Gap Devices' =
@@ -255,7 +231,9 @@ table 'Endpoint Protection Evidence'
 				    GetSharePointOnPremCsv = Readers[GetSharePointOnPremCsv],
 				    GetSharePointMigrationEvidence = Readers[GetSharePointMigrationEvidence],
 				    BusinessRows = (let
-				    Source = ReadMigrationCsv(GetPreparedEvidenceFile("EndpointProtectionEvidence.csv"), {"TenantKey", "Endpoint Protection Key", "Device Source ID", "Country", "Policy Version", "Scope ID", "Role", "Expected Product", "Expected Mode", "Evaluation State", "Evaluation Reason", "Registration State", "Evidence Source", "Observation UTC", "Freshness", "Exception Reason"}),
+				    // Prepare writes this file only when the tenant enables an endpoint protection policy.
+				    Supplied = List.Contains(List.Transform(GetPreparedBatchManifest()[Files], each [File]), "EndpointProtectionEvidence.csv"),
+				    Source = if Supplied then ReadMigrationCsv(GetPreparedEvidenceFile("EndpointProtectionEvidence.csv"), {"TenantKey", "Endpoint Protection Key", "Device Source ID", "Country", "Policy Version", "Scope ID", "Role", "Expected Product", "Expected Mode", "Evaluation State", "Evaluation Reason", "Registration State", "Evidence Source", "Observation UTC", "Freshness", "Exception Reason"}) else #table({"TenantKey", "Endpoint Protection Key", "Device Source ID", "Country", "Policy Version", "Scope ID", "Role", "Expected Product", "Expected Mode", "Evaluation State", "Evaluation Reason", "Registration State", "Evidence Source", "Observation UTC", "Freshness", "Exception Reason"}, {}),
 				    Selected = Table.SelectColumns(Source, {"TenantKey", "Endpoint Protection Key", "Device Source ID", "Country", "Policy Version", "Scope ID", "Role", "Expected Product", "Expected Mode", "Evaluation State", "Evaluation Reason", "Registration State", "Evidence Source", "Observation UTC", "Freshness", "Exception Reason"}),
 				    ParseUtc = (raw as nullable text) as nullable datetime => if raw = null or Text.Trim(raw) = "" then null else if not Text.EndsWith(raw, "Z") then error "Endpoint Protection observation must be UTC Z" else DateTimeZone.RemoveZone(DateTimeZone.SwitchZone(DateTimeZone.FromText(raw, [Culture="en-US"]), 0)),
 				    TypedSpecial = Table.TransformColumns(Selected, {{"Observation UTC", ParseUtc, type nullable datetime}}),
@@ -263,3 +241,4 @@ table 'Endpoint Protection Evidence'
 				in Typed)
 				in
 				    Table.RemoveColumns(Readers[Finish](BusinessRows), {"Endpoint Protection Key"})
+

@@ -37,18 +37,6 @@ table 'Device 360 Properties'
 		displayFolder: Device 360
 		lineageTag: 6c063ab1-eb2b-4e92-bf56-21cb33a7ffef
 
-	measure 'Device 360 Missing Value' = VAR V=[Device 360 Property Value] RETURN IF(NOT ISBLANK(V), LEFT(V,7)="Unknown" || V IN {"Not observed","Not resolved","Not assessed","Not applicable"})
-		displayFolder: Device 360
-		lineageTag: da0fc055-2b34-4742-865b-851397502605
-
-	measure 'Device 360 Property Color' = VAR V=[Device 360 Property Value] VAR P=SELECTEDVALUE('Device 360 Properties'[Property]) RETURN SWITCH(TRUE(), [Device 360 Missing Value], "#596676", P IN {"Secure Boot","Intune encryption","BitLocker OS protection","BitLocker conversion"} && V IN {"Enabled","Encrypted","On","Fully encrypted"}, "#126147", P IN {"Secure Boot","Intune encryption","BitLocker OS protection","BitLocker conversion"} && V IN {"Disabled","Not encrypted","Off"}, "#901F30", "#14253E")
-		displayFolder: Device 360
-		lineageTag: 89ff8b58-7863-49ee-9eb2-0c70f7a314cd
-
-	measure 'Device 360 Coverage' = IF([Device 360 Single Selection]=1, VAR Total=COUNTROWS('Device 360 Properties') VAR Obs=COUNTROWS(FILTER('Device 360 Properties',NOT CALCULATE([Device 360 Missing Value]))) RETURN COALESCE(Obs,0)&"/"&Total&" observed")
-		displayFolder: Device 360
-		lineageTag: 7d6eceb8-5946-48f2-a689-9158536c7fe6
-
 	measure 'Device 360 Hero' = IF([Device 360 Single Selection]=1, VAR Maker=SELECTEDVALUE('Global Device Inventory'[Manufacturer]) VAR ModelName=SELECTEDVALUE('Global Device Inventory'[Model]) VAR OS=COALESCE(SELECTEDVALUE('Global Device Inventory'[Windows Release]),SELECTEDVALUE('Global Device Inventory'[Platform (report)])) VAR Country=SELECTEDVALUE('Global Device Inventory'[Country Name]) RETURN CONCATENATEX(FILTER({TRIM(Maker&" "&ModelName),OS,IF(LEFT(Country,7)<>"Unknown",Country)},LEN([Value])>0),[Value]," · "))
 		displayFolder: Device 360
 		lineageTag: 9b76697b-08cb-4861-8839-864232554da5
@@ -85,10 +73,6 @@ table 'Device 360 Properties'
 	measure 'Device 360 Identity Autopilot' = IF([Device 360 Single Selection]=1, VAR A=SELECTEDVALUE('Global Device Inventory'[Autopilot link status]) RETURN IF(A="Not observed in Autopilot","Not observed",COALESCE(A,"Not observed")))
 		displayFolder: Device 360
 		lineageTag: 4409d20a-86d3-4bdc-8d10-a9018fab1c2f
-
-	measure 'Device 360 Batch Footer' = "Data as of batch "&COALESCE(SELECTEDVALUE('Global Device Inventory'[Loaded Batch ID]),"not observed")
-		displayFolder: Device 360
-		lineageTag: 28e919a8-c101-491c-bd8b-4162cceee308
 
 	measure 'Device 360 Intune Color' = VAR S=LOWER([Device 360 · Intune presence]) RETURN SWITCH(TRUE(),S IN {"in intune","compliant","encrypted","matched","observed","linked","enabled","on","fully encrypted"},"#126147",CONTAINSSTRING(S,"not found") || S IN {"failed","noncompliant","not compliant","not encrypted","unencrypted","disabled","off","error"},"#901F30",CONTAINSSTRING(S,"unknown") || CONTAINSSTRING(S,"ambiguous") || S IN {"not assessed","conflict","in grace period"},"#754600", S="not observed"||ISBLANK(S),"#596676","#2E4E82")
 		displayFolder: Device 360
@@ -141,10 +125,6 @@ table 'Device 360 Properties'
 		displayFolder: Device 360
 		lineageTag: bf7a4d95-6614-4483-a441-6ef60c23c47a
 
-	measure 'Device 360 Search Prompt' = IF([Device 360 Single Selection]<>1,"Search and select a PC.")
-		displayFolder: Device 360 · Presentation
-		lineageTag: eb9e5d32-227a-494e-94a9-174bedd0f1ed
-
 	measure 'Device 360 Info Background' = VAR S=SELECTEDVALUE('Global Device Inventory'[Inventory Source]) VAR A=SELECTEDVALUE('Global Device Inventory'[Autopilot link status]) RETURN SWITCH(TRUE(),[Device 360 Single Selection]<>1,"#E7F0FB",S="AD + Entra + Intune" && A="Enrolled · explicit Intune match","#E7F0FB","#FFF0D4")
 		displayFolder: Device 360 · Presentation
 		lineageTag: a919e312-45e2-4fe4-bdbc-c0f1231e2582
@@ -181,10 +161,6 @@ table 'Device 360 Properties'
 		displayFolder: Device 360 · Presentation
 		lineageTag: d5dc36ff-ad70-41c3-929d-24497d41a00f
 
-	measure 'Device 360 Background neutral empty' = IF([Device 360 Single Selection]=1,"#FFFFFF","#F4F7FB")
-		displayFolder: Device 360 · Presentation
-		lineageTag: ef83c95c-eb4b-4c71-8b5d-c681c4575b78
-
 	measure 'Device 360 Coverage Display' = IF([Device 360 Single Selection]=1, VAR N=[Device 360 App Coverage Note] RETURN IF(NOT ISBLANK([Device 360 Detected App Rows]) && CONTAINSSTRING(N,"partial"),"Some apps are also listed for devices that could not be identified. The list below includes only apps linked to this PC."))
 		displayFolder: Device 360 · Presentation
 		lineageTag: a85f1a5b-f0a3-467f-9934-bf97d021e246
@@ -208,14 +184,6 @@ table 'Device 360 Properties'
 		formatString: #,0
 		displayFolder: Device 360 · Presentation
 		lineageTag: 4079f062-f14a-4770-a997-76045e938a0e
-
-	measure 'Device 360 Policy Display' = IF([Device 360 Policy Rows]>0,SWITCH(SELECTEDVALUE('Intune Configuration Device Evidence'[Reported Application State]),"ReportedApplied","Applied","ReportedIssue","Issue reported","Pending","Pending","NotApplicable","Not applicable","Unknown","Unknown","Not observed"))
-		displayFolder: Device 360 · Presentation
-		lineageTag: 95e04140-5ddc-4a7d-b871-e366eeeed605
-
-	measure 'Device 360 Deployment Sort Display' = IF([Device 360 Managed App Rows]>0,SWITCH(SELECTEDVALUE('Intune Managed App Deployment Evidence'[Device 360 Install Status]),"Failed",1,"Installed",2,"Not applicable",3,"Pending",4,"Not installed",5,6))
-		displayFolder: Device 360 · Presentation
-		lineageTag: cdde9b31-2b00-46c2-b88a-20c4c869732b
 
 	measure 'Device 360 Panel Identity & user' =
 			IF([Device 360 Single Selection]=1, VAR R0 = CALCULATE([Device 360 Property Value],REMOVEFILTERS('Device 360 Properties'),'Device 360 Properties'[Property]="Primary user")
@@ -520,3 +488,4 @@ table 'Device 360 Properties'
 				{ "Technical identity", "Tenant", 27 },
 				{ "Technical identity", "Autopilot serial numbers", 28 }
 				})
+

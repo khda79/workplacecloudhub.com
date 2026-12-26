@@ -45,7 +45,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Risk signal details'"
+                  "Value": "'Risk signals'"
                 }
               }
             },
@@ -95,7 +95,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Risk signal details'"
+                  "Value": "'Risk signals'"
                 }
               }
             },
@@ -148,7 +148,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Risk signal details'"
+                  "Value": "'Risk signals'"
                 }
               }
             },
@@ -201,7 +201,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Risk signal details'"
+                  "Value": "'Risk signals'"
                 }
               }
             },
@@ -254,7 +254,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Risk signal details'"
+                  "Value": "'Risk signals'"
                 }
               }
             },
@@ -544,7 +544,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Risk signal details'"
+                  "Value": "'Risk signals'"
                 }
               }
             }

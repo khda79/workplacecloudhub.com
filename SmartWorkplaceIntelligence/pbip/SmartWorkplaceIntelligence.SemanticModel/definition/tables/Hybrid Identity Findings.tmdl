@@ -2,30 +2,6 @@
 table 'Hybrid Identity Findings'
 	lineageTag: 96e4d461-34ff-4863-be3d-62281948b01b
 
-	/// Findings, not distinct accounts. Unavailable source is BLANK; valid empty is zero.
-	measure 'Hybrid Identity Findings Count' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Hybrid Identity Findings", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(COUNTROWS('Hybrid Identity Findings'),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 5f70fe54-f78f-4762-936b-b95d8cd8cf39
-
-	/// Distinct nonblank AD account GUIDs. Unavailable source is BLANK; valid empty is zero.
-	measure 'Hybrid Identity Accounts' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Hybrid Identity Findings", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(DISTINCTCOUNT('Hybrid Identity Findings'[AD Object GUID]), KEEPFILTERS('Hybrid Identity Findings'[AD Object GUID] <> BLANK())),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 04a313c4-216d-425b-bb4d-55506489146a
-
-	/// Blocker findings, not accounts. Unavailable source is BLANK; valid empty is zero.
-	measure 'Hybrid Identity Blocker Findings' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Hybrid Identity Findings", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Hybrid Identity Findings'), KEEPFILTERS('Hybrid Identity Findings'[Severity] = "Blocker")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 6c170e31-7dec-473e-bcb2-8d393082c285
-
-	/// Findings for HYB-021. Unavailable source is BLANK; valid empty is zero.
-	measure 'Hybrid Identity HYB-021' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Hybrid Identity Findings", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Hybrid Identity Findings'), KEEPFILTERS('Hybrid Identity Findings'[Rule ID] = "HYB-021")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 2ce34d0d-912e-4a9c-bd07-a97eba713bee
-
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Identity Row In Scope' =
 			VAR _cf=ISFILTERED('Country Selection')
@@ -53,18 +29,6 @@ table 'Hybrid Identity Findings'
 		formatString: #,##0
 		displayFolder: Remediation Backlog
 		lineageTag: adcd8dfd-1c6e-557c-9681-82c7c05857bc
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Hybrid Identity Review Findings' = IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Hybrid Identity Findings",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Hybrid Identity Findings'),KEEPFILTERS('Hybrid Identity Findings'[Severity]="Review"))),0),BLANK())
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 6a7c0323-4b56-5eba-90c8-ad044e0ec7bf
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Hybrid Identity Non-Blocker Findings' = IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Hybrid Identity Findings",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Hybrid Identity Findings'),KEEPFILTERS('Hybrid Identity Findings'[Severity]<>"Blocker"))),0),BLANK())
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 206bf019-f861-5f78-a4b9-5408e7355610
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Identity Blocker Findings' = CALCULATE([Backlog Identity Findings],KEEPFILTERS('Hybrid Identity Findings'[Severity]="Blocker"))

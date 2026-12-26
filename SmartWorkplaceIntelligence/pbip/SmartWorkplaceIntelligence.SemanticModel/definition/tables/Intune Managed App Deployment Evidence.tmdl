@@ -21,12 +21,6 @@ table 'Intune Managed App Deployment Evidence'
 		lineageTag: 2bb8445b-2259-4136-b6f7-e99329422d7f
 
 	/// Count of reported observations in the collected scope only. Blank when the source group is not supplied; zero is not proof of complete coverage.
-	measure 'Intune Reported Not Installed Observations' = IF(CALCULATE(COUNTROWS('Intune Operational Source Evidence'), REMOVEFILTERS('Intune Operational Source Evidence'), 'Intune Operational Source Evidence'[Source Group] = "ManagedApps", 'Intune Operational Source Evidence'[Availability] = "Receipt and files verified") > 0, COALESCE(CALCULATE(COUNTROWS('Intune Managed App Deployment Evidence'), KEEPFILTERS('Intune Managed App Deployment Evidence'[Reported Deployment State] = "ReportedNotInstalled")), 0), BLANK())
-		formatString: #,##0
-		displayFolder: Intune | Reported scope
-		lineageTag: 1a0d8ca6-b671-4ab7-89c6-5c77c2885128
-
-	/// Count of reported observations in the collected scope only. Blank when the source group is not supplied; zero is not proof of complete coverage.
 	measure 'Intune App Pending Observations' = IF(CALCULATE(COUNTROWS('Intune Operational Source Evidence'), REMOVEFILTERS('Intune Operational Source Evidence'), 'Intune Operational Source Evidence'[Source Group] = "ManagedApps", 'Intune Operational Source Evidence'[Availability] = "Receipt and files verified") > 0, COALESCE(CALCULATE(COUNTROWS('Intune Managed App Deployment Evidence'), KEEPFILTERS('Intune Managed App Deployment Evidence'[Reported Deployment State] = "Pending")), 0), BLANK())
 		formatString: #,##0
 		displayFolder: Intune | Reported scope
@@ -44,12 +38,6 @@ table 'Intune Managed App Deployment Evidence'
 		displayFolder: Intune | Reported scope
 		lineageTag: 7f747a84-a8df-47f6-9e9d-44821c742b4e
 
-	/// Distinct tenant-aware identities among the specified reported observations, not verified physical endpoints or full tenant coverage.
-	measure 'Intune App Identified Devices With Failures' = IF(CALCULATE(COUNTROWS('Intune Operational Source Evidence'), REMOVEFILTERS('Intune Operational Source Evidence'), 'Intune Operational Source Evidence'[Source Group] = "ManagedApps", 'Intune Operational Source Evidence'[Availability] = "Receipt and files verified") > 0, COALESCE(CALCULATE(DISTINCTCOUNT('Intune Managed App Deployment Evidence'[Device Key]), KEEPFILTERS('Intune Managed App Deployment Evidence'[Device Key] <> BLANK()), KEEPFILTERS('Intune Managed App Deployment Evidence'[Reported Deployment State] = "ReportedFailure")), 0), BLANK())
-		formatString: #,##0
-		displayFolder: Intune | Reported scope
-		lineageTag: f1092249-fa9a-43d0-b24b-09cb4e153ee0
-
 	/// SAM display resolved by qualified native identity, same tenant and loaded batch. Empty text when no qualified SAM; preserves unresolved source rows in table projections.
 	measure 'SAM · Intune Managed App Deployment Evidence' = VAR _one = HASONEVALUE('Intune Managed App Deployment Evidence'[Device ID]) && HASONEVALUE('Intune Managed App Deployment Evidence'[Tenant Key]) && HASONEVALUE('Intune Managed App Deployment Evidence'[Loaded Batch ID]) && HASONEVALUE('Intune Managed App Deployment Evidence'[User Principal Name]) RETURN IF(COUNTROWS('Intune Managed App Deployment Evidence') > 0, IF(_one, COALESCE(SELECTEDVALUE('Intune Managed App Deployment Evidence'[Report Deployment User SAM]), ""), ""))
 		displayFolder: Private identity display
@@ -66,6 +54,33 @@ table 'Intune Managed App Deployment Evidence'
 			RETURN IF(NOT ISBLANK(I),CALCULATE(COUNTROWS('Intune Managed App Deployment Evidence'),TREATAS({I},'Device Inventory Evidence'[Device Source ID]),TREATAS({T},'Device Inventory Evidence'[TenantKey]),TREATAS({B},'Device Inventory Evidence'[Loaded Batch ID])))
 		formatString: #,0
 		lineageTag: 1bdac71d-f5e5-4c9d-8898-38fe5c4319bd
+
+	/// Guidance shown above the managed-app detail table until a device or a primary user is selected.
+	measure 'Managed App Selection Hint' =
+			VAR _selected = ISFILTERED('Device Exploration Inventory'[Device Name]) || ISFILTERED('Primary User Selection'[Primary user])
+			VAR _devices = DISTINCTCOUNT('Intune Managed App Deployment Evidence'[Device ID])
+			RETURN SWITCH(TRUE(),
+			    ISBLANK([Intune App Deployment Observations]), "Not collected: managed-app deployment export is unavailable",
+			    COALESCE(_devices, 0) = 0 && NOT _selected, "Select a device or a primary user to list its managed apps",
+			    COALESCE(_devices, 0) = 0, "No managed-app deployment reported for this selection",
+			    FORMAT(_devices, "#,0") & " device(s) selected")
+		formatString: @
+		displayFolder: Intune | Reported scope
+		lineageTag: 49bb63a1-9203-52fe-a877-235c1bd7e93c
+
+	/// Shows the managed-app detail rows only once a device or a primary user is selected; avoids loading every deployment row.
+	measure 'Managed App Detail Gate' =
+			VAR _selected = CALCULATE(ISFILTERED('Device Exploration Inventory'[Device Name]) || ISFILTERED('Device Inventory Evidence'[Device Name]) || ISFILTERED('Primary User Selection'[Primary user]), ALLSELECTED())
+			RETURN IF(_selected, [Primary user row match · Intune Managed App Deployment Evidence])
+		formatString: 0
+		isHidden
+		lineageTag: 2b8e2363-6566-55c6-8189-08cc80602725
+
+	/// SAM shown only with a selection, so that the detail table stays immediate without one.
+	measure 'SAM · selected managed-app detail' = IF(NOT ISBLANK([Managed App Detail Gate]), [SAM · Intune Managed App Deployment Evidence])
+		isHidden
+		displayFolder: Private identity display
+		lineageTag: d6ccf936-1571-5aa5-b3a2-d7ba522b2a2a
 
 	/// Prepared IntuneManagedAppDeploymentEvidence.csv: TenantKey. Reported source scope only; not whole-tenant coverage or endpoint health.
 	column 'Tenant Key'
@@ -394,3 +409,4 @@ table 'Intune Managed App Deployment Evidence'
 				    WithDeviceKey)
 				in
 				    Table.RemoveColumns(Readers[Finish](BusinessRows), {"EvidenceKey", "LastModifiedDateTime"})
+

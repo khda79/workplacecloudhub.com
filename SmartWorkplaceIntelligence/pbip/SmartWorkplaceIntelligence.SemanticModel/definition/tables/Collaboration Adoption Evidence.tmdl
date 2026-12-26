@@ -166,11 +166,6 @@ table 'Collaboration Adoption Evidence'
 		summarizeBy: none
 		sourceColumn: Usage Refresh Date
 
-		variation Variation
-			isDefault
-			relationship: 1ed3a234-0fd6-44c0-a312-d960ad470074
-			defaultHierarchy: LocalDateTable_092d7bca-578d-4359-9d57-7785e5c19297.'Date Hierarchy'
-
 	column 'Evidence Age Days'
 		dataType: int64
 		formatString: #,0

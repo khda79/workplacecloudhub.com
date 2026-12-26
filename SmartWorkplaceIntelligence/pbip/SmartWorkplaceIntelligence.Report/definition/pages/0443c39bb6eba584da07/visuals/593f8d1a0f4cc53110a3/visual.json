@@ -48,7 +48,7 @@
               },
               "queryRef": "User Inventory Evidence.Enabled Workforce Accounts",
               "nativeQueryRef": "Enabled Workforce Accounts",
-              "displayName": "Enabled Workforce Accounts"
+              "displayName": "Enabled workforce"
             },
             {
               "field": {
@@ -63,7 +63,7 @@
               },
               "queryRef": "User Inventory Evidence.Active Workforce",
               "nativeQueryRef": "Active Workforce",
-              "displayName": "Active Workforce"
+              "displayName": "Active workforce"
             },
             {
               "field": {
@@ -78,7 +78,22 @@
               },
               "queryRef": "User Inventory Evidence.Activity Evidence Coverage",
               "nativeQueryRef": "Activity Evidence Coverage",
-              "displayName": "Activity Evidence Coverage"
+              "displayName": "Activity evidence (%)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "User Inventory Evidence"
+                    }
+                  },
+                  "Property": "Workforce MFA Registration Rate (%)"
+                }
+              },
+              "queryRef": "User Inventory Evidence.Workforce MFA Registration Rate (%)",
+              "nativeQueryRef": "Workforce MFA Registration Rate (%)",
+              "displayName": "MFA registered (%)"
             },
             {
               "field": {
@@ -93,7 +108,7 @@
               },
               "queryRef": "User Inventory Evidence.Workforce MFA Registration Coverage (%)",
               "nativeQueryRef": "Workforce MFA Registration Coverage (%)",
-              "displayName": "Workforce MFA Registration Coverage (%)"
+              "displayName": "MFA evidence (%)"
             }
           ]
         }

@@ -397,11 +397,6 @@ table 'Mailbox Exploration Inventory'
 		summarizeBy: none
 		sourceColumn: Mailbox Created Date
 
-		variation Variation
-			isDefault
-			relationship: a8e024b1-845c-49db-8b6c-5ad1c43fdfe6
-			defaultHierarchy: LocalDateTable_3601ad33-c3f4-424f-9a64-8e8cbfd97382.'Date Hierarchy'
-
 		annotation SummarizationSetBy = Automatic
 
 	partition 'Mailbox Exploration Inventory' = m
@@ -569,3 +564,4 @@ table 'Mailbox Exploration Inventory'
 	annotation PBI_NavigationStepName = Navigation
 
 	annotation PBI_ResultType = Table
+

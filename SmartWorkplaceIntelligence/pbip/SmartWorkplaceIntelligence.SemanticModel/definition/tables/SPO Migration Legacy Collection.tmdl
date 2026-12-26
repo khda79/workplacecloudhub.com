@@ -35,11 +35,6 @@ table 'SPO Migration Legacy Collection'
 		summarizeBy: none
 		sourceColumn: Snapshot Date
 
-		variation Variation
-			isDefault
-			relationship: 7a4fed8e-bb12-4fe8-8402-065f9d4a18ac
-			defaultHierarchy: LocalDateTable_41b13c2b-fe1c-4d4e-abe2-c09e72f23525.'Date Hierarchy'
-
 		annotation UnderlyingDateTimeDataType = Date
 
 	/// Prepared, tenant-qualified migration evidence: Legacy Key.

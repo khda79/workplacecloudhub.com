@@ -87,16 +87,6 @@ table 'Daily Mailbox Trends'
 		displayFolder: Daily Trends
 		lineageTag: cad7f1a3-cee8-4c67-b8df-f361ddf0dc83
 
-	measure 'Mailbox Partial Days' = CALCULATE(DISTINCTCOUNT('Daily Mailbox Trends'[Date Key]), REMOVEFILTERS('Daily Domain'), 'Daily Mailbox Trends'[Source Name] = "Exchange On-premises", 'Daily Mailbox Trends'[Domain Key] = "__all__", 'Daily Mailbox Trends'[Source Day Status] = "Partial capture")
-		formatString: #,0
-		displayFolder: Daily Trends
-		lineageTag: dfe3f228-c2f6-4ec5-ab6a-984afb958699
-
-	measure 'Mailbox Incomplete Days' = CALCULATE(DISTINCTCOUNT('Daily Mailbox Trends'[Date Key]), REMOVEFILTERS('Daily Domain'), 'Daily Mailbox Trends'[Source Name] = "Exchange On-premises", 'Daily Mailbox Trends'[Domain Key] = "__all__", 'Daily Mailbox Trends'[Metric Status] = "Not measured")
-		formatString: #,0
-		displayFolder: Daily Trends
-		lineageTag: de411e40-51dc-4c89-838f-c45e6b171721
-
 	measure 'Mailbox Quality Text' = "Last qualified day (core): " & FORMAT([Last Qualified Mailbox Core Day], "dd MMM yyyy") & UNICHAR(10) & "Last fully measured day: " & FORMAT([Last Fully Measured Mailbox Day], "dd MMM yyyy")
 		formatString: @
 		displayFolder: Daily Trends
@@ -314,3 +304,4 @@ table 'Daily Mailbox Trends'
 				    Typed)
 				in
 				    Readers[Finish](BusinessRows)
+

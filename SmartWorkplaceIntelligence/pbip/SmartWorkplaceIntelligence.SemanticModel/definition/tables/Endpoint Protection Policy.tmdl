@@ -113,7 +113,9 @@ table 'Endpoint Protection Policy'
 				    GetSharePointOnPremCsv = Readers[GetSharePointOnPremCsv],
 				    GetSharePointMigrationEvidence = Readers[GetSharePointMigrationEvidence],
 				    BusinessRows = (let
-				    Source = ReadMigrationCsv(GetPreparedEvidenceFile("EndpointProtectionPolicy.csv"), {"TenantKey", "Policy Key", "Policy Version", "Scope ID", "Device Source IDs", "Role", "Expected Product", "Expected Mode", "Evidence Product Name", "Exception Reason", "Max Observation Age Hours"}),
+				    // Prepare writes this file only when the tenant enables an endpoint protection policy.
+				    Supplied = List.Contains(List.Transform(GetPreparedBatchManifest()[Files], each [File]), "EndpointProtectionPolicy.csv"),
+				    Source = if Supplied then ReadMigrationCsv(GetPreparedEvidenceFile("EndpointProtectionPolicy.csv"), {"TenantKey", "Policy Key", "Policy Version", "Scope ID", "Device Source IDs", "Role", "Expected Product", "Expected Mode", "Evidence Product Name", "Exception Reason", "Max Observation Age Hours"}) else #table({"TenantKey", "Policy Key", "Policy Version", "Scope ID", "Device Source IDs", "Role", "Expected Product", "Expected Mode", "Evidence Product Name", "Exception Reason", "Max Observation Age Hours"}, {}),
 				    Selected = Table.SelectColumns(Source, {"TenantKey", "Policy Key", "Policy Version", "Scope ID", "Device Source IDs", "Role", "Expected Product", "Expected Mode", "Evidence Product Name", "Exception Reason", "Max Observation Age Hours"}),
 				    ParseUtc = (raw as nullable text) as nullable datetime => if raw = null or Text.Trim(raw) = "" then null else if not Text.EndsWith(raw, "Z") then error "Endpoint Protection observation must be UTC Z" else DateTimeZone.RemoveZone(DateTimeZone.SwitchZone(DateTimeZone.FromText(raw, [Culture="en-US"]), 0)),
 				    TypedSpecial = Table.TransformColumns(Selected, {{"Max Observation Age Hours", each if _ = null or Text.Trim(_) = "" then null else Number.FromText(_, "en-US"), type nullable number}}),

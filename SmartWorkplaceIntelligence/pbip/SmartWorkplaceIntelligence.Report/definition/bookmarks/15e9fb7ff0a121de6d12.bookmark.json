@@ -14,7 +14,11 @@
       "b1a2ec1c891c6c5ced85",
       "9e20dc788fcc22cd22b3",
       "2ae0fa08b6e05f0511ed",
-      "022ea2c1ecc87b092938"
+      "022ea2c1ecc87b092938",
+      "d03f6eaf7207c376d6dc",
+      "38e00f8a8df142303630",
+      "9fee77c1908f7f4a6f52",
+      "2272b5988c53f8b891df"
     ],
     "suppressActiveSection": true,
     "suppressData": true
@@ -55,6 +59,20 @@
           },
           "022ea2c1ecc87b092938": {
             "singleVisual": {}
+          },
+          "38e00f8a8df142303630": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          },
+          "2272b5988c53f8b891df": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
           }
         },
         "visualContainerGroups": {
@@ -72,6 +90,12 @@
           },
           "01742ce7f203bd315563": {
             "isHidden": false
+          },
+          "d03f6eaf7207c376d6dc": {
+            "isHidden": true
+          },
+          "9fee77c1908f7f4a6f52": {
+            "isHidden": true
           }
         }
       }

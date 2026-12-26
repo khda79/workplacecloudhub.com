@@ -28,88 +28,12 @@
               },
               "queryRef": "Global Device Inventory.Enabled corporate Windows Secure Boot (%)",
               "nativeQueryRef": "Secure Boot (%)",
-              "displayName": "PC Secure Boot observed (%)"
+              "displayName": "Corporate PC Secure Boot (%)"
             }
           ]
         },
         "Tooltips": {
           "projections": [
-            {
-              "field": {
-                "Aggregation": {
-                  "Expression": {
-                    "Column": {
-                      "Expression": {
-                        "SourceRef": {
-                          "Entity": "Security Control Evidence"
-                        }
-                      },
-                      "Property": "Covered Entities"
-                    }
-                  },
-                  "Function": 0
-                }
-              },
-              "queryRef": "Sum(Security Control Evidence.Covered Entities)",
-              "nativeQueryRef": "Observed devices"
-            },
-            {
-              "field": {
-                "Aggregation": {
-                  "Expression": {
-                    "Column": {
-                      "Expression": {
-                        "SourceRef": {
-                          "Entity": "Security Control Evidence"
-                        }
-                      },
-                      "Property": "Healthy Entities"
-                    }
-                  },
-                  "Function": 0
-                }
-              },
-              "queryRef": "Sum(Security Control Evidence.Healthy Entities)",
-              "nativeQueryRef": "Healthy devices"
-            },
-            {
-              "field": {
-                "Aggregation": {
-                  "Expression": {
-                    "Column": {
-                      "Expression": {
-                        "SourceRef": {
-                          "Entity": "Security Control Evidence"
-                        }
-                      },
-                      "Property": "Affected Entities"
-                    }
-                  },
-                  "Function": 0
-                }
-              },
-              "queryRef": "Sum(Security Control Evidence.Affected Entities)",
-              "nativeQueryRef": "Affected devices"
-            },
-            {
-              "field": {
-                "Aggregation": {
-                  "Expression": {
-                    "Column": {
-                      "Expression": {
-                        "SourceRef": {
-                          "Entity": "Security Control Evidence"
-                        }
-                      },
-                      "Property": "Snapshot Date"
-                    }
-                  },
-                  "Function": 4
-                }
-              },
-              "queryRef": "Max(Security Control Evidence.Snapshot Date)",
-              "nativeQueryRef": "Evidence snapshot"
-            },
             {
               "field": {
                 "Measure": {
@@ -118,12 +42,12 @@
                       "Entity": "Security Control Evidence"
                     }
                   },
-                  "Property": "KPI Alert Details Secure Boot Healthy (%)"
+                  "Property": "KPI Alert Details Enabled corporate Windows Secure Boot (%)"
                 }
               },
-              "queryRef": "Security Control Evidence.KPI Alert Details Secure Boot Healthy (%)",
-              "nativeQueryRef": "Secure Boot Healthy (%) · thresholds",
-              "displayName": "Secure Boot Healthy (%) · thresholds"
+              "queryRef": "Security Control Evidence.KPI Alert Details Enabled corporate Windows Secure Boot (%)",
+              "nativeQueryRef": "KPI Alert Details Enabled corporate Windows Secure Boot (%)",
+              "displayName": "Secure Boot · thresholds and population"
             }
           ]
         }
@@ -171,7 +95,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -198,7 +122,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -225,7 +149,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -474,7 +398,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -501,7 +425,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -528,7 +452,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -589,7 +513,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Secure Boot (%)'"
+                  "Value": "'Corporate PC Secure Boot (%)'"
                 }
               }
             },
@@ -778,64 +702,5 @@
         }
       ]
     }
-  },
-  "filterConfig": {
-    "filters": [
-      {
-        "name": "Filterccd1fcc61eef42c7a561616823d9e54d",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "Security Control Evidence"
-              }
-            },
-            "Property": "Control Name"
-          }
-        },
-        "type": "Categorical",
-        "filter": {
-          "Version": 2,
-          "From": [
-            {
-              "Name": "s",
-              "Entity": "Security Control Evidence",
-              "Type": 0
-            }
-          ],
-          "Where": [
-            {
-              "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "s"
-                          }
-                        },
-                        "Property": "Control Name"
-                      }
-                    }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Secure Boot'"
-                        }
-                      }
-                    ]
-                  ]
-                }
-              }
-            }
-          ]
-        },
-        "isHiddenInViewMode": true,
-        "isLockedInViewMode": true
-      }
-    ]
   }
 }

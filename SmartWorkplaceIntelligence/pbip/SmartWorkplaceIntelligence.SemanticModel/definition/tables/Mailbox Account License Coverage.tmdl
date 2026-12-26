@@ -45,20 +45,6 @@ table 'Mailbox Account License Coverage'
 		lineageTag: 9995d0b9-f550-5285-a270-f36121ab1387
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Mailbox Account Assignment Observed' =
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Mailbox Account License Coverage'[Backlog Country]),NOT _cf || 'Mailbox Account License Coverage'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Mailbox Account License Coverage'[Backlog AD Domain]),NOT _df || 'Mailbox Account License Coverage'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Mailbox Account License Coverage',(_cf && (ISBLANK('Mailbox Account License Coverage'[Backlog Country]) || 'Mailbox Account License Coverage'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Mailbox Account License Coverage'[Backlog AD Domain]) || 'Mailbox Account License Coverage'[Backlog AD Domain]="Unknown")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((COALESCE(CALCULATE(COUNTROWS('Mailbox Account License Coverage'),KEEPFILTERS('Mailbox Account License Coverage'[Coverage State]="Observed assignment or other state")),0)),KEEPFILTERS(_missing)),CALCULATE((COALESCE(CALCULATE(COUNTROWS('Mailbox Account License Coverage'),KEEPFILTERS('Mailbox Account License Coverage'[Coverage State]="Observed assignment or other state")),0)),KEEPFILTERS(TREATAS(_ck,'Mailbox Account License Coverage'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Mailbox Account License Coverage'[Backlog AD Domain]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: f4b27604-801f-5a9f-899f-9fc5bc3ade47
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Mailbox Account Coverage Rows' =
 			VAR _cf=ISFILTERED('Country Selection')
 			VAR _df=ISFILTERED('Daily Domain')

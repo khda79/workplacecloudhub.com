@@ -28,7 +28,7 @@
               },
               "queryRef": "Intune Enrollment Failure Evidence.Intune Enrollment Identified Devices",
               "nativeQueryRef": "Identified enrollment devices",
-              "displayName": "Identified enrollment devices"
+              "displayName": "Devices identified in the selection"
             },
             {
               "field": {
@@ -58,7 +58,7 @@
               },
               "queryRef": "Intune Enrollment Failure Evidence.Intune Enrollment Unmatched Events",
               "nativeQueryRef": "Unmatched enrollment events",
-              "displayName": "Unmatched enrollment events"
+              "displayName": "Events not linked to a device · tenant-wide"
             }
           ]
         },

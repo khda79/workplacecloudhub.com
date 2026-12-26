@@ -11,24 +11,6 @@ table 'Device Inventory Evidence'
 		displayFolder: Core KPIs
 		lineageTag: 6c7daae1-5c36-41f4-8824-08a7b644dab6
 
-	/// Distinct known hardware manufacturers in the current real device scope.
-	measure 'Device Manufacturers' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE(DISTINCTCOUNT('Device Inventory Evidence'[Manufacturer]), KEEPFILTERS('Device Inventory Evidence'[Manufacturer] <> "Unknown"))),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE(DISTINCTCOUNT('Device Inventory Evidence'[Manufacturer]), KEEPFILTERS('Device Inventory Evidence'[Manufacturer] <> "Unknown"))))
-		formatString: #,##0
-		displayFolder: Core KPIs
-		lineageTag: 26c88e19-6d76-4690-ae94-0afefda8f799
-
-	/// Distinct known hardware models in the current real device scope.
-	measure 'Device Models' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE(DISTINCTCOUNT('Device Inventory Evidence'[Model]), KEEPFILTERS('Device Inventory Evidence'[Model] <> "Unknown"))),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE(DISTINCTCOUNT('Device Inventory Evidence'[Model]), KEEPFILTERS('Device Inventory Evidence'[Model] <> "Unknown"))))
-		formatString: #,##0
-		displayFolder: Core KPIs
-		lineageTag: 96a864aa-1caa-4752-a3c1-737400f4b088
-
 	/// Share of devices with a known compliance state that are currently compliant.
 	measure 'Device Compliance Rate' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -50,28 +32,6 @@ table 'Device Inventory Evidence'
 		formatString: #,##0
 		displayFolder: Core KPIs
 		lineageTag: 1f1bdd6b-21fc-4bd9-bd85-579e32e6cf62
-
-	/// Share of current Intune devices with one unique Active Directory computer match.
-	measure 'AD to Intune Match Rate' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _matchedDevices = CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[AD to Intune Match] = "Matched"))
-			RETURN DIVIDE(_matchedDevices, [Managed Devices])),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(VAR _matchedDevices = CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[AD to Intune Match] = "Matched"))
-			RETURN DIVIDE(_matchedDevices, [Managed Devices])))
-		formatString: 0.0%
-		displayFolder: Coverage
-		lineageTag: 3ee17ca5-94a1-45e8-b05a-3774f0e216a3
-
-	/// Share of current Intune devices with one unique Entra device match.
-	measure 'Entra Match Rate' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _matchedDevices = CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Entra Match] = "Matched"))
-			RETURN DIVIDE(_matchedDevices, [Managed Devices])),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(VAR _matchedDevices = CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Entra Match] = "Matched"))
-			RETURN DIVIDE(_matchedDevices, [Managed Devices])))
-		formatString: 0.0%
-		displayFolder: Coverage
-		lineageTag: 842e4b93-dad4-45dc-b154-0a42be5d5a04
 
 	/// Devices below 20 GiB free or below 15 percent free system-drive capacity.
 	measure 'Devices Low on Disk' =
@@ -112,15 +72,6 @@ table 'Device Inventory Evidence'
 		formatString: 0.0
 		displayFolder: Lifecycle Proxy
 		lineageTag: d495bc32-4d36-4d43-823f-60fe0395e6d2
-
-	/// Devices whose earliest observed Intune, Entra, or AD date is at least four years old; not a hardware-age measure.
-	measure 'Devices Observed 4+ Years' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Tenure Bucket] = "4+ years"))),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Tenure Bucket] = "4+ years"))))
-		formatString: #,##0
-		displayFolder: Lifecycle Proxy
-		lineageTag: 2ab7ae8d-af9a-49a6-bf89-e3f42801a616
 
 	/// Count of managed devices still running Windows 10 based on the collected operating system build.
 	measure 'Windows 10 Devices Remaining' =
@@ -249,22 +200,6 @@ table 'Device Inventory Evidence'
 		formatString: #,##0
 		lineageTag: 72f6a682-2fe2-403f-8bae-a87ee53ecc3d
 
-	/// Managed devices implicated in an Entra hardware-ID conflict group.
-	measure 'Managed Devices with Hardware ID Conflict' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Managed Devices], 'Device Inventory Evidence'[Entra Hardware ID Conflict] = "Yes")),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE([Managed Devices], 'Device Inventory Evidence'[Entra Hardware ID Conflict] = "Yes")))
-		formatString: #,##0
-		lineageTag: 8fdc56a2-ef11-41a8-9b4f-d359998d95fa
-
-	/// Managed devices also listed as Entra device-removal candidates.
-	measure 'Managed Device Removal Candidates' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Managed Devices], 'Device Inventory Evidence'[Removal Candidate] = "Yes")),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE([Managed Devices], 'Device Inventory Evidence'[Removal Candidate] = "Yes")))
-		formatString: #,##0
-		lineageTag: 3740acd8-b1ea-4559-9c69-0bcfefcd438c
-
 	/// Managed Windows 11 devices on 21H2, 22H2, or 23H2.
 	measure 'Older Windows 11 Release Devices' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -335,34 +270,6 @@ table 'Device Inventory Evidence'
 		formatString: 0.0%
 		lineageTag: ffdeb9a6-2dba-413a-930c-9ff95015e1e0
 
-	/// Share of current managed devices without an observed Entra hardware ID conflict.
-	measure 'Devices without Hardware ID Conflict (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE(
-			    [Managed Devices] - [Managed Devices with Hardware ID Conflict],
-			    [Managed Devices]
-			)),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(DIVIDE(
-			    [Managed Devices] - [Managed Devices with Hardware ID Conflict],
-			    [Managed Devices]
-			)))
-		formatString: 0.0%
-		lineageTag: db1851cb-87ba-4621-8be1-805ce6d40f03
-
-	/// Share of current managed devices identified as removal candidates.
-	measure 'Managed Device Removal Candidate Rate (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE(
-			    [Managed Device Removal Candidates],
-			    [Managed Devices]
-			)),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(DIVIDE(
-			    [Managed Device Removal Candidates],
-			    [Managed Devices]
-			)))
-		formatString: 0.0%
-		lineageTag: 3c066eba-a914-4ecb-8836-caf3063c2b79
-
 	/// Average current Endpoint Analytics score among covered managed devices.
 	measure 'Current Endpoint Analytics Score' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -381,15 +288,6 @@ table 'Device Inventory Evidence'
 		displayFolder: Endpoint Experience
 		lineageTag: bcdec1cf-cee2-4e8d-9c31-68bb23558b13
 
-	/// Managed devices whose latest available startup score is below 50.
-	measure 'Startup Score Below 50 Devices' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Startup Score State] = "Below 50"))),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Startup Score State] = "Below 50"))))
-		formatString: #,0
-		displayFolder: Endpoint Experience
-		lineageTag: e0ad4639-ea3d-4b3a-ba11-4536c185976c
-
 	/// Average current application reliability score among covered managed devices.
 	measure 'Current App Reliability Score' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -399,42 +297,6 @@ table 'Device Inventory Evidence'
 		displayFolder: Endpoint Experience
 		lineageTag: 022465d1-e628-4b9d-816b-6cf0ab5f2992
 
-	/// Managed devices whose latest application reliability score is below 50.
-	measure 'App Reliability Below 50 Devices' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[App Reliability State] = "Below 50"))),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[App Reliability State] = "Below 50"))))
-		formatString: #,0
-		displayFolder: Endpoint Experience
-		lineageTag: 479cd524-9746-4350-b290-c27ffd953f70
-
-	/// Managed devices with an observed core boot time above 60 seconds.
-	measure 'Devices with Boot Time over 60s' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Core Boot Time (s)] > 60))),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Core Boot Time (s)] > 60))))
-		formatString: #,0
-		displayFolder: Endpoint Experience
-		lineageTag: e88a9bb5-4f01-49e4-a238-bae91720b4f5
-
-	/// Managed devices with an observed core sign-in time above 30 seconds.
-	measure 'Devices with Sign-in Time over 30s' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Core Sign-in Time (s)] > 30))),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Core Sign-in Time (s)] > 30))))
-		formatString: #,0
-		displayFolder: Endpoint Experience
-		lineageTag: 37b794c4-0762-44fc-a87b-afb193eef45b
-
-	/// Share of current managed devices covered by Endpoint Analytics startup evidence.
-	measure 'Startup Score Managed Coverage (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE(CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Startup Score State] <> "Not observed")), [Managed Devices])),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(DIVIDE(CALCULATE([Managed Devices], KEEPFILTERS('Device Inventory Evidence'[Startup Score State] <> "Not observed")), [Managed Devices])))
-		formatString: 0.0%
-		displayFolder: Endpoint Experience
-		lineageTag: 762f0fd0-a38c-40e0-9e9e-75b94f35e25c
-
 	/// Stable Intune device identifier retained only for row identity and technical troubleshooting.
 	measure 'Intune Devices Not Synced 30+ Days' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -443,32 +305,6 @@ table 'Device Inventory Evidence'
 		formatString: #,0
 		displayFolder: Device | Risk
 		lineageTag: 8f33b37a-cf6b-45b2-bdef-6aaf0bd412ba
-
-	measure 'Disabled Entra Managed Devices' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE ( [Managed Devices], 'Device Inventory Evidence'[Entra Account State] = "Disabled" )),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE ( [Managed Devices], 'Device Inventory Evidence'[Entra Account State] = "Disabled" )))
-		formatString: #,0
-		displayFolder: Device | Risk
-		lineageTag: fa5267f6-75de-4460-ba1d-c60d02b3277a
-
-	/// Devices with Encrypted=True in the current Intune managed-device export. This does not prove BitLocker recovery-key escrow.
-	measure 'Devices Encrypted According to Intune' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE ( [Managed Devices], 'Device Inventory Evidence'[Intune Encryption State] = "Encrypted" )),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(CALCULATE ( [Managed Devices], 'Device Inventory Evidence'[Intune Encryption State] = "Encrypted" )))
-		formatString: #,0
-		displayFolder: Device | Security
-		lineageTag: 2e9e5873-ab3d-49ee-b7ce-42dcb0454490
-
-	/// Share of managed Intune devices with a known encryption state that are marked Encrypted. This does not prove BitLocker key escrow.
-	measure 'Encrypted Devices Among Known Intune State (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE ( [Devices Encrypted According to Intune], CALCULATE ( [Managed Devices], 'Device Inventory Evidence'[Intune Encryption State] IN { "Encrypted", "Not encrypted" } ) )),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(DIVIDE ( [Devices Encrypted According to Intune], CALCULATE ( [Managed Devices], 'Device Inventory Evidence'[Intune Encryption State] IN { "Encrypted", "Not encrypted" } ) )))
-		formatString: 0.0%
-		displayFolder: Device | Security
-		lineageTag: dd59f585-70ce-4023-b2ff-bc0b997ce1e9
 
 	measure 'Known Intune Encryption State Coverage (%)' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -496,15 +332,6 @@ table 'Device Inventory Evidence'
 		formatString: #,0
 		displayFolder: Device | Security
 		lineageTag: 274be0e1-10a0-4664-ae18-2d663254f01e
-
-	/// Share of all Intune devices with a known encryption state updated within the trailing 30 calendar days.
-	measure 'Recent Intune Encryption Evidence Coverage (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE ( [Devices With Recent Intune Encryption Evidence], [Managed Devices] )),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(DIVIDE ( [Devices With Recent Intune Encryption Evidence], [Managed Devices] )))
-		formatString: 0.0%
-		displayFolder: Device | Security
-		lineageTag: 02b8344a-5208-452d-815d-12f9af116f60
 
 	/// Share encrypted among Intune devices with a known encryption state updated within the trailing 30 calendar days.
 	measure 'Encrypted Recently Synced Intune Devices (%)' =
@@ -565,27 +392,6 @@ table 'Device Inventory Evidence'
 		isHidden
 		displayFolder: Presentation | KPI alerts
 		lineageTag: 9676285c-aad7-41e3-88ac-249cff3ca3d7
-
-	/// Red < 95%; amber < 98%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure. Status codes: 0 normal, 1 attention, 2 critical, 3 unknown.
-	measure 'KPI Alert Level Encrypted Recently Synced Intune Devices (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _v = [Encrypted Recently Synced Intune Devices (%)]
-			RETURN SWITCH(TRUE(), ISBLANK(_v) || _v < 0 || _v > 1, 3, _v < 0.95, 2, _v < 0.98, 1, 0)),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(VAR _v = [Encrypted Recently Synced Intune Devices (%)]
-			RETURN SWITCH(TRUE(), ISBLANK(_v) || _v < 0 || _v > 1, 3, _v < 0.95, 2, _v < 0.98, 1, 0)))
-		formatString: 0
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: c5db4d84-e3f0-49bd-950e-d7ce9b6986ee
-
-	/// User-visible threshold explanation for Encrypted Recently Synced Intune Devices (%)
-	measure 'KPI Alert Details Encrypted Recently Synced Intune Devices (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _s=[KPI Alert Level Encrypted Recently Synced Intune Devices (%)] RETURN SWITCH(_s,0,"Normal",1,"Attention",2,"Critical",3,"Unknown") & " | Red < 95%; amber < 98%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure."),KEEPFILTERS(TREATAS(_pu,'Device Inventory Evidence'[Primary User (report)]))),(VAR _s=[KPI Alert Level Encrypted Recently Synced Intune Devices (%)] RETURN SWITCH(_s,0,"Normal",1,"Attention",2,"Critical",3,"Unknown") & " | Red < 95%; amber < 98%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure."))
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: e7b1c288-948f-472d-8f61-2cab8551a460
 
 	/// SAM display resolved by qualified native identity, same tenant and loaded batch. Empty text when no qualified SAM; preserves unresolved source rows in table projections.
 	measure 'SAM · Device Inventory Evidence' =
@@ -1967,3 +1773,4 @@ table 'Device Inventory Evidence'
 				    Readers[Finish](BusinessRows)
 
 	annotation PBI_ResultType = Exception
+

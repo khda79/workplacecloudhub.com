@@ -9,11 +9,6 @@ table 'SPO Migration Snapshot Date'
 		summarizeBy: none
 		sourceColumn: Date
 
-		variation Variation
-			isDefault
-			relationship: e07820e4-53f2-4241-95fe-a4107e4d2b7f
-			defaultHierarchy: LocalDateTable_6441f0c4-711f-4aec-ab37-50cfbb093e99.'Date Hierarchy'
-
 		annotation UnderlyingDateTimeDataType = Date
 
 	/// Actual prepared batch used by this query. Technical provenance only; empty tables have no observable batch.

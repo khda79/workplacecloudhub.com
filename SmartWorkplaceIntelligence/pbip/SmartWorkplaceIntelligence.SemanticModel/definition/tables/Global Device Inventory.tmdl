@@ -238,120 +238,6 @@ table 'Global Device Inventory'
 		displayFolder: Private account and device explorer
 		lineageTag: 192c9301-a8bc-4e51-9d5b-cef0c136eb6a
 
-	/// Private approved account/device lot; existing loaded batch only.
-	measure 'Scoped Managed Devices' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((
-			VAR _countries=VALUES('Country Selection'[Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _presence=VALUES('Intune Presence Selection'[Intune presence])
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _pf=ISFILTERED('Intune Presence Selection')
-			VAR _lf=ISFILTERED('Account License Selection')
-			VAR _sku=SELECTCOLUMNS(FILTER('Account License Selection',[Selection Kind]="Product"),"K",[Tenant SKU Key])
-			VAR _withLicense=CALCULATETABLE(VALUES('Native User License'[SourceUserId]),TREATAS(_sku,'Native User License'[TenantSkuKey]))
-			VAR _allLicensed=ALL('Native User License'[SourceUserId])
-			VAR _knownUsers=ALL('Native User Evidence'[SourceUserId])
-			VAR _none=CONTAINS('Account License Selection','Account License Selection'[Selection Kind],"None")
-			VAR _unknown=CONTAINS('Account License Selection','Account License Selection'[Selection Kind],"Unknown")
-			VAR _risk=ISFILTERED('Device Deployment Risk'[Enrollment Risk]) || ISFILTERED('Device Deployment Risk'[Windows 11 Deployment Risk])
-			VAR _riskKeys=VALUES('Device Deployment Risk'[Inventory Key])
-			VAR _rows=FILTER('Global Device Inventory',
-			 (NOT _cf || [Country Name] IN _countries) && (NOT _df || [AD Domain] IN _domains) &&
-			 (NOT _pf || [Intune presence] IN _presence) &&
-			 (NOT _lf || [Primary User Source ID] IN _withLicense || (_none && NOT ISBLANK([Primary User Source ID]) && [Primary User Source ID] IN _knownUsers && NOT ([Primary User Source ID] IN _allLicensed)) || (_unknown && (ISBLANK([Primary User Source ID]) || NOT ([Primary User Source ID] IN _knownUsers)))) &&
-			 (NOT _risk || VAR _id=[Device Source ID] VAR _t=[TenantKey] VAR _b=[Loaded Batch ID] VAR _ad=[AD Computer Key]
-			 VAR _legacy=IF(NOT ISBLANK(_id),LOOKUPVALUE('Device Exploration Inventory'[Inventory Key],'Device Exploration Inventory'[Device Source ID],_id,'Device Exploration Inventory'[TenantKey],_t,'Device Exploration Inventory'[Loaded Batch ID],_b),IF(NOT ISBLANK(_ad),"ad:"&_ad))
-			 RETURN _legacy IN _riskKeys))
-			VAR _keys=SELECTCOLUMNS(_rows,"K",[Device Source ID])
-			RETURN CALCULATE([Managed Devices],KEEPFILTERS(TREATAS(_keys,'Device Inventory Evidence'[Device Source ID])))),KEEPFILTERS(TREATAS(_pu,'Global Device Inventory'[Primary User (report)]))),(
-			VAR _countries=VALUES('Country Selection'[Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _presence=VALUES('Intune Presence Selection'[Intune presence])
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _pf=ISFILTERED('Intune Presence Selection')
-			VAR _lf=ISFILTERED('Account License Selection')
-			VAR _sku=SELECTCOLUMNS(FILTER('Account License Selection',[Selection Kind]="Product"),"K",[Tenant SKU Key])
-			VAR _withLicense=CALCULATETABLE(VALUES('Native User License'[SourceUserId]),TREATAS(_sku,'Native User License'[TenantSkuKey]))
-			VAR _allLicensed=ALL('Native User License'[SourceUserId])
-			VAR _knownUsers=ALL('Native User Evidence'[SourceUserId])
-			VAR _none=CONTAINS('Account License Selection','Account License Selection'[Selection Kind],"None")
-			VAR _unknown=CONTAINS('Account License Selection','Account License Selection'[Selection Kind],"Unknown")
-			VAR _risk=ISFILTERED('Device Deployment Risk'[Enrollment Risk]) || ISFILTERED('Device Deployment Risk'[Windows 11 Deployment Risk])
-			VAR _riskKeys=VALUES('Device Deployment Risk'[Inventory Key])
-			VAR _rows=FILTER('Global Device Inventory',
-			 (NOT _cf || [Country Name] IN _countries) && (NOT _df || [AD Domain] IN _domains) &&
-			 (NOT _pf || [Intune presence] IN _presence) &&
-			 (NOT _lf || [Primary User Source ID] IN _withLicense || (_none && NOT ISBLANK([Primary User Source ID]) && [Primary User Source ID] IN _knownUsers && NOT ([Primary User Source ID] IN _allLicensed)) || (_unknown && (ISBLANK([Primary User Source ID]) || NOT ([Primary User Source ID] IN _knownUsers)))) &&
-			 (NOT _risk || VAR _id=[Device Source ID] VAR _t=[TenantKey] VAR _b=[Loaded Batch ID] VAR _ad=[AD Computer Key]
-			 VAR _legacy=IF(NOT ISBLANK(_id),LOOKUPVALUE('Device Exploration Inventory'[Inventory Key],'Device Exploration Inventory'[Device Source ID],_id,'Device Exploration Inventory'[TenantKey],_t,'Device Exploration Inventory'[Loaded Batch ID],_b),IF(NOT ISBLANK(_ad),"ad:"&_ad))
-			 RETURN _legacy IN _riskKeys))
-			VAR _keys=SELECTCOLUMNS(_rows,"K",[Device Source ID])
-			RETURN CALCULATE([Managed Devices],KEEPFILTERS(TREATAS(_keys,'Device Inventory Evidence'[Device Source ID])))))
-		formatString: #,0
-		displayFolder: Private account and device explorer
-		lineageTag: 6aa70ea3-da10-49ad-8512-13d2d2dd5900
-
-	/// Private approved account/device lot; existing loaded batch only.
-	measure 'Scoped Device Compliance Rate' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((
-			VAR _countries=VALUES('Country Selection'[Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _presence=VALUES('Intune Presence Selection'[Intune presence])
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _pf=ISFILTERED('Intune Presence Selection')
-			VAR _lf=ISFILTERED('Account License Selection')
-			VAR _sku=SELECTCOLUMNS(FILTER('Account License Selection',[Selection Kind]="Product"),"K",[Tenant SKU Key])
-			VAR _withLicense=CALCULATETABLE(VALUES('Native User License'[SourceUserId]),TREATAS(_sku,'Native User License'[TenantSkuKey]))
-			VAR _allLicensed=ALL('Native User License'[SourceUserId])
-			VAR _knownUsers=ALL('Native User Evidence'[SourceUserId])
-			VAR _none=CONTAINS('Account License Selection','Account License Selection'[Selection Kind],"None")
-			VAR _unknown=CONTAINS('Account License Selection','Account License Selection'[Selection Kind],"Unknown")
-			VAR _risk=ISFILTERED('Device Deployment Risk'[Enrollment Risk]) || ISFILTERED('Device Deployment Risk'[Windows 11 Deployment Risk])
-			VAR _riskKeys=VALUES('Device Deployment Risk'[Inventory Key])
-			VAR _rows=FILTER('Global Device Inventory',
-			 (NOT _cf || [Country Name] IN _countries) && (NOT _df || [AD Domain] IN _domains) &&
-			 (NOT _pf || [Intune presence] IN _presence) &&
-			 (NOT _lf || [Primary User Source ID] IN _withLicense || (_none && NOT ISBLANK([Primary User Source ID]) && [Primary User Source ID] IN _knownUsers && NOT ([Primary User Source ID] IN _allLicensed)) || (_unknown && (ISBLANK([Primary User Source ID]) || NOT ([Primary User Source ID] IN _knownUsers)))) &&
-			 (NOT _risk || VAR _id=[Device Source ID] VAR _t=[TenantKey] VAR _b=[Loaded Batch ID] VAR _ad=[AD Computer Key]
-			 VAR _legacy=IF(NOT ISBLANK(_id),LOOKUPVALUE('Device Exploration Inventory'[Inventory Key],'Device Exploration Inventory'[Device Source ID],_id,'Device Exploration Inventory'[TenantKey],_t,'Device Exploration Inventory'[Loaded Batch ID],_b),IF(NOT ISBLANK(_ad),"ad:"&_ad))
-			 RETURN _legacy IN _riskKeys))
-			VAR _keys=SELECTCOLUMNS(_rows,"K",[Device Source ID])
-			RETURN CALCULATE([Device Compliance Rate],KEEPFILTERS(TREATAS(_keys,'Device Inventory Evidence'[Device Source ID])))),KEEPFILTERS(TREATAS(_pu,'Global Device Inventory'[Primary User (report)]))),(
-			VAR _countries=VALUES('Country Selection'[Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _presence=VALUES('Intune Presence Selection'[Intune presence])
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _pf=ISFILTERED('Intune Presence Selection')
-			VAR _lf=ISFILTERED('Account License Selection')
-			VAR _sku=SELECTCOLUMNS(FILTER('Account License Selection',[Selection Kind]="Product"),"K",[Tenant SKU Key])
-			VAR _withLicense=CALCULATETABLE(VALUES('Native User License'[SourceUserId]),TREATAS(_sku,'Native User License'[TenantSkuKey]))
-			VAR _allLicensed=ALL('Native User License'[SourceUserId])
-			VAR _knownUsers=ALL('Native User Evidence'[SourceUserId])
-			VAR _none=CONTAINS('Account License Selection','Account License Selection'[Selection Kind],"None")
-			VAR _unknown=CONTAINS('Account License Selection','Account License Selection'[Selection Kind],"Unknown")
-			VAR _risk=ISFILTERED('Device Deployment Risk'[Enrollment Risk]) || ISFILTERED('Device Deployment Risk'[Windows 11 Deployment Risk])
-			VAR _riskKeys=VALUES('Device Deployment Risk'[Inventory Key])
-			VAR _rows=FILTER('Global Device Inventory',
-			 (NOT _cf || [Country Name] IN _countries) && (NOT _df || [AD Domain] IN _domains) &&
-			 (NOT _pf || [Intune presence] IN _presence) &&
-			 (NOT _lf || [Primary User Source ID] IN _withLicense || (_none && NOT ISBLANK([Primary User Source ID]) && [Primary User Source ID] IN _knownUsers && NOT ([Primary User Source ID] IN _allLicensed)) || (_unknown && (ISBLANK([Primary User Source ID]) || NOT ([Primary User Source ID] IN _knownUsers)))) &&
-			 (NOT _risk || VAR _id=[Device Source ID] VAR _t=[TenantKey] VAR _b=[Loaded Batch ID] VAR _ad=[AD Computer Key]
-			 VAR _legacy=IF(NOT ISBLANK(_id),LOOKUPVALUE('Device Exploration Inventory'[Inventory Key],'Device Exploration Inventory'[Device Source ID],_id,'Device Exploration Inventory'[TenantKey],_t,'Device Exploration Inventory'[Loaded Batch ID],_b),IF(NOT ISBLANK(_ad),"ad:"&_ad))
-			 RETURN _legacy IN _riskKeys))
-			VAR _keys=SELECTCOLUMNS(_rows,"K",[Device Source ID])
-			RETURN CALCULATE([Device Compliance Rate],KEEPFILTERS(TREATAS(_keys,'Device Inventory Evidence'[Device Source ID])))))
-		formatString: 0.0%
-		displayFolder: Private account and device explorer
-		lineageTag: 976b09a6-c4e6-4fcc-b604-22ef1c80359d
-
 	/// Confirmed enabled AD Windows PC equipment from consolidated inventory. Includes AD identities even when the legacy Windows exploration lookup is absent. Country/AD Domain and equipment selectors retained. Operational PC scope restricted to corporate enabled Windows/macOS.
 	measure 'Scoped Enabled AD Windows PCs' =
 			CALCULATE((VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -759,15 +645,6 @@ table 'Global Device Inventory'
 		lineageTag: 609cfb24-b433-4901-9f4b-574b598ba1e6
 
 	/// Equipment grain. Device class and native filters retained; Country/AD Domain/licences use Global Device Count. Unknown evidence never inferred healthy.
-	measure 'Equipment Compliance Coverage (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE([Equipment Compliant Devices]+[Equipment Noncompliant Devices],[Equipment Managed Devices])),KEEPFILTERS(TREATAS(_pu,'Global Device Inventory'[Primary User (report)]))),(DIVIDE([Equipment Compliant Devices]+[Equipment Noncompliant Devices],[Equipment Managed Devices])))
-		formatString: 0.0%
-		displayFolder: Private PC and Mobile equipment
-		lineageTag: 0f660a0f-49e3-4056-b5c4-b39c9e3c0df7
-
-	/// Equipment grain. Device class and native filters retained; Country/AD Domain/licences use Global Device Count. Unknown evidence never inferred healthy.
 	measure 'Equipment Unknown Compliance' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
 			VAR _pu=VALUES('Primary User Selection'[Primary user])
@@ -842,28 +719,6 @@ table 'Global Device Inventory'
 		displayFolder: Corporate device reporting
 		lineageTag: 85654a11-966e-4b29-a6f5-069a65e57fbc
 
-	/// Confirmed enabled Corporate Android/iOS/iPadOS only. Numeric observed count; use Corporate mobile KPI value for a coverage-aware card.
-	measure 'Enabled corporate mobile devices' = CALCULATE([Global Device Count],KEEPFILTERS('Global Device Inventory'[Device type (report)]="Mobile"),KEEPFILTERS('Global Device Inventory'[Ownership (report)]="Corporate"),KEEPFILTERS('Global Device Inventory'[Enabled state (report)]="Enabled"))
-		formatString: #,0
-		displayFolder: Corporate device reporting
-		lineageTag: 5af246bd-578b-433e-916b-e3b6804def25
-
-	/// Confirmed enabled Personal Android/iOS/iPadOS only. Missing Entra AccountEnabled is Unknown, never Disabled.
-	measure 'Enabled personal mobile devices' = CALCULATE([Global Device Count],KEEPFILTERS('Global Device Inventory'[Device type (report)]="Mobile"),KEEPFILTERS('Global Device Inventory'[Ownership (report)]="Personal"),KEEPFILTERS('Global Device Inventory'[Enabled state (report)]="Enabled"))
-		formatString: #,0
-		displayFolder: Corporate device reporting
-		lineageTag: e86d5762-9dce-4f28-9a63-1305d60adac1
-
-	measure 'Corporate mobile coverage gaps' = CALCULATE([Global Device Count],KEEPFILTERS('Global Device Inventory'[Device type (report)]="Mobile"),KEEPFILTERS(FILTER('Global Device Inventory',[Ownership (report)]="Unknown" || ([Ownership (report)]="Corporate" && [Enabled state (report)] IN {"Unknown","Conflicting"}))))
-		formatString: #,0
-		displayFolder: Corporate device reporting
-		lineageTag: f3deed16-6f62-489c-ae01-29c5d071c1f1
-
-	measure 'Personal mobile coverage gaps' = CALCULATE([Global Device Count],KEEPFILTERS('Global Device Inventory'[Device type (report)]="Mobile"),KEEPFILTERS('Global Device Inventory'[Ownership (report)]="Personal"),KEEPFILTERS('Global Device Inventory'[Enabled state (report)] IN {"Unknown","Conflicting"}))
-		formatString: #,0
-		displayFolder: Corporate device reporting
-		lineageTag: 1f1af2c3-630c-4683-af0d-c44d56af4a9f
-
 	/// Android/iOS/iPadOS with qualified Corporate ownership, regardless of enabled/disabled/unknown account state. Unknown ownership excluded, retained in inventory. Country, AD Domain and other existing shared filters preserved.
 	measure 'Corporate mobile KPI value' = FORMAT(CALCULATE([Global Device Count],KEEPFILTERS('Global Device Inventory'[Device type (report)]="Mobile"),KEEPFILTERS('Global Device Inventory'[Ownership (report)]="Corporate")),"#,0")
 		displayFolder: Corporate device reporting
@@ -894,16 +749,6 @@ table 'Global Device Inventory'
 		displayFolder: Corporate device reporting
 		lineageTag: 10c95217-80d1-4800-8156-cddbc870dbee
 
-	measure 'Device ownership conflicts' = CALCULATE([Global Device Count],KEEPFILTERS(FILTER('Global Device Inventory',CONTAINSSTRING([Ownership qualification (report)],"conflict"))))
-		formatString: #,0
-		displayFolder: Corporate device reporting
-		lineageTag: 0ad67094-b61a-43fe-9b47-29b608c0b9dd
-
-	measure 'Mobile enabled state coverage (%)' = DIVIDE(CALCULATE([Global Device Count],KEEPFILTERS('Global Device Inventory'[Device type (report)]="Mobile"),KEEPFILTERS('Global Device Inventory'[Enabled state (report)] IN {"Enabled","Disabled"})),CALCULATE([Global Device Count],KEEPFILTERS('Global Device Inventory'[Device type (report)]="Mobile")))
-		formatString: 0.0%
-		displayFolder: Corporate device reporting
-		lineageTag: 1eaa2646-09a5-4779-8e44-2947f83592ee
-
 	measure 'Device qualification context' = "Corporate = observed AD domain; otherwise Intune ownership. Platform = Intune/native OS, then exact AD OS. Unknown platform (enabled corporate): "&FORMAT([Corporate devices with unknown platform],"#,0")&". Mobile account-state gaps: "&FORMAT([Mobile unknown account states],"#,0")&"; mobile unknown ownership: "&FORMAT([Mobile unknown ownership],"#,0")&". Personal mobile managed by Intune: "&FORMAT([Managed personal mobile devices],"#,0")&". Unknown is not disabled. Cached mobile AccountEnabled is absent; no enabled-state inference from management or recent sync."
 		displayFolder: Corporate device reporting
 		lineageTag: 074e9a21-8eb1-4d12-919c-427e230959e1
@@ -926,12 +771,6 @@ table 'Global Device Inventory'
 		displayFolder: Private PC and Mobile equipment
 		lineageTag: 86690e8b-657b-4b8e-8009-f0fc2e00faff
 
-	/// Remaining scoped PC devices after explicitly observed Windows 10, Windows 11 and legacy Windows; includes other platforms and unknown or unclassified OS versions.
-	measure 'PCs other or OS unknown' = VAR _total = [Global Device Count] VAR _classified = [PCs Windows 10] + [PCs Windows 11] + [PCs Windows Legacy] RETURN IF(_total >= _classified, _total - _classified, BLANK())
-		formatString: #,0
-		displayFolder: Private PC and Mobile equipment
-		lineageTag: fa9b4485-2e01-4f97-834c-f0aa492151d1
-
 	measure 'PCs macOS' = CALCULATE([Global Device Count],KEEPFILTERS('Global Device Inventory'[Platform (report)]="macOS"))
 		formatString: #,0
 		lineageTag: 1bbeb7c6-e127-43fc-885c-6fcaf729ad49
@@ -945,12 +784,6 @@ table 'Global Device Inventory'
 		formatString: #,0
 		displayFolder: Enabled corporate PC KPIs
 		lineageTag: 01fb5101-af30-4e34-9b5f-947ab837b5b6
-
-	/// Operational current PC population: confirmed Windows/macOS, Corporate, Enabled. Managed denominator includes unknown compliance/encryption; missing evidence is not inferred healthy.
-	measure 'Compliant enabled corporate PCs' = CALCULATE([Equipment Compliant Devices],KEEPFILTERS('Global Device Inventory'[Device type (report)]="PC"),KEEPFILTERS('Global Device Inventory'[Ownership (report)]="Corporate"),KEEPFILTERS('Global Device Inventory'[Enabled state (report)]="Enabled"))
-		formatString: #,0
-		displayFolder: Enabled corporate PC KPIs
-		lineageTag: a63e9980-5e5b-4cbc-b47e-03148e1b4dea
 
 	/// Operational current PC population: confirmed Windows/macOS, Corporate, Enabled. Managed denominator includes unknown compliance/encryption; missing evidence is not inferred healthy.
 	measure 'Noncompliant enabled corporate PCs' = CALCULATE([Equipment Noncompliant Devices],KEEPFILTERS('Global Device Inventory'[Device type (report)]="PC"),KEEPFILTERS('Global Device Inventory'[Ownership (report)]="Corporate"),KEEPFILTERS('Global Device Inventory'[Enabled state (report)]="Enabled"))
@@ -1042,69 +875,9 @@ table 'Global Device Inventory'
 		lineageTag: 115acf79-04e7-4c4c-978f-43c04da76e40
 
 	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Country Name' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Country Name])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Country Name]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 24131ddc-2b7f-4663-93c9-1c46482592f1
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · AD Domain' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[AD Domain])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[AD Domain]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 9ebbeae6-6ee4-4ada-b5d6-063839e05997
-
-	/// Device-level observation; blank without an unambiguous selection.
 	measure 'Device 360 · Primary User (report)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Primary User (report)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Primary User (report)]), "")), BLANK())
 		displayFolder: Device 360
 		lineageTag: 26982757-3295-485d-af7c-0e323aabd249
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Last Console User (report)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Last Console User (report)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Last Console User (report)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 130b5b4d-944d-42d8-b7c0-54028fb8d5e5
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Last Console Logon UTC (report)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Last Console Logon UTC (report)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Last Console Logon UTC (report)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 5c3efe7e-4658-4b2d-9217-74e444e205be
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Ownership (report)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Ownership (report)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Ownership (report)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 2a75a63a-f222-4340-b322-595a0c00f25e
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Manufacturer' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Manufacturer])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Manufacturer]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 9d60a9ef-e851-48d9-8f29-31039e6e019b
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Model' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Model])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Model]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 987706bd-9f3d-42b2-92fd-cf3376a7b32e
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Platform (report)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Platform (report)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Platform (report)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 6008ea82-7401-4e55-8b05-9a0dd414dc3d
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Operating System Version' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Operating System Version])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Operating System Version]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 5f1ca4c2-2e6a-4522-8f60-325a2d89bd0c
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Windows Release' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Windows Release])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Windows Release]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 2ff7ca64-58b6-4777-85f6-90dc26ec17c7
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · AD Enabled' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[AD Enabled])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[AD Enabled]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: acd3f6e1-c7b5-4fe6-b0c8-12bdef25a59b
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Entra state (report)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Entra state (report)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Entra state (report)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 3c75e4f5-b894-49cb-9fbc-f5491febae24
 
 	/// Device-level observation; blank without an unambiguous selection.
 	measure 'Device 360 · Intune presence' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Intune presence])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Intune presence]), "")), BLANK())
@@ -1117,154 +890,9 @@ table 'Global Device Inventory'
 		lineageTag: cc3b2f4d-2187-4515-a55d-51f8c237770b
 
 	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Last Sync DateTime' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Last Sync DateTime])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Last Sync DateTime]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 821f0459-7f3b-496e-976a-9d069f6702bc
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Secure Boot State' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Secure Boot State])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Secure Boot State]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: a9a8eb33-b685-4812-9580-fa03bf10c342
-
-	/// Device-level observation; blank without an unambiguous selection.
 	measure 'Device 360 · Intune Encryption State' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Intune Encryption State])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Intune Encryption State]), "")), BLANK())
 		displayFolder: Device 360
 		lineageTag: c83ac35c-8b98-4fcf-aa0d-9ee08ba9b53e
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · BitLocker OS Protection' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[BitLocker OS Protection])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[BitLocker OS Protection]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 716f134e-f32f-4f8a-b226-70f64cb2bc44
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · BitLocker OS Conversion' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[BitLocker OS Conversion])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[BitLocker OS Conversion]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 8d87a9a7-7b75-44d7-be0d-84294636b1a1
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Encryption Comparison' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Encryption Comparison])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Encryption Comparison]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: aea126f1-7ef8-4724-8060-3e290d9f8f55
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Expected AV Name' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Expected AV Name])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Expected AV Name]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 1a7bd5d0-f93b-4b65-aca3-ef6e525d154f
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Expected AV State' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Expected AV State])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Expected AV State]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: eaee07f6-1e4b-4281-b805-e34257d43a6e
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Third Party AV Products' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Third Party AV Products])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Third Party AV Products]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: d53973cd-ef42-43ff-834d-5dd219c82bf4
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Windows Update Reboot Required' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Windows Update Reboot Required])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Windows Update Reboot Required]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: cdb72041-c10f-456b-bb50-868c9fb5868e
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · System Drive Capacity (GB)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[System Drive Capacity (GB)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[System Drive Capacity (GB)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 34476f6a-c477-41bd-8c94-8e045e453622
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Free Disk Space (GB)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Free Disk Space (GB)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Free Disk Space (GB)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 36658424-db31-4af1-ac11-e6e037bad3f2
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Free Disk Space (%)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Free Disk Space (%)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Free Disk Space (%)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 8f650eb5-34a1-456b-9576-b6a5e497be12
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · System Freshness' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[System Freshness])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[System Freshness]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 525214b8-4591-43c9-bc32-20a11ce4d693
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · System Observation (source)' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[System Observation (source)])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[System Observation (source)]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: e80b21a9-cac8-4551-af27-7ed9de4844fe
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · System Data Quality Issues' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[System Data Quality Issues])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[System Data Quality Issues]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 16c021e8-7ca9-4959-acd1-09c6e62c76b8
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Inventory Source' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Inventory Source])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Inventory Source]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 23d7d69c-622b-4481-87a6-5a9b3bb5616f
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · AD Match Qualification' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[AD Match Qualification])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[AD Match Qualification]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: e7936f75-85e6-45d4-8895-0e7f98a4fa81
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · AD to Intune Match' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[AD to Intune Match])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[AD to Intune Match]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 6a7cda38-55f4-4cbc-8366-3308e041a0ff
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Entra Match' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Entra Match])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Entra Match]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 50e59af0-b1d0-4845-b0ec-65f3efd6c7e8
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Autopilot link status' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Autopilot link status])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Autopilot link status]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: e049d8f1-b1b0-4d39-839c-6c5f8704ec58
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Autopilot serial numbers' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Autopilot serial numbers])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Autopilot serial numbers]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 52e0623c-6a96-4fd2-9d7e-4b9982075f63
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Windows 11 Upgrade Eligibility' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Windows 11 Upgrade Eligibility])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Windows 11 Upgrade Eligibility]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: d70842e0-fea0-494b-bdec-6c2cb9d4a1b2
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Windows 11 Blocking Reasons' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Windows 11 Blocking Reasons])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Windows 11 Blocking Reasons]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: f7070dcc-49b1-4301-ac2e-94283c0c9882
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Cached Inventory Enrollment Risk' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Enrollment Risk])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Enrollment Risk]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 5cd0c9f9-a0c7-451b-ae3d-b11076e452c9
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Cached Inventory Enrollment Risk Reasons' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Enrollment Risk Reasons])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Enrollment Risk Reasons]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 7476ef3f-17ac-4daf-996f-10115478852f
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Cached Inventory Windows 11 Deployment Risk' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Windows 11 Deployment Risk])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Windows 11 Deployment Risk]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: e20a8dc1-532e-4782-947d-1125b64ec855
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Cached Inventory Windows 11 Risk Reasons' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Windows 11 Risk Reasons])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Windows 11 Risk Reasons]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 6572bf72-16f9-411f-b273-0e54bddd1152
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Cached Inventory Assessment UTC' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Assessment UTC])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Cached Inventory Assessment UTC]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: 3cacdef1-7587-46fc-82d8-de004067eb52
-
-	/// Device-level observation; blank without an unambiguous selection.
-	measure 'Device 360 · Loaded Batch ID' = IF([Device 360 Single Selection] = 1, IF(ISBLANK(SELECTEDVALUE('Global Device Inventory'[Loaded Batch ID])), "Not observed", FORMAT(SELECTEDVALUE('Global Device Inventory'[Loaded Batch ID]), "")), BLANK())
-		displayFolder: Device 360
-		lineageTag: bad89215-7495-4d85-9016-a24a3b2c19f5
 
 	column 'Device Source ID'
 		isAvailableInMdx: false
@@ -2136,3 +1764,4 @@ table 'Global Device Inventory'
 				"AD Computer Key",[AD Computer Key],
 				"Primary User Source ID",[Primary User Source ID],
 				"Primary User SAM",[Primary User SAM])
+

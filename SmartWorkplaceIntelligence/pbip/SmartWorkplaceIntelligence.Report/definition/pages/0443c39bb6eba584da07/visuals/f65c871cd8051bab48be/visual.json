@@ -61,7 +61,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Licences'"
+                  "Value": "'Licenses'"
                 }
               }
             },
@@ -150,7 +150,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Licences M365 filter'"
+                  "Value": "'M365 Licenses filter'"
                 }
               }
             }

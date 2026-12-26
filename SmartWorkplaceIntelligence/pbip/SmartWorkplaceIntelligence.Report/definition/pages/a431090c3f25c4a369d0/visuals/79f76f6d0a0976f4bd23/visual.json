@@ -135,11 +135,11 @@
                       "Entity": "Intune Managed App Deployment Evidence"
                     }
                   },
-                  "Property": "SAM · Intune Managed App Deployment Evidence"
+                  "Property": "SAM · selected managed-app detail"
                 }
               },
-              "queryRef": "Intune Managed App Deployment Evidence.SAM · Intune Managed App Deployment Evidence",
-              "nativeQueryRef": "SAM · Intune Managed App Deployment Evidence",
+              "queryRef": "Intune Managed App Deployment Evidence.SAM · selected managed-app detail",
+              "nativeQueryRef": "SAM · selected managed-app detail",
               "displayName": "SAM",
               "active": true
             },
@@ -736,7 +736,7 @@
         },
         {
           "selector": {
-            "metadata": "Intune Managed App Deployment Evidence.SAM · Intune Managed App Deployment Evidence"
+            "metadata": "Intune Managed App Deployment Evidence.SAM · selected managed-app detail"
           },
           "properties": {
             "alignment": {
@@ -1326,7 +1326,37 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "false"
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Intune Managed App Deployment Evidence"
+                    }
+                  },
+                  "Property": "Managed App Selection Hint"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "11D"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#8A5A00'"
+                    }
+                  }
                 }
               }
             }
@@ -1361,7 +1391,7 @@
                 "Entity": "Intune Managed App Deployment Evidence"
               }
             },
-            "Property": "Primary user row match · Intune Managed App Deployment Evidence"
+            "Property": "Managed App Detail Gate"
           }
         },
         "type": "Advanced",
@@ -1387,7 +1417,7 @@
                           "Source": "s"
                         }
                       },
-                      "Property": "Primary user row match · Intune Managed App Deployment Evidence"
+                      "Property": "Managed App Detail Gate"
                     }
                   },
                   "Right": {

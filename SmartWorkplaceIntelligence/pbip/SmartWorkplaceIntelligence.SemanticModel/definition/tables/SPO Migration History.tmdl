@@ -163,11 +163,6 @@ table 'SPO Migration History'
 		summarizeBy: none
 		sourceColumn: Validation Date
 
-		variation Variation
-			isDefault
-			relationship: 5f1b4e41-b63f-4b58-89c2-966e60bfaf2e
-			defaultHierarchy: LocalDateTable_88b22d85-506f-48b8-a8ef-5d1d75dceb8a.'Date Hierarchy'
-
 		annotation UnderlyingDateTimeDataType = Date
 
 	/// Prepared, tenant-qualified migration evidence: Planned Date.
@@ -178,11 +173,6 @@ table 'SPO Migration History'
 		summarizeBy: none
 		sourceColumn: Planned Date
 
-		variation Variation
-			isDefault
-			relationship: d7b985dc-5b77-4612-b6a5-285ac941f2ec
-			defaultHierarchy: LocalDateTable_734702e0-e7a1-4e0c-b4da-1ab6de316636.'Date Hierarchy'
-
 		annotation UnderlyingDateTimeDataType = Date
 
 	/// Prepared, tenant-qualified migration evidence: Actual Date.
@@ -192,11 +182,6 @@ table 'SPO Migration History'
 		lineageTag: cea93abe-71bf-489e-b3fe-61b50c68e905
 		summarizeBy: none
 		sourceColumn: Actual Date
-
-		variation Variation
-			isDefault
-			relationship: d2db6f6f-8aba-4e41-9496-8f008496c81a
-			defaultHierarchy: LocalDateTable_3c2bb49b-fdd0-41f3-a80d-34ce2f30e957.'Date Hierarchy'
 
 		annotation UnderlyingDateTimeDataType = Date
 
@@ -368,11 +353,6 @@ table 'SPO Migration History'
 		summarizeBy: none
 		sourceColumn: Imported Migration Date
 
-		variation Variation
-			isDefault
-			relationship: 4c69d527-f16f-4c24-bb6e-7174c28d7edf
-			defaultHierarchy: LocalDateTable_a5141330-a230-4c06-bddc-4c44597d9684.'Date Hierarchy'
-
 		annotation UnderlyingDateTimeDataType = Date
 
 	/// Prepared, tenant-qualified migration evidence: Imported Date Meaning.
@@ -494,3 +474,4 @@ table 'SPO Migration History'
 				    Readers[Finish](BusinessRows)
 
 	annotation PBI_ResultType = Exception
+

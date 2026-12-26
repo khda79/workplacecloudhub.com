@@ -193,7 +193,7 @@
               },
               "queryRef": "Mailbox Migration Inventory.Report M365 Licences",
               "nativeQueryRef": "Assigned licences",
-              "displayName": "Assigned licences"
+              "displayName": "Assigned licenses"
             },
             {
               "field": {
@@ -208,7 +208,7 @@
               },
               "queryRef": "Mailbox Migration Inventory.Licensing required",
               "nativeQueryRef": "Required licence / CAL",
-              "displayName": "Required licence / CAL"
+              "displayName": "Required license / CAL"
             },
             {
               "field": {

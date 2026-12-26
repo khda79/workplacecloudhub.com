@@ -6,7 +6,6 @@
     "applyOnlyToTargetVisuals": true,
     "targetVisualNames": [
       "596170a3f1b06bba8063",
-      "5cd641858d80440127d8",
       "67b97111c06be0a61b53",
       "7cd1d8c9342ac3a5d2a8",
       "e7fe6ade45961dfa0fb7",
@@ -23,9 +22,6 @@
         "visualContainers": {},
         "visualContainerGroups": {
           "596170a3f1b06bba8063": {
-            "isHidden": true
-          },
-          "5cd641858d80440127d8": {
             "isHidden": true
           },
           "67b97111c06be0a61b53": {

@@ -3,28 +3,10 @@ table 'Email Client Usage Evidence'
 	lineageTag: 33b6999a-995b-4a8e-8671-b73b5a7be9bf
 
 	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'Email Client Users Observed' = IF(SELECTEDVALUE('Email Client Usage Evidence'[Evidence Status]) = "Observed", SUM('Email Client Usage Evidence'[Users]))
-		formatString: #,0
-		displayFolder: Collaboration | Usage signals
-		lineageTag: e6c6f11f-a3f5-4e34-8f26-b9b81d1a96cb
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'Email Client User Share' = IF(HASONEVALUE('Email Client Usage Evidence'[Client]) && SELECTEDVALUE('Email Client Usage Evidence'[Evidence Status]) = "Observed", DIVIDE(SUM('Email Client Usage Evidence'[Users]), MAX('Email Client Usage Evidence'[Email Client Users])))
-		formatString: 0.0%
-		displayFolder: Collaboration | Usage signals
-		lineageTag: 0dfae644-f693-4299-ba21-7235420f4565
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
 	measure 'Legacy Protocol Usage Observations' = VAR _s = CALCULATETABLE('Data Trust Evidence', REMOVEFILTERS('Data Trust Evidence'), 'Data Trust Evidence'[File Name] = "M365_Email_AppUsage.csv") VAR _ready = COUNTROWS(_s) = 1 && COUNTROWS(FILTER(_s, 'Data Trust Evidence'[Evidence Status] = "Observed" && 'Data Trust Evidence'[Schema State] = "Qualified" && 'Data Trust Evidence'[Decision Readiness] = "Ready")) = 1  RETURN IF(_ready, CALCULATE(SUM('Email Client Usage Evidence'[Users]), 'Email Client Usage Evidence'[Legacy Protocol] = "Yes", 'Email Client Usage Evidence'[Evidence Status] = "Observed"))
 		formatString: #,0
 		displayFolder: Collaboration | Usage signals
 		lineageTag: 6c76645e-9a70-46c2-ab3d-33f6ab3e9fd3
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'Email Client Covered Users' = VAR _s = CALCULATETABLE('Data Trust Evidence', REMOVEFILTERS('Data Trust Evidence'), 'Data Trust Evidence'[File Name] = "M365_Email_AppUsage.csv") VAR _ready = COUNTROWS(_s) = 1 && COUNTROWS(FILTER(_s, 'Data Trust Evidence'[Evidence Status] = "Observed" && 'Data Trust Evidence'[Schema State] = "Qualified" && 'Data Trust Evidence'[Decision Readiness] = "Ready")) = 1  RETURN IF(_ready, CALCULATE(MAX('Email Client Usage Evidence'[Email Client Users]), REMOVEFILTERS('Email Client Usage Evidence'[Client]), 'Email Client Usage Evidence'[Evidence Status] = "Observed"))
-		formatString: #,0
-		displayFolder: Collaboration | Usage signals
-		lineageTag: 3caeb5ed-1b04-4758-88ab-8ba2c6408af6
 
 	column TenantKey
 		dataType: string

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "1b24ec47a8add9b3d1c4",
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": 8005,
+    "height": 1080,
+    "width": 1920,
+    "tabOrder": 8005
+  },
+  "visualGroup": {
+    "displayName": "Area · Messaging",
+    "groupMode": "ScaleMode"
+  },
+  "isHidden": true
+}

@@ -11,61 +11,6 @@ table 'Device System Evidence'
 		displayFolder: Device System
 		lineageTag: 15bec58d-37a8-4dce-b738-79c3bec25fb1
 
-	/// Reported Windows registration state for the configured antivirus product. Does not prove EDR presence, health, or current coverage. Missing, unknown and error states are separate.
-	measure 'Expected AV Detected' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Device System Observations], KEEPFILTERS('Device System Evidence'[Expected AV State] = "Detected"))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(CALCULATE([Device System Observations], KEEPFILTERS('Device System Evidence'[Expected AV State] = "Detected"))))
-		formatString: #,##0
-		displayFolder: Device System\Antivirus
-		lineageTag: 0f719ced-5dfd-4dfe-a639-1475aa96b4c1
-
-	/// Reported Windows registration state for the configured antivirus product. Does not prove EDR presence, health, or current coverage. Missing, unknown and error states are separate.
-	measure 'Expected AV NotDetected' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Device System Observations], KEEPFILTERS('Device System Evidence'[Expected AV State] = "NotDetected"))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(CALCULATE([Device System Observations], KEEPFILTERS('Device System Evidence'[Expected AV State] = "NotDetected"))))
-		formatString: #,##0
-		displayFolder: Device System\Antivirus
-		lineageTag: c1f47424-a318-4709-a96d-67d13ed20d1f
-
-	/// Reported Windows registration state for the configured antivirus product. Does not prove EDR presence, health, or current coverage. Missing, unknown and error states are separate.
-	measure 'Expected AV NotCollected' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Device System Observations], KEEPFILTERS('Device System Evidence'[Expected AV State] = "NotCollected"))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(CALCULATE([Device System Observations], KEEPFILTERS('Device System Evidence'[Expected AV State] = "NotCollected"))))
-		formatString: #,##0
-		displayFolder: Device System\Antivirus
-		lineageTag: 310cd960-ad58-4115-9907-19fb5e70f28a
-
-	/// Configured product and a comparable Detected/NotDetected registration state without conflicting evidence. Observation freshness is qualified separately.
-	measure 'Expected AV Evaluable Observations' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Device System Observations], KEEPFILTERS('Device System Evidence'[AV Qualification] = "Evaluable registration observation"))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(CALCULATE([Device System Observations], KEEPFILTERS('Device System Evidence'[AV Qualification] = "Evaluable registration observation"))))
-		formatString: #,##0
-		displayFolder: Device System\Antivirus
-		lineageTag: ae583d03-c6b0-4757-8e0d-1c930e9879c3
-
-	/// Evaluable Windows registration observations divided by all LocalSystem observations in the same filters. Never a detected-EDR coverage percentage for the whole AD + Intune estate.
-	measure 'Expected AV Evaluable Share (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE([Expected AV Evaluable Observations], [Device System Observations])),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(DIVIDE([Expected AV Evaluable Observations], [Device System Observations])))
-		formatString: 0.0%
-		displayFolder: Device System\Antivirus
-		lineageTag: 80c27012-8aba-4b45-a123-0fae13acab08
-
-	/// Product label derived only from prepared Expected AV Name; no tenant-specific product is hardcoded.
-	measure 'Expected Antivirus Product' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _names = FILTER(VALUES('Device System Evidence'[Expected AV Name]), NOT ISBLANK('Device System Evidence'[Expected AV Name]) && 'Device System Evidence'[Expected AV Name] <> "")
-			RETURN IF(COUNTROWS(_names) = 0, "Not configured", IF(COUNTROWS(_names) = 1, MAXX(_names, 'Device System Evidence'[Expected AV Name]), "Multiple configured products"))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(VAR _names = FILTER(VALUES('Device System Evidence'[Expected AV Name]), NOT ISBLANK('Device System Evidence'[Expected AV Name]) && 'Device System Evidence'[Expected AV Name] <> "")
-			RETURN IF(COUNTROWS(_names) = 0, "Not configured", IF(COUNTROWS(_names) = 1, MAXX(_names, 'Device System Evidence'[Expected AV Name]), "Multiple configured products"))))
-		displayFolder: Device System\Antivirus
-		lineageTag: a37184a0-5041-4815-81fc-adcb841f9588
-
 	/// PlatformScriptLastUpdate parsed using an explicit offset or verified configured timezone and age no greater than the configured limit, evaluated at query UTC. Unknown timezone or absent policy never counts as fresh.
 	measure 'Device System Fresh Observations' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -240,54 +185,6 @@ table 'Device System Evidence'
 		displayFolder: Device System\Matched device detail
 		lineageTag: 9e41e2c8-cdcd-4ae6-8dc4-d04f490e8bac
 
-	/// Prepared Management State, exposed only for one unique Intune source ID in the existing inventory and a single tenant. No name matching; missing and ambiguous joins are explicit. Reported states retain their source qualification; freshness is separate.
-	measure 'Device System Management State' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _id = SELECTEDVALUE('Device Inventory Evidence'[Device Source ID])
-			VAR _tenants = CALCULATE(DISTINCTCOUNT('Device System Evidence'[TenantKey]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'))
-			VAR _matches = CALCULATE(COUNTROWS('Device System Evidence'), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			VAR _value = CALCULATE(SELECTEDVALUE('Device System Evidence'[Management State]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(VAR _id = SELECTEDVALUE('Device Inventory Evidence'[Device Source ID])
-			VAR _tenants = CALCULATE(DISTINCTCOUNT('Device System Evidence'[TenantKey]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'))
-			VAR _matches = CALCULATE(COUNTROWS('Device System Evidence'), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			VAR _value = CALCULATE(SELECTEDVALUE('Device System Evidence'[Management State]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))))
-		displayFolder: Device System\Matched device detail
-		lineageTag: 5b9e8d28-57cd-460c-a8ce-e65dc11693b4
-
-	/// Prepared Compliance State, exposed only for one unique Intune source ID in the existing inventory and a single tenant. No name matching; missing and ambiguous joins are explicit. Reported states retain their source qualification; freshness is separate.
-	measure 'Device System Compliance State' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _id = SELECTEDVALUE('Device Inventory Evidence'[Device Source ID])
-			VAR _tenants = CALCULATE(DISTINCTCOUNT('Device System Evidence'[TenantKey]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'))
-			VAR _matches = CALCULATE(COUNTROWS('Device System Evidence'), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			VAR _value = CALCULATE(SELECTEDVALUE('Device System Evidence'[Compliance State]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(VAR _id = SELECTEDVALUE('Device Inventory Evidence'[Device Source ID])
-			VAR _tenants = CALCULATE(DISTINCTCOUNT('Device System Evidence'[TenantKey]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'))
-			VAR _matches = CALCULATE(COUNTROWS('Device System Evidence'), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			VAR _value = CALCULATE(SELECTEDVALUE('Device System Evidence'[Compliance State]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))))
-		displayFolder: Device System\Matched device detail
-		lineageTag: 238fb7bc-eb6d-4011-88c6-a06831428ef1
-
-	/// Prepared Last Sync Raw, exposed only for one unique Intune source ID in the existing inventory and a single tenant. No name matching; missing and ambiguous joins are explicit. Reported states retain their source qualification; freshness is separate.
-	measure 'Device System Last Sync Raw' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _id = SELECTEDVALUE('Device Inventory Evidence'[Device Source ID])
-			VAR _tenants = CALCULATE(DISTINCTCOUNT('Device System Evidence'[TenantKey]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'))
-			VAR _matches = CALCULATE(COUNTROWS('Device System Evidence'), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			VAR _value = CALCULATE(SELECTEDVALUE('Device System Evidence'[Last Sync Raw]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(VAR _id = SELECTEDVALUE('Device Inventory Evidence'[Device Source ID])
-			VAR _tenants = CALCULATE(DISTINCTCOUNT('Device System Evidence'[TenantKey]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'))
-			VAR _matches = CALCULATE(COUNTROWS('Device System Evidence'), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			VAR _value = CALCULATE(SELECTEDVALUE('Device System Evidence'[Last Sync Raw]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))))
-		displayFolder: Device System\Matched device detail
-		lineageTag: 1aa63934-3da6-48b5-855d-01e8c850a238
-
 	/// Prepared Expected AV Name, exposed only for one unique Intune source ID in the existing inventory and a single tenant. No name matching; missing and ambiguous joins are explicit. Reported states retain their source qualification; freshness is separate.
 	measure 'Device System Expected AV Name' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -431,22 +328,6 @@ table 'Device System Evidence'
 			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))))
 		displayFolder: Device System\Matched device detail
 		lineageTag: 6fb928b9-b293-4f2c-8bdd-88c294617bae
-
-	/// Prepared Local Encryption State, exposed only for one unique Intune source ID in the existing inventory and a single tenant. No name matching; missing and ambiguous joins are explicit. Reported states retain their source qualification; freshness is separate.
-	measure 'Device System Local Encryption State' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _id = SELECTEDVALUE('Device Inventory Evidence'[Device Source ID])
-			VAR _tenants = CALCULATE(DISTINCTCOUNT('Device System Evidence'[TenantKey]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'))
-			VAR _matches = CALCULATE(COUNTROWS('Device System Evidence'), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			VAR _value = CALCULATE(SELECTEDVALUE('Device System Evidence'[Local Encryption State]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(VAR _id = SELECTEDVALUE('Device Inventory Evidence'[Device Source ID])
-			VAR _tenants = CALCULATE(DISTINCTCOUNT('Device System Evidence'[TenantKey]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'))
-			VAR _matches = CALCULATE(COUNTROWS('Device System Evidence'), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			VAR _value = CALCULATE(SELECTEDVALUE('Device System Evidence'[Local Encryption State]), REMOVEFILTERS('Device System Evidence'), REMOVEFILTERS('Country Selection'), TREATAS({_id}, 'Device System Evidence'[Device Source ID]))
-			RETURN IF(ISBLANK(_id), BLANK(), SWITCH(TRUE(), _tenants <> 1, "Ambiguous tenant scope", _matches = 0, "Missing observation", _matches <> 1, "Ambiguous device identity", ISBLANK(_value) || _value = "", "Missing", _value))))
-		displayFolder: Device System\Matched device detail
-		lineageTag: 4a400d6e-fdc2-40c1-8256-1899aafea381
 
 	/// Prepared Encryption Comparison, exposed only for one unique Intune source ID in the existing inventory and a single tenant. No name matching; missing and ambiguous joins are explicit. Reported states retain their source qualification; freshness is separate.
 	measure 'Device System Encryption Comparison' =
@@ -668,55 +549,6 @@ table 'Device System Evidence'
 		isHidden
 		displayFolder: Security | Third-party AV
 		lineageTag: 5c0a6b1f-54b3-47f7-8e7f-2aba1deea466
-
-	/// Third-party AV registration observation: NotDetected. Unknown is not absence; freshness is retained on the device table.
-	measure 'Security AV Not Detected Devices' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _hasDomain=ISFILTERED('Daily Domain')
-			RETURN CALCULATE(DISTINCTCOUNT('Device System Evidence'[Device System Key]),
-			KEEPFILTERS(TREATAS(_countries,'Device System Evidence'[Country])),
-			FILTER(VALUES('Device System Evidence'[AD Domain]),NOT _hasDomain || 'Device System Evidence'[AD Domain] IN _domains),KEEPFILTERS('Device System Evidence'[Third Party AV State]="NotDetected"))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _hasDomain=ISFILTERED('Daily Domain')
-			RETURN CALCULATE(DISTINCTCOUNT('Device System Evidence'[Device System Key]),
-			KEEPFILTERS(TREATAS(_countries,'Device System Evidence'[Country])),
-			FILTER(VALUES('Device System Evidence'[AD Domain]),NOT _hasDomain || 'Device System Evidence'[AD Domain] IN _domains),KEEPFILTERS('Device System Evidence'[Third Party AV State]="NotDetected"))))
-		formatString: #,0
-		isHidden
-		displayFolder: Security | Third-party AV
-		lineageTag: 6786dc2e-3326-4b1f-8d0b-a932facfddc0
-
-	/// Third-party AV registration observation: NotCollected. Unknown is not absence; freshness is retained on the device table.
-	measure 'Security AV Unknown Devices' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _hasDomain=ISFILTERED('Daily Domain')
-			RETURN CALCULATE(DISTINCTCOUNT('Device System Evidence'[Device System Key]),
-			KEEPFILTERS(TREATAS(_countries,'Device System Evidence'[Country])),
-			FILTER(VALUES('Device System Evidence'[AD Domain]),NOT _hasDomain || 'Device System Evidence'[AD Domain] IN _domains),KEEPFILTERS('Device System Evidence'[Third Party AV State]="NotCollected"))),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _hasDomain=ISFILTERED('Daily Domain')
-			RETURN CALCULATE(DISTINCTCOUNT('Device System Evidence'[Device System Key]),
-			KEEPFILTERS(TREATAS(_countries,'Device System Evidence'[Country])),
-			FILTER(VALUES('Device System Evidence'[AD Domain]),NOT _hasDomain || 'Device System Evidence'[AD Domain] IN _domains),KEEPFILTERS('Device System Evidence'[Third Party AV State]="NotCollected"))))
-		formatString: #,0
-		isHidden
-		displayFolder: Security | Third-party AV
-		lineageTag: e27d7eec-aaf3-4ac4-a617-c60e6b2a469f
-
-	measure 'Security AV Evidence Coverage (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE([Security AV Detected Devices]+[Security AV Not Detected Devices],[Security AV Observed Devices])),KEEPFILTERS(TREATAS(_pu,'Device System Evidence'[Primary User (report)]))),(DIVIDE([Security AV Detected Devices]+[Security AV Not Detected Devices],[Security AV Observed Devices])))
-		formatString: 0.0%
-		isHidden
-		displayFolder: Security | Third-party AV
-		lineageTag: cf87ddd2-34fb-4120-8eff-e5e79753c2d8
 
 	/// SAM display resolved by qualified native identity, same tenant and loaded batch. Empty text when no qualified SAM; preserves unresolved source rows in table projections.
 	measure 'SAM · Device System Evidence' =
@@ -1348,3 +1180,4 @@ table 'Device System Evidence'
 				    Table.RemoveColumns(Readers[Finish](BusinessRows), {"Azure AD Device ID"})
 
 	annotation PBI_ResultType = Exception
+

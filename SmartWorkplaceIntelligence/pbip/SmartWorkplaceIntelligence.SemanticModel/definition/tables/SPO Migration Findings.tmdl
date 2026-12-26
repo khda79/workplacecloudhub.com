@@ -71,11 +71,6 @@ table 'SPO Migration Findings'
 		summarizeBy: none
 		sourceColumn: Snapshot Date
 
-		variation Variation
-			isDefault
-			relationship: 0933e60d-e3a0-46d3-aee6-6aedbb58d043
-			defaultHierarchy: LocalDateTable_88fdfd00-17a7-4997-9c17-ce7ed1b56395.'Date Hierarchy'
-
 		annotation UnderlyingDateTimeDataType = Date
 
 	/// Prepared, tenant-qualified migration evidence: Finding Key.

@@ -26,21 +26,6 @@ table 'License User Assignments'
 	measure 'Selected Assignment Count Label' = IF([License Report Snapshot Consistent]<>1,"Unavailable",IF([License Report Inventory Selection Included]<>1,"Not selected",IF([License Geographic Scope Active]=1,FORMAT([Selected License Assignments],"#,0") & " assigned",[License Overview Family Assignment Rate Label])))
 		lineageTag: 30db7eca-52ed-41f9-bef1-03aeb57ec63d
 
-	measure 'Selected Family Assigned Units' = IF([License Report Snapshot Consistent]=1 && [License Report Inventory Selection Included]=1,IF([License Geographic Scope Active]=1,[Selected License Assignments],[License Report Consumed Units]))
-		formatString: #,0
-		lineageTag: 61bfe990-167d-4766-ba4e-95c534b89d56
-
-	measure 'Selected Recovery Candidates Label' =
-			VAR _products = FILTER(ALL('License Report Summary'[Product]),CALCULATE([License Report Inventory Selection Included])=1)
-			VAR _rows = CALCULATE(COUNTROWS('License Report Candidates'),KEEPFILTERS(TREATAS(_products,'License Report Candidates'[Product])),KEEPFILTERS('License Report Candidates'[Candidate Type]="Recovery"))
-			RETURN IF([License Report Snapshot Consistent]<>1,"Unknown",FORMAT(COALESCE(_rows,0),"#,0"))
-		lineageTag: 714df8e3-e396-4607-9db2-df033fc6b90f
-
-	measure 'Selected E3 Review Candidates Label' =
-			VAR _rows = CALCULATE(COUNTROWS('License Report Candidates'),KEEPFILTERS('License Report Candidates'[Candidate Type]="E3 to F3 review"),KEEPFILTERS('License Report Candidates'[Product]="Microsoft 365 E3"))
-			RETURN IF([License Report Snapshot Consistent]<>1,"Unknown",FORMAT(COALESCE(_rows,0),"#,0"))
-		lineageTag: 72c5d340-39ab-4502-b610-011a6372b303
-
 	measure 'Scoped Country M365 Assignments' =
 			VAR _skus=VALUES('License SKU Capacity'[SKU ID])
 			RETURN COALESCE(CALCULATE(DISTINCTCOUNT('License User Assignments'[Assignment Key]),KEEPFILTERS(TREATAS(_skus,'License User Assignments'[SKU ID])),KEEPFILTERS(FILTER(VALUES('License User Assignments'[License Product]),LEFT('License User Assignments'[License Product],14)="Microsoft 365 "))),0)
@@ -194,3 +179,4 @@ table 'License User Assignments'
 				        #"Loaded Batch ID"=row[#"Loaded Batch ID"]]),
 				    Output = if not Safe then error "License scope inputs require one common loaded batch" else if not SkuSafe then error "Ambiguous license SKU identity" else Table.FromRecords(Records,type table [TenantKey=text,#"User Key"=text,#"Assignment Key"=text,#"User ID"=nullable text,#"User Principal Name"=nullable text,#"SKU ID"=text,#"License Product"=text,#"Report Product"=nullable text,Country=text,#"AD Domain"=nullable text,#"Identity Qualification"=text,#"Loaded Batch ID"=text])
 				in Output
+

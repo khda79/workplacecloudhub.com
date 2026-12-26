@@ -2,11 +2,6 @@
 table 'SharePoint On-prem Collection Coverage'
 	lineageTag: 6d2550a8-9561-42e9-a66a-fa4ae5e199d4
 
-	/// Coverage attempts and database-level exceptions in the current Content CSV.
-	measure 'Coverage Rows' = COUNTROWS('SharePoint On-prem Collection Coverage')
-		formatString: #,##0
-		lineageTag: 7d343a40-e3db-44e3-a5b1-cb6f9573e71d
-
 	/// Coverage rows other than Collected or intentionally ExcludedPersonal; a nonzero value makes the Content run Partial.
 	measure 'Coverage Issues' = CALCULATE(COUNTROWS('SharePoint On-prem Collection Coverage'), KEEPFILTERS('SharePoint On-prem Collection Coverage'[Coverage Status] <> "Collected"), KEEPFILTERS('SharePoint On-prem Collection Coverage'[Coverage Status] <> "ExcludedPersonal"))
 		formatString: #,##0

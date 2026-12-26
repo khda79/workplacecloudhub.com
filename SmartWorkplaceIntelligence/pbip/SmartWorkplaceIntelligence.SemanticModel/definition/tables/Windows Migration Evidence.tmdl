@@ -20,24 +20,6 @@ table 'Windows Migration Evidence'
 		displayFolder: Migration planning
 		lineageTag: e22efc27-5f6a-4a92-9a7c-8f7a4f093e8e
 
-	/// Legacy combined unknown/conflict count retained for compatibility. Use the separate Migration Windows 10 Eligibility Unknown and Conflicting measures for the new KPI row.
-	measure 'Windows 10 Eligibility Unknown' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((IF(COUNTROWS(ALL('Windows Migration Evidence')) > 0, COALESCE(COUNTROWS(FILTER('Windows Migration Evidence',NOT('Windows Migration Evidence'[Upgrade Eligibility] IN {"Capable","Not capable"}))),0), BLANK())),KEEPFILTERS(TREATAS(_pu,'Windows Migration Evidence'[Primary User (report)]))),(IF(COUNTROWS(ALL('Windows Migration Evidence')) > 0, COALESCE(COUNTROWS(FILTER('Windows Migration Evidence',NOT('Windows Migration Evidence'[Upgrade Eligibility] IN {"Capable","Not capable"}))),0), BLANK())))
-		formatString: #,0
-		isHidden
-		displayFolder: Migration planning
-		lineageTag: 85cacbfd-a76a-4a55-8c21-27b1a88a50e9
-
-	/// Observed local migration planning evidence. Missing evidence is not zero; see provenance and task views.
-	measure 'Confirmed Autopatch Readiness' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE(("Unknown"),KEEPFILTERS(TREATAS(_pu,'Windows Migration Evidence'[Primary User (report)]))),("Unknown"))
-		displayFolder: Migration planning
-		lineageTag: 0243c63f-1a78-443c-9652-8c235401bbfa
-
 	/// Local source-file modification timestamps, not individual device event timestamps.
 	measure 'Windows Migration Source Date' =
 			VAR _hasUserFilter = ISFILTERED('Primary User Selection'[Primary user])
@@ -124,24 +106,6 @@ table 'Windows Migration Evidence'
 		displayFolder: Migration policy context
 		lineageTag: 023f79c1-581f-42fb-a99d-580a2713fede
 
-	/// Count of frozen Intune Windows 10 source identities with the specified observed feature-update policy state. Excludes AD-only records. Unique tenant/policy/device-ID attribution. Success is not Windows 11 migration proof; absence is not proof of non-enrollment.
-	measure 'Windows 10 Target Policy Observed' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((IF(COUNTROWS(ALL('Windows Migration Evidence')) > 0, COALESCE(CALCULATE(COALESCE(CALCULATE(COUNTROWS('Windows Migration Evidence'), KEEPFILTERS('Windows Migration Evidence'[Windows 11 Policy State] IN {"Success","InProgress","Error","Cancelled"})), 0), KEEPFILTERS('Windows Migration Evidence'[Inventory Source] = "Intune")), 0), BLANK())),KEEPFILTERS(TREATAS(_pu,'Windows Migration Evidence'[Primary User (report)]))),(IF(COUNTROWS(ALL('Windows Migration Evidence')) > 0, COALESCE(CALCULATE(COALESCE(CALCULATE(COUNTROWS('Windows Migration Evidence'), KEEPFILTERS('Windows Migration Evidence'[Windows 11 Policy State] IN {"Success","InProgress","Error","Cancelled"})), 0), KEEPFILTERS('Windows Migration Evidence'[Inventory Source] = "Intune")), 0), BLANK())))
-		formatString: #,##0
-		displayFolder: Migration policy context
-		lineageTag: b269160b-6581-4714-87e5-99e72535bba2
-
-	/// Count of frozen Intune Windows 10 source identities with the specified observed feature-update policy state. Excludes AD-only records. Unique tenant/policy/device-ID attribution. Success is not Windows 11 migration proof; absence is not proof of non-enrollment.
-	measure 'Windows 10 Target Policy Errors' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((IF(COUNTROWS(ALL('Windows Migration Evidence')) > 0, COALESCE(CALCULATE(COALESCE(CALCULATE(COUNTROWS('Windows Migration Evidence'), KEEPFILTERS('Windows Migration Evidence'[Windows 11 Policy State] IN {"Error"})), 0), KEEPFILTERS('Windows Migration Evidence'[Inventory Source] = "Intune")), 0), BLANK())),KEEPFILTERS(TREATAS(_pu,'Windows Migration Evidence'[Primary User (report)]))),(IF(COUNTROWS(ALL('Windows Migration Evidence')) > 0, COALESCE(CALCULATE(COALESCE(CALCULATE(COUNTROWS('Windows Migration Evidence'), KEEPFILTERS('Windows Migration Evidence'[Windows 11 Policy State] IN {"Error"})), 0), KEEPFILTERS('Windows Migration Evidence'[Inventory Source] = "Intune")), 0), BLANK())))
-		formatString: #,##0
-		displayFolder: Migration policy context
-		lineageTag: cb3d54a9-f17d-4a1d-a00c-936de8556632
-
 	/// Windows 10 records without an exploitable Intune assessment and without a qualified historical script CAPABLE or NOT CAPABLE result. Historical name matches are candidates.
 	measure 'Migration Windows 10 Eligibility Unknown' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -202,12 +166,6 @@ table 'Windows Migration Evidence'
 		formatString: #,##0
 		displayFolder: Migration planning
 		lineageTag: 257eee2d-685b-4263-a9b2-bdac9e9112e1
-
-	/// Read-only report utility applying the disconnected primary-user selector to source-qualified device rows.
-	measure 'Primary user row match · Windows Migration Evidence' = VAR PresentRows = IF(ISFILTERED('Primary User Selection'[Primary user]), CALCULATE(COUNTROWS('Windows Migration Evidence'), KEEPFILTERS(TREATAS(VALUES('Primary User Selection'[Primary user]), 'Windows Migration Evidence'[Primary User (report)]))), COUNTROWS('Windows Migration Evidence')) RETURN IF(PresentRows>0,1,BLANK())
-		formatString: 0
-		isHidden
-		lineageTag: 486f44ae-861c-46af-88cf-332aec0c2af3
 
 	/// Windows 10 activity as of the single loaded batch timestamp UTC, not the viewing time. Qualified AD or Entra activity strictly after the batch timestamp minus 30 days and at or before the batch timestamp. Blank if batch lineage is missing or mixed. Intune sync alone is not activity.
 	measure 'Windows 10 remaining active <30D' =
@@ -1348,3 +1306,4 @@ table 'Windows Migration Evidence'
 				    Readers[Finish](BusinessRows)
 
 	annotation PBI_ResultType = Exception
+

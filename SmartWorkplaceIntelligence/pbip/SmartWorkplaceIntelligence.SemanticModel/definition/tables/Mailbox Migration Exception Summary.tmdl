@@ -30,16 +30,6 @@ table 'Mailbox Migration Exception Summary'
 		lineageTag: de5d87fb-588d-42a4-9192-afc5b7442857
 
 	/// Planning snapshot from a verified register and the same qualified detailed local inventory; independent of historical Period/Date. Domain is applied explicitly; unknown-domain reviews block all scopes.
-	measure 'Mailbox Planning Documentation' =
-			VAR _selected = ISFILTERED('Daily Domain'[Domain]) || ISFILTERED('Daily Domain'[Domain Key])
-			VAR _domains = VALUES('Daily Domain'[Domain])
-			VAR _scope = FILTER(ALL('Mailbox Migration Exception Summary'), IF(_selected, 'Mailbox Migration Exception Summary'[Domain Key] <> "__all__" && 'Mailbox Migration Exception Summary'[Source Domain] IN _domains, 'Mailbox Migration Exception Summary'[Domain Key] = "__all__"))
-			RETURN IF([Mailbox Exception Source Status] <> "Qualified", BLANK(), COALESCE(SUMX(_scope, 'Mailbox Migration Exception Summary'[Documentation Warning Count]), 0))
-		isHidden
-		displayFolder: Mailbox retention planning
-		lineageTag: 9eec3a9f-bffa-4bed-a0fa-ba183c40e759
-
-	/// Planning snapshot from a verified register and the same qualified detailed local inventory; independent of historical Period/Date. Domain is applied explicitly; unknown-domain reviews block all scopes.
 	measure 'Mailbox Retained Text' = IF([Mailbox Exception Source Status] <> "Qualified", "Not measured", FORMAT([Mailbox Planning Retained], "#,0") & IF([Mailbox Planning Review] > 0, " | Matched decisions only", ""))
 		displayFolder: Mailbox retention planning
 		lineageTag: 0c9d50f0-d4e0-4a0e-903c-7ec5f2dfbc38

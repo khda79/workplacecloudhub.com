@@ -1,0 +1,17 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "b7beb695139d2a51aed4",
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": 8007,
+    "height": 1080,
+    "width": 1920,
+    "tabOrder": 8007
+  },
+  "visualGroup": {
+    "displayName": "Area · Data quality",
+    "groupMode": "ScaleMode"
+  },
+  "isHidden": true
+}

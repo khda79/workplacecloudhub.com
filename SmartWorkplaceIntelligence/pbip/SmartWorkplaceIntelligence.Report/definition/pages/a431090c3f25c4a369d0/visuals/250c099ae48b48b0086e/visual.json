@@ -61,7 +61,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'User licences'"
+                  "Value": "'User licenses'"
                 }
               }
             },
@@ -150,7 +150,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'User licences filter'"
+                  "Value": "'User licenses filter'"
                 }
               }
             }

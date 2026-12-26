@@ -27,33 +27,12 @@ table 'User Activity History Evidence'
 		displayFolder: Workforce | History
 		lineageTag: c9743bb0-5906-4745-af0a-90185ce54e61
 
-	measure 'Days Since Last Workforce Activity' = MAX ( 'User Activity History Evidence'[Days Since Last Activity] )
-		formatString: #,0
-		displayFolder: Workforce | History
-		lineageTag: 9e606637-804b-42fa-ae12-114ab5eb9127
-
-	/// Change in selected-scope active workforce between the first and last observed weekly activity snapshots.
-	measure 'Historical Active Workforce Period Change' =
-			VAR _FirstObservedDate = MINX ( ALLSELECTED ( 'User Activity History Evidence'[Snapshot Date] ), 'User Activity History Evidence'[Snapshot Date] )
-			VAR _LastObservedDate = MAXX ( ALLSELECTED ( 'User Activity History Evidence'[Snapshot Date] ), 'User Activity History Evidence'[Snapshot Date] )
-			VAR _FirstObservedValue = CALCULATE ( [Historical Active Workforce], 'User Activity History Evidence'[Snapshot Date] = _FirstObservedDate )
-			VAR _LastObservedValue = CALCULATE ( [Historical Active Workforce], 'User Activity History Evidence'[Snapshot Date] = _LastObservedDate )
-			RETURN DIVIDE ( _LastObservedValue - _FirstObservedValue, _FirstObservedValue )
-		formatString: +0.0%;-0.0%;--
-		displayFolder: Workforce | History
-		lineageTag: 54bb2625-6169-4da0-a714-dbc86af15e92
-
 	column 'Snapshot Date'
 		dataType: dateTime
 		formatString: Short Date
 		lineageTag: 9935acb8-7d59-45ba-975c-ffa9eb3cd9be
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: b6a44913-a444-4fcd-b9cf-5f11c9ca63cb
-			defaultHierarchy: LocalDateTable_09b9235b-b066-4958-97e2-848f2d2dddd1.'Date Hierarchy'
 
 	column 'Date Key'
 		dataType: int64
@@ -105,11 +84,6 @@ table 'User Activity History Evidence'
 		summarizeBy: none
 		sourceColumn: Last Activity Date
 
-		variation Variation
-			isDefault
-			relationship: 42c5ef6f-19ab-45f7-8b2d-90de5dbc46c8
-			defaultHierarchy: LocalDateTable_34c9943b-b627-41a6-892f-38af610aa3ab.'Date Hierarchy'
-
 	column 'AD Last Activity Date'
 		dataType: dateTime
 		formatString: Short Date
@@ -117,22 +91,12 @@ table 'User Activity History Evidence'
 		summarizeBy: none
 		sourceColumn: AD Last Activity Date
 
-		variation Variation
-			isDefault
-			relationship: aeadbb30-a64a-46e6-8830-ad10d63bdb7e
-			defaultHierarchy: LocalDateTable_9c75bf89-ef1c-44c2-a9c2-d4c0f8594ea3.'Date Hierarchy'
-
 	column 'M365 Last Activity Date'
 		dataType: dateTime
 		formatString: Short Date
 		lineageTag: 70a2031b-3487-47f9-a595-48c0a3ea61de
 		summarizeBy: none
 		sourceColumn: M365 Last Activity Date
-
-		variation Variation
-			isDefault
-			relationship: de341192-97a0-4903-ae1b-8008d5143e3b
-			defaultHierarchy: LocalDateTable_5687bff7-bb24-402c-aec1-3a5d0ec7aa58.'Date Hierarchy'
 
 	column 'Activity Source'
 		dataType: string
@@ -188,3 +152,4 @@ table 'User Activity History Evidence'
 				    Typed)
 				in
 				    Readers[Finish](BusinessRows)
+

@@ -5,13 +5,9 @@
   "options": {
     "applyOnlyToTargetVisuals": true,
     "targetVisualNames": [
-      "295e5fe6ebd860a63e0a",
       "2e0e38071010aadde6c5",
       "2f0bec9f812f4bf98e8a",
-      "5b16b9433a9e31c23b55",
-      "642d582e2c0a83676964",
       "69ed577c44615e9c9723",
-      "90ee4da2ad044ee08d00",
       "91ab1ca1101fcb82eb6f",
       "9c3c536b349f93cf6320",
       "ec3aac9702b5e1a75aa3",
@@ -44,25 +40,13 @@
     "sections": {
       "licensereportoverview": {
         "visualContainerGroups": {
-          "295e5fe6ebd860a63e0a": {
-            "isHidden": true
-          },
           "2e0e38071010aadde6c5": {
             "isHidden": true
           },
           "2f0bec9f812f4bf98e8a": {
             "isHidden": true
           },
-          "5b16b9433a9e31c23b55": {
-            "isHidden": true
-          },
-          "642d582e2c0a83676964": {
-            "isHidden": true
-          },
           "69ed577c44615e9c9723": {
-            "isHidden": true
-          },
-          "90ee4da2ad044ee08d00": {
             "isHidden": true
           },
           "91ab1ca1101fcb82eb6f": {

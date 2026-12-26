@@ -414,7 +414,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'E3 shared mailboxes above 50 and below 100 GB, for manual review. Tenant-wide; not released licences.'"
+                  "Value": "'E3 shared mailboxes above 50 and below 100 GB, for manual review. Tenant-wide; not released licenses.'"
                 }
               }
             }

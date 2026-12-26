@@ -8,24 +8,6 @@ table 'Copilot Daily Adoption Evidence'
 		displayFolder: Collaboration | Usage signals
 		lineageTag: 0d741439-7e8c-46c5-ae7e-57dfba48dd68
 
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'Copilot Daily Enabled Users' = VAR _s = CALCULATETABLE('Data Trust Evidence', REMOVEFILTERS('Data Trust Evidence'), 'Data Trust Evidence'[File Name] = "M365_Copilot_UserCountTrend.csv") VAR _ready = COUNTROWS(_s) = 1 && COUNTROWS(FILTER(_s, 'Data Trust Evidence'[Evidence Status] = "Observed" && 'Data Trust Evidence'[Schema State] = "Qualified" && 'Data Trust Evidence'[Decision Readiness] = "Ready")) = 1  RETURN IF(_ready && HASONEVALUE('Copilot Daily Adoption Evidence'[App]) && HASONEVALUE('Copilot Daily Adoption Evidence'[Date Key]), CALCULATE(SUM('Copilot Daily Adoption Evidence'[Enabled Users]), 'Copilot Daily Adoption Evidence'[Evidence Status] = "Observed"))
-		formatString: #,0
-		displayFolder: Collaboration | Usage signals
-		lineageTag: 22ebc5d2-4fd7-4826-8bfe-1c355145c732
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'Copilot Daily Active Rate' = DIVIDE([Copilot Daily Active Users],[Copilot Daily Enabled Users])
-		formatString: 0.0%
-		displayFolder: Collaboration | Usage signals
-		lineageTag: 8e828f2c-5152-4928-8f63-ef1ec66cc24f
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'Copilot Daily Prompts Any App' = VAR _s = CALCULATETABLE('Data Trust Evidence', REMOVEFILTERS('Data Trust Evidence'), 'Data Trust Evidence'[File Name] = "M365_Copilot_UserCountTrend.csv") VAR _ready = COUNTROWS(_s) = 1 && COUNTROWS(FILTER(_s, 'Data Trust Evidence'[Evidence Status] = "Observed" && 'Data Trust Evidence'[Schema State] = "Qualified" && 'Data Trust Evidence'[Decision Readiness] = "Ready")) = 1  RETURN IF(_ready && HASONEVALUE('Copilot Daily Adoption Evidence'[Date Key]), CALCULATE(SUM('Copilot Daily Adoption Evidence'[Prompts Submitted]), 'Copilot Daily Adoption Evidence'[App] = "Any app", 'Copilot Daily Adoption Evidence'[Evidence Status] = "Observed"))
-		formatString: #,0
-		displayFolder: Collaboration | Usage signals
-		lineageTag: 98618ddf-1ff0-4de8-9a57-5e3205712449
-
 	measure 'Copilot source display status' =
 			VAR _rows = CALCULATETABLE('Data Trust Evidence', REMOVEFILTERS('Data Trust Evidence'), 'Data Trust Evidence'[File Name] = "M365_Copilot_UserCountTrend.csv")
 			VAR _status = MAXX(_rows, 'Data Trust Evidence'[Evidence Status])

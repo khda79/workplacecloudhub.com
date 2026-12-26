@@ -8,11 +8,11 @@ collaboration, messaging, and source quality. Native details retain their source
 identity and grain; reported configuration and status are qualified evidence,
 not proof of effective on-device behavior.
 
-The public report contains 47 pages: 43 visible pages and four hidden pages,
+The public report contains 50 pages: 45 visible pages and five hidden pages,
 including tooltips. It uses prepared Hybrid Identity Findings and Device Readiness
 Gap Evidence. The public storage adapter supports Local/SharePoint selection with
 neutral parameters. The existing thematic profiles cover 30 and 32 pages; they do
-not cover this 47-page master. A reviewed manifest assigning every page is required
+not cover this 50-page master. A reviewed manifest assigning every page is required
 before generating thematic reports (coverage remains strict).
 
 ## Data flow

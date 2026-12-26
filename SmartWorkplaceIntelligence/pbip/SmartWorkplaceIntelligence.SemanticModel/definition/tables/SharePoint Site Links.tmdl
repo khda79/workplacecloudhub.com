@@ -28,12 +28,6 @@ table 'SharePoint Site Links'
 		displayFolder: Teams & SharePoint | Observed scope
 		lineageTag: 6fb5e09b-7d9e-4b02-9d9d-c5e0b7eb29b3
 
-	/// Absence of observed link is not proof of a standalone or non-Teams site.
-	measure 'SPO Sites Without Observed Teams Link' = IF([Teams Site Coverage Qualified] = 1, CALCULATE(COUNTROWS('SharePoint Site Links'), KEEPFILTERS('SharePoint Site Links'[Teams Link State] = "No observed Teams link")))
-		formatString: #,0
-		displayFolder: Teams & SharePoint | Observed scope
-		lineageTag: d90b2650-8b2a-49d4-9fb2-4d4d66df576f
-
 	/// One source row per SPO site; no addition of duplicate Teams storage.
 	measure 'Observed SPO Storage (GB)' = SUM('SharePoint Site Links'[Storage Used GB])
 		formatString: #,0.0

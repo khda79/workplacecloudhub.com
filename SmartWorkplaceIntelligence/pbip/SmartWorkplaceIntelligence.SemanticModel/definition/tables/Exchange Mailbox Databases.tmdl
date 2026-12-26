@@ -18,11 +18,6 @@ table 'Exchange Mailbox Databases'
 		lineageTag: 38296acf-44d2-49fe-9e6f-6032f86f1501
 
 	/// Selected immutable batch only. Observed counts are not completeness or DAG health certification.
-	measure 'Exchange Database Reusable Space GB' = SUM('Exchange Mailbox Databases'[Reusable Internal Space GB])
-		formatString: #,0.00
-		lineageTag: dfd9f505-7a4b-461d-bb48-30f1558423ae
-
-	/// Selected immutable batch only. Observed counts are not completeness or DAG health certification.
 	measure 'Exchange Database Count' = VAR _available=CALCULATE(COUNTROWS('Exchange Mailbox Databases'),'Exchange Mailbox Databases'[Database Source Available]=TRUE()) RETURN IF(_available>0,COALESCE(CALCULATE(COUNTROWS('Exchange Mailbox Databases'),KEEPFILTERS('Exchange Mailbox Databases'[Is Database]=TRUE()),KEEPFILTERS('Exchange Mailbox Databases'[Infrastructure Observed]=TRUE())),0))
 		formatString: #,0
 		lineageTag: cc2ae923-20c2-4640-98fc-5ec65184a68d
@@ -41,6 +36,17 @@ table 'Exchange Mailbox Databases'
 			"Zero observed mailboxes is not proof of an empty database. DAG copy health is not captured."
 		formatString: @
 		lineageTag: 435b972c-091b-4393-9000-3164822a6d07
+
+	/// Explains an empty database size: the export does not always carry it.
+	measure 'Exchange Database Size Note' =
+			VAR _known = CALCULATE(COUNTROWS('Exchange Mailbox Databases'), KEEPFILTERS('Exchange Mailbox Databases'[Is Database] = TRUE()), KEEPFILTERS(NOT ISBLANK('Exchange Mailbox Databases'[Database Size GB])))
+			VAR _all = CALCULATE(COUNTROWS('Exchange Mailbox Databases'), KEEPFILTERS('Exchange Mailbox Databases'[Is Database] = TRUE()))
+			RETURN SWITCH(TRUE(),
+			    COALESCE(_known, 0) = 0, "Not collected: database size is missing from the Exchange export",
+			    _known < _all, "Size collected for " & FORMAT(_known, "#,0") & " of " & FORMAT(_all, "#,0") & " databases",
+			    "Size collected for all " & FORMAT(_all, "#,0") & " databases")
+		formatString: @
+		lineageTag: 35f79710-334b-57e1-b313-a92f62b29e02
 
 	column Database
 		dataType: string

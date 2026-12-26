@@ -26,23 +26,11 @@ table 'Endpoint Experience Trend Evidence'
 		displayFolder: Endpoint Experience | Trend
 		lineageTag: 3e44ef70-ca11-45ea-8327-e9b9bcd7ea7d
 
-	/// Devices below an Endpoint Analytics score of 50 in the weekly DATA-ALL aggregate.
-	measure 'Trend Endpoint Analytics Below 50 Devices' = SUM('Endpoint Experience Trend Evidence'[Endpoint Analytics Below 50 Devices])
-		formatString: #,0
-		displayFolder: Endpoint Experience | Trend
-		lineageTag: 090ca9af-bc8a-450f-b34a-196ee58c2052
-
 	/// Devices with stop errors in the weekly DATA-ALL aggregate.
 	measure 'Trend Devices with Stop Errors' = SUM('Endpoint Experience Trend Evidence'[Devices with Stop Errors])
 		formatString: #,0
 		displayFolder: Endpoint Experience | Trend
 		lineageTag: 19170ff8-df1a-4969-968a-7a721a901d3f
-
-	/// Score change between the first and last observed Endpoint Analytics weekly snapshots.
-	measure 'Endpoint Analytics Score Period Change' = VAR _FirstObservedDate = MINX(ALLSELECTED('Endpoint Experience Trend Evidence'[Snapshot Date]), 'Endpoint Experience Trend Evidence'[Snapshot Date]) VAR _LastObservedDate = MAXX(ALLSELECTED('Endpoint Experience Trend Evidence'[Snapshot Date]), 'Endpoint Experience Trend Evidence'[Snapshot Date]) VAR _FirstObservedValue = CALCULATE([Trend Endpoint Analytics Score], 'Endpoint Experience Trend Evidence'[Snapshot Date] = _FirstObservedDate) VAR _LastObservedValue = CALCULATE([Trend Endpoint Analytics Score], 'Endpoint Experience Trend Evidence'[Snapshot Date] = _LastObservedDate) RETURN IF(ISBLANK(_FirstObservedValue) || ISBLANK(_LastObservedValue), "--", FORMAT(_LastObservedValue - _FirstObservedValue, "+0.0;-0.0;0.0"))
-		formatString: @
-		displayFolder: Endpoint Experience | Trend
-		lineageTag: 465b13d8-81a7-46db-971e-98856d8c716e
 
 	column 'Snapshot Date'
 		dataType: dateTime

@@ -61,66 +61,6 @@ table 'Device Exploration Inventory'
 		displayFolder: Private exploration
 		lineageTag: c287fe58-87ae-4053-8c22-0a48befac8ea
 
-	/// Scopes only the new inventory rows to existing Country, Domain and incoming device-name drillthrough, avoiding an ambiguous second country relationship.
-	measure 'Inventory Row In Scope' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _country = SELECTEDVALUE('Device Exploration Inventory'[Country])
-			VAR _domain = SELECTEDVALUE('Device Exploration Inventory'[AD Domain])
-			VAR _name = SELECTEDVALUE('Device Exploration Inventory'[Device Name])
-			VAR _countryOK = NOT ISFILTERED('Country Selection') || _country IN VALUES('Country Selection'[Source Country])
-			VAR _domainOK = NOT ISFILTERED('Daily Domain') || _domain IN VALUES('Daily Domain'[Domain])
-			VAR _drillOK = NOT ISFILTERED('Device Inventory Evidence'[Device Name]) || _name IN FILTERS('Device Inventory Evidence'[Device Name])
-			RETURN IF(_countryOK && _domainOK && _drillOK,1,0)),KEEPFILTERS(TREATAS(_pu,'Device Exploration Inventory'[Primary User (report)]))),(VAR _country = SELECTEDVALUE('Device Exploration Inventory'[Country])
-			VAR _domain = SELECTEDVALUE('Device Exploration Inventory'[AD Domain])
-			VAR _name = SELECTEDVALUE('Device Exploration Inventory'[Device Name])
-			VAR _countryOK = NOT ISFILTERED('Country Selection') || _country IN VALUES('Country Selection'[Source Country])
-			VAR _domainOK = NOT ISFILTERED('Daily Domain') || _domain IN VALUES('Daily Domain'[Domain])
-			VAR _drillOK = NOT ISFILTERED('Device Inventory Evidence'[Device Name]) || _name IN FILTERS('Device Inventory Evidence'[Device Name])
-			RETURN IF(_countryOK && _domainOK && _drillOK,1,0)))
-		formatString: 0
-		isHidden
-		lineageTag: 62f95de4-892c-4427-ad69-071eb99eb62a
-
-	measure 'Exploration Enabled AD Windows PCs Managed' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((CALCULATE([Exploration Enabled AD Windows PCs], KEEPFILTERS('Device Exploration Inventory'[Intune presence]="In Intune"))),KEEPFILTERS(TREATAS(_pu,'Device Exploration Inventory'[Primary User (report)]))),(CALCULATE([Exploration Enabled AD Windows PCs], KEEPFILTERS('Device Exploration Inventory'[Intune presence]="In Intune"))))
-		formatString: #,0
-		lineageTag: 34d9b382-0a20-4df9-9a4e-f53dcd73acfc
-
-	measure 'Exploration Enabled AD PCs Managed (%)' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((DIVIDE([Exploration Enabled AD Windows PCs Managed],[Exploration AD Coverage Denominator])),KEEPFILTERS(TREATAS(_pu,'Device Exploration Inventory'[Primary User (report)]))),(DIVIDE([Exploration Enabled AD Windows PCs Managed],[Exploration AD Coverage Denominator])))
-		formatString: 0.0%
-		lineageTag: 0582a100-97a8-4eea-812a-c3e13041819b
-
-	/// Amber: confirmed AD-enabled Windows PCs absent from Intune >0 to 5% of enabled AD Windows PCs; red >5%. Unknown/ambiguous identities stay excluded from the numerator. Status codes: 0 normal, 1 attention, 2 critical, 3 unknown.
-	measure 'KPI Alert Level Enabled AD Windows PCs Not Found in Intune' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _n = [Enabled AD Windows PCs Not Found in Intune]
-			VAR _d = [Exploration Enabled AD Windows PCs]
-			VAR _r = DIVIDE(_n,_d)
-			RETURN SWITCH(TRUE(), ISBLANK(_n) || ISBLANK(_r),3, _r > 0.05,2, _r > 0,1,0)),KEEPFILTERS(TREATAS(_pu,'Device Exploration Inventory'[Primary User (report)]))),(VAR _n = [Enabled AD Windows PCs Not Found in Intune]
-			VAR _d = [Exploration Enabled AD Windows PCs]
-			VAR _r = DIVIDE(_n,_d)
-			RETURN SWITCH(TRUE(), ISBLANK(_n) || ISBLANK(_r),3, _r > 0.05,2, _r > 0,1,0)))
-		formatString: 0
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: a2272cba-7947-4205-ad77-c5da9342228f
-
-	/// User-visible threshold explanation for Enabled AD Windows PCs Not Found in Intune
-	measure 'KPI Alert Details Enabled AD Windows PCs Not Found in Intune' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _s=[KPI Alert Level Enabled AD Windows PCs Not Found in Intune] RETURN SWITCH(_s,0,"Normal",1,"Attention",2,"Critical",3,"Unknown") & " | Amber: confirmed AD-enabled Windows PCs absent from Intune >0 to 5% of enabled AD Windows PCs; red >5%. Unknown/ambiguous identities stay excluded from the numerator."),KEEPFILTERS(TREATAS(_pu,'Device Exploration Inventory'[Primary User (report)]))),(VAR _s=[KPI Alert Level Enabled AD Windows PCs Not Found in Intune] RETURN SWITCH(_s,0,"Normal",1,"Attention",2,"Critical",3,"Unknown") & " | Amber: confirmed AD-enabled Windows PCs absent from Intune >0 to 5% of enabled AD Windows PCs; red >5%. Unknown/ambiguous identities stay excluded from the numerator."))
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: d0f2e705-e31b-464f-93de-16ac9f60d688
-
 	/// Enabled AD Windows PCs confirmed not found in Intune with a qualified machine logon in the trailing 30 days. Latest AD replicated lastLogonTimestamp or Entra approximate device sign-in; native keys and loaded batch must match. Missing/future dates, ambiguous matches, Intune sync and user activity are not evidence. Country/AD Domain scope retained.
 	measure 'Enabled PCs not in Intune <30D' =
 			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
@@ -225,28 +165,6 @@ table 'Device Exploration Inventory'
 		isHidden
 		displayFolder: Presentation | KPI alerts
 		lineageTag: 75e21651-955d-4173-bc0d-6719589f5bed
-
-	/// SAM display resolved by qualified native identity, same tenant and loaded batch. Empty text when no qualified SAM; preserves unresolved source rows in table projections.
-	measure 'SAM · Device Exploration Inventory' =
-			VAR _puFilter=ISFILTERED('Primary User Selection'[Primary user])
-			VAR _pu=VALUES('Primary User Selection'[Primary user])
-			RETURN IF(_puFilter,CALCULATE((VAR _display = (VAR _id=SELECTEDVALUE('Device Exploration Inventory'[Device Source ID]) VAR _tenant=SELECTEDVALUE('Device Exploration Inventory'[TenantKey]) VAR _batch=SELECTEDVALUE('Device Exploration Inventory'[Loaded Batch ID])
-			 VAR _dk=IF(NOT ISBLANK(_id),LOOKUPVALUE('Native Managed Device Evidence'[TenantDeviceKey],'Native Managed Device Evidence'[ManagedDeviceId],_id,'Native Managed Device Evidence'[TenantKey],_tenant,'Native Managed Device Evidence'[Loaded Batch ID],_batch))
-			 VAR _uid=IF(NOT ISBLANK(_dk),LOOKUPVALUE('Native Device Evidence'[PrimaryUserSourceId],'Native Device Evidence'[TenantDeviceKey],_dk,'Native Device Evidence'[TenantKey],_tenant,'Native Device Evidence'[Loaded Batch ID],_batch))
-			 VAR _upn=IF(NOT ISBLANK(_uid),LOOKUPVALUE('Native User Evidence'[UserPrincipalName],'Native User Evidence'[SourceUserId],_uid,'Native User Evidence'[TenantKey],_tenant,'Native User Evidence'[Loaded Batch ID],_batch))
-			 RETURN IF(NOT ISBLANK(_uid) && _upn=SELECTEDVALUE('Device Exploration Inventory'[Primary User UPN]),LOOKUPVALUE('Native User Evidence'[SAM Account Name],'Native User Evidence'[SourceUserId],_uid,'Native User Evidence'[TenantKey],_tenant,'Native User Evidence'[Loaded Batch ID],_batch))) RETURN IF(COUNTROWS('Device Exploration Inventory') > 0, COALESCE(_display, ""))),KEEPFILTERS(TREATAS(_pu,'Device Exploration Inventory'[Primary User (report)]))),(VAR _display = (VAR _id=SELECTEDVALUE('Device Exploration Inventory'[Device Source ID]) VAR _tenant=SELECTEDVALUE('Device Exploration Inventory'[TenantKey]) VAR _batch=SELECTEDVALUE('Device Exploration Inventory'[Loaded Batch ID])
-			 VAR _dk=IF(NOT ISBLANK(_id),LOOKUPVALUE('Native Managed Device Evidence'[TenantDeviceKey],'Native Managed Device Evidence'[ManagedDeviceId],_id,'Native Managed Device Evidence'[TenantKey],_tenant,'Native Managed Device Evidence'[Loaded Batch ID],_batch))
-			 VAR _uid=IF(NOT ISBLANK(_dk),LOOKUPVALUE('Native Device Evidence'[PrimaryUserSourceId],'Native Device Evidence'[TenantDeviceKey],_dk,'Native Device Evidence'[TenantKey],_tenant,'Native Device Evidence'[Loaded Batch ID],_batch))
-			 VAR _upn=IF(NOT ISBLANK(_uid),LOOKUPVALUE('Native User Evidence'[UserPrincipalName],'Native User Evidence'[SourceUserId],_uid,'Native User Evidence'[TenantKey],_tenant,'Native User Evidence'[Loaded Batch ID],_batch))
-			 RETURN IF(NOT ISBLANK(_uid) && _upn=SELECTEDVALUE('Device Exploration Inventory'[Primary User UPN]),LOOKUPVALUE('Native User Evidence'[SAM Account Name],'Native User Evidence'[SourceUserId],_uid,'Native User Evidence'[TenantKey],_tenant,'Native User Evidence'[Loaded Batch ID],_batch))) RETURN IF(COUNTROWS('Device Exploration Inventory') > 0, COALESCE(_display, ""))))
-		displayFolder: Private identity display
-		lineageTag: 388b2ece-a1cd-429b-81dd-070c19423b04
-
-	/// Read-only report utility applying the disconnected primary-user selector to source-qualified device rows.
-	measure 'Primary user row match · Device Exploration Inventory' = VAR PresentRows = IF(ISFILTERED('Primary User Selection'[Primary user]), CALCULATE(COUNTROWS('Device Exploration Inventory'), KEEPFILTERS(TREATAS(VALUES('Primary User Selection'[Primary user]), 'Device Exploration Inventory'[Primary User (report)]))), COUNTROWS('Device Exploration Inventory')) RETURN IF(PresentRows>0,1,BLANK())
-		formatString: 0
-		isHidden
-		lineageTag: d5eb2287-9a69-4686-be69-19006ce2e727
 
 	column 'Device Source ID'
 		dataType: string
@@ -852,3 +770,4 @@ table 'Device Exploration Inventory'
 				in Typed
 
 	annotation PBI_ResultType = Exception
+

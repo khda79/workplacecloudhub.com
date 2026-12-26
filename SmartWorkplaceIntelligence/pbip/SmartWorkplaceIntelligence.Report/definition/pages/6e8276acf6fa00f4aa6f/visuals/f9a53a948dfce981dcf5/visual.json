@@ -862,23 +862,23 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "Filter523f9b81b631bca517e9e7b9",
+        "name": "02bf7b63f58c5f6ba0bb",
         "field": {
-          "Column": {
+          "Measure": {
             "Expression": {
               "SourceRef": {
                 "Entity": "Security Control Evidence"
               }
             },
-            "Property": "Control Name"
+            "Property": "Security Controls"
           }
         },
-        "type": "Categorical",
+        "type": "Advanced",
         "filter": {
           "Version": 2,
           "From": [
             {
-              "Name": "ep",
+              "Name": "m",
               "Entity": "Security Control Evidence",
               "Type": 0
             }
@@ -886,30 +886,21 @@
           "Where": [
             {
               "Condition": {
-                "Not": {
-                  "Expression": {
-                    "In": {
-                      "Expressions": [
-                        {
-                          "Column": {
-                            "Expression": {
-                              "SourceRef": {
-                                "Source": "ep"
-                              }
-                            },
-                            "Property": "Control Name"
-                          }
+                "Comparison": {
+                  "ComparisonKind": 1,
+                  "Left": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Source": "m"
                         }
-                      ],
-                      "Values": [
-                        [
-                          {
-                            "Literal": {
-                              "Value": "'Defender protection active'"
-                            }
-                          }
-                        ]
-                      ]
+                      },
+                      "Property": "Security Controls"
+                    }
+                  },
+                  "Right": {
+                    "Literal": {
+                      "Value": "0L"
                     }
                   }
                 }

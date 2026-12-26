@@ -1,0 +1,17 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "149927b9c125a2eb872f",
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": 8004,
+    "height": 1080,
+    "width": 1920,
+    "tabOrder": 8004
+  },
+  "visualGroup": {
+    "displayName": "Area · Applications",
+    "groupMode": "ScaleMode"
+  },
+  "isHidden": true
+}

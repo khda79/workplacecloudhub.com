@@ -20,23 +20,12 @@ table 'Content Storage Trend Evidence'
 		displayFolder: Content | Trend
 		lineageTag: 26d9d715-f5c3-43d9-880b-37623ec1e2b3
 
-	/// Relative SharePoint storage growth between the first and last selected observed snapshots.
-	measure 'SharePoint Storage Period Change' = VAR _FirstDate = MINX(ALLSELECTED('Content Storage Trend Evidence'[Snapshot Date]), 'Content Storage Trend Evidence'[Snapshot Date]) VAR _LastDate = MAXX(ALLSELECTED('Content Storage Trend Evidence'[Snapshot Date]), 'Content Storage Trend Evidence'[Snapshot Date]) VAR _First = CALCULATE([Trend SharePoint Storage Used (GB)], 'Content Storage Trend Evidence'[Snapshot Date] = _FirstDate) VAR _Last = CALCULATE([Trend SharePoint Storage Used (GB)], 'Content Storage Trend Evidence'[Snapshot Date] = _LastDate) RETURN IF(ISBLANK(_First) || ISBLANK(_Last) || _First = 0, "--", FORMAT(DIVIDE(_Last - _First, _First), "+0.0%;-0.0%;0.0%"))
-		formatString: @
-		displayFolder: Content | Trend
-		lineageTag: 647ce1d2-25b6-470f-b2f1-56a9638a8050
-
 	column 'Snapshot Date'
 		dataType: dateTime
 		formatString: yyyy-MM-dd
 		lineageTag: c3d71584-82aa-422e-a58a-7658161c7de0
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: dbb5ebb0-940f-48f8-b83e-a114cf438aac
-			defaultHierarchy: LocalDateTable_39fd069f-d4c0-4fbd-acf1-e67975dbf5d4.'Date Hierarchy'
 
 		annotation SummarizationSetBy = Automatic
 

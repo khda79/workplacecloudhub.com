@@ -14,12 +14,6 @@ table 'License SKU Capacity'
 		displayFolder: Licensing | Capacity
 		lineageTag: da59ef56-5aa6-4480-978f-0b8973c29fbb
 
-	/// Unassigned units (AvailableUnits > 0) of governed SKUs in the Licences capacity file; BLANK when the file is not qualified or absent.
-	measure 'Unassigned Governed License Units' = SUMX ( FILTER ( 'License SKU Capacity', 'License SKU Capacity'[Capacity Class] = "Governed" && 'License SKU Capacity'[Available Units] > 0 ), 'License SKU Capacity'[Available Units] )
-		formatString: #,0
-		displayFolder: Licensing | Capacity
-		lineageTag: dc39c15f-2d11-4dfb-8879-3f6b96ca9734
-
 	measure 'Enabled License Units' = CALCULATE ( SUM ( 'License SKU Capacity'[Enabled Units] ), KEEPFILTERS ( 'License SKU Capacity'[Capacity Class] = "Governed" ) )
 		formatString: #,0
 		displayFolder: Licensing | Capacity
@@ -91,42 +85,6 @@ table 'License SKU Capacity'
 		lineageTag: bdb2522c-ba9e-4b6c-929e-3faf08a8944d
 
 	/// Published Licences snapshot KPI intersected with the selected SKU families (Report Product). Excluded or unmapped families return BLANK, not a global total.
-	measure 'F3 Reclaimable Assignments' =
-			VAR _products = VALUES ( 'License SKU Capacity'[Report Product] )
-			RETURN IF (
-			    ISCROSSFILTERED ( 'License SKU Capacity' ),
-			    CALCULATE ( [License Report Recovery Candidates], KEEPFILTERS ( TREATAS ( _products, 'License Report Summary'[Product] ) ), KEEPFILTERS ( 'License Report Summary'[Product] = "Microsoft 365 F3" ) ),
-			    CALCULATE ( [License Report Recovery Candidates], KEEPFILTERS ( 'License Report Summary'[Product] = "Microsoft 365 F3" ) )
-			)
-		formatString: #,0
-		displayFolder: Licensing | Suites
-		lineageTag: 3092df45-4c8f-47bc-a89e-7fa65a63071e
-
-	/// Published Licences snapshot KPI intersected with the selected SKU families (Report Product). Excluded or unmapped families return BLANK, not a global total.
-	measure 'E3 Reclaimable Assignments' =
-			VAR _products = VALUES ( 'License SKU Capacity'[Report Product] )
-			RETURN IF (
-			    ISCROSSFILTERED ( 'License SKU Capacity' ),
-			    CALCULATE ( [License Report Recovery Candidates], KEEPFILTERS ( TREATAS ( _products, 'License Report Summary'[Product] ) ), KEEPFILTERS ( 'License Report Summary'[Product] = "Microsoft 365 E3" ) ),
-			    CALCULATE ( [License Report Recovery Candidates], KEEPFILTERS ( 'License Report Summary'[Product] = "Microsoft 365 E3" ) )
-			)
-		formatString: #,0
-		displayFolder: Licensing | Suites
-		lineageTag: 032377bd-be9a-408f-9189-314d44c4c61b
-
-	/// Published Licences snapshot KPI intersected with the selected SKU families (Report Product). Excluded or unmapped families return BLANK, not a global total.
-	measure 'E5 Reclaimable Assignments' =
-			VAR _products = VALUES ( 'License SKU Capacity'[Report Product] )
-			RETURN IF (
-			    ISCROSSFILTERED ( 'License SKU Capacity' ),
-			    CALCULATE ( [License Report Recovery Candidates], KEEPFILTERS ( TREATAS ( _products, 'License Report Summary'[Product] ) ), KEEPFILTERS ( 'License Report Summary'[Product] = "Microsoft 365 E5" ) ),
-			    CALCULATE ( [License Report Recovery Candidates], KEEPFILTERS ( 'License Report Summary'[Product] = "Microsoft 365 E5" ) )
-			)
-		formatString: #,0
-		displayFolder: Licensing | Suites
-		lineageTag: 29ca757b-36c4-44fa-a699-652883102b9a
-
-	/// Published Licences snapshot KPI intersected with the selected SKU families (Report Product). Excluded or unmapped families return BLANK, not a global total.
 	measure 'E3 to F3 Review Candidates' =
 			VAR _products = VALUES ( 'License SKU Capacity'[Report Product] )
 			RETURN IF (
@@ -149,26 +107,6 @@ table 'License SKU Capacity'
 		formatString: #,0
 		displayFolder: Licensing | Suites
 		lineageTag: a3623529-9063-4185-96ef-1a02ce78b59d
-
-	measure 'License SKU Recommended Candidates' = SUM ( 'License SKU Capacity'[Recommended Candidates] )
-		formatString: #,0
-		displayFolder: Licensing | SKU decisions
-		lineageTag: 867fac7d-9e1a-4765-8569-6e88d5c267ba
-
-	measure 'License SKU Review Candidates' = SUM ( 'License SKU Capacity'[Review Candidates] )
-		formatString: #,0
-		displayFolder: Licensing | SKU decisions
-		lineageTag: b5c2cbf9-fc0e-4978-87e7-808e1808cda6
-
-	measure 'License SKU Blocked Candidates' = SUM ( 'License SKU Capacity'[Blocked Candidates] )
-		formatString: #,0
-		displayFolder: Licensing | SKU decisions
-		lineageTag: cdf7733c-0848-44be-8aac-025d2981f275
-
-	measure 'License SKU Referenced Candidates' = SUM ( 'License SKU Capacity'[Referenced Candidates] )
-		formatString: #,0
-		displayFolder: Licensing | SKU decisions
-		lineageTag: 1d733d73-3957-46cc-9be3-39a3f7d0d2b9
 
 	/// Tenant-wide unknown-assessment count for selected complete suite families. Not allocated geographically; this is a qualification column, not scoped candidate count.
 	measure 'Selected Suite Recovery Unknown' =

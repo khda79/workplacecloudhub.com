@@ -28,7 +28,7 @@
               },
               "queryRef": "Global Device Inventory.Enabled corporate PC encryption (%)",
               "nativeQueryRef": "Disk encryption (%)",
-              "displayName": "PC encryption observed (%)"
+              "displayName": "Corporate PC encryption (%)"
             }
           ]
         },
@@ -42,11 +42,12 @@
                       "Entity": "Security Control Evidence"
                     }
                   },
-                  "Property": "KPI Alert Details Disk Encryption Healthy (%)"
+                  "Property": "KPI Alert Details Enabled corporate PC encryption (%)"
                 }
               },
-              "queryRef": "Security Control Evidence.KPI Alert Details Disk Encryption Healthy (%)",
-              "nativeQueryRef": "KPI Alert Details Disk Encryption Healthy (%)"
+              "queryRef": "Security Control Evidence.KPI Alert Details Enabled corporate PC encryption (%)",
+              "nativeQueryRef": "KPI Alert Details Enabled corporate PC encryption (%)",
+              "displayName": "PC encryption · thresholds and population"
             }
           ]
         }
@@ -94,7 +95,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Disk Encryption Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -121,7 +122,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Disk Encryption Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -148,7 +149,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Disk Encryption Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -300,7 +301,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Disk Encryption Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -327,7 +328,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Disk Encryption Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -354,7 +355,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Disk Encryption Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -712,69 +713,5 @@
       ]
     }
   },
-  "parentGroupName": "7d3b44a8181361449965",
-  "filterConfig": {
-    "filters": [
-      {
-        "name": "72abc0f5898341468fcf",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "Security Control Evidence"
-              }
-            },
-            "Property": "Control Name"
-          }
-        },
-        "type": "Categorical",
-        "filter": {
-          "Version": 2,
-          "From": [
-            {
-              "Name": "ep",
-              "Entity": "Security Control Evidence",
-              "Type": 0
-            }
-          ],
-          "Where": [
-            {
-              "Condition": {
-                "Not": {
-                  "Expression": {
-                    "In": {
-                      "Expressions": [
-                        {
-                          "Column": {
-                            "Expression": {
-                              "SourceRef": {
-                                "Source": "ep"
-                              }
-                            },
-                            "Property": "Control Name"
-                          }
-                        }
-                      ],
-                      "Values": [
-                        [
-                          {
-                            "Literal": {
-                              "Value": "'Defender protection active'"
-                            }
-                          }
-                        ]
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          ]
-        },
-        "howCreated": "User",
-        "isHiddenInViewMode": true,
-        "isLockedInViewMode": true
-      }
-    ]
-  }
+  "parentGroupName": "7d3b44a8181361449965"
 }

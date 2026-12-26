@@ -32,41 +32,6 @@ table 'Shared Mailbox License Evidence'
 		formatString: #,0
 		lineageTag: efde69ec-e750-43e4-acf7-dadf2210d867
 
-	/// Tenant-wide qualified prepared-batch count; blank means unavailable. Not allocated to geographic filters.
-	measure 'Shared mailbox migration Excluded' = CALCULATE(MAX('Shared Mailbox License Evidence'[Value]),REMOVEFILTERS(), 'Shared Mailbox License Evidence'[Metric] = "Migration Excluded", 'Shared Mailbox License Evidence'[State] = "Qualified")
-		formatString: #,0
-		lineageTag: 7cb2c489-046c-46b4-b256-c47593fc5114
-
-	/// Tenant-wide qualified prepared-batch count; blank means unavailable. Not allocated to geographic filters.
-	measure 'Shared mailbox migration IdentityOrRegisterReview' = CALCULATE(MAX('Shared Mailbox License Evidence'[Value]),REMOVEFILTERS(), 'Shared Mailbox License Evidence'[Metric] = "Migration IdentityOrRegisterReview", 'Shared Mailbox License Evidence'[State] = "Qualified")
-		formatString: #,0
-		lineageTag: 44e6cba2-3a90-4dde-bb20-3cd9932643e3
-
-	/// Tenant-wide qualified prepared-batch count; blank means unavailable. Not allocated to geographic filters.
-	measure 'Shared mailbox migration SizeReview' = CALCULATE(MAX('Shared Mailbox License Evidence'[Value]),REMOVEFILTERS(), 'Shared Mailbox License Evidence'[Metric] = "Migration SizeReview", 'Shared Mailbox License Evidence'[State] = "Qualified")
-		formatString: #,0
-		lineageTag: baa29a40-7adf-4a8d-b9da-78064fc0d55f
-
-	/// Tenant-wide qualified prepared-batch count; blank means unavailable. Not allocated to geographic filters.
-	measure 'Shared mailbox migration Under50' = CALCULATE(MAX('Shared Mailbox License Evidence'[Value]),REMOVEFILTERS(), 'Shared Mailbox License Evidence'[Metric] = "Migration Under50", 'Shared Mailbox License Evidence'[State] = "Qualified")
-		formatString: #,0
-		lineageTag: fe76e6aa-df97-4483-b357-42959c6d7cd0
-
-	/// Tenant-wide qualified prepared-batch count; blank means unavailable. Not allocated to geographic filters.
-	measure 'Shared mailbox migration E3ToPlan2Review' = CALCULATE(MAX('Shared Mailbox License Evidence'[Value]),REMOVEFILTERS(), 'Shared Mailbox License Evidence'[Metric] = "Migration E3ToPlan2Review", 'Shared Mailbox License Evidence'[State] = "Qualified")
-		formatString: #,0
-		lineageTag: 615cc0fb-e0e1-49fb-b277-8dd6e3de3b5e
-
-	/// Tenant-wide qualified prepared-batch count; blank means unavailable. Not allocated to geographic filters.
-	measure 'Shared mailbox migration E3Under50Review' = CALCULATE(MAX('Shared Mailbox License Evidence'[Value]),REMOVEFILTERS(), 'Shared Mailbox License Evidence'[Metric] = "Migration E3Under50Review", 'Shared Mailbox License Evidence'[State] = "Qualified")
-		formatString: #,0
-		lineageTag: ffcd0e4d-2d7f-47a4-b7c5-fa991aa299a5
-
-	/// Tenant-wide qualified prepared-batch count; blank means unavailable. Not allocated to geographic filters.
-	measure 'Shared mailbox migration F3Under50Review' = CALCULATE(MAX('Shared Mailbox License Evidence'[Value]),REMOVEFILTERS(), 'Shared Mailbox License Evidence'[Metric] = "Migration F3Under50Review", 'Shared Mailbox License Evidence'[State] = "Qualified")
-		formatString: #,0
-		lineageTag: 0446cdaa-645a-4164-b26f-f640c4fda3c4
-
 	/// Tenant-wide count from a qualified source. N/D means unavailable.
 	measure 'Shared mailbox E3 to Plan 2 review label' = VAR _value = [Shared mailbox E3 to Plan 2 review] RETURN IF(ISBLANK(_value),"N/D",FORMAT(_value,"#,0"))
 		lineageTag: 6cfb21ad-a391-4cd8-b153-158311db1667
