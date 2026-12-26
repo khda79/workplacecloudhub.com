@@ -235,6 +235,8 @@
         {
           "id": "c3000001-1a2b-4c3d-8e4f-5a6b7c8d9e01_a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01",
           "target": {
+            "deviceAndAppManagementAssignmentFilterId": null,
+            "deviceAndAppManagementAssignmentFilterType": "none",
             "@odata.type": "#microsoft.graph.groupAssignmentTarget",
             "groupId": "a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01"
           }

@@ -31,6 +31,29 @@ function Get-IbrEnrollmentNextPriority {
 }
 
 Register-IbrAdapter -Name 'EnrollmentConfiguration' -Hooks @{
+    AfterItemRead = {
+        param($Item, $Type, $Context)
+        # Intune leaves out the scope tags of a co-management setting read by its id (test tenant, 2026-12-26): only the list gives them.
+        if ((Get-IbrPropertyText $Item.Body '@odata.type') -ne '#microsoft.graph.deviceComanagementAuthorityConfiguration') { return }
+        $tags = $Item.Body.PSObject.Properties['roleScopeTagIds']
+        if ($null -eq $tags -or @($tags.Value | Where-Object { $_ }).Count -gt 0) { return }
+        $id = Get-IbrPropertyText $Item.Body 'id'
+        $listed = @(Get-IbrGraphCollection -Uri $Context.EndpointPath -Api ([string]$Type.api) -Step ('Scope tags {0} {1}' -f $Type.key, $id) | Where-Object { (Get-IbrPropertyText $_ 'id') -eq $id }) | Select-Object -First 1
+        if ($null -ne $listed -and $listed.PSObject.Properties['roleScopeTagIds']) { $tags.Value = @($listed.roleScopeTagIds | Where-Object { $_ }) }
+    }
+    PlanCheck = {
+        param($Envelope, $Type, $Context)
+        if ($Context.Action -notin 'Create', 'Update') { return }
+        switch (Get-IbrPropertyText $Envelope.object '@odata.type') {
+            '#microsoft.graph.deviceEnrollmentNotificationConfiguration' { return [pscustomobject]@{ kind = 'Block'; message = 'An enrollment notification names message templates that are other objects and are not in the backup. Set the notification by hand.' } }
+            '#microsoft.graph.deviceComanagementAuthorityConfiguration' {
+                if ($Context.Action -eq 'Create' -and @(Get-IbrObjectPropertyOrDefault $Envelope.object 'roleScopeTagIds' @() | Where-Object { $_ -and [string]$_ -ne '0' }).Count -gt 0) {
+                    return [pscustomobject]@{ kind = 'Limitation'; message = 'Intune creates a co-management setting with the Default scope tag only: the other scope tags of the backup are not kept, and the validation will say so. Set them by hand.' }
+                }
+            }
+            '#microsoft.graph.deviceEnrollmentWindowsHelloForBusinessConfiguration' { return [pscustomobject]@{ kind = 'Block'; message = 'Intune has one Windows Hello for Business enrollment setting, for the whole tenant, and refused the creation of another one (HTTP 403). Set it by hand, or use a policy assigned to groups.' } }
+        }
+    }
     PreviewWrites = {
         param($Object, $Root, $TargetId, $Type, $Context)
         if ($Context.Operation -ne 'Create') { return }

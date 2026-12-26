@@ -201,6 +201,8 @@ Describe 'Write bodies' {
             $clean = @(ConvertTo-IbrAssignmentWriteBody -Assignment @($plain) -Type $type)[0]
             $clean.PSObject.Properties['settings'] | Should -BeNullOrEmpty -Because "$($type.key) has no settings to send"
             $clean.PSObject.Properties.Remove('@odata.type')
+            # Portal: an empty filter is left out, the shape that Intune accepted (test tenant, 2026-12-26). Nothing else changes.
+            if ($type.key -eq 'CompanyPortalBranding') { $clean.target.PSObject.Properties['deviceAndAppManagementAssignmentFilterId'] | Should -BeNullOrEmpty; $plain.target.PSObject.Properties.Remove('deviceAndAppManagementAssignmentFilterId') }
             (ConvertTo-Json $clean -Compress -Depth 9) | Should -Be (ConvertTo-Json $plain -Compress -Depth 9) -Because $type.key
         }
     }

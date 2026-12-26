@@ -285,10 +285,10 @@ Describe 'Type 24: exclusion assignments refused before any write (f2-wavea, 202
         }
     }
 
-    It 'refuses exclusions for the enrollment configurations only (types 24 and 38), with their limitation' {
-        foreach ($key in @('EnrollmentStatusPage', 'EnrollmentRestriction')) { @((Get-TestType $key).restore.assign.refusedTargets | ForEach-Object odataType) | Should -Be @('#microsoft.graph.exclusionGroupAssignmentTarget') }
+    It 'refuses exclusions for the enrollment configurations only (types 24, 38 and 39), with their limitation' {
+        foreach ($key in @('EnrollmentStatusPage', 'EnrollmentRestriction', 'EnrollmentSetting')) { @((Get-TestType $key).restore.assign.refusedTargets | ForEach-Object odataType) | Should -Be @('#microsoft.graph.exclusionGroupAssignmentTarget') }
         @((Get-TestType 'EnrollmentStatusPage').knownLimitations) -join ' ' | Should -Match 'Exclusion assignments are refused'
-        foreach ($type in @($script:Catalog.types | Where-Object { $_.key -notin @('EnrollmentStatusPage', 'EnrollmentRestriction') -and $null -ne $_.restore -and $null -ne $_.restore.assign })) {
+        foreach ($type in @($script:Catalog.types | Where-Object { $_.key -notin @('EnrollmentStatusPage', 'EnrollmentRestriction', 'EnrollmentSetting') -and $null -ne $_.restore -and $null -ne $_.restore.assign })) {
             @(Get-IbrRefusedAssignmentTarget -Assignment @(New-TestAssignment 'g' -Exclude) -Type $type) | Should -BeNullOrEmpty -Because $type.key
         }
     }

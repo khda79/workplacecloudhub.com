@@ -136,27 +136,22 @@ Describe 'Restore of the types 33 to 40' {
         $script:Writes = @($script:IbrFakeStore.Writes)
     }
 
-    It 'never writes roles, policy sets, enrollment settings or tenant settings, in any mode' {
+    It 'never writes a built-in role nor a setting of the whole tenant, in any mode' {
         foreach ($mode in @('MissingOnly', 'MissingAndUpdate', 'AssignmentsOnly', 'Copy')) {
-            $items = @((New-Plan -Mode $mode -AssignmentMode Replace).items | Where-Object { $_.typeKey -in $script:ReadOnlyTypes })
-            @($items.typeKey | Sort-Object -Unique).Count | Should -Be 4 -Because $mode
-            @($items.action | Sort-Object -Unique) | Should -Be @('Blocked') -Because $mode
-            foreach ($item in $items) { ($item.reasons -join ' ') | Should -BeLike '*export only*' }
+            $items = @((New-Plan -Mode $mode -AssignmentMode Replace).items | Where-Object { $_.typeKey -ne 'EnrollmentRestriction' -and $_.displayName -in 'Contoso Built-in Reader', 'All users and all devices', 'Intune tenant settings' })
+            @($items.typeKey | Sort-Object -Unique) | Should -Be @('EnrollmentSetting', 'RoleDefinition', 'TenantSetting') -Because $mode
+            @($items.action | Sort-Object -Unique) | Should -Be @('Skip') -Because $mode
         }
-        foreach ($type in (Get-Types $script:ReadOnlyTypes)) { $type.restore | Should -BeNullOrEmpty; $type.supportTarget | Should -Be 'ExportOnly' }
-        @($script:Writes | Where-Object { $_.Path -match 'role(Definitions|Assignments)|policySets|/settings$|CleanupRules' }).Count | Should -Be 0
+        @($script:Writes | Where-Object { $_.Path -match '/deviceManagement/settings$' }).Count | Should -Be 0
     }
 
-    It 'refuses a write to the lists of a type without restore, even with an open write policy' {
+    It 'refuses a write to the settings of the tenant, even with an open write policy' {
         $destination = Get-IbrGraphDestination -Catalog $script:Catalog
-        foreach ($path in @('roleDefinitions', 'roleAssignments', 'settings', 'managedDeviceCleanupRules' | ForEach-Object { '/beta/deviceManagement/' + $_ }) + '/beta/deviceAppManagement/policySets') {
-            $destination.Read | Should -Contain $path
-            $destination.Write | Should -Not -Contain $path
-        }
+        $destination.Read | Should -Contain '/beta/deviceManagement/settings'
+        $destination.Write | Should -Not -Contain '/beta/deviceManagement/settings'
         Set-IbrGraphDestination -Destination $destination
         $before = $script:IbrFakeStore.Writes.Count
         try {
-            { Invoke-IbrGraphRequest -Method POST -Uri '/deviceManagement/roleDefinitions' -Api beta -Body ([pscustomobject]@{ displayName = 'x' }) -Step 'test' } | Should -Throw
             { Invoke-IbrGraphRequest -Method PATCH -Uri '/deviceManagement/settings' -Api beta -Body ([pscustomobject]@{ secureByDefault = $true }) -Step 'test' } | Should -Throw
         }
         finally { Set-IbrGraphDestination -Destination $null }
@@ -173,7 +168,7 @@ Describe 'Restore of the types 33 to 40' {
         @($script:Run.Report.items | Where-Object status -ne 'Succeeded' | Where-Object action -in @('Create', 'Update', 'Assign')).Count | Should -Be 0
         @($script:Writes | Where-Object Method -eq 'POST' | ForEach-Object { $_.Path -replace '/[0-9a-f-]{36}', '/{id}' } | Sort-Object) | Should -Be @(
             '/deviceManagement/deviceCategories', '/deviceManagement/deviceEnrollmentConfigurations', '/deviceManagement/intuneBrandingProfiles',
-            '/deviceManagement/intuneBrandingProfiles/{id}/assign', '/deviceManagement/termsAndConditions', '/deviceManagement/termsAndConditions/{id}/assignments')
+            '/deviceManagement/intuneBrandingProfiles/{id}/assign', '/deviceManagement/managedDeviceCleanupRules', '/deviceManagement/termsAndConditions', '/deviceManagement/termsAndConditions/{id}/assignments')
         @($script:Writes | Where-Object Method -ne 'POST').Count | Should -Be 0
     }
 

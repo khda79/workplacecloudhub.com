@@ -348,6 +348,9 @@ function Get-IbrPlanWritePattern {
                 else { '^POST ' + $escaped + '$' }
                 $patterns.Add($createPattern)
                 $create[$createPattern] = $root
+                foreach ($childSpec in @(Get-IbrLinkedChildSpec -Type $sourceItem.Type)) {
+                    if (@(Get-IbrLinkedChild -Object $sourceItem.Envelope.object -ChildSpec $childSpec).Count -gt 0) { $patterns.Add('^POST ' + [regex]::Escape(('/{0}{1}' -f [string]$sourceItem.Type.api, [string]$childSpec.path)) + '$') }
+                }
             }
             'Update' {
                 if ($previewByKey.ContainsKey([string]$item.key)) {
@@ -366,7 +369,7 @@ function Get-IbrPlanWritePattern {
         }
         if ($assignNeeded) {
             $perAssignment = Get-IbrPerAssignmentPath -Type $sourceItem.Type
-            if (-not $perAssignment) { $patterns.Add('^POST ' + $escaped + '/' + $target + '/assign$') }
+            if (-not $perAssignment) { $patterns.Add('^POST ' + $escaped + '/' + $target + '/' + (Get-IbrAssignSuffix -Type $sourceItem.Type) + '$') }
             elseif ($previewByKey.ContainsKey([string]$item.key)) {
                 # The assignment writes the preview listed, exactly.
                 foreach ($write in @($previewByKey[[string]$item.key].writes | Where-Object { ([string]$_) -match ('^(POST|DELETE) ' + $escaped + '/' + $target + '/' + [regex]::Escape($perAssignment) + '(/[^/]+)?$') })) { $patterns.Add('^' + [regex]::Escape([string]$write) + '$') }
@@ -523,13 +526,16 @@ function Get-IbrPlanChangePreview {
                 $createPath = [string](Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $type) 'createPath' '')
                 $preview.writes.Add('POST ' + $(if ($createPath) { '/{0}{1}' -f [string]$type.api, $createPath } elseif ([string]$type.adapter -eq 'EndpointSecurityIntents') { '/{0}/deviceManagement/templates/{1}/createInstance' -f [string]$type.api, [Uri]::EscapeDataString([string](Get-IbrPropertyText $sourceItem.Envelope.object 'templateId')) } else { $root }))
                 foreach ($childWrite in @(Get-IbrChildWritePreview -Type $type -Object $sourceItem.Envelope.object -Root $root -Operation Create)) { $preview.writes.Add($childWrite) }
+                foreach ($childSpec in @(Get-IbrLinkedChildSpec -Type $type)) {
+                    foreach ($child in @(Get-IbrLinkedChild -Object $sourceItem.Envelope.object -ChildSpec $childSpec)) { $preview.writes.Add(('POST /{0}{1}' -f [string]$type.api, [string]$childSpec.path)) }
+                }
                 # Writes the adapter sends after the creation (target apps, categories, priority, definition values).
                 $createContext = @{ MapId = $mapId; Limitations = [Collections.Generic.List[string]]::new(); Object = $sourceItem.Envelope.object; CurrentObject = $null; EndpointPath = $endpoint; TargetId = '<new id>'; Operation = 'Create'; Secrets = $sourceItem.Secrets }
                 foreach ($extraWrite in @(Invoke-IbrAdapterHook -Type $type -Hook 'PreviewWrites' -Arguments @($sourceItem.Envelope.object, $root, '<new id>', $type, $createContext) | Where-Object { $_ })) { $preview.writes.Add([string]$extraWrite) }
                 foreach ($assignment in $wanted) { $preview.assignmentsAdded.Add((Get-IbrAssignmentLabel -Assignment $assignment -Names $names)) }
                 $perAssignment = Get-IbrPerAssignmentPath -Type $type
                 if ($perAssignment) { foreach ($assignment in $wanted) { $preview.writes.Add(('POST {0}/<new id>/{1}' -f $root, $perAssignment)) } }
-                elseif ($wanted.Count -gt 0) { $preview.writes.Add('POST ' + $root + '/<new id>/assign') }
+                elseif ($wanted.Count -gt 0) { $preview.writes.Add('POST ' + $root + '/<new id>/' + (Get-IbrAssignSuffix -Type $type)) }
                 $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -Plan $Plan -TargetId '<new id>' -Limitations $preview.limitations -New
                 if ($null -ne $deferred) { $preview.writes.Add(('POST {0}/<new id>/{1}' -f $root, $deferred.Suffix)) }
                 $preview.status = 'WillWrite'
@@ -572,7 +578,7 @@ function Get-IbrPlanChangePreview {
                     foreach ($assignment in $final) { if ((Get-IbrAssignmentKey -Assignment $assignment) -notin $currentKeys) { $preview.writes.Add(('POST {0}/{1}/{2}' -f $root, $item.targetId, $perAssignment)) } }
                     foreach ($assignment in $current) { if ((Get-IbrAssignmentKey -Assignment $assignment) -notin $finalKeys) { $preview.writes.Add(('DELETE {0}/{1}/{2}/{3}' -f $root, $item.targetId, $perAssignment, (Get-IbrPropertyText $assignment 'id'))) } }
                 }
-                elseif (($preview.assignmentsAdded.Count + $preview.assignmentsRemoved.Count + $preview.assignmentsChanged.Count) -gt 0) { $preview.writes.Add(('POST {0}/{1}/assign' -f $root, $item.targetId)) }
+                elseif (($preview.assignmentsAdded.Count + $preview.assignmentsRemoved.Count + $preview.assignmentsChanged.Count) -gt 0) { $preview.writes.Add(('POST {0}/{1}/{2}' -f $root, $item.targetId, (Get-IbrAssignSuffix -Type $type))) }
             }
             if ($item.action -eq 'Update') {
                 $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -Plan $Plan -TargetId ([string]$item.targetId) -Limitations $preview.limitations
@@ -701,6 +707,39 @@ function Remove-IbrRestoredAssignment {
             if ($attempt -lt @($ReadWait).Count) { Start-Sleep -Seconds $ReadWait[$attempt] }
         }
         if ($left.Count -gt 0) { throw ('{0} assignment(s) still returned after their removal: the object is not deleted. Run the rollback again later.' -f $left.Count) }
+    }
+    catch {
+        [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Failed'; message = $_.Exception.Message }))
+        throw
+    }
+    [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Succeeded' }))
+}
+
+function Remove-IbrCreatedLinkedChild {
+    <#
+    .SYNOPSIS
+        Removes the linked children a run created with an object (assignments of a role), then reads
+        the object again until none is left. Any other child, any refusal or a child still returned
+        after the last read throws: the caller must not delete the object. No write is sent twice.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Called by Invoke-IbrRestoreRollback after its own confirmation.')]
+    param([Parameter(Mandatory = $true)][psobject]$Type, [Parameter(Mandatory = $true)][string]$EndpointPath, [Parameter(Mandatory = $true)][string]$TargetId, [AllowEmptyCollection()][string[]]$KnownId = @(), [AllowNull()]$Body, [Parameter(Mandatory = $true)][psobject]$Writer, [Parameter(Mandatory = $true)][hashtable]$Common, [int]$Attempts = 5, [int]$DelaySeconds = 3)
+    $paths = @(Get-IbrCreatedLinkedChild -Type $Type -Body $Body -KnownId $KnownId)
+    if ($paths.Count -eq 0) { return }
+    $data = $Common + @{ operation = 'UNASSIGN'; linkedIds = [string[]]@($KnownId) }
+    [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Started' }))
+    try {
+        foreach ($path in $paths) {
+            try { [void](Invoke-IbrGraphRequest -Method DELETE -Uri $path -Api ([string]$Type.api) -Step ('Delete child of {0} {1}' -f $Type.key, $TargetId)) }
+            catch { if ((Get-IbrGraphErrorStatus -ErrorRecord $_) -ne 404) { throw } }
+        }
+        for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+            $state = Get-IbrTargetObjectState -Type $Type -EndpointPath $EndpointPath -TargetId $TargetId
+            $left = @(if ($null -ne $state) { Get-IbrCreatedLinkedChild -Type $Type -Body $state.Body -KnownId $KnownId })
+            if ($left.Count -eq 0) { break }
+            if ($attempt -lt $Attempts) { Start-Sleep -Seconds $DelaySeconds }
+        }
+        if ($left.Count -gt 0) { throw ('{0} linked object(s) still returned after their removal: the object is not deleted. Run the rollback again later.' -f $left.Count) }
     }
     catch {
         [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Failed'; message = $_.Exception.Message }))
@@ -929,6 +968,7 @@ function Get-IbrRollbackPreview {
                             $preview.writes.Add(('DELETE {0}/{1}/{2}' -f $path, $perAssignment, (Get-IbrPropertyText $assignment 'id')))
                         }
                     }
+                    foreach ($linkedPath in @(Get-IbrCreatedLinkedChild -Type $type -Body $state.Body -KnownId @(Get-IbrObjectPropertyOrDefault $entry 'linkedIds' @()))) { $preview.writes.Add(('DELETE /{0}{1}' -f [string]$type.api, $linkedPath)) }
                     $preview.changes.Add(('object deleted, with its {0} assignment(s)' -f @($state.Assignments | Where-Object { $null -ne $_ }).Count))
                     $preview.writes.Add('DELETE ' + $path)
                 }
@@ -956,7 +996,7 @@ function Get-IbrRollbackPreview {
                         foreach ($assignment in $previous) { if ((Get-IbrAssignmentKey -Assignment $assignment) -notin $currentKeys) { $preview.writes.Add(('POST {0}/{1}' -f $path, $perAssignment)) } }
                         foreach ($assignment in $current) { if ((Get-IbrAssignmentKey -Assignment $assignment) -notin $previousKeys) { $preview.writes.Add(('DELETE {0}/{1}/{2}' -f $path, $perAssignment, (Get-IbrPropertyText $assignment 'id'))) } }
                     }
-                    elseif ($preview.changes.Count -gt 0) { $preview.writes.Add('POST ' + $path + '/assign') }
+                    elseif ($preview.changes.Count -gt 0) { $preview.writes.Add('POST ' + $path + '/' + (Get-IbrAssignSuffix -Type $type)) }
                 }
             }
             $preview.status = if ($preview.writes.Count -gt 0) { 'WillWrite' } else { 'NoChange' }
@@ -1382,7 +1422,13 @@ function New-IbrRestorePlan {
             $blockText = if ($entry.status -eq 'Ambiguous' -and [int]$entry.candidates -eq 1) { 'The target object is not certain: {0}' } elseif ($entry.status -eq 'Unconfirmed' -and $entry.method -eq 'Manual') { 'The target object is not certain, nothing is created: {0}' } elseif ($entry.status -eq 'Unconfirmed') { 'An earlier restore may have created this object; it is not created again until that is confirmed: {0}' } else { 'Several target objects match: {0}' }
             Set-IbrPlanBlocked -PlanItem $planItem -Reason ($blockText -f $entry.reason); continue
         }
-        if ($flags -contains 'BuiltIn') { $planItem.action = 'Skip'; $planItem.reasons.Add('Built-in object: it exists in every tenant and is not restored.'); continue }
+        if ($flags -contains 'BuiltIn') { $planItem.action = 'Skip'; $planItem.reasons.Add('Built-in object: it exists in every tenant and is not restored.')
+            foreach ($childSpec in @(Get-IbrLinkedChildSpec -Type $type)) {
+                $left = @(Get-IbrLinkedChild -Object $sourceItem.Envelope.object -ChildSpec $childSpec).Count
+                if ($left -gt 0) { $planItem.reasons.Add(('Not restored: {0} {1} of this built-in object. Add them by hand from the backup.' -f $left, [string]$childSpec.label)) }
+            }
+            continue
+        }
 
         switch ($Mode) {
             'Copy' {
@@ -1454,7 +1500,7 @@ function New-IbrRestorePlan {
         if (Test-IbrAdapterHook -Type $type -Hook 'PlanCheck') {
             foreach ($check in @(Invoke-IbrAdapterHook -Type $type -Hook 'PlanCheck' -Arguments @($sourceItem.Envelope, $type, @{ SameTenant = [bool]$Map.SameTenant; Action = [string]$planItem.action }))) {
                 if ($null -eq $check) { continue }
-                if ([string]$check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) } else { $planItem.limitations.Add([string]$check.message) }
+                if ([string]$check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) } elseif ([string]$check.kind -eq 'Note') { $planItem.notes.Add([string]$check.message) } else { $planItem.limitations.Add([string]$check.message) }
             }
         }
         if ($planItem.action -in @('Create', 'Update')) {
@@ -1646,7 +1692,7 @@ function Add-IbrJournalEntry {
     param([psobject]$Writer, [hashtable]$Data)
     $Writer.Seq++
     $entry = [ordered]@{ seq = $Writer.Seq; timeUtc = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture); runId = $Writer.RunId }
-    foreach ($name in @('itemKey', 'typeKey', 'sourceId', 'displayName', 'endpoint', 'operation', 'status', 'targetId', 'reversibility', 'snapshotFile', 'refSeq', 'reconciles', 'httpStatus', 'createResult', 'assignmentKeys', 'message')) {
+    foreach ($name in @('itemKey', 'typeKey', 'sourceId', 'displayName', 'endpoint', 'operation', 'status', 'targetId', 'reversibility', 'snapshotFile', 'refSeq', 'reconciles', 'httpStatus', 'createResult', 'assignmentKeys', 'linkedIds', 'message')) {
         if ($Data.ContainsKey($name)) { $entry[$name] = $Data[$name] }
     }
     $line = ConvertTo-IbrJson -InputObject ([pscustomobject]$entry) -Compress
@@ -1841,6 +1887,10 @@ function Get-IbrRestoreDifference {
     if ([string]$Type.key -eq 'ReusableSetting' -and $null -ne $ExpectedObject -and $null -ne $ActualObject) {
         $ExpectedObject = Copy-IbrJsonValue $ExpectedObject
         if ((Set-IbrAddressGroupId -InputObject $ExpectedObject -CurrentObject $ActualObject) -and $null -ne $Normalized) { $Normalized.Add('settingInstance address group (id given by Intune)') }
+    }
+    if (@(Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $Type) 'unorderedLists' @()).Count -gt 0) {
+        $ExpectedObject = Copy-IbrJsonValue $ExpectedObject; $ActualObject = Copy-IbrJsonValue $ActualObject
+        Set-IbrListOrder -Type $Type -InputObject $ExpectedObject; Set-IbrListOrder -Type $Type -InputObject $ActualObject
     }
     # Service timestamps at any depth (expanded categories, apps...) are never written by the restore.
     return @(Compare-IbrObject -ReferenceObject $ExpectedObject -DifferenceObject $ActualObject -Type $Type -IgnorePath $ignore -Normalized $Normalized | Where-Object {
@@ -2128,7 +2178,7 @@ function Get-IbrResumePreview {
         # Assignments that name an object still to be created: the preview cannot compare them yet, their write is announced.
         if ($item.assign -and [string]$item.action -ne 'Create' -and @($planItem.dependsOn | Where-Object { $_ -and $toCreate.Contains([string]$_) }).Count -gt 0) {
             $perAssignment = Get-IbrPerAssignmentPath -Type $type
-            $extra.Add([pscustomobject]@{ Item = $item; Write = ('POST {0}/{1}' -f $root, $(if ($perAssignment) { $perAssignment } else { 'assign' })) })
+            $extra.Add([pscustomobject]@{ Item = $item; Write = ('POST {0}/{1}' -f $root, $(if ($perAssignment) { $perAssignment } else { Get-IbrAssignSuffix -Type $type })) })
         }
         # App relationships of an object already created or updated (the preview below covers the others).
         if ([string]$planItem.action -in @('Create', 'Update') -and [string]$item.action -eq 'Assign' -and 'RELATIONSHIP' -notin $succeeded) { $relationships.Add([pscustomobject]@{ Item = $item; SourceItem = $sourceItem; Root = $root }) }
@@ -2301,7 +2351,7 @@ function Invoke-IbrRestorePlan {
                     $createStartSeq = $seq
                     $created = New-IbrTargetObject -Type $type -Body $body -Envelope $envelope -EndpointPath $endpoint -Context $context -Confirm:$false
                     $targetId = Get-IbrPropertyText $created 'id'
-                    [void](Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'CREATE'; status = 'Succeeded'; targetId = $targetId; reversibility = 'ReversibleWithConfirmation'; refSeq = $seq }))
+                    [void](Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'CREATE'; status = 'Succeeded'; targetId = $targetId; reversibility = 'ReversibleWithConfirmation'; refSeq = $seq } + $(if ($context['LinkedIds'] -and $context.LinkedIds.Count) { @{ linkedIds = [string[]]$context.LinkedIds.ToArray() } } else { @{} })))
                     $createStartSeq = 0
                     $result.operations.Add('CREATE')
                 }
@@ -2404,7 +2454,7 @@ function Invoke-IbrRestorePlan {
             if ($operation -eq 'CREATE' -and $createStartSeq -gt 0 -and $createdId) {
                 # The object was created, then a later write of the creation failed: the creation is recorded as done
                 # (its rollback deletes the object), the failure as AFTER_CREATE on that object.
-                $createdSeq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'CREATE'; status = 'Succeeded'; targetId = $createdId; reversibility = 'ReversibleWithConfirmation'; refSeq = $createStartSeq; message = 'Created; a later write of the creation failed (next entry).' })
+                $createdSeq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'CREATE'; status = 'Succeeded'; targetId = $createdId; reversibility = 'ReversibleWithConfirmation'; refSeq = $createStartSeq; message = 'Created; a later write of the creation failed (next entry).' } + $(if ($context['LinkedIds'] -and $context.LinkedIds.Count) { @{ linkedIds = [string[]]$context.LinkedIds.ToArray() } } else { @{} }))
                 $result.targetId = $createdId
                 if ($Plan.mode -ne 'Copy' -and $null -ne $context.Object) { Set-IbrCreatedInRun -Map $Map -Kind ([string]$type.referenceKind) -SourceId $planItem.sourceId -TargetId $createdId -TargetName (Get-IbrObjectDisplayName $context.Object) -TargetType ([string]$type.key) -Confirm:$false }
                 $failure.operation = 'AFTER_CREATE'
@@ -2624,6 +2674,7 @@ function Invoke-IbrRestoreRollback {
                             $unassignWaits = [int[]]@(for ($index = 1; $index -lt $VerifyAttempts; $index++) { $VerifyDelaySeconds })
                             Remove-IbrRestoredAssignment -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal -Writer $writer -Common $common -ReadWait $unassignWaits
                         }
+                        Remove-IbrCreatedLinkedChild -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -KnownId @(Get-IbrObjectPropertyOrDefault $entry 'linkedIds' @()) -Body $real.Body -Writer $writer -Common $common -Attempts $VerifyAttempts -DelaySeconds $VerifyDelaySeconds
                         try { Remove-IbrTargetObject -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Confirm:$false }
                         catch { if ((Get-IbrGraphErrorStatus -ErrorRecord $_) -ne 404) { throw } }
                     }

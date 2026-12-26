@@ -51,6 +51,31 @@ Describe 'Masking: secret values stay hidden, even with the content shown' {
     }
 }
 
+Describe 'Masking: scripts and profiles held by a Settings Catalog setting' {
+    BeforeAll {
+        function New-MaskSetting([string]$Definition, [string]$ValueType = 'String') {
+            New-MaskEnvelope -Json ('{"settingInstance":{"@odata.type":"#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance","settingDefinitionId":"' + $Definition + '","simpleSettingValue":{"@odata.type":"#microsoft.graph.deviceManagementConfiguration' + $ValueType + 'SettingValue","value":"SCR1PT"}}}')
+        }
+    }
+
+    It 'hides the content of <_> until it is asked for' -ForEach @('linux_customcompliance_discoveryscript_reusablesetting', 'apple_customprofile_profile_referred_setting', 'apple_customprofile_profile', 'linux_customcompliance_rules', 'linux_customconfig_script') {
+        Get-MaskText (New-MaskSetting $_) | Should -Not -Match 'SCR1PT'
+        Get-MaskText (New-MaskSetting $_) | Should -Match 'content hidden, 6 characters'
+        Get-MaskText (New-MaskSetting $_) -ShowContent | Should -Match 'SCR1PT'
+    }
+
+    It 'hides each value of a list of scripts' {
+        $envelope = New-MaskEnvelope -Json '{"settingDefinitionId":"linux_customconfig_script","simpleSettingCollectionValue":[{"value":"SCR1PT"},{"value":"SCR1PT"}]}'
+        Get-MaskText $envelope | Should -Not -Match 'SCR1PT'
+        (Get-IbrGuiDisplayObject -Envelope $envelope).HiddenContents | Should -Be 2
+    }
+
+    It 'keeps the id of a reusable setting and the value of any other setting visible' {
+        Get-MaskText (New-MaskSetting 'linux_customcompliance_discoveryscript' 'Reference') | Should -Match 'SCR1PT'
+        Get-MaskText (New-MaskSetting 'device_vendor_msft_policy_config_browser_homepages') | Should -Match 'SCR1PT'
+    }
+}
+
 Describe 'Masking: content hidden until it is asked for' {
     It 'hides <Name> by default and shows it on request' -ForEach @(
         @{ Name = 'an OMA-URI value'; Json = '{"omaSettings":[{"@odata.type":"#microsoft.graph.omaSettingString","isEncrypted":false,"value":"VISIBLE42"}]}' }

@@ -134,13 +134,22 @@ function Test-IbrRestoreSpec {
     foreach ($child in @(Get-IbrCatalogProperty $spec 'childrenAfterCreate' @())) {
         if ([string]$child.name -notin $childNames) { $problems.Add("restore.childrenAfterCreate '$($child.name)' is not a child of the type.") }
     }
+    foreach ($child in @(Get-IbrCatalogProperty $spec 'linkedChildren' @())) {
+        if ([string]$child.name -notin $childNames) { $problems.Add("restore.linkedChildren '$($child.name)' is not a child of the type.") }
+        $linkedPath = [string](Get-IbrCatalogProperty $child 'path' '')
+        if (-not $linkedPath.StartsWith('/') -or $linkedPath.Contains('?')) { $problems.Add("restore.linkedChildren path '$linkedPath' must start with / and contain no query.") }
+        foreach ($name in 'parentProperty', 'label') { if (-not [string](Get-IbrCatalogProperty $child $name '')) { $problems.Add("restore.linkedChildren '$($child.name)' needs $name.") } }
+    }
+    foreach ($rule in @(Get-IbrCatalogProperty $spec 'unorderedLists' @())) {
+        if (-not [string](Get-IbrCatalogProperty $rule 'name' '') -or @(Get-IbrCatalogProperty $rule 'key' @()).Count -eq 0) { $problems.Add('restore.unorderedLists entries need name and key.') }
+    }
     $assignmentSpec = Get-IbrCatalogProperty $Type 'assignments'
     if ($null -ne $assignmentSpec -and [string](Get-IbrCatalogProperty $assignmentSpec 'read' 'path') -notin @('path', 'expand')) { $problems.Add("assignments.read must be path or expand.") }
     $assign = Get-IbrCatalogProperty $spec 'assign'
     if ($null -ne $assign) {
         if ($null -eq (Get-IbrCatalogProperty $Type 'assignments')) { $problems.Add('restore.assign is set but the type exports no assignments.') }
         $method = [string](Get-IbrCatalogProperty $assign 'method' '')
-        if ($method -eq 'Action') { if (-not [string](Get-IbrCatalogProperty $assign 'bodyProperty' '')) { $problems.Add('restore.assign Action needs bodyProperty.') } }
+        if ($method -eq 'Action') { if (-not [string](Get-IbrCatalogProperty $assign 'bodyProperty' '')) { $problems.Add('restore.assign Action needs bodyProperty.') }; if ([string](Get-IbrCatalogProperty $assign 'action' 'assign') -notmatch '^[A-Za-z]+$') { $problems.Add('restore.assign.action must be the name of a Graph action.') } }
         elseif ($method -eq 'PerAssignment') { if (-not [string](Get-IbrCatalogProperty $assign 'path' '')) { $problems.Add('restore.assign PerAssignment needs path.') } }
         else { $problems.Add("restore.assign.method '$method' must be Action or PerAssignment.") }
         # Assignments Intune refuses or does not keep as sent: the plan blocks the object before any write.
@@ -273,6 +282,8 @@ function Test-IbrCatalog {
         if ([string]$type.api -notin @('beta', 'v1.0')) { $errors.Add("Type ${label}: api must be beta or v1.0.") }
         if ([int]$type.restoreLayer -lt 1 -or [int]$type.restoreLayer -gt 9) { $errors.Add("Type ${label}: restoreLayer must be between 1 and 9.") }
         if (@($type.matchKey).Count -eq 0) { $errors.Add("Type ${label}: matchKey is empty.") }
+        foreach ($key in @(Get-IbrCatalogProperty $type 'matchKeyOptional' @() | Where-Object { $_ })) { if ($key -notin @($type.matchKey) -or $key -eq 'displayName') { $errors.Add("Type ${label}: matchKeyOptional '$key' must be a match key other than displayName.") } }
+        if (@($type.matchKey | Where-Object { $_ -notin @(Get-IbrCatalogProperty $type 'matchKeyOptional' @()) }).Count -eq 0) { $errors.Add("Type ${label}: at least one match key must be required.") }
         $matchKeyMode = [string](Get-IbrCatalogProperty $type 'matchKeyMode' 'AllOf')
         if ($matchKeyMode -notin @('AllOf', 'AnyOf')) { $errors.Add("Type ${label}: matchKeyMode must be AllOf or AnyOf.") }
         if (@($type.readPermissions).Count -eq 0) { $errors.Add("Type ${label}: readPermissions is empty.") }
@@ -302,11 +313,13 @@ function Test-IbrCatalog {
         foreach ($endpoint in $endpoints) {
             $path = [string](Get-IbrCatalogProperty $endpoint 'path' '')
             if (-not $path.StartsWith('/') -or $path.Contains('?')) { $errors.Add("Type ${label}: endpoint path '$path' must start with / and contain no query.") ; continue }
-            # A singleton is one object without id nor name (settings of the tenant): the catalog gives both, and the tool never writes it.
+            # A singleton is one object without id nor name (settings of the tenant): the catalog gives both. The tool never writes it:
+            # a type that restores other objects marks it as built-in, and its address is never one of the write addresses.
             $singleton = Get-IbrCatalogProperty $endpoint 'singleton'
             if ($null -ne $singleton) {
                 if ([string](Get-IbrCatalogProperty $singleton 'id' '') -notmatch '^[A-Za-z][A-Za-z0-9]*$' -or -not [string](Get-IbrCatalogProperty $singleton 'displayName' '')) { $errors.Add("Type ${label}: the singleton '$path' needs an id (letters and digits) and a displayName.") }
-                if ($null -ne (Get-IbrCatalogProperty $type 'restore') -or [bool]$type.itemRead -or @($type.children).Count -gt 0 -or $null -ne $type.assignments) { $errors.Add("Type ${label}: a type with a singleton endpoint is backup only, without item read, children nor assignments.") }
+                $kept = @(@($type.flags) | Where-Object { $null -ne $_ -and [string]$_.path -eq 'id' -and [string]$_.equals -eq [string](Get-IbrCatalogProperty $singleton 'id' '') -and [string]$_.flag -eq 'BuiltIn' }).Count -gt 0
+                if (($null -ne (Get-IbrCatalogProperty $type 'restore') -and -not $kept) -or [bool]$type.itemRead -or @($type.children).Count -gt 0 -or $null -ne $type.assignments) { $errors.Add("Type ${label}: a type with a singleton endpoint is backup only, without item read, children nor assignments.") }
             }
             $endpointKey = '{0} {1}' -f $type.api, $path
             if (-not $endpointOwners.ContainsKey($endpointKey)) { $endpointOwners[$endpointKey] = [Collections.Generic.List[object]]::new() }
@@ -541,11 +554,13 @@ function Get-IbrGraphDestination {
         foreach ($endpoint in @($type.endpoints)) {
             $address = '/{0}{1}' -f [string]$type.api, [string]$endpoint.path
             [void]$listed.Add($address)
-            if ($null -ne $restore -and $null -ne $restore.Value) { [void]$write.Add($address) }
+            # The settings of the tenant (singleton) are never written, even when the type restores other objects.
+            if ($null -ne $restore -and $null -ne $restore.Value -and $null -eq (Get-IbrCatalogProperty $endpoint 'singleton')) { [void]$write.Add($address) }
         }
         if ($null -ne $restore -and $null -ne $restore.Value) {
             $createPath = $restore.Value.PSObject.Properties['createPath']
             if ($null -ne $createPath -and $createPath.Value) { [void]$write.Add(('/{0}{1}' -f [string]$type.api, [string]$createPath.Value)) }
+            foreach ($child in @(Get-IbrCatalogProperty $restore.Value 'linkedChildren' @())) { [void]$write.Add(('/{0}{1}' -f [string]$type.api, [string]$child.path)) }
         }
     }
     [void]$write.Add('/beta/deviceManagement/templates')

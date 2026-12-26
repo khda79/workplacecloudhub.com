@@ -98,19 +98,19 @@ Describe 'Plan safety gates' {
 
     It 'blocks every unvalidated type without validation mode' {
         $planned = New-TestPlan -TargetTenant $script:TargetTenant -Strict
-        # The 32 types at Partial or Full (product owner decisions of 2026-12-21 to 2026-12-26): only they pass the support gate without validation mode.
+        # The 38 types at Partial or Full (product owner decisions of 2026-12-21 to 2026-12-26): only they pass the support gate without validation mode.
         $validatedKeys = @($script:Catalog.types | Where-Object { $_.supportValidated -in 'Partial', 'Full' } | ForEach-Object key)
-        @($validatedKeys | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ReusableSetting', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'TermsAndConditions', 'WindowsUpdateRing')
+        @($validatedKeys | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentRestriction', 'EnrollmentSetting', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PolicySet', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ReusableSetting', 'RoleDefinition', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'TenantSetting', 'TermsAndConditions', 'WindowsUpdateRing')
         @($planned.Plan.items | Where-Object { $_.action -eq 'Create' -and $_.typeKey -notin $validatedKeys }).Count | Should -Be 0
         $blocked = @($planned.Plan.items | Where-Object { $_.reasons -like '*has not been validated on a real tenant*' })
         @($blocked | Where-Object { $_.typeKey -in $validatedKeys }).Count | Should -Be 0
-        $planned.Plan.summary.Create | Should -Be 25 -Because 'the fixture objects of the 32 validated types that the plan creates (the fixture has no custom attribute script and no expedited update)'
+        $planned.Plan.summary.Create | Should -Be 30 -Because 'the fixture objects of the 38 validated types that the plan creates (the fixture has no custom attribute script and no expedited update)'
         $exportOnly = @($planned.Plan.items | Where-Object { $_.typeKey -in @($script:Catalog.types | Where-Object supportValidated -eq 'ExportOnly' | ForEach-Object key) })
         $exportOnly.Count | Should -BeGreaterThan 1
-        # The default portal profile and the default restriction of the tenant are skipped, everything else is blocked: nothing is written.
-        $skipped = @($exportOnly | Where-Object action -eq 'Skip')
-        @($skipped | ForEach-Object typeKey | Sort-Object) | Should -Be @('CompanyPortalBranding', 'EnrollmentRestriction')
-        @($exportOnly | Where-Object action -ne 'Skip' | ForEach-Object action | Select-Object -Unique) | Should -Be @('Blocked') -Because 'a type at the level ExportOnly is never written without validation mode'
+        @($exportOnly | ForEach-Object action | Select-Object -Unique) | Should -Be @('Blocked') -Because 'a type at the level ExportOnly is never written without validation mode'
+        # Built-in role, default portal profile, default restriction and settings, tenant settings: skipped whatever the level of their type.
+        $defaults = @($planned.Plan.items | Where-Object { $_.action -eq 'Skip' -and $_.typeKey -in 'CompanyPortalBranding', 'EnrollmentRestriction', 'EnrollmentSetting', 'RoleDefinition', 'TenantSetting' })
+        @($defaults | ForEach-Object typeKey | Sort-Object) | Should -Be @('CompanyPortalBranding', 'EnrollmentRestriction', 'EnrollmentSetting', 'RoleDefinition', 'TenantSetting')
     }
 
     It 'blocks a type at the level ExportOnly like one that is not validated, its assignments included' {
@@ -158,9 +158,9 @@ Describe 'Plan safety gates' {
 
     It 'plans the expected actions with their reasons' {
         $plan = (New-TestPlan -TargetTenant $script:TargetTenant).Plan
-        $plan.summary.Create | Should -Be 27
-        $plan.summary.Skip | Should -Be 4
-        $plan.summary.Blocked | Should -Be 11
+        $plan.summary.Create | Should -Be 30
+        $plan.summary.Skip | Should -Be 7
+        $plan.summary.Blocked | Should -Be 5
         (Get-PlanItem $plan 'ScopeTag' 'Default').reasons[0] | Should -BeLike 'Built-in object*'
         (Get-PlanItem $plan 'ImportedAdmxFile' 'Contoso line of business').reasons[0] | Should -BeLike '*export only*'
         (Get-PlanItem $plan 'AppWithContent' 'Contoso LOB tool').reasons[0] | Should -BeLike '*cannot be created by the tool*App content cannot be downloaded*'
@@ -202,11 +202,11 @@ Describe 'Restore to another tenant' {
 
     It 'restores every planned object and validates it' {
         $script:Run.Status | Should -Be 'CompletedWithWarnings'
-        $script:Run.Report.counts.Succeeded | Should -Be 27
+        $script:Run.Report.counts.Succeeded | Should -Be 30
         $script:Run.Report.counts.Failed | Should -Be 0
         # The Enrollment Status Page gets from Intune the priority of the backup (probe24): no setPriority, Verified.
-        $script:Run.Report.validation.Verified | Should -Be 22
-        $script:Run.Report.validation.Partial | Should -Be 5
+        $script:Run.Report.validation.Verified | Should -Be 24
+        $script:Run.Report.validation.Partial | Should -Be 6
         # The device group of a device preparation policy is not restored: never Verified.
         @($script:Run.Report.items | Where-Object typeKey -eq 'AutopilotDevicePreparationPolicy').validation.status | Should -Be 'Partial'
         $script:Run.Report.validation.Failed | Should -Be 0
@@ -278,7 +278,7 @@ Describe 'Restore to another tenant' {
         $started = @($journal | Where-Object { $_.status -eq 'Started' })
         $started.Count | Should -BeGreaterThan 20
         foreach ($entry in $started) { @($journal | Where-Object { $_.status -eq 'Succeeded' -and $_.refSeq -eq $entry.seq }).Count | Should -Be 1 }
-        $allowed = @('seq', 'timeUtc', 'runId', 'itemKey', 'typeKey', 'sourceId', 'displayName', 'endpoint', 'operation', 'status', 'targetId', 'reversibility', 'snapshotFile', 'refSeq', 'message')
+        $allowed = @('seq', 'timeUtc', 'runId', 'itemKey', 'typeKey', 'sourceId', 'displayName', 'endpoint', 'operation', 'status', 'targetId', 'reversibility', 'snapshotFile', 'refSeq', 'linkedIds', 'message')
         foreach ($entry in $journal) { foreach ($name in $entry.PSObject.Properties.Name) { $name | Should -BeIn $allowed } }
     }
 
@@ -297,7 +297,7 @@ Describe 'Restore to another tenant' {
     It 'rolls back every object created by the run' {
         $rollback = Invoke-IbrRestoreRollback -RunFolder $script:Run.RunFolder -Catalog $script:Catalog -Confirm:$false
         $rollback.Status | Should -Be 'Completed'
-        @($rollback.Items | Where-Object { $_.status -eq 'RolledBack' }).Count | Should -Be 27
+        @($rollback.Items | Where-Object { $_.status -eq 'RolledBack' }).Count | Should -Be 30
         @($script:IbrFakeStore.Collections.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum | Should -Be 0
         $again = Invoke-IbrRestoreRollback -RunFolder $script:Run.RunFolder -Catalog $script:Catalog -Confirm:$false
         @($again.Items | Where-Object { $_.status -ne 'AlreadyRolledBack' -and $_.status -ne 'NotNeeded' }).Count | Should -Be 0
@@ -315,7 +315,7 @@ Describe 'Write policy and setting checks before a real restore' {
         Set-IbrGraphWritePolicy -AllowedPattern $writes.Allowed -CreatePattern $writes.Create -Confirm:$false
         $run = Invoke-TestRun -Planned $planned
         (Get-IbrGraphWritePolicyState).Tripped | Should -BeFalse -Because ((Get-IbrGraphWritePolicyState).Refused -join ' ; ')
-        $run.Report.counts.Succeeded | Should -Be 27
+        $run.Report.counts.Succeeded | Should -Be 30
         $run.Report.counts.Failed | Should -Be 0
     }
 

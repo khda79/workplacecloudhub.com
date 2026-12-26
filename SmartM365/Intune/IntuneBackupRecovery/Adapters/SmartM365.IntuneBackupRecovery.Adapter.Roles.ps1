@@ -1,8 +1,10 @@
 <#
 .SYNOPSIS
-    Intune roles adapter (backup only). The assignments listed under a role are of the base type,
+    Intune roles adapter. The assignments listed under a role are of the base type,
     without members nor scope tags: each one is read again by its id. A failed read fails the role,
     so that a role is never saved as whole without the members of its assignments.
+    Restore: a custom role is created with its assignments; the assignments of an existing role are
+    never changed, and a built-in role is never written.
 
 .VERSION
     1.0.0
@@ -12,6 +14,12 @@
     Dot-sourced by SmartM365.IntuneBackupRecovery.Adapters.psm1.
 #>
 Register-IbrAdapter -Name 'Roles' -Hooks @{
+    PlanCheck = {
+        param($Envelope, $Type, $Context)
+        $assignments = @(Get-IbrObjectPropertyOrDefault $Envelope.object 'roleAssignments' @() | Where-Object { $null -ne $_ })
+        if ($Context.Action -eq 'Create') { return [pscustomobject]@{ kind = 'Note'; message = ('This role gives administrator rights in Intune, with {0} role assignment(s): check the member groups before the restore.' -f $assignments.Count) } }
+        if ($Context.Action -eq 'Update') { return [pscustomobject]@{ kind = 'Note'; message = 'This role gives administrator rights in Intune: a change of its permissions applies at once to its current members.' } }
+    }
     AfterItemRead = {
         param($Item, $Type, $Context)
         $assignments = [Collections.Generic.List[object]]::new()

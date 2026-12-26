@@ -124,8 +124,8 @@ Describe 'Global campaign data set and synthetic backups' {
         @($definitions.Key | Where-Object { $_ -notin @($script:Catalog.types.key) }).Count | Should -Be 0
         foreach ($definition in @($definitions | Where-Object Mode -ne 'Write')) { $definition.Reason | Should -Not -BeNullOrEmpty -Because $definition.Key }
         @($definitions | Where-Object Mode -eq 'Write').Count | Should -Be 23
-        @($definitions | Where-Object Mode -eq 'ExportOnly').Key | Sort-Object | Should -Be @('AppStoreSynced', 'AppWithContent', 'EnrollmentSetting', 'ImportedAdmxFile', 'PolicySet', 'RoleDefinition', 'TenantSetting', 'WindowsInformationProtection')
-        @($definitions | Where-Object Mode -eq 'BackupOnly').Key | Sort-Object | Should -Be @('AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'DeviceCategory', 'EndpointSecurityIntent', 'EnrollmentRestriction', 'ManagedDeviceAppConfiguration', 'ReusableSetting', 'TermsAndConditions')
+        @($definitions | Where-Object Mode -eq 'ExportOnly').Key | Sort-Object | Should -Be @('AppStoreSynced', 'AppWithContent', 'ImportedAdmxFile', 'WindowsInformationProtection')
+        @($definitions | Where-Object Mode -eq 'BackupOnly').Key | Sort-Object | Should -Be @('AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'DeviceCategory', 'EndpointSecurityIntent', 'EnrollmentRestriction', 'EnrollmentSetting', 'ManagedDeviceAppConfiguration', 'PolicySet', 'ReusableSetting', 'RoleDefinition', 'TenantSetting', 'TermsAndConditions')
         @($definitions | Where-Object Mode -eq 'DryRunOnly').Key | Should -Be @('QualityUpdateProfile')
     }
 

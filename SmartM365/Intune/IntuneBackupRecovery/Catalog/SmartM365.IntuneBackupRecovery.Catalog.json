@@ -1428,19 +1428,25 @@
       "referenceKind": "RoleDefinition",
       "readPermissions": ["DeviceManagementRBAC.Read.All"],
       "writePermissions": ["DeviceManagementRBAC.ReadWrite.All"],
-      "restore": null,
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": ["permissions", "rolePermissions[].actions"],
+        "createOnly": [{ "path": "roleAssignments", "reason": "this tool never changes the assignments of an existing role, because they decide who is an administrator" }],
+        "linkedChildren": [{ "name": "roleAssignments", "label": "role assignment(s)", "path": "/deviceManagement/roleAssignments", "parentProperty": "roleDefinition", "removeOnWrite": ["permissions"] }],
+        "unorderedLists": [{ "name": "roleAssignments", "key": ["displayName", "description"] }]
+      },
       "restoreLayer": 9,
-      "supportTarget": "ExportOnly",
-      "supportValidated": "ExportOnly",
-      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in): ten built-in roles and one custom role read and saved; the assignment of the custom role was saved with its member group, its scope group and its permission. The plan always blocks this type (offline tests). Backup only: no restore exists.",
-      "knownLimitations": ["Windows Autopatch and Windows 365 roles are managed by other services and are not in this backup.", "Backup only: the tool never writes a role nor a role assignment, because that would change administrative access. Use the backup to rebuild them by hand.", "Microsoft Entra roles (for example Intune Administrator) are not in Intune and are not saved."]
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-26, tool 1.0.0, test tenant (certificate sign-in): one custom role with one assignment (empty groups, scope tag) created from a fictitious other tenant, read back Verified, no write when the same backup ran again, permissions updated and rolled back, role and assignment deleted by the rollback, created again from its real backup, tenant unchanged at the end. A missing scope tag blocked the role. Offline tests only: member group missing, assignment refused by Intune, assignment added by someone else (the role is kept). Built-in roles are never written.",
+      "knownLimitations": ["Windows Autopatch and Windows 365 roles are managed by other services and are not in this backup.", "A custom role is created with its assignments, only when every group exists in the target. The assignments of an existing role are never changed: the report says when they differ.", "Built-in roles are never written. Their assignments are not restored: the plan says how many there are, add them by hand from the backup.", "Microsoft Entra roles (for example Intune Administrator) are not in Intune and are not saved."]
     },
     {
       "key": "CompanyPortalBranding",
       "matrixId": 34,
       "displayName": "Company portal branding",
       "domain": "Tenant",
-      "adapter": "Generic",
+      "adapter": "CompanyPortal",
       "api": "beta",
       "endpoints": [ { "path": "/deviceManagement/intuneBrandingProfiles" } ],
       "itemRead": true,
@@ -1460,13 +1466,13 @@
         "update": "PATCH",
         "removeOnWrite": [],
         "createOnly": [{ "path": "disableClientTelemetry", "reason": "Intune answers HTTP 400: Cannot patch the property DisableClientTelemetry, test tenant, 2026-12-25" }],
-        "assign": { "method": "Action", "bodyProperty": "assignments" }
+        "assign": { "method": "Action", "bodyProperty": "assignments", "omitEmptyFilter": true }
       },
       "restoreLayer": 8,
       "supportTarget": "Partial",
-      "supportValidated": "ExportOnly",
-      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in): the default profile read and saved. The restore is refused outside validation mode: at a creation, Intune kept its own value for four properties (blocked actions, remove and reset options, Configuration Manager apps), and an update restored three of them. Two test objects deleted by the rollback of the tool, tenant unchanged.",
-      "knownLimitations": ["Restore not available: at a creation Intune replaces four values (blocked actions, remove and reset options, Configuration Manager apps). Use the backup to set the profile by hand.", "The default profile is saved but never restored: users of the whole tenant see it."]
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-26, tool 1.0.0, test tenant (administrator sign-in): profile created with the values that Intune replaces sent again after the creation, read back Verified, no write when the same backup ran again, update, assignment to a group, rollback of each, creation again from its real backup with its assignment, deletion by the rollback, tenant unchanged. With a certificate sign-in Intune refused the assignment only (HTTP 500). The default profile is never written.",
+      "knownLimitations": ["The assignments need a signed-in administrator: Intune refuses them to an application (HTTP 500).", "At a creation Intune replaces four values (blocked actions, remove and reset options, Configuration Manager apps): the tool sends them again just after it. Intune does not keep an empty list of blocked actions: the report says so.", "The default profile is saved but never restored: users of the whole tenant see it."]
     },
     {
       "key": "TermsAndConditions",
@@ -1506,7 +1512,7 @@
       "matrixId": 36,
       "displayName": "Policy sets",
       "domain": "Tenant",
-      "adapter": "Generic",
+      "adapter": "PolicySet",
       "api": "beta",
       "endpoints": [ { "path": "/deviceAppManagement/policySets" } ],
       "itemExpand": "items",
@@ -1517,18 +1523,24 @@
       "flags": [],
       "excludeWhen": [],
       "matchKey": ["displayName"],
-      "generatedProperties": ["status", "errorCode"],
+      "generatedProperties": ["status", "errorCode", "items[].id", "items[].createdDateTime", "items[].lastModifiedDateTime", "items[].status", "items[].errorCode", "items[].displayName"],
       "secretProperties": [],
       "references": [{ "path": "roleScopeTags[]", "kind": "ScopeTag" }],
       "referenceKind": "PolicySet",
       "readPermissions": ["DeviceManagementConfiguration.Read.All"],
       "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
-      "restore": null,
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": ["items[].itemType"],
+        "bodyChildren": ["items"],
+        "unorderedLists": [{ "name": "items", "key": ["payloadId"] }],
+        "assign": { "method": "Action", "action": "update", "bodyProperty": "assignments" }
+      },
       "restoreLayer": 9,
-      "supportTarget": "ExportOnly",
-      "supportValidated": "ExportOnly",
-      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in): one empty policy set without assignment read and saved. Its items and its assignments were tested offline only. The plan always blocks this type (offline tests). Backup only: no restore exists.",
-      "knownLimitations": ["Backup only: a policy set only points to other objects by their ids, which are different in another tenant."]
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-26, tool 1.0.0, test tenant (certificate sign-in): policy set with one item (device configuration, then Settings Catalog policy) created from a fictitious other tenant with the ids of the target, read back Verified, no write when the same backup ran again, item replaced and put back, assignment added and removed, deletion by the rollback, created again from its real backup with its assignment, tenant unchanged. Blocked when its objects or its scope tag are missing. Other kinds of items were tested offline only.",
+      "knownLimitations": ["A policy set points to other objects: it is restored only when each of them is found in the target. An item of a kind the tool does not know blocks the policy set.", "Changing a policy set also changes the assignments Intune derives from it for its items."]
     },
     {
       "key": "DeviceCategory",
@@ -1577,7 +1589,8 @@
       "contentFiles": [],
       "flags": [ { "path": "priority", "equals": 0, "flag": "BuiltIn" } ],
       "excludeWhen": [],
-      "matchKey": ["displayName", "@odata.type"],
+      "matchKey": ["displayName", "@odata.type", "platformType"],
+      "matchKeyOptional": ["platformType"],
       "generatedProperties": [],
       "secretProperties": [],
       "references": [{ "path": "roleScopeTagIds[]", "kind": "ScopeTag" }],
@@ -1587,6 +1600,7 @@
       "restore": {
         "update": "PATCH",
         "removeOnWrite": ["priority"],
+        "createOnly": [{ "path": "platformType", "odataType": "#microsoft.graph.deviceEnrollmentPlatformRestrictionConfiguration", "reason": "Intune answers HTTP 400: PlatformType cannot be updated after creation, test tenant, 2026-12-26" }],
         "assign": {
           "method": "Action",
           "bodyProperty": "enrollmentConfigurationAssignments",
@@ -1595,16 +1609,16 @@
       },
       "restoreLayer": 8,
       "supportTarget": "Partial",
-      "supportValidated": "ExportOnly",
-      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in): the default device limit and the default platform restrictions read and saved. The restore is refused outside validation mode: Intune refused the creation to an application (HTTP 403, an Intune administrator is required), so it was tested offline only.",
-      "knownLimitations": ["Restore not available: Intune refuses these writes to an application (HTTP 403) and no restore by a signed-in administrator was validated.", "The default restrictions are saved but never restored: they apply to the whole tenant and a wrong value can stop every enrollment.", "Exclusion assignments are refused before any write: Intune stores them as included groups."]
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-26, tool 1.0.0, test tenant (administrator sign-in): a device limit and an Android platform restriction created, read back Verified, no write when the same backup ran again, updated, assigned to a group, rollback of each, created again from their real backup with their assignment, deleted by the rollback. Intune refuses the creation to an application (HTTP 403). The default restrictions are never written.",
+      "knownLimitations": ["The restore needs a signed-in Intune administrator: Intune refuses these writes to an application (HTTP 403).", "The default restrictions are saved but never restored: they apply to the whole tenant and a wrong value can stop every enrollment.", "Exclusion assignments are refused before any write: Intune stores them as included groups."]
     },
     {
       "key": "EnrollmentSetting",
       "matrixId": 39,
       "displayName": "Other enrollment settings (Windows Hello for Business, others)",
       "domain": "Enrollment",
-      "adapter": "Generic",
+      "adapter": "EnrollmentConfiguration",
       "api": "beta",
       "endpoints": [ { "path": "/deviceManagement/deviceEnrollmentConfigurations" } ],
       "partition": { "path": "@odata.type", "include": [], "exclude": ["#microsoft.graph.windows10EnrollmentCompletionPageConfiguration", "#microsoft.graph.deviceEnrollmentLimitConfiguration", "#microsoft.graph.deviceEnrollmentPlatformRestrictionsConfiguration", "#microsoft.graph.deviceEnrollmentPlatformRestrictionConfiguration"] },
@@ -1612,7 +1626,7 @@
       "children": [],
       "assignments": { "path": "assignments" },
       "contentFiles": [],
-      "flags": [ { "path": "priority", "equals": 0, "flag": "Default" } ],
+      "flags": [ { "path": "priority", "equals": 0, "flag": "BuiltIn" } ],
       "excludeWhen": [],
       "matchKey": ["displayName", "@odata.type"],
       "generatedProperties": [],
@@ -1621,12 +1635,16 @@
       "referenceKind": "EnrollmentSetting",
       "readPermissions": ["DeviceManagementServiceConfig.Read.All"],
       "writePermissions": ["DeviceManagementServiceConfig.ReadWrite.All"],
-      "restore": null,
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": ["priority"],
+        "assign": { "method": "Action", "bodyProperty": "enrollmentConfigurationAssignments", "refusedTargets": [{ "odataType": "#microsoft.graph.exclusionGroupAssignmentTarget", "reason": "Intune accepts an exclusion on an enrollment configuration but stores it as an included group (Enrollment Status Page, test tenant, 2026-12-22)" }] }
+      },
       "restoreLayer": 9,
-      "supportTarget": "ExportOnly",
-      "supportValidated": "ExportOnly",
-      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in): the Windows Hello for Business and the Windows restore settings read and saved. The plan always blocks this type (offline tests). Backup only: no restore exists.",
-      "knownLimitations": ["Backup only: these settings apply to the enrollment of the whole tenant. Set them by hand from the backup."]
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-26, tool 1.0.0, test tenant (certificate sign-in): the default Windows Hello and Windows restore settings read and saved. A co-management setting was created, read back Verified, no write when the same backup ran again, updated, assigned to a group, rollback of each, created again from its real backup with its assignment, deleted by the rollback, tenant unchanged. Intune refused a second Windows Hello setting (HTTP 403, application and administrator). The default settings are never written.",
+      "knownLimitations": ["The default settings (priority 0) are saved but never restored: they apply to the enrollment of the whole tenant. Set them by hand from the backup.", "Intune creates a co-management setting with the Default scope tag only: set the other scope tags by hand.", "Windows Hello for Business is saved but not restored: Intune has one setting for the whole tenant and refuses another one.", "Enrollment notifications are saved but not restored: their message templates are other objects.", "Exclusion assignments are refused before any write: Intune stores them as included groups."]
     },
     {
       "key": "TenantSetting",
@@ -1643,7 +1661,7 @@
       "children": [],
       "assignments": null,
       "contentFiles": [],
-      "flags": [],
+      "flags": [ { "path": "id", "equals": "deviceManagementSettings", "flag": "BuiltIn" } ],
       "excludeWhen": [],
       "matchKey": ["displayName"],
       "generatedProperties": [],
@@ -1652,12 +1670,15 @@
       "referenceKind": "TenantSetting",
       "readPermissions": ["DeviceManagementConfiguration.Read.All", "DeviceManagementManagedDevices.Read.All"],
       "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All", "DeviceManagementManagedDevices.ReadWrite.All"],
-      "restore": null,
+      "restore": {
+        "update": "PATCH",
+        "removeOnWrite": []
+      },
       "restoreLayer": 9,
-      "supportTarget": "ExportOnly",
-      "supportValidated": "ExportOnly",
-      "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in): the tenant settings read and saved. The device cleanup rules were tested offline only: the test tenant has none. The plan always blocks this type (offline tests). Backup only: no restore exists.",
-      "knownLimitations": ["Backup only: these settings apply to the whole tenant, for example the compliance validity period or the removal of inactive devices. Set them by hand from the backup.", "The settings have no id nor name in Microsoft Graph: the tool adds both to the saved object."]
+      "supportTarget": "Partial",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-26, tool 1.0.0, test tenant (certificate sign-in): one device cleanup rule (visionOS) created from a fictitious other tenant, read back Verified, no write when the same backup ran again, updated, rolled back, deleted by the rollback and created again from its real backup, tenant unchanged. The settings of the tenant are read and saved, never written.",
+      "knownLimitations": ["The settings of the tenant are saved but never restored: they apply to every device, for example the compliance validity period. Set them by hand from the backup.", "A device cleanup rule hides the inactive devices of its platform as soon as it is restored: check its number of days first.", "The settings have no id nor name in Microsoft Graph: the tool adds both to the saved object."]
     },
     {
       "key": "ReusableSetting",

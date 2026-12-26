@@ -402,7 +402,9 @@ function Test-IbrBackupItem {
         }
         if (-not $valid) { $problems.Add("The list '$name' of the object is missing or invalid.") }
     }
-    $missingKeys = @(foreach ($key in @($Type.matchKey)) { if ($null -eq $object.PSObject.Properties[[string]$key] -and @(Get-IbrPathValue -InputObject $object -Path ([string]$key)).Count -eq 0) { $key } })
+    # Keys that only some objects of the type have (platform of an enrollment restriction): compared when present, never required.
+    $optionalKeys = @(Get-IbrObjectPropertyOrDefault $Type 'matchKeyOptional' @())
+    $missingKeys = @(foreach ($key in @($Type.matchKey | Where-Object { $_ -notin $optionalKeys })) { if ($null -eq $object.PSObject.Properties[[string]$key] -and @(Get-IbrPathValue -InputObject $object -Path ([string]$key)).Count -eq 0) { $key } })
     # matchKeyMode AnyOf: platform-specific keys (bundleId or packageId), one present is enough.
     $anyOf = [string](Get-IbrObjectPropertyOrDefault $Type 'matchKeyMode' 'AllOf') -eq 'AnyOf'
     if (-not $anyOf -or $missingKeys.Count -eq @($Type.matchKey).Count) {
@@ -592,6 +594,44 @@ function Get-IbrCreateOnlyRule {
     }
 }
 
+function Get-IbrLinkedChildSpec {
+    <#
+    .SYNOPSIS
+        Children of a type that are objects of their own (catalog restore.linkedChildren): created
+        after their parent in their own collection, with a link to it (assignments of a role).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$Type)
+    $spec = Get-IbrRestoreSpec -Type $Type
+    if ($null -eq $spec) { return }
+    return @(Get-IbrObjectPropertyOrDefault $spec 'linkedChildren' @() | Where-Object { $null -ne $_ })
+}
+
+function Get-IbrLinkedChild {
+    # Values of a linked child in an object read from Graph or from a backup.
+    param([AllowNull()]$Object, [Parameter(Mandatory = $true)][psobject]$ChildSpec)
+    if ($null -eq $Object -or -not $Object.PSObject.Properties[[string]$ChildSpec.name]) { return }
+    return @($Object.PSObject.Properties[[string]$ChildSpec.name].Value | Where-Object { $null -ne $_ })
+}
+
+function Set-IbrListOrder {
+    <#
+    .SYNOPSIS
+        Sorts in place the lists whose order means nothing (catalog restore.unorderedLists), so that
+        two objects with the same values in another order are equal.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes a copy in memory only.')]
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$Type, [AllowNull()]$InputObject)
+    if ($null -eq $InputObject) { return }
+    foreach ($rule in @(Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $Type) 'unorderedLists' @() | Where-Object { $null -ne $_ })) {
+        $property = $InputObject.PSObject.Properties[[string]$rule.name]
+        if ($null -eq $property -or $null -eq $property.Value) { continue }
+        $keys = [string[]]@($rule.key)
+        $property.Value = @($property.Value | Where-Object { $null -ne $_ } | Sort-Object -Property { $entry = $_; ($keys | ForEach-Object { Get-IbrPropertyText $entry $_ }) -join '|' })
+    }
+}
+
 function Resolve-IbrCreateOnlyDifference {
     <#
     .SYNOPSIS
@@ -612,7 +652,17 @@ function Resolve-IbrCreateOnlyDifference {
         if ($null -eq $wanted) { continue }
         $current = $CurrentObject.PSObject.Properties[$name]
         $currentValue = if ($null -ne $current) { $current.Value } else { $null }
-        $same = (ConvertTo-Json -InputObject (ConvertTo-IbrSortedValue -Value (Copy-IbrJsonValue $wanted.Value)) -Depth 30 -Compress) -eq (ConvertTo-Json -InputObject (ConvertTo-IbrSortedValue -Value (Copy-IbrJsonValue $currentValue)) -Depth 30 -Compress)
+        # Linked children have ids of their tenant: only what the tool writes is compared, in any order.
+        $linked = @(Get-IbrLinkedChildSpec -Type $Type | Where-Object { [string]$_.name -eq $name }) | Select-Object -First 1
+        $texts = foreach ($value in @(@{ v = $wanted.Value }, @{ v = $currentValue })) {
+            $holder = [pscustomobject]@{ $name = Copy-IbrJsonValue $value.v }
+            if ($null -ne $linked) {
+                Remove-IbrObjectProperty -InputObject $holder -Path @(@('id', 'createdDateTime', 'lastModifiedDateTime') + @(Get-IbrObjectPropertyOrDefault $linked 'removeOnWrite' @()) | Select-Object -Unique | ForEach-Object { '{0}[].{1}' -f $name, $_ }) -Confirm:$false
+                Set-IbrListOrder -Type $Type -InputObject $holder
+            }
+            ConvertTo-Json -InputObject (ConvertTo-IbrSortedValue -Value $holder) -Depth 30 -Compress
+        }
+        $same = $texts[0] -eq $texts[1]
         if ($same) { continue }
         $messages.Add(('{0} differs between the backup and the target and cannot be changed by an update ({1}). The target keeps its value; delete the object and create it again to apply the backup value. The tool never recreates it automatically.' -f $name, [string]$rule.reason))
         if ($null -ne $current) { $wanted.Value = Copy-IbrJsonValue $currentValue } else { $Object.PSObject.Properties.Remove($name) }
@@ -707,6 +757,61 @@ function Invoke-IbrChildrenWrite {
     }
 }
 
+function New-IbrLinkedChildObject {
+    <#
+    .SYNOPSIS
+        Creates the linked children of an object just created (assignments of a role), with the ids
+        of the target. The id of each one is added to Context.LinkedIds as soon as Graph gives it:
+        the rollback removes these children and no other one.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Called by New-IbrTargetObject after its own confirmation.')]
+    param([Parameter(Mandatory = $true)][psobject]$Type, [AllowNull()]$Object, [Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$TargetId, [Parameter(Mandatory = $true)][hashtable]$Context, [string]$Step = '')
+    if (-not $Context.ContainsKey('LinkedIds')) { $Context.LinkedIds = [Collections.Generic.List[string]]::new() }
+    foreach ($childSpec in @(Get-IbrLinkedChildSpec -Type $Type)) {
+        foreach ($child in @(Get-IbrLinkedChild -Object $Object -ChildSpec $childSpec)) {
+            $body = Copy-IbrJsonValue $child
+            Remove-IbrObjectProperty -InputObject $body -Path @(@('id', 'createdDateTime', 'lastModifiedDateTime') + @(Get-IbrObjectPropertyOrDefault $childSpec 'removeOnWrite' @()) | Select-Object -Unique) -Confirm:$false
+            Remove-IbrWriteLinkProperty -Value $body
+            $body | Add-Member -NotePropertyName ([string]$childSpec.parentProperty + '@odata.bind') -NotePropertyValue ("https://graph.microsoft.com/{0}{1}('{2}')" -f [string]$Type.api, $Path, $TargetId) -Force
+            $created = Invoke-IbrGraphRequest -Method POST -Uri ([string]$childSpec.path) -Api ([string]$Type.api) -Body $body -Step ('{0} {1}' -f $Step, $childSpec.name)
+            $childId = Get-IbrPropertyText $created 'id'
+            if (-not $childId) { throw ('[{0} {1}] Graph returned no id for the created object.' -f $Step, $childSpec.name) }
+            $Context.LinkedIds.Add($childId)
+        }
+    }
+}
+
+function Get-IbrCreatedLinkedChild {
+    <#
+    .SYNOPSIS
+        Addresses of the linked children that the rollback of a creation removes before the object:
+        only the ones the journal recorded (linkedIds). Throws when the object holds any other one:
+        the rollback then writes nothing.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)][psobject]$Type, [AllowNull()]$Body, [AllowEmptyCollection()][string[]]$KnownId = @())
+    $paths = [Collections.Generic.List[string]]::new()
+    foreach ($childSpec in @(Get-IbrLinkedChildSpec -Type $Type)) {
+        foreach ($child in @(Get-IbrLinkedChild -Object $Body -ChildSpec $childSpec)) {
+            $id = Get-IbrPropertyText $child 'id'
+            if (-not $id -or $id -notin $KnownId) { throw ("The object holds a value of {0} not made by this restore, or that its journal does not record ('{1}'). The object is kept. Check it, remove it by hand, then run the rollback again." -f $childSpec.name, (Get-IbrObjectDisplayName $child)) }
+            $paths.Add(('{0}/{1}' -f [string]$childSpec.path, [Uri]::EscapeDataString($id)))
+        }
+    }
+    return $paths.ToArray()
+}
+
+function Get-IbrAssignSuffix {
+    # Last segment of the action that writes the assignments: assign, or the one the catalog names (update for a policy set).
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)][psobject]$Type)
+    $assign = Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $Type) 'assign' $null
+    if ($null -eq $assign) { return 'assign' }
+    return [string](Get-IbrObjectPropertyOrDefault $assign 'action' 'assign')
+}
+
 function Invoke-IbrAdapterHook {
     <#
     .SYNOPSIS
@@ -757,6 +862,7 @@ function New-IbrTargetObject {
     $Context.TargetId = $id
     try {
         Invoke-IbrChildrenWrite -Type $Type -Object $Envelope.object -Path $path -TargetId $id -Operation Create -Step $step
+        New-IbrLinkedChildObject -Type $Type -Object $(if ($null -ne $Context['Object']) { $Context.Object } else { $Envelope.object }) -Path $path -TargetId $id -Context $Context -Step $step
         [void](Invoke-IbrAdapterHook -Type $Type -Hook 'AfterWrite' -Arguments @($Body, $Envelope, $Type, $Context))
     }
     catch {
@@ -815,12 +921,17 @@ function ConvertTo-IbrAssignmentWriteBody {
     $spec = Get-IbrRestoreSpec -Type $Type
     $assign = if ($null -ne $spec) { Get-IbrObjectPropertyOrDefault $spec 'assign' $null } else { $null }
     $odataType = if ($null -ne $assign) { [string](Get-IbrObjectPropertyOrDefault $assign 'odataType' '') } else { '' }
+    # Company portal profiles: a target without filter is sent without filter values.
+    $omitFilter = $null -ne $assign -and [bool](Get-IbrObjectPropertyOrDefault $assign 'omitEmptyFilter' $false)
     $result = [Collections.Generic.List[object]]::new()
     foreach ($entry in $Assignment) {
         if ($null -eq $entry) { continue }
         $copy = Copy-IbrJsonValue $entry
         Remove-IbrObjectProperty -InputObject $copy -Path @('id', 'source', 'sourceId', '@odata.context', 'target.targetType', 'target.entraObjectId') -Confirm:$false
         Remove-IbrWriteLinkProperty -Value $copy
+        if ($omitFilter -and $copy.PSObject.Properties['target'] -and -not (Get-IbrPropertyText $copy.target 'deviceAndAppManagementAssignmentFilterId')) {
+            Remove-IbrObjectProperty -InputObject $copy -Path @('target.deviceAndAppManagementAssignmentFilterId', 'target.deviceAndAppManagementAssignmentFilterType') -Confirm:$false
+        }
         $settings = $copy.PSObject.Properties['settings']
         if ($null -ne $settings -and $settings.Value -is [Management.Automation.PSCustomObject] -and @($settings.Value.PSObject.Properties).Count -eq 0) { $settings.Value = $null }
         if ($odataType -and -not $copy.PSObject.Properties['@odata.type']) { $copy | Add-Member -NotePropertyName '@odata.type' -NotePropertyValue $odataType }
@@ -888,7 +999,7 @@ function Set-IbrTargetAssignment {
     if (-not $PSCmdlet.ShouldProcess($TargetId, 'Set assignments')) { return }
     if ([string]$assign.method -eq 'Action') {
         $body = [pscustomobject]@{ ([string]$assign.bodyProperty) = $clean }
-        [void](Invoke-IbrGraphRequest -Method POST -Uri (Get-IbrItemUri -EndpointPath $path -Id $TargetId -Suffix 'assign') -Api ([string]$Type.api) -Body $body -Step $step)
+        [void](Invoke-IbrGraphRequest -Method POST -Uri (Get-IbrItemUri -EndpointPath $path -Id $TargetId -Suffix (Get-IbrAssignSuffix -Type $Type)) -Api ([string]$Type.api) -Body $body -Step $step)
         return
     }
     $collection = Get-IbrItemUri -EndpointPath $path -Id $TargetId -Suffix ([string]$assign.path)
@@ -979,7 +1090,9 @@ foreach ($adapterFile in @(
         'SmartM365.IntuneBackupRecovery.Adapter.Apps.ps1',
         'SmartM365.IntuneBackupRecovery.Adapter.AppProtection.ps1',
         'SmartM365.IntuneBackupRecovery.Adapter.AppConfiguration.ps1',
-        'SmartM365.IntuneBackupRecovery.Adapter.Roles.ps1'
+        'SmartM365.IntuneBackupRecovery.Adapter.Roles.ps1',
+        'SmartM365.IntuneBackupRecovery.Adapter.PolicySet.ps1',
+        'SmartM365.IntuneBackupRecovery.Adapter.CompanyPortal.ps1'
     )) {
     . (Join-Path -Path $PSScriptRoot -ChildPath $adapterFile)
 }
@@ -987,6 +1100,7 @@ foreach ($adapterFile in @(
 Export-ModuleMember -Function @(
     'Register-IbrAdapter', 'Get-IbrAdapterName', 'Get-IbrAdapter', 'Export-IbrItem',
     'Test-IbrBackupEnvelope', 'Test-IbrBackupItem', 'ConvertTo-IbrComparable', 'Update-IbrSettingReference', 'Set-IbrAddressGroupId',
+    'Get-IbrLinkedChildSpec', 'Get-IbrLinkedChild', 'Get-IbrCreatedLinkedChild', 'Set-IbrListOrder', 'Get-IbrAssignSuffix',
     'Get-IbrItemUri', 'Get-IbrRestoreSpec', 'Get-IbrRestoreIgnorePath', 'ConvertTo-IbrWriteBody', 'Get-IbrOmitWhenNullPath', 'Get-IbrCreateOnlyRule', 'Resolve-IbrCreateOnlyDifference', 'Invoke-IbrAdapterHook', 'Test-IbrAdapterHook',
     'New-IbrTargetObject', 'Update-IbrTargetObject', 'ConvertTo-IbrAssignmentWriteBody', 'Get-IbrRefusedAssignmentTarget', 'Set-IbrTargetAssignment',
     'Get-IbrTargetObjectState', 'Remove-IbrTargetAssignment', 'Remove-IbrTargetObject', 'Get-IbrObjectPropertyOrDefault', 'Get-IbrChildWriteOrder', 'Test-IbrChildWriteNeeded'

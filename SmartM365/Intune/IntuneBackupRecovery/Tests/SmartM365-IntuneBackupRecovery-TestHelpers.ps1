@@ -168,6 +168,27 @@ function Move-IbrFakeWrittenChild {
     }
 }
 
+$script:IbrFakeItemTypes = @{ mobileAppPolicySetItem = '#microsoft.graph.officeSuiteApp'; deviceConfigurationPolicySetItem = '#microsoft.graph.windows10CustomConfiguration'; deviceManagementConfigurationPolicyPolicySetItem = '' }
+function Set-IbrFakePolicySetItem {
+    # Items of a policy set as Intune stores them: each one gets an id and a status.
+    param([System.Collections.IDictionary]$PolicySet, [object[]]$Added, [object[]]$Updated, [string[]]$Deleted, [switch]$Replace)
+    $items = @($(if (-not $Replace) { $PolicySet['items'] }) | Where-Object { $null -ne $_ -and [string]$_['id'] -notin $Deleted })
+    foreach ($entry in @($Updated | Where-Object { $null -ne $_ })) {
+        $stored = @($items | Where-Object { [string]$_['id'] -eq [string]$entry['id'] })[0]
+        if ($null -eq $stored) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Unknown policy set item') }
+        foreach ($name in @($entry.Keys)) { $stored[$name] = Copy-IbrFakeValue $entry[$name] }
+    }
+    foreach ($entry in @($Added | Where-Object { $null -ne $_ })) {
+        $copy = Copy-IbrFakeValue $entry
+        # Intune finds the item type itself and refuses the one it is given (HTTP 400, test tenant, 2026-12-26).
+        if ($copy.Contains('itemType')) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'An error has occurred') }
+        $copy['itemType'] = [string]$script:IbrFakeItemTypes[([string]$copy['@odata.type'] -replace '^#microsoft\.graph\.', '')]
+        $copy['id'] = [guid]::NewGuid().ToString(); $copy['status'] = 'success'; $copy['errorCode'] = 'noError'; $copy['displayName'] = 'Name given by Intune'
+        $items += $copy
+    }
+    $PolicySet['items'] = @($items)
+}
+
 function New-IbrFakeStoredItem {
     param([string]$CollectionKey, [System.Collections.IDictionary]$Body)
     if (-not $script:IbrFakeStore.Collections.ContainsKey($CollectionKey)) { $script:IbrFakeStore.Collections[$CollectionKey] = [ordered]@{} }
@@ -194,6 +215,12 @@ function New-IbrFakeStoredItem {
         foreach ($existing in @($script:IbrFakeStore.Collections[$CollectionKey].Values)) { if ([string]$existing['@odata.type'] -eq [string]$item['@odata.type'] -and [int]$existing['priority'] -gt $highest) { $highest = [int]$existing['priority'] } }
         $item['priority'] = $highest + 1
     }
+    # Like Intune (test tenant, 2026-12-25): a new portal profile gets the values of Intune for four properties, whatever the body says.
+    if ($CollectionKey -like '* /deviceManagement/intuneBrandingProfiles') {
+        $item['companyPortalBlockedActions'] = @([ordered]@{ platform = 'android'; ownerType = 'company'; action = 'remove' })
+        foreach ($name in 'isRemoveDeviceDisabled', 'isFactoryResetDisabled', 'showConfigurationManagerApps') { $item[$name] = $false }
+    }
+    if ($CollectionKey -like '* /deviceAppManagement/policySets') { Set-IbrFakePolicySetItem -PolicySet $item -Added @($item['items']) -Replace }
     $script:IbrFakeStore.Collections[$CollectionKey][$item['id']] = $item
     Move-IbrFakeWrittenChild -Item $item -ItemKey ('{0}/{1}' -f $CollectionKey, $item['id'])
     return $item
@@ -344,11 +371,39 @@ function Initialize-IbrFakeWritableGraph {
         }
 
         $owner = Find-IbrFakeItem -Api $api -Path $path
+        # Intune leaves out the scope tags of a co-management setting when it is read by id; the list gives them (test tenant, 2026-12-26).
+        if ($Method -eq 'GET' -and $path -match '^/deviceManagement/deviceEnrollmentConfigurations/[^/]+$' -and $null -ne $owner -and [string]$owner.Item['@odata.type'] -eq '#microsoft.graph.deviceComanagementAuthorityConfiguration') {
+            $single = Copy-IbrFakeValue $owner.Item
+            $single['roleScopeTagIds'] = @()
+            return (& $json $single)
+        }
         # Intune never lists the custom profiles of visionOS and tvOS, and refuses to change them (test tenant, 2026-12-26).
         $customProfile = 'apple_customprofile_profile_referred_setting'
         if ($path -like '/deviceManagement/reusablePolicySettings*') {
             if ($Method -eq 'PUT' -and $null -ne $owner -and [string]$owner.Item['settingDefinitionId'] -eq $customProfile) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'An error has occurred') }
             if ($Method -eq 'GET' -and $store.Collections.ContainsKey($collectionKey)) { return (& $json ([ordered]@{ value = @($store.Collections[$collectionKey].Values | Where-Object { [string]$_['settingDefinitionId'] -ne $customProfile -and -not $store.HiddenFromList.Contains([string]$_['id']) }) })) }
+        }
+        # A role assignment is its own object; the list of its role shows it without its members. A role with assignments cannot be deleted.
+        $roles = 'beta /deviceManagement/roleDefinitions'
+        if ($path -eq '/deviceManagement/roleAssignments' -and $Method -eq 'POST') {
+            $roleId = [regex]::Match([string]$parsed['roleDefinition@odata.bind'], "roleDefinitions\('([^']+)'\)$").Groups[1].Value
+            if (-not $roleId -or -not $store.Collections.ContainsKey($roles) -or $null -eq $store.Collections[$roles][$roleId]) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Unknown role definition') }
+            $parsed.Remove('roleDefinition@odata.bind')
+            $stored = New-IbrFakeStoredItem -CollectionKey $collectionKey -Body $parsed
+            $listed = Copy-IbrFakeValue $stored
+            foreach ($name in 'members', 'roleScopeTagIds') { $listed.Remove($name) }
+            (Get-IbrFakeChildList -ItemKey ('{0}/{1}' -f $roles, $roleId) -Suffix 'roleAssignments' -Create).Add($listed)
+            return (& $json $stored)
+        }
+        if ($Method -eq 'DELETE' -and $path -match '^/deviceManagement/(roleAssignments|roleDefinitions)/([^/]+)$') {
+            $kind = $Matches[1]; $deletedId = $Matches[2]
+            if ($kind -eq 'roleDefinitions' -and @((Get-IbrFakeChildList -ItemKey ('{0}/{1}' -f $roles, $deletedId) -Suffix 'roleAssignments') | Where-Object { $null -ne $_ }).Count -gt 0) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The role has assignments') }
+            if ($kind -eq 'roleAssignments') {
+                foreach ($itemKey in @($store.Children.Keys | Where-Object { $_ -like "$roles/*" })) {
+                    $list = Get-IbrFakeChildList -ItemKey $itemKey -Suffix 'roleAssignments'
+                    foreach ($entry in @($list | Where-Object { $null -ne $_ -and [string]$_['id'] -eq $deletedId })) { [void]$list.Remove($entry) }
+                }
+            }
         }
         switch ($Method) {
             'GET' {
@@ -406,7 +461,21 @@ function Initialize-IbrFakeWritableGraph {
                     switch ($owner.Suffix) {
                         'assign' {
                             $property = @($parsed.Keys)[0]
+                            # Company portal profiles: the tool sends no empty filter value; a read gives them back.
+                            if ($path -like '*/intuneBrandingProfiles/*') {
+                                $parsed = Copy-IbrFakeValue $parsed
+                                foreach ($entry in @($parsed[$property])) {
+                                    if ($entry.Contains('@odata.type') -or $entry['target'].Contains('deviceAndAppManagementAssignmentFilterType')) { throw (New-IbrFakeHttpException -StatusCode 500 -Message 'An internal server error has occurred') }
+                                    $entry['target']['deviceAndAppManagementAssignmentFilterId'] = $null; $entry['target']['deviceAndAppManagementAssignmentFilterType'] = 'none'
+                                }
+                            }
                             Set-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'assignments' -Values @($parsed[$property])
+                            return ''
+                        }
+                        'update' {
+                            # Action of a policy set: changes of its items and its whole list of assignments.
+                            if ($parsed.Contains('assignments')) { Set-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'assignments' -Values @($parsed['assignments']) }
+                            Set-IbrFakePolicySetItem -PolicySet $item -Added @($parsed['addedPolicySetItems']) -Updated @($parsed['updatedPolicySetItems']) -Deleted @($parsed['deletedPolicySetItems'])
                             return ''
                         }
                         'scheduleActionsForRules' { $item['scheduledActionsForRule'] = @($parsed['deviceComplianceScheduledActionForRules']); return '' }

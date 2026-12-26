@@ -21,6 +21,8 @@
 $script:IbrGuiSecretText = '(secret value, hidden)'
 $script:IbrGuiSecretName = '(?i)(password|passphrase|passcode|secret|secretKey|preSharedKey|sharedKey|privateKey|apiKey|accessKey|accountKey|licenseKey|token|pfxBlob)$'
 $script:IbrGuiContentName = '(?i)(^content$|^payload$|^payloadJson$|scriptContent$|settingXml$|^appConfigKeyValue$|commandLine$)'
+# Settings Catalog and reusable settings that hold a script, a set of rules or a whole custom profile.
+$script:IbrGuiContentDefinition = '(?i)(script|customprofile|customcompliance_rules)'
 
 function ConvertTo-IbrGuiMaskedValue {
     <#
@@ -33,13 +35,15 @@ function ConvertTo-IbrGuiMaskedValue {
         [string]$Path = '',
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.HashSet[string]]$SecretPath,
         [Parameter(Mandatory = $true)][hashtable]$Count,
-        [switch]$ShowContent
+        [switch]$ShowContent,
+        # The value belongs to a setting whose definition holds a script or a profile.
+        [switch]$ContentSetting
     )
     if ($null -eq $Value -or $Value -is [string] -or $Value -is [ValueType]) { return $Value }
     if ($Value -is [Collections.IEnumerable] -and $Value -isnot [Collections.IDictionary]) {
         $list = [Collections.Generic.List[object]]::new()
         $index = 0
-        foreach ($element in $Value) { $list.Add((ConvertTo-IbrGuiMaskedValue -Value $element -Path ('{0}[{1}]' -f $Path, $index) -SecretPath $SecretPath -Count $Count -ShowContent:$ShowContent)); $index++ }
+        foreach ($element in $Value) { $list.Add((ConvertTo-IbrGuiMaskedValue -Value $element -Path ('{0}[{1}]' -f $Path, $index) -SecretPath $SecretPath -Count $Count -ShowContent:$ShowContent -ContentSetting:$ContentSetting)); $index++ }
         return , $list.ToArray()
     }
     # Plain loops: this runs for every value of every object of an opened backup.
@@ -47,14 +51,17 @@ function ConvertTo-IbrGuiMaskedValue {
     $properties = if ($dictionary) { $Value.GetEnumerator() } else { $Value.PSObject.Properties }
     $odataType = ''
     $encrypted = $false
+    $definition = ''
     foreach ($property in $properties) {
         $name = if ($dictionary) { [string]$property.Key } else { $property.Name }
         if ($name -eq '@odata.type') { $odataType = [string]$property.Value }
         elseif ($name -eq 'isEncrypted' -and $property.Value -eq $true) { $encrypted = $true }
+        elseif ($name -eq 'settingDefinitionId') { $definition = [string]$property.Value }
     }
     # A listed path can point to the object that holds the value (Settings Catalog).
     $secretHolder = $encrypted -or $odataType -like '*SecretSettingValue' -or ($Path -and $SecretPath.Contains($Path))
-    $contentHolder = $odataType -like '*.omaSetting*' -or $Path -match '(^|\.)customSettings\[\d+\]$'
+    $contentHolder = $odataType -like '*.omaSetting*' -or $Path -match '(^|\.)customSettings\[\d+\]$' -or ($ContentSetting -and $odataType -notlike '*ReferenceSettingValue')
+    $contentDefinition = $definition -match $script:IbrGuiContentDefinition
     $result = [ordered]@{}
     if ($dictionary) { $properties = $Value.GetEnumerator() }
     foreach ($property in $properties) {
@@ -73,7 +80,7 @@ function ConvertTo-IbrGuiMaskedValue {
             $Count.Content++
         }
         elseif ($null -eq $current -or $current -is [string] -or $current -is [ValueType]) { $result[$name] = $current }
-        else { $result[$name] = ConvertTo-IbrGuiMaskedValue -Value $current -Path $child -SecretPath $SecretPath -Count $Count -ShowContent:$ShowContent }
+        else { $result[$name] = ConvertTo-IbrGuiMaskedValue -Value $current -Path $child -SecretPath $SecretPath -Count $Count -ShowContent:$ShowContent -ContentSetting:($contentDefinition -and $name -in 'simpleSettingValue', 'simpleSettingCollectionValue') }
     }
     return [pscustomobject]$result
 }
