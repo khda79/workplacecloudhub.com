@@ -38,6 +38,17 @@ Describe 'Read only' {
         [IO.File]::WriteAllText($copy, $text.Replace($From, $To))
         @(Find-ForbiddenCode $copy).Count | Should -BeGreaterThan 0
     }
+    It 'the window: the check finds <Case>' -ForEach @(
+        @{ Case = 'another program'; File = 'SmartM365-IntuneAssessmentDesign-GUI.ps1'; From = 'Start-Process -FilePath $Url'; To = 'Start-Process -FilePath $Url -Verb RunAs' }
+        @{ Case = 'any address'; File = 'SmartM365-IntuneAssessmentDesign-GUI.ps1'; From = "'https://learn.microsoft.com/', [StringComparison]::Ordinal)) { throw"; To = "'https://', [StringComparison]::Ordinal)) { throw" }
+        @{ Case = 'a second start'; File = 'SmartM365-IntuneAssessmentDesign-GUI.ps1'; From = 'Invoke-Item -LiteralPath $Path'; To = 'Start-Process -FilePath $Url' }
+        @{ Case = 'another library'; File = 'SmartM365.IntuneAssessmentDesign.Gui.Theme.ps1'; From = 'PresentationCore, WindowsBase'; To = 'PresentationCore, System.Net.Http' }
+        @{ Case = 'another Windows function'; File = 'SmartM365.IntuneAssessmentDesign.Gui.SignIn.ps1'; From = 'static extern IntPtr GetConsoleWindow();'; To = 'static extern IntPtr GetConsoleWindow(); [DllImport("wininet.dll")] static extern int InternetOpenA();' }
+        @{ Case = 'a changed start picture'; File = 'SmartM365.GuiSplash.ps1'; From = 'PresentationCore'; To = 'PresentationCore ' }
+    ) {
+        $copy = Join-Path $TestDrive $File; $text = [IO.File]::ReadAllText((Join-Path $root $File)); $text.Contains($From) | Should -BeTrue
+        [IO.File]::WriteAllText($copy, $text.Replace($From, $To)); @(Find-ForbiddenCode $copy).Count | Should -BeGreaterThan 0
+    }
     It 'the catalog holds read permissions only' { foreach ($p in (Get-IadCatalog).types.readPermissions) { $p | Should -Match '\.Read\.All$' }; [IO.File]::ReadAllText((Join-Path $root 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')) | Should -Not -MatchExactly 'ReadWrite|PATCH|POST|DELETE' }
 }
 

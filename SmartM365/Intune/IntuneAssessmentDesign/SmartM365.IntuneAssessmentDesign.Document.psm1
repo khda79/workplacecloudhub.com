@@ -156,6 +156,14 @@ function Get-IadStateText {
     return $text
 }
 
+function Copy-IadRankedAssessment {
+    # The same assessment, with the priorities chosen by a person and their order.
+    param([Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet)
+    $copy = $Assessment | Select-Object -Property *
+    $copy.recommendations = @(Get-IadRankedRecommendation -Assessment $Assessment -DecisionSet $DecisionSet)
+    return $copy
+}
+
 function Assert-IadTargetReady {
     <#
     .SYNOPSIS
@@ -178,6 +186,7 @@ function New-IadDesignDocument {
         [Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language, [switch]$Draft
     )
     $labels = Get-IadLabelSet -Language $Language
+    $Assessment = Copy-IadRankedAssessment -Assessment $Assessment -DecisionSet $DecisionSet
     $isTarget = $Kind -eq 'Target'
     if ($isTarget -and -not $Draft) { Assert-IadTargetReady -Assessment $Assessment -DecisionSet $DecisionSet }
     $state = [pscustomobject]@{ Blocks = (New-IadBlockList); Numbers = @(0, 0, 0) }
@@ -325,11 +334,20 @@ function Add-IadAcceptedChange {
     Add-IadText $State $rule.rationale.$Language
     Add-IadText $State (Format-IadLabel $Labels 'decisionLine' $Labels['decision.Accepted'], (Get-IadDateText $decision.decidedAt), $decision.author, $(if ($decision.owner) { $decision.owner } else { $Labels.todo }), $(if ($decision.dueDate) { $decision.dueDate } else { $Labels.todo }))
     if ($decision.reason) { Add-IadText $State (Format-IadLabel $Labels 'reasonLine' $decision.reason) }
+    if ($null -ne $Recommendation.priorityChoice) { Add-IadText $State (Get-IadPriorityText -Labels $Labels -Recommendation $Recommendation) }
     Add-IadText $State (Format-IadLabel $Labels 'portalLine' $rule.remediation.portalPath)
     Add-IadText $State $Labels.stepsTitle 'Meta'
     $number = 0
     foreach ($step in @($rule.remediation.steps.$Language)) { $number++; Add-IadText $State ('{0}. {1}' -f $number, $step) 'Step' }
     foreach ($name in 'risk', 'pilot', 'rollback') { Add-IadText $State (Format-IadLabel $Labels ($name + 'Line') $rule.remediation.$name.$Language) }
+}
+
+function Get-IadPriorityText {
+    # Who changed the calculated priority, and why. Empty when nobody did.
+    [OutputType([string])]
+    param([hashtable]$Labels, $Recommendation)
+    if ($null -eq $Recommendation.priorityChoice) { return '' }
+    return (Format-IadLabel $Labels 'priorityLine' $Recommendation.priority, $Recommendation.calculatedPriority, $Recommendation.priorityChoice.author, $Recommendation.priorityChoice.reason)
 }
 
 function Add-IadLimit {
@@ -402,6 +420,7 @@ function New-IadChangeWorkbook {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet, [Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language)
     $labels = Get-IadLabelSet -Language $Language
+    $Assessment = Copy-IadRankedAssessment -Assessment $Assessment -DecisionSet $DecisionSet
     $byId = @{}
     foreach ($document in @($Assessment.configuration)) { $byId[$document.typeKey + '|' + $document.id] = $document }
     $rows = @(foreach ($recommendation in @($Assessment.recommendations)) {
@@ -418,9 +437,9 @@ function New-IadChangeWorkbook {
                 $(if ($null -ne $document) { Get-IadAssignmentText -Labels $labels -Document $document } else { '' }), $recommendation.effort, $rule.remediation.risk.$Language, $labels['level.' + $recommendation.userImpact],
                 $(if (@($rule.remediation.dependsOn).Count -gt 0) { $rule.remediation.dependsOn -join ', ' } else { $labels.none }),
                 $labels['decision.' + (Get-IadDecisionState -Recommendation $recommendation -DecisionSet $DecisionSet)],
-                $(if ($null -ne $decision) { $decision.reason } else { '' }), $(if ($null -ne $decision) { $decision.owner } else { '' }), $(if ($null -ne $decision) { $decision.dueDate } else { '' }), $rule.origin, $rule.source.url)
+                $(if ($null -ne $decision) { $decision.reason } else { '' }), $(if ($null -ne $decision) { $decision.owner } else { '' }), $(if ($null -ne $decision) { $decision.dueDate } else { '' }), $rule.origin, $rule.source.url, $recommendation.calculatedPriority, (Get-IadPriorityText -Labels $labels -Recommendation $recommendation))
         })
-    $columns = $labels.order, 'Id', $labels.priority, $labels.type, $labels.domain, $labels.platform, $labels.recommendation, $labels.result, $labels.finding, $labels.object, $labels.current, $labels.targetValue, $labels.assignment, $labels.effort, $labels.risk, $labels.userImpact, $labels.dependencies, $labels.decision, $labels.reason, $labels.owner, $labels.dueDate, $labels.origin, $labels.source
+    $columns = $labels.order, 'Id', $labels.priority, $labels.type, $labels.domain, $labels.platform, $labels.recommendation, $labels.result, $labels.finding, $labels.object, $labels.current, $labels.targetValue, $labels.assignment, $labels.effort, $labels.risk, $labels.userImpact, $labels.dependencies, $labels.decision, $labels.reason, $labels.owner, $labels.dueDate, $labels.origin, $labels.source, $labels.calculatedPriority, $labels.priorityReason
     $about = @(
         , @($labels.tenant, [string]$Assessment.collection.tenant.displayName)
         , @($labels.collectionDate, (Get-IadDateText $Assessment.collection.createdAt))
@@ -432,7 +451,7 @@ function New-IadChangeWorkbook {
         , @($labels.changesTitle, $labels.warranty))
     $exceptions = @(Get-IadExceptionRow -Labels $labels -DecisionSet $DecisionSet)
     return @(
-        [pscustomobject]@{ Name = $labels['xl.changes']; Note = $labels['xl.note']; Columns = $columns; Widths = @(8, 17, 10, 14, 24, 14, 38, 18, 48, 30, 48, 48, 40, 8, 44, 12, 16, 22, 30, 20, 13, 12, 60); Rows = $rows; Highlight = 2
+        [pscustomobject]@{ Name = $labels['xl.changes']; Note = $labels['xl.note']; Columns = $columns; Widths = @(8, 17, 10, 14, 24, 14, 38, 18, 48, 30, 48, 48, 40, 8, 44, 12, 16, 22, 30, 20, 13, 12, 60, 14, 50); Rows = $rows; Highlight = 2
             Lists = @{ 2 = @('P1', 'P2', 'P3', 'P4'); 17 = @('Accepted', 'Rejected', 'Deferred', 'None', 'ToReview', 'Excepted' | ForEach-Object { $labels["decision.$_"] }) }
         }
         [pscustomobject]@{ Name = $labels['xl.coverage']; Note = $labels.limitsIntro; Columns = @($labels.type, $labels.state, $labels.objects, $labels.permission); Widths = @(60, 34, 10, 46); Lists = @{}; Highlight = -1
@@ -447,4 +466,4 @@ function New-IadChangeWorkbook {
 
 function Get-IadChapter { return $script:IadChapters }
 
-Export-ModuleMember -Function 'New-IadDesignDocument', 'New-IadChangeWorkbook', 'Get-IadReasonText', 'Get-IadRowLabel', 'Get-IadValueText', 'Get-IadChapter', 'Get-IadChangeRow', 'Get-IadObjectLabel', 'Get-IadLocalText', 'Get-IadScoreRow'
+Export-ModuleMember -Function 'New-IadDesignDocument', 'New-IadChangeWorkbook', 'Get-IadReasonText', 'Get-IadRowLabel', 'Get-IadValueText', 'Get-IadChapter', 'Get-IadChangeRow', 'Get-IadObjectLabel', 'Get-IadLocalText', 'Get-IadScoreRow', 'Get-IadAssignmentRow'

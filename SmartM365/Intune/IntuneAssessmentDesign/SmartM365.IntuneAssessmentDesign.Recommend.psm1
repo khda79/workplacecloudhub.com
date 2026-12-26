@@ -37,7 +37,7 @@ function Get-IadPriority {
 function New-IadRecommendation {
     <#
     .SYNOPSIS
-        Builds the recommendations of all findings, sorted: priority, quick wins, effort.
+        Builds the recommendations of all findings, sorted by Get-IadRecommendationOrder.
         The id depends only on the tenant, the rule and the object, so a decision can be kept.
     #>
     [CmdletBinding()]
@@ -67,9 +67,46 @@ function New-IadRecommendation {
             }
         }
     }
-    $sorted = @($list | Sort-Object -Property priority, @{ Expression = 'quickWin'; Descending = $true }, @{ Expression = { 'SML'.IndexOf($_.effort) } }, ruleId, objectName, recommendationId)
-    for ($i = 0; $i -lt $sorted.Count; $i++) { $sorted[$i].order = $i + 1 }
-    return , $sorted
+    return (Get-IadRecommendationOrder -Recommendation @($list) -Rules $Rules)
+}
+
+function Get-IadRecommendationOrder {
+    <#
+    .SYNOPSIS
+        Proposed order: priority, quick wins, effort. A recommendation comes after those of the rules
+        it depends on.
+    #>
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Recommendation, [Parameter(Mandatory = $true)][object[]]$Rules)
+    $dependsOn = @{}
+    foreach ($rule in $Rules) { $dependsOn[$rule.id] = @($rule.remediation.dependsOn) }
+    $waiting = [Collections.Generic.List[object]]@($Recommendation | Sort-Object -Property priority, @{ Expression = 'quickWin'; Descending = $true }, @{ Expression = { 'SML'.IndexOf($_.effort) } }, ruleId, objectName, recommendationId)
+    $sorted = [Collections.Generic.List[object]]::new()
+    while ($waiting.Count -gt 0) {
+        $open = [Collections.Generic.HashSet[string]]::new([string[]]@($waiting | ForEach-Object ruleId))
+        $index = 0
+        for ($i = 0; $i -lt $waiting.Count; $i++) { if (@($dependsOn[$waiting[$i].ruleId] | Where-Object { $_ -and $open.Contains($_) }).Count -eq 0) { $index = $i; break } }
+        $waiting[$index].order = $sorted.Count + 1
+        $sorted.Add($waiting[$index]); $waiting.RemoveAt($index)
+    }
+    return , $sorted.ToArray()
+}
+
+function Get-IadRankedRecommendation {
+    <#
+    .SYNOPSIS
+        Recommendations with the priorities chosen by a person, in the proposed order. The calculated
+        priority stays in calculatedPriority. The assessment is not changed.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet)
+    $copies = @(foreach ($recommendation in @($Assessment.recommendations)) {
+            $copy = $recommendation | Select-Object -Property *
+            $choice = Get-IadPriorityChoice -Recommendation $recommendation -DecisionSet $DecisionSet
+            $copy | Add-Member -NotePropertyMembers ([ordered]@{ calculatedPriority = $recommendation.priority; priorityChoice = $choice })
+            if ($null -ne $choice) { $copy.priority = $choice.priority }
+            $copy
+        })
+    return (Get-IadRecommendationOrder -Recommendation $copies -Rules @($Assessment.rules))
 }
 
 function Get-IadScore {
@@ -107,4 +144,4 @@ function Get-IadScore {
     }
 }
 
-Export-ModuleMember -Function 'Get-IadPriority', 'New-IadRecommendation', 'Get-IadScore'
+Export-ModuleMember -Function 'Get-IadPriority', 'New-IadRecommendation', 'Get-IadRankedRecommendation', 'Get-IadScore'

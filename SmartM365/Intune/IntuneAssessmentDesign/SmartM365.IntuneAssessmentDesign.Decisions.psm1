@@ -16,7 +16,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessm
 
 function New-IadDecisionSet {
     param([Parameter(Mandatory = $true)][string]$AssessmentId)
-    return [pscustomobject]@{ schemaVersion = (Get-IadToolInfo).DecisionSchemaVersion; kind = 'IadDecisions'; assessmentId = $AssessmentId; decisions = @(); exceptions = @() }
+    return [pscustomobject]@{ schemaVersion = (Get-IadToolInfo).DecisionSchemaVersion; kind = 'IadDecisions'; assessmentId = $AssessmentId; decisions = @(); exceptions = @(); priorities = @() }
 }
 
 function Set-IadDecision {
@@ -63,7 +63,37 @@ function Copy-IadDecision {
     $known = @($Assessment.recommendations | ForEach-Object { $_.recommendationId })
     $set.decisions = @($PreviousDecisionSet.decisions | Where-Object { $_.recommendationId -cin $known })
     $set.exceptions = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'exceptions' @())
+    $set.priorities = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'priorities' @() | Where-Object { $_.recommendationId -cin $known })
     return $set
+}
+
+function Set-IadPriorityChoice {
+    <#
+    .SYNOPSIS
+        Replaces the calculated priority of a recommendation. The reason and the author are required.
+        "Calculated" removes the choice. The calculated priority is never lost.
+    #>
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes an object in memory only.')]
+    param(
+        [Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet, [Parameter(Mandatory = $true)][string]$RecommendationId,
+        [Parameter(Mandatory = $true)][ValidateSet('P1', 'P2', 'P3', 'P4', 'Calculated')][string]$Priority, [string]$Reason = '', [string]$Author = $env:USERNAME
+    )
+    $recommendation = $Assessment.recommendations | Where-Object recommendationId -CEQ $RecommendationId
+    if ($null -eq $recommendation) { throw (New-IadException -Message "Unknown recommendation: $RecommendationId") }
+    $list = @(Get-IadObjectPropertyOrDefault $DecisionSet 'priorities' @() | Where-Object recommendationId -CNE $RecommendationId)
+    if ($Priority -ne 'Calculated') {
+        if ([string]::IsNullOrWhiteSpace($Reason)) { throw (New-IadException -Message 'A reason is required to change a priority.') }
+        if ([string]::IsNullOrWhiteSpace($Author)) { throw (New-IadException -Message 'The author of the priority is required.') }
+        $list += [pscustomobject]@{ recommendationId = $RecommendationId; ruleId = $recommendation.ruleId; priority = $Priority; calculated = $recommendation.priority; reason = $Reason; author = $Author; changedAt = (Get-Date -Format 'yyyy-MM-ddTHH:mm:sszzz'); evidenceHash = $recommendation.evidenceHash }
+    }
+    $DecisionSet | Add-Member -NotePropertyName priorities -NotePropertyValue $list -Force
+}
+
+function Get-IadPriorityChoice {
+    # A choice made on other evidence no longer counts: the calculated priority is used again.
+    param([Parameter(Mandatory = $true)]$Recommendation, [Parameter(Mandatory = $true)]$DecisionSet)
+    return (@(Get-IadObjectPropertyOrDefault $DecisionSet 'priorities' @()) | Where-Object { $_.recommendationId -ceq $Recommendation.recommendationId -and $_.evidenceHash -ceq $Recommendation.evidenceHash } | Select-Object -First 1)
 }
 
 function Set-IadException {
@@ -133,4 +163,4 @@ function Get-IadDecision {
     return ($DecisionSet.decisions | Where-Object recommendationId -CEQ $Recommendation.recommendationId | Select-Object -First 1)
 }
 
-Export-ModuleMember -Function 'New-IadDecisionSet', 'Set-IadDecision', 'Copy-IadDecision', 'Get-IadDecisionState', 'Get-IadDecision', 'Set-IadException', 'Remove-IadException', 'Get-IadException'
+Export-ModuleMember -Function 'New-IadDecisionSet', 'Set-IadDecision', 'Copy-IadDecision', 'Get-IadDecisionState', 'Get-IadDecision', 'Set-IadException', 'Remove-IadException', 'Get-IadException', 'Set-IadPriorityChoice', 'Get-IadPriorityChoice'

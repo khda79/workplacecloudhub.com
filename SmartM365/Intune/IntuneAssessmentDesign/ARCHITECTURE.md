@@ -20,6 +20,8 @@ Microsoft Graph (GET) > Collection > Facts > Rules > Findings > Recommendations 
 | `Decisions` | Decisions and their history |
 | `Assessment` | Runs the rules; saves and opens an assessment |
 | `Document` | Content of the documents, without any file format |
+| `Workflow` | The steps that the window and the command line share: read a tenant, assess, write the documents |
+| `Gui.Data`, `Gui.Window`, `Gui.Theme`, `Gui.SignIn`, `Gui.Smoke` | The window: lines shown, layout, style, place of the sign-in window, automatic test |
 | `Ooxml`, `Docx`, `Xlsx` | Word and Excel files, written with .NET only |
 
 ## Rules of the engine
@@ -46,6 +48,8 @@ Risk (severity, 4 to 1), exposure (3 everyone or protection absent, 2 several gr
 
 P1: risk 4 and exposure 2 or more, or urgency 3. P2: risk 3 and exposure 2 or more, or risk 4. P3: risk 2, or risk 3 and exposure 1 or less. P4: risk 1.
 
+A person can choose another priority with a reason. The choice is ignored when the evidence changes. The order follows the priority, the quick wins and the effort; a recommendation comes after those it depends on.
+
 ## Score
 
 Points: Critical 8, High 4, Medium 2, Low 1; Partial counts half. Rules that do not apply and accepted exceptions are left out. The rules of the authors (`Field`) have their own score.
@@ -65,6 +69,8 @@ The same setting in several assigned objects. Certain when they share a target, 
 ## Read only
 
 One function sends requests, and it has no method or body parameter. It holds the only `Invoke-MgGraphRequest` of the tool, with `GET` written in the code. An address outside the closed list of the catalog, or on another server, is refused before anything is sent. `Safety.Tests.ps1` reads the source code and fails on any other network or write command; it also checks that it finds one added on purpose. The sign-in itself sends POST requests to Microsoft Entra to get the token.
+
+The window works in a second runspace. It may load WPF, make itself the owner of the sign-in window, and open a page of `learn.microsoft.com`; the same test refuses anything else.
 
 ## Independence
 

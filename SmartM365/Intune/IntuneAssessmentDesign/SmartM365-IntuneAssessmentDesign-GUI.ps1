@@ -1,0 +1,922 @@
+#Requires -Version 7.5
+<#
+.SYNOPSIS
+    Window of Smart Intune Assessment & Design. Read only: nothing is ever changed in a tenant.
+
+.DESCRIPTION
+    Reads a tenant with GET requests only, or opens a collection, shows what was read, the findings and
+    the recommendations, records the decisions and writes the documents. It calls the same functions as
+    the command line and gives the same result.
+
+    -Demo opens two fictitious tenants in a temporary folder; no sign-in is possible.
+    -ValidateOnly builds the window without showing it and exits.
+    -SmokeTest (with -Demo) runs a full scenario, then closes. Exit code 0 when no error was found.
+    -CaptureFolder (with -Demo -SmokeTest) saves a picture of the window after the main steps;
+    -CaptureWidth, -CaptureHeight and -CaptureScale choose its size and scale (percent).
+
+.EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneAssessmentDesign-GUI.ps1
+
+.EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneAssessmentDesign-GUI.ps1 -Demo
+
+.VERSION
+    0.5.0
+
+.NOTES
+    Author: https://github.com/khda79/workplacecloudhub.com
+#>
+[CmdletBinding()]
+param(
+    # Folder of the collections, assessments and documents. Default: %LOCALAPPDATA%\SmartM365\IntuneAssessmentDesign.
+    [string]$OutputPath = '',
+    [switch]$Demo,
+    [switch]$ValidateOnly,
+    [switch]$SmokeTest,
+    [string]$CaptureFolder = '',
+    [int]$CaptureWidth = 0,
+    [int]$CaptureHeight = 0,
+    [ValidateRange(100, 300)][int]$CaptureScale = 100
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$script:AppRoot = $PSScriptRoot
+$script:Title = 'Smart Intune Assessment & Design'
+if ($SmokeTest -and -not $Demo) { Write-Error '-SmokeTest needs -Demo.' -ErrorAction Continue; exit 1 }
+if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) { Write-Error 'Start the window with the .cmd file, or with pwsh -STA.' -ErrorAction Continue; exit 1 }
+
+$script:EngineModules = @('Core', 'Catalog', 'Protection', 'Config', 'Collect', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Tenant', 'Workflow' | ForEach-Object { Join-Path $script:AppRoot "SmartM365.IntuneAssessmentDesign.$_.psm1" })
+try {
+    foreach ($file in 'Gui.Theme', 'Gui.Window', 'Gui.SignIn', 'Gui.Data', 'Gui.Smoke') { . (Join-Path $script:AppRoot "SmartM365.IntuneAssessmentDesign.$file.ps1") }
+    foreach ($file in $script:EngineModules) { Import-Module $file }
+}
+catch {
+    $message = "A file of the tool is missing or damaged. Copy the complete folder again.`n`n" + $_.Exception.Message
+    if (-not $ValidateOnly -and -not $SmokeTest) { try { [void][Windows.MessageBox]::Show($message, $script:Title, 'OK', 'Error') } catch { Write-Verbose 'Message box unavailable.' } }
+    Write-Error $message -ErrorAction Continue
+    exit 1
+}
+
+$script:LogQueue = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+$script:Labels = Get-IadLabelSet -Language en
+$script:Ui = @{}
+$script:State = @{
+    Worker = $null; Job = $null; DataRoot = ''; DemoRoot = ''
+    # Assessment on screen, and what is needed to save it again.
+    Opened = $null; Protection = $null
+    # Earlier assessment whose decisions are kept by the next one.
+    Previous = $null
+    Rows = @{ Coverage = @(); Objects = @(); Findings = @(); Recommendations = @() }
+    Documents = @{}; Types = $null; Node = $null; Sorts = @{}; Filling = $false; Timer = $null; PendingSearch = ''
+    ErrorCount = 0; LastError = ''; Smoke = $null; SmokeAnswer = 'No'; SmokePassword = $null
+}
+
+#region Helpers
+
+function Write-IadGuiError { param([Parameter(Mandatory = $true)][string]$Message) $script:State.ErrorCount++; $script:State.LastError = $Message; Write-IadLog $Message -Level ERROR }
+
+function Show-IadGuiMessage {
+    # During the automatic test nothing is shown; the test chooses the answer to a question.
+    param([Parameter(Mandatory = $true)][string]$Text, [ValidateSet('Information', 'Warning', 'Error', 'Question')][string]$Icon = 'Information', [ValidateSet('OK', 'YesNo')][string]$Buttons = 'OK')
+    if ($SmokeTest) { return $(if ($Buttons -eq 'YesNo') { $script:State.SmokeAnswer } else { 'OK' }) }
+    $arguments = @{ Text = $Text; Title = $script:Title; Icon = $Icon; Buttons = $Buttons }
+    if ($script:Ui['Window'] -and $script:Ui.Window.IsLoaded) { $arguments.Owner = $script:Ui.Window }
+    return (Show-IadGuiMessageWindow @arguments)
+}
+
+function Invoke-IadGuiGuarded {
+    # Runs the code of a control; an error is logged and shown, the window stays open.
+    param([Parameter(Mandatory = $true)][string]$Context, [Parameter(Mandatory = $true)][scriptblock]$ScriptBlock, [object[]]$Arguments = @())
+    try { & $ScriptBlock @Arguments }
+    catch {
+        Write-IadGuiError ('{0} failed: {1}' -f $Context, $_.Exception.Message)
+        Write-IadLog $_.ScriptStackTrace -Level ERROR -FileOnly
+        $script:Ui.StatusText.Text = '{0} failed: {1}' -f $Context, $_.Exception.Message
+    }
+}
+
+function Set-IadGuiItem {
+    # Fills a table and keeps the sort chosen by the user.
+    param([Parameter(Mandatory = $true)][Windows.Controls.DataGrid]$Grid, [AllowNull()]$Items)
+    $list = @(@($Items) | Where-Object { $null -ne $_ })
+    $sort = $script:State.Sorts[$Grid.Name]
+    if ($sort) { $list = @($list | Sort-Object -Property $sort.Path -Descending:$sort.Descending -Stable) }
+    $Grid.ItemsSource = [object[]]$list
+    foreach ($column in $Grid.Columns) { $column.SortDirection = $(if ($sort -and $column.SortMemberPath -eq $sort.Path) { if ($sort.Descending) { 'Descending' } else { 'Ascending' } } else { $null }) }
+}
+
+function Set-IadGuiSort {
+    param([Parameter(Mandatory = $true)][Windows.Controls.DataGrid]$Grid, [Parameter(Mandatory = $true)][string]$Path)
+    $sort = $script:State.Sorts[$Grid.Name]
+    $script:State.Sorts[$Grid.Name] = @{ Path = $Path; Descending = [bool]($sort -and $sort.Path -eq $Path -and -not $sort.Descending) }
+    $selected = $Grid.SelectedItem
+    $script:State.Filling = $true
+    try { Set-IadGuiItem -Grid $Grid -Items $Grid.ItemsSource; $Grid.SelectedItem = $selected } finally { $script:State.Filling = $false }
+}
+
+function Set-IadGuiPill {
+    param([Parameter(Mandatory = $true)][string]$Name, [AllowEmptyString()][string]$Text = '', [string]$Style = 'Pill')
+    $script:Ui[$Name + 'Text'].Text = $Text
+    $script:Ui[$Name].Style = $script:Ui.Window.FindResource($Style)
+    $script:Ui[$Name].Visibility = $(if ($Text) { 'Visible' } else { 'Collapsed' })
+}
+
+function Set-IadGuiErrorText { param([Parameter(Mandatory = $true)][string]$Name, [AllowEmptyString()][string]$Text = '') $script:Ui[$Name].Text = $Text; $script:Ui[$Name].Visibility = $(if ($Text) { 'Visible' } else { 'Collapsed' }) }
+
+function Set-IadGuiDetail {
+    # Titles in bold, one paragraph for each line. The text can be selected and copied.
+    param([Parameter(Mandatory = $true)][Windows.Controls.RichTextBox]$Box, [AllowNull()][object[]]$Section)
+    $document = [Windows.Documents.FlowDocument]::new()
+    $document.FontFamily = $script:Ui.Window.FontFamily; $document.FontSize = 13; $document.PagePadding = [Windows.Thickness]::new(0, 0, 8, 0)
+    foreach ($part in @($Section)) {
+        if ($null -eq $part) { continue }
+        $title = [Windows.Documents.Paragraph]::new([Windows.Documents.Run]::new($part.Title))
+        $title.FontWeight = 'SemiBold'; $title.Margin = [Windows.Thickness]::new(0, 8, 0, 2); $title.Foreground = $script:Ui.Window.FindResource('Iad.AccentText')
+        $document.Blocks.Add($title)
+        foreach ($line in @($part.Lines)) { $text = [Windows.Documents.Paragraph]::new([Windows.Documents.Run]::new([string]$line)); $text.Margin = [Windows.Thickness]::new(0, 0, 0, 3); $document.Blocks.Add($text) }
+    }
+    $Box.Document = $document
+}
+
+function Set-IadGuiCombo {
+    param([Parameter(Mandatory = $true)][string]$Name, [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Items)
+    $before = [string]$script:Ui[$Name].SelectedItem
+    $script:Ui[$Name].ItemsSource = $Items
+    $script:Ui[$Name].SelectedIndex = [Math]::Max([Math]::Min(0, $Items.Count - 1), [array]::IndexOf($Items, $before))
+}
+
+function Set-IadGuiLogVisible {
+    param([bool]$Visible)
+    $script:Ui.LogTextBox.Visibility = $(if ($Visible) { 'Visible' } else { 'Collapsed' })
+    $script:Ui.ToggleLogButton.Content = $(if ($Visible) { 'Hide log' } else { 'Show log' })
+    if ($Visible) { $script:Ui.LogTextBox.ScrollToEnd() }
+}
+
+function Update-IadGuiLog {
+    $line = $null
+    $last = ''
+    while ($script:LogQueue.TryDequeue([ref]$line)) { $script:Ui.LogTextBox.AppendText($line + [Environment]::NewLine); $last = $line }
+    if (-not $last) { return }
+    $script:Ui.LogTextBox.ScrollToEnd()
+    # The last line says how far a long operation is.
+    if ($script:State.Job -and $last.Length -gt 20) { $script:Ui.StatusText.Text = $script:State.Job.Title + ' - ' + $last.Substring(20) }
+}
+
+function Open-IadGuiPath { param([AllowEmptyString()][string]$Path) if ($Path -and -not $SmokeTest -and (Test-Path -LiteralPath $Path)) { Invoke-Item -LiteralPath $Path } }
+
+function Open-IadGuiPage {
+    # The only program that the window starts: the browser, for a Microsoft documentation page.
+    param([AllowEmptyString()][string]$Url)
+    if (-not $Url.StartsWith('https://learn.microsoft.com/', [StringComparison]::Ordinal)) { throw 'This is not a Microsoft documentation page.' }
+    if (-not $SmokeTest) { Start-Process -FilePath $Url }
+}
+
+#endregion
+
+#region Background work
+
+function Initialize-IadGuiWorker {
+    $runspace = [Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+    $runspace.ThreadOptions = [Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+    $runspace.Open()
+    $runspace.SessionStateProxy.SetVariable('IadLogQueue', $script:LogQueue)
+    $script:State.Worker = $runspace
+    $powerShell = [PowerShell]::Create()
+    $powerShell.Runspace = $runspace
+    [void]$powerShell.AddScript({
+            param($Modules, $LogPath)
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference = 'Stop'
+            foreach ($file in $Modules) { Import-Module $file }
+            Set-IadLogPath -Path $LogPath
+            Set-IadLogSink -Sink { param($line, $level) [void]$level; $IadLogQueue.Enqueue($line) } -Console $false
+        }.ToString()).AddArgument($script:EngineModules).AddArgument((Get-IadLogPath))
+    try { [void]$powerShell.Invoke(); if ($powerShell.Streams.Error.Count -gt 0) { throw $powerShell.Streams.Error[0].Exception } } finally { $powerShell.Dispose() }
+}
+
+function Start-IadGuiJob {
+    param(
+        [Parameter(Mandatory = $true)][string]$Title, [Parameter(Mandatory = $true)][scriptblock]$Script, [object[]]$Arguments = @(),
+        [Parameter(Mandatory = $true)][scriptblock]$OnSuccess, [scriptblock]$OnEnd, [switch]$CanStop
+    )
+    if ($script:State.Job) { $script:Ui.StatusText.Text = "'{0}' is still running." -f $script:State.Job.Title; return }
+    $powerShell = [PowerShell]::Create()
+    $powerShell.Runspace = $script:State.Worker
+    [void]$powerShell.AddScript($Script.ToString())
+    foreach ($argument in $Arguments) { [void]$powerShell.AddArgument($argument) }
+    $script:State.Job = @{ PowerShell = $powerShell; Handle = $powerShell.BeginInvoke(); Title = $Title; OnSuccess = $OnSuccess; OnEnd = $OnEnd; Stopped = $false }
+    $script:Ui.CancelJobButton.Visibility = $(if ($CanStop) { 'Visible' } else { 'Collapsed' })
+    $script:Ui.CancelJobButton.IsEnabled = $true
+    Set-IadGuiBusy -Busy $true
+    $script:Ui.StatusText.Text = $Title + '...'
+}
+
+function Complete-IadGuiJob {
+    $job = $script:State.Job
+    if (-not $job -or -not $job.Handle.IsCompleted) { return }
+    $script:State.Job = $null
+    $output = $null
+    $failure = $null
+    try { $output = $job.PowerShell.EndInvoke($job.Handle); if ($job.PowerShell.HadErrors -and $job.PowerShell.Streams.Error.Count -gt 0) { $failure = $job.PowerShell.Streams.Error[0].Exception } }
+    catch { $failure = $_.Exception }
+    finally { $job.PowerShell.Dispose() }
+    $script:Ui.CancelJobButton.Visibility = 'Collapsed'
+    if ($job.OnEnd) { Invoke-IadGuiGuarded -Context $job.Title -ScriptBlock $job.OnEnd }
+    Set-IadGuiBusy -Busy $false
+    if ($job.Stopped) { $script:Ui.StatusText.Text = $job.Title + ' stopped'; Write-IadLog -Level WARN ($job.Title + ' stopped by the user. Nothing was saved.'); return }
+    if ($failure) {
+        while ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
+        Write-IadGuiError ('{0} failed: {1}' -f $job.Title, $failure.Message)
+        $script:Ui.StatusText.Text = $job.Title + ' failed'
+        [void](Show-IadGuiMessage -Text ("{0} failed.`n`n{1}" -f $job.Title, $failure.Message) -Icon Error)
+        return
+    }
+    $script:Ui.StatusText.Text = $job.Title + ' completed'
+    Invoke-IadGuiGuarded -Context $job.Title -ScriptBlock $job.OnSuccess -Arguments @($(if ($output.Count -gt 0) { $output[$output.Count - 1] } else { $null }))
+}
+
+function Stop-IadGuiWorker {
+    if ($script:State.Job) { try { $script:State.Job.PowerShell.Stop() } catch { Write-Verbose 'The operation could not be stopped.' }; $script:State.Job = $null }
+    if ($script:State.Worker) { $script:State.Worker.Close(); $script:State.Worker.Dispose(); $script:State.Worker = $null }
+}
+
+function Set-IadGuiBusy {
+    param([bool]$Busy)
+    $script:Ui.OperationProgress.IsIndeterminate = $Busy
+    $script:Ui.OperationProgress.Visibility = $(if ($Busy) { 'Visible' } else { 'Hidden' })
+    foreach ($name in 'OpenFolderButton', 'OpenFileButton', 'RefreshButton', 'ImportProfilesButton') { $script:Ui[$name].IsEnabled = -not $Busy }
+    Update-IadGuiCommand
+}
+
+function Update-IadGuiCommand {
+    # Which buttons can be used now.
+    $u = $script:Ui
+    $free = $null -eq $script:State.Job
+    $loaded = $null -ne $script:State.Opened
+    $item = $u.ItemsGrid.SelectedItem
+    $u.OpenItemButton.IsEnabled = $free -and $null -ne $item
+    $u.KeepDecisionsButton.IsEnabled = $free -and $null -ne $item -and $item.Kind -eq 'Assessment'
+    $u.ClearPreviousButton.IsEnabled = $free -and $null -ne $script:State.Previous
+    $u.CollectButton.IsEnabled = $free -and -not $Demo -and $null -ne $u.ProfileCombo.SelectedItem
+    foreach ($name in 'CoverageTab', 'ConfigurationTab', 'FindingsTab', 'RecommendationsTab', 'DocumentsTab') { $u[$name].IsEnabled = $loaded }
+    $finding = $u.FindingsGrid.SelectedItem
+    $u.AddExceptionButton.IsEnabled = $free -and $null -ne $finding -and $finding.ResultKey -notin 'Compliant', 'NotApplicable'
+    $u.FindingSourceButton.IsEnabled = $null -ne $finding -and $finding.Definition.source.url.StartsWith('https://learn.microsoft.com/', [StringComparison]::Ordinal)
+    $u.RemoveExceptionButton.IsEnabled = $free -and $null -ne $u.ExceptionsGrid.SelectedItem
+    $count = $u.RecommendationsGrid.SelectedItems.Count
+    foreach ($name in 'AcceptButton', 'RejectButton', 'DeferButton', 'SetPriorityButton') { $u[$name].IsEnabled = $free -and $count -gt 0 }
+    $u.ObjectExceptionButton.IsEnabled = $free -and $count -eq 1
+    $u.RecommendationSourceButton.IsEnabled = $count -eq 1 -and $u.RecommendationsGrid.SelectedItem.Definition.source.url.StartsWith('https://learn.microsoft.com/', [StringComparison]::Ordinal)
+    $u.ExportButton.IsEnabled = $free -and $loaded -and ($u.AsIsCheck.IsChecked -or $u.TargetCheck.IsChecked -or $u.ChangesCheck.IsChecked)
+    $u.OpenDocumentButton.IsEnabled = $null -ne $u.DocumentsGrid.SelectedItem
+}
+
+#endregion
+
+#region Source
+
+function Update-IadGuiItemList {
+    $rows = Get-IadGuiStoredItem -DataRoot $script:State.DataRoot
+    Set-IadGuiItem -Grid $script:Ui.ItemsGrid -Items $rows
+    $script:Ui.ItemsEmptyText.Visibility = $(if ($rows.Count -eq 0) { 'Visible' } else { 'Collapsed' })
+    Update-IadGuiCommand
+}
+
+function Read-IadGuiPassword {
+    param([Parameter(Mandatory = $true)][string]$FileName)
+    if ($SmokeTest) { return $script:State.SmokePassword }
+    $window = New-IadGuiPasswordWindow -FileName $FileName -Owner $script:Ui.Window
+    if (-not $window.ShowDialog()) { return $null }
+    return $window.FindName('PasswordInput').SecurePassword
+}
+
+function Get-IadGuiProtection {
+    <#
+    .SYNOPSIS
+        Protection to open a path: none for a folder, a password that is asked, or the certificate
+        named in the file. Canceled is true when the user gave no password.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return [pscustomobject]@{ Protection = $null; Canceled = $false } }
+    $header = Read-IadArchiveHeader -Path $Path
+    if ($header.protection.kind -ne 'Password') { return [pscustomobject]@{ Protection = (New-IadCertificateProtection -Thumbprint $header.protection.thumbprint); Canceled = $false } }
+    $password = Read-IadGuiPassword -FileName (Split-Path $Path -Leaf)
+    if ($null -eq $password) { return [pscustomobject]@{ Protection = $null; Canceled = $true } }
+    return [pscustomobject]@{ Protection = (New-IadPasswordProtection -Password $password); Canceled = $false }
+}
+
+function Set-IadGuiPrevious {
+    param([AllowNull()]$Item)
+    $script:State.Previous = $null
+    if ($null -ne $Item) {
+        $access = Get-IadGuiProtection -Path $Item.Path
+        if ($access.Canceled) { return }
+        $script:State.Previous = [pscustomobject]@{ Path = $Item.Path; Protection = $access.Protection }
+    }
+    $script:Ui.PreviousText.Text = $(if ($script:State.Previous) { 'The next collection keeps the decisions of ' + $Item.Name } else { 'Decisions of an earlier assessment of the same tenant can be kept.' })
+    Update-IadGuiCommand
+}
+
+function Open-IadGuiSource {
+    # Opens an assessment, or a collection that is then assessed and saved.
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $access = Get-IadGuiProtection -Path $Path
+    if ($access.Canceled) { return }
+    $previous = $script:State.Previous
+    Start-IadGuiJob -Title 'Open' -Arguments @($Path, $access.Protection, $previous, $script:State.DataRoot) -Script {
+        param($Path, $Protection, $Previous, $DataRoot)
+        $kind = if (Test-Path -LiteralPath $Path -PathType Leaf) { Get-IadPropertyText -InputObject (Read-IadArchiveHeader -Path $Path) -Path 'metadata.kind' } elseif (Test-Path -LiteralPath (Join-Path $Path 'assessment.json')) { 'IadAssessment' } else { 'IadCollection' }
+        if ($kind -ceq 'IadAssessment') { return [pscustomobject]@{ Opened = (Read-IadAssessment -Path $Path -Protection $Protection); Protection = $Protection; Collected = $null; UsedPrevious = $false } }
+        $collection = Read-IadCollection -Path $Path -Protection $Protection
+        $earlier = if ($null -ne $Previous) { Read-IadAssessment -Path $Previous.Path -Protection $Previous.Protection } else { $null }
+        $save = if ($null -ne $Protection) { $Protection } elseif ($null -ne $earlier -and $earlier.Encrypted) { $Previous.Protection } else { $null }
+        return [pscustomobject]@{ Opened = (Invoke-IadCollectionAssessment -Collection $collection -Previous $earlier -Protection $save -DataRoot $DataRoot); Protection = $save; Collected = $null; UsedPrevious = ($null -ne $earlier) }
+    } -OnSuccess { param($result) Show-IadGuiOpened -Result $result }
+}
+
+function Update-IadGuiProfileList {
+    $names = @()
+    if (-not $Demo -and (Test-Path -LiteralPath (Get-IadConfigPath) -PathType Leaf)) { $names = @((Get-IadConfiguration).tenants.PSObject.Properties | ForEach-Object Name) }
+    Set-IadGuiCombo -Name ProfileCombo -Items ([string[]]$names)
+    Update-IadGuiProfile
+}
+
+function Update-IadGuiProfile {
+    $name = [string]$script:Ui.ProfileCombo.SelectedItem
+    $encrypted = $true
+    if ($Demo) { $script:Ui.ProfileText.Text = 'Not available in the demonstration.' }
+    elseif (-not $name) { $script:Ui.ProfileText.Text = 'No tenant profile yet. Import one, or write it in {0}.' -f (Split-Path (Get-IadConfigPath) -Leaf) }
+    else {
+        $tenantProfile = Get-IadTenantProfile -Name $name
+        $encrypted = $tenantProfile.RequireEncryption
+        $script:Ui.ProfileText.Text = '{0} tenant, {1}.{2}' -f $tenantProfile.Environment, $(if ($tenantProfile.AuthMode -eq 'Certificate') { 'sign-in with a certificate, no window' } else { 'sign-in in a Microsoft window' }), $(if ($encrypted) { ' The files must be encrypted.' } else { '' })
+    }
+    Set-IadGuiCombo -Name EncryptionCombo -Items ([string[]]@(@(if (-not $encrypted) { 'None' }) + 'Password' + 'Certificate'))
+    Update-IadGuiEncryption
+}
+
+function Update-IadGuiEncryption {
+    $mode = [string]$script:Ui.EncryptionCombo.SelectedItem
+    $script:Ui.PasswordPanel.Visibility = $(if ($mode -eq 'Password') { 'Visible' } else { 'Collapsed' })
+    $script:Ui.CertificatePanel.Visibility = $(if ($mode -eq 'Certificate') { 'Visible' } else { 'Collapsed' })
+}
+
+function Get-IadGuiNewProtection {
+    # Protection of the files that will be written. The message of a mistake is shown in the page.
+    switch ([string]$script:Ui.EncryptionCombo.SelectedItem) {
+        'Password' {
+            $first = $script:Ui.NewPassword.SecurePassword
+            if ($first.Length -lt 12) { throw (New-IadException -Message 'The password needs at least 12 characters.') }
+            if (-not (Test-IadSecureStringEqual -First $first -Second $script:Ui.NewPasswordAgain.SecurePassword)) { throw (New-IadException -Message 'The two passwords are different.') }
+            return (New-IadPasswordProtection -Password $first)
+        }
+        'Certificate' {
+            if ([string]::IsNullOrWhiteSpace($script:Ui.ThumbprintBox.Text)) { throw (New-IadException -Message 'The thumbprint of the certificate is required.') }
+            return (New-IadCertificateProtection -Thumbprint $script:Ui.ThumbprintBox.Text)
+        }
+    }
+    return $null
+}
+
+function Update-IadGuiTypeCount {
+    $selected = @($script:State.Types.Rows | Where-Object { $_['Selected'] }).Count
+    $script:Ui.TypesText.Text = '{0} of {1} types to read' -f $selected, $script:State.Types.Rows.Count
+}
+
+function Invoke-IadGuiCollect {
+    Set-IadGuiErrorText -Name CollectError
+    $tenantProfile = Get-IadTenantProfile -Name ([string]$script:Ui.ProfileCombo.SelectedItem)
+    [void]$script:Ui.TypesGrid.CommitEdit()
+    $keys = [string[]]@($script:State.Types.Rows | Where-Object { $_['Selected'] } | ForEach-Object { $_['Key'] })
+    try {
+        if ($keys.Count -eq 0) { throw (New-IadException -Message 'Select at least one type.') }
+        $protection = Get-IadGuiNewProtection
+        Assert-IadProfileProtection -TenantProfile $tenantProfile -Protection $protection
+    }
+    catch { Set-IadGuiErrorText -Name CollectError -Text $_.Exception.Message; return }
+    if ($keys.Count -eq $script:State.Types.Rows.Count) { $keys = [string[]]@() }
+    $production = $tenantProfile.Environment -ne 'Test'
+    $text = "Read the tenant of the profile '{0}' ({1})?`n`n{2}. Only GET requests are sent: nothing is changed.`n{3}" -f $tenantProfile.Name, $tenantProfile.Environment, $(if ($keys.Count -eq 0) { 'All types' } else { "$($keys.Count) types" }), $(if ($tenantProfile.AuthMode -eq 'Certificate') { 'The sign-in uses the certificate of the profile.' } else { 'A Microsoft sign-in window will open.' })
+    if ((Show-IadGuiMessage -Text $text -Icon $(if ($production) { 'Warning' } else { 'Question' }) -Buttons YesNo) -ne 'Yes') { return }
+    if ($tenantProfile.AuthMode -ne 'Certificate') {
+        $script:Ui.SignInText.Text = "Sign in to the tenant of the profile '{0}' in the window that opens. Read permissions only are requested: {1}" -f $tenantProfile.Name, ((Get-IadReadPermission -TypeKey $keys) -join ', ')
+        $script:Ui.SignInBanner.Visibility = 'Visible'
+        try { [void](Set-IadGuiSignInOwner -Window $script:Ui.Window) } catch { Write-IadLog -Level WARN ('The sign-in window can open behind this window: ' + $_.Exception.Message) }
+    }
+    Start-IadGuiJob -Title 'Read the tenant' -CanStop -Arguments @($tenantProfile, $keys, $protection, $script:State.Previous, $script:State.DataRoot) -Script {
+        param($TenantProfile, $TypeKey, $Protection, $Previous, $DataRoot)
+        # The earlier assessment is opened first: a wrong file stops before the long read.
+        $earlier = if ($null -ne $Previous) { Read-IadAssessment -Path $Previous.Path -Protection $Previous.Protection } else { $null }
+        $collected = Invoke-IadTenantCollection -TenantProfile $TenantProfile -TypeKey $TypeKey -Protection $Protection -DataRoot $DataRoot
+        $collection = Read-IadCollection -Path $collected.Path -Protection $Protection
+        $save = if ($null -ne $Protection) { $Protection } elseif ($null -ne $earlier -and $earlier.Encrypted) { $Previous.Protection } else { $null }
+        return [pscustomobject]@{ Opened = (Invoke-IadCollectionAssessment -Collection $collection -Previous $earlier -Protection $save -DataRoot $DataRoot); Protection = $save; Collected = $collected; UsedPrevious = ($null -ne $earlier) }
+    } -OnEnd { Set-IadGuiSignInOwner; $script:Ui.SignInBanner.Visibility = 'Collapsed' } -OnSuccess {
+        param($result)
+        $script:Ui.NewPassword.Clear(); $script:Ui.NewPasswordAgain.Clear()
+        Show-IadGuiOpened -Result $result
+        $notes = @(
+            if ($result.Collected.WriteRights.Count -gt 0) { "The identity can also change the tenant: {0}. This tool never uses these rights." -f ($result.Collected.WriteRights -join ', ') }
+            if ($result.Collected.NotRead -gt 0) { '{0} type(s) could not be read. The page Coverage gives the reasons; the rules that need them are "Not evaluated".' -f $result.Collected.NotRead })
+        if ($notes.Count -gt 0) { [void](Show-IadGuiMessage -Text ($notes -join "`n`n") -Icon Warning) }
+    }
+}
+
+#endregion
+
+#region Assessment on screen
+
+function Show-IadGuiOpened {
+    param([Parameter(Mandatory = $true)]$Result)
+    $script:State.Opened = $Result.Opened
+    $script:State.Protection = $Result.Protection
+    if ($Result.UsedPrevious) { Set-IadGuiPrevious }
+    $assessment = $Result.Opened.Assessment
+    $script:State.Documents = @{}
+    foreach ($document in @($assessment.configuration)) { $script:State.Documents[$document.typeKey + '|' + $document.id] = $document }
+    $script:State.Rows.Coverage = @(Get-IadGuiCoverageRow -Assessment $assessment -Labels $script:Labels)
+    $script:State.Rows.Objects = @(Get-IadGuiObjectRow -Assessment $assessment -Labels $script:Labels)
+    $script:State.Filling = $true
+    try {
+        foreach ($name in 'ObjectSearch', 'FindingSearch', 'RecommendationSearch', 'ReasonBox', 'OwnerBox', 'DueBox') { $script:Ui[$name].Text = '' }
+        foreach ($name in 'CoverageCombo', 'ResultCombo', 'PriorityCombo', 'KindCombo', 'DecisionCombo', 'NewPriorityCombo') { $script:Ui[$name].SelectedIndex = 0 }
+        Set-IadGuiCombo -Name FindingAreaCombo -Items ([string[]]@(@('All') + @(Get-IadChapter | ForEach-Object { $script:Labels["chapter.$_"] })))
+        $script:Ui.FindingAreaCombo.SelectedIndex = 0
+    }
+    finally { $script:State.Filling = $false }
+    Set-IadGuiItem -Grid $script:Ui.ProblemsGrid -Items (Get-IadGuiProblemRow -Assessment $assessment -Labels $script:Labels)
+    Set-IadGuiItem -Grid $script:Ui.DocumentsGrid -Items $null
+    Update-IadGuiCoverage
+    Update-IadGuiTree
+    Update-IadGuiDecisionView
+    Update-IadGuiItemList
+    Update-IadGuiDocumentList
+    $production = $assessment.collection.tenant.environment -notin 'Test', 'Demo'
+    $script:Ui.TenantText.Text = [string]$assessment.collection.tenant.displayName
+    Set-IadGuiPill -Name EnvironmentPill -Text ([string]$assessment.collection.tenant.environment) -Style $(if ($production) { 'PillWarning' } else { 'Pill' })
+    Set-IadGuiPill -Name SourcePill -Text ('Read on ' + ([string]$assessment.collection.createdAt).Substring(0, 10))
+    Set-IadGuiPill -Name EncryptedPill -Text $(if ($Result.Opened.Encrypted) { 'Encrypted' } else { 'Not encrypted' }) -Style $(if ($Result.Opened.Encrypted) { 'PillSuccess' } else { 'Pill' })
+    Set-IadGuiPill -Name IncompletePill -Text $(if ($assessment.collection.incomplete) { 'Incomplete: see Coverage' } else { '' }) -Style 'PillWarning'
+    $script:Ui.ContextBar.Visibility = 'Visible'
+    $script:Ui.DocumentWarning.Text = 'The documents are not encrypted. They describe the configuration of {0}: choose where you keep them and who receives them.' -f $(if ($production) { 'a production tenant' } else { 'a tenant' })
+    Update-IadGuiCommand
+    $script:Ui.MainTabs.SelectedItem = $script:Ui.FindingsTab
+}
+
+function Update-IadGuiDecisionView {
+    # Everything that depends on decisions, exceptions and priorities. The selection is kept.
+    $assessment = $script:State.Opened.Assessment
+    $set = $script:State.Opened.Decisions
+    $script:State.Rows.Findings = @(Get-IadGuiFindingRow -Assessment $assessment -DecisionSet $set -Labels $script:Labels)
+    $script:State.Rows.Recommendations = @(Get-IadGuiRecommendationRow -Assessment $assessment -DecisionSet $set -Labels $script:Labels)
+    Update-IadGuiFindingList
+    Update-IadGuiRecommendationList
+    Set-IadGuiItem -Grid $script:Ui.ExceptionsGrid -Items (Get-IadGuiExceptionRow -DecisionSet $set)
+    $scores = @(Get-IadGuiScoreRow -Assessment $assessment -DecisionSet $set -Labels $script:Labels)
+    Set-IadGuiItem -Grid $script:Ui.ScoreGrid -Items $scores
+    Set-IadGuiPill -Name ScorePill -Text ('Score {0} - {1} not evaluated' -f $scores[0].Score, $scores[0].NotEvaluated)
+    $open = @($script:State.Rows.Recommendations | Where-Object { $_.Priority -in 'P1', 'P2' -and $_.DecisionKey -in 'None', 'ToReview' }).Count
+    Set-IadGuiPill -Name OpenPill -Text $(if ($open -gt 0) { "$open P1 or P2 without decision" } else { 'Every P1 and P2 has a decision' }) -Style $(if ($open -gt 0) { 'PillWarning' } else { 'PillSuccess' })
+    $script:Ui.TargetText.Text = $(if ($open -gt 0) { "$open recommendation(s) P1 or P2 have no decision: only a draft of the target design can be written." } else { 'Every P1 and P2 recommendation has a decision: the final target design can be written.' })
+    Update-IadGuiCommand
+}
+
+function Update-IadGuiCoverage {
+    $rows = @($script:State.Rows.Coverage)
+    $show = [string]$script:Ui.CoverageCombo.SelectedItem
+    Set-IadGuiItem -Grid $script:Ui.CoverageGrid -Items $(switch ($show) { 'With a problem' { $rows | Where-Object Problem } 'With objects' { $rows | Where-Object Objects -GT 0 } default { $rows } })
+    $script:Ui.CoverageText.Text = '{0} types, {1} objects, {2} type(s) with a problem' -f $rows.Count, ($rows | Measure-Object Objects -Sum).Sum, @($rows | Where-Object Problem).Count
+}
+
+function Update-IadGuiTree {
+    $tree = $script:Ui.ConfigurationTree
+    $tree.Items.Clear()
+    $add = { param($parent, $text, $tag) $node = [Windows.Controls.TreeViewItem]::new(); $node.Header = $text; $node.Tag = $tag; [void]$parent.Items.Add($node); $node }
+    $all = & $add $tree ('All objects ({0})' -f $script:State.Rows.Objects.Count) ''
+    foreach ($chapter in Get-IadChapter) {
+        $rows = @($script:State.Rows.Objects | Where-Object Chapter -CEQ $chapter)
+        if ($rows.Count -eq 0) { continue }
+        $node = & $add $tree ('{0} ({1})' -f $script:Labels["chapter.$chapter"], $rows.Count) "chapter:$chapter"
+        foreach ($group in @($rows | Group-Object Type | Sort-Object Name)) { [void](& $add $node ('{0} ({1})' -f $group.Name, $group.Count) "type:$($group.Group[0].TypeKey)") }
+    }
+    $all.IsSelected = $true
+}
+
+function Update-IadGuiObjectList {
+    $node = $script:Ui.ConfigurationTree.SelectedItem
+    $tag = if ($null -ne $node) { [string]$node.Tag } else { '' }
+    $rows = $script:State.Rows.Objects
+    if ($tag.StartsWith('chapter:')) { $rows = @($rows | Where-Object Chapter -CEQ $tag.Substring(8)) } elseif ($tag.StartsWith('type:')) { $rows = @($rows | Where-Object TypeKey -CEQ $tag.Substring(5)) }
+    $rows = @(Select-IadGuiRow -Row $rows -Search $script:Ui.ObjectSearch.Text -Property Name, Type, Platform)
+    Set-IadGuiItem -Grid $script:Ui.ObjectsGrid -Items $rows
+    $script:Ui.ObjectsText.Text = '{0} object(s)' -f $rows.Count
+    if ($rows.Count -gt 0) { $script:Ui.ObjectsGrid.SelectedIndex = 0 }
+    Show-IadGuiObject
+}
+
+function Show-IadGuiObject {
+    $row = $script:Ui.ObjectsGrid.SelectedItem
+    if ($null -eq $row) { $script:Ui.ObjectTitle.Text = 'No object selected'; $script:Ui.ObjectInfo.Text = ''; foreach ($name in 'SettingsGrid', 'AssignmentsGrid') { Set-IadGuiItem -Grid $script:Ui[$name] -Items $null }; return }
+    $document = $row.Document
+    $script:Ui.ObjectTitle.Text = $row.Name
+    $linked = @($script:State.Rows.Recommendations | Where-Object { $_.Recommendation.typeKey -ceq $document.typeKey -and $_.Recommendation.objectId -ceq $document.id } | ForEach-Object { '{0} {1}' -f $_.Priority, $_.Rule })
+    $script:Ui.ObjectInfo.Text = (@(
+            $row.Type + $(if ($row.Platform) { ', ' + $row.Platform }); $(if (@($document.scopeTags).Count -gt 0) { 'Scope tags: ' + ($document.scopeTags -join ', ') }); $document.description
+            $(if ($linked.Count -gt 0) { 'Recommendations: ' + ($linked -join ', ') })) | Where-Object { $_ }) -join "`n"
+    Set-IadGuiItem -Grid $script:Ui.SettingsGrid -Items (Get-IadGuiSettingRow -Document $document -Labels $script:Labels)
+    Set-IadGuiItem -Grid $script:Ui.AssignmentsGrid -Items (Get-IadGuiAssignmentRow -Document $document -Labels $script:Labels)
+}
+
+function Update-IadGuiFindingList {
+    $selected = if ($null -ne $script:Ui.FindingsGrid.SelectedItem) { $script:Ui.FindingsGrid.SelectedItem.Rule } else { '' }
+    $result = [string]$script:Ui.ResultCombo.SelectedItem
+    $area = [string]$script:Ui.FindingAreaCombo.SelectedItem
+    $rows = @($script:State.Rows.Findings | Where-Object { ($result -in '', 'All' -or ($result -ceq 'To handle' -and $_.ResultKey -notin 'Compliant', 'NotApplicable') -or $_.Result -ceq $result) -and ($area -in '', 'All' -or $_.Domain -ceq $area) })
+    $rows = @(Select-IadGuiRow -Row $rows -Search $script:Ui.FindingSearch.Text -Property Rule, Title, Domain, Severity)
+    $script:State.Filling = $true
+    try {
+        Set-IadGuiItem -Grid $script:Ui.FindingsGrid -Items $rows
+        $keep = @($script:Ui.FindingsGrid.ItemsSource | Where-Object Rule -CEQ $selected)
+        if ($keep.Count -gt 0) { $script:Ui.FindingsGrid.SelectedItem = $keep[0] } elseif ($rows.Count -gt 0) { $script:Ui.FindingsGrid.SelectedIndex = 0 }
+        if ($null -ne $script:Ui.FindingsGrid.SelectedItem) { $script:Ui.FindingsGrid.ScrollIntoView($script:Ui.FindingsGrid.SelectedItem) }
+    }
+    finally { $script:State.Filling = $false }
+    $counts = @($script:State.Rows.Findings | Group-Object Result -AsHashTable -AsString)
+    $script:Ui.FindingsText.Text = '{0} shown. {1}' -f $rows.Count, (@(foreach ($name in $script:IadGuiResults.Values) { if ($counts.Count -gt 0 -and $counts[0] -and $counts[0].ContainsKey($name)) { '{0}: {1}' -f $name, @($counts[0][$name]).Count } }) -join ', ')
+    Show-IadGuiFinding
+}
+
+function Show-IadGuiFinding {
+    $row = $script:Ui.FindingsGrid.SelectedItem
+    $script:Ui.FindingTitle.Text = $(if ($null -ne $row) { '{0} - {1}' -f $row.Rule, $row.Title } else { 'No finding selected' })
+    $parts = @(if ($null -ne $row) {
+            if ($row.Exception) { $entry = Get-IadException -DecisionSet $script:State.Opened.Decisions -RuleId $row.Rule; [pscustomobject]@{ Title = 'Accepted deviation'; Lines = @('Until {0}, by {1}: {2}' -f $entry.expiresOn, $entry.author, $entry.reason) } }
+            Get-IadGuiFindingText -Row $row -Labels $script:Labels
+        })
+    Set-IadGuiDetail -Box $script:Ui.FindingDetail -Section $parts
+    Update-IadGuiCommand
+}
+
+function Update-IadGuiRecommendationList {
+    $grid = $script:Ui.RecommendationsGrid
+    $selected = @($grid.SelectedItems | ForEach-Object Id)
+    $priority = [string]$script:Ui.PriorityCombo.SelectedItem
+    $kind = [string]$script:Ui.KindCombo.SelectedItem
+    $decision = [string]$script:Ui.DecisionCombo.SelectedItem
+    $rows = @($script:State.Rows.Recommendations | Where-Object { ($priority -in '', 'All' -or $_.Priority -ceq $priority) -and ($kind -in '', 'All' -or $_.Kind -ceq $kind) -and ($decision -in '', 'All' -or $_.Decision -ceq $decision) })
+    $rows = @(Select-IadGuiRow -Row $rows -Search $script:Ui.RecommendationSearch.Text -Property Action, Object, Rule, Domain, Id)
+    $script:State.Filling = $true
+    try {
+        Set-IadGuiItem -Grid $grid -Items $rows
+        foreach ($row in @($grid.ItemsSource)) { if ($row.Id -cin $selected) { [void]$grid.SelectedItems.Add($row) } }
+        if ($grid.SelectedItems.Count -eq 0 -and $rows.Count -gt 0) { $grid.SelectedIndex = 0 }
+        if ($null -ne $grid.SelectedItem) { $grid.ScrollIntoView($grid.SelectedItem) }
+    }
+    finally { $script:State.Filling = $false }
+    $all = @($script:State.Rows.Recommendations)
+    $script:Ui.RecommendationsText.Text = '{0} of {1} shown. {2}. {3} quick win(s). Select several lines with Ctrl or Shift to decide once.' -f $rows.Count, $all.Count, (@('P1', 'P2', 'P3', 'P4' | ForEach-Object { $name = $_; '{0}: {1}' -f $name, @($all | Where-Object Priority -CEQ $name).Count }) -join ', '), @($all | Where-Object Kind -CEQ 'Quick win').Count
+    Show-IadGuiRecommendation
+}
+
+function Show-IadGuiRecommendation {
+    $grid = $script:Ui.RecommendationsGrid
+    $count = $grid.SelectedItems.Count
+    Set-IadGuiErrorText -Name DecideError
+    if ($count -eq 1) {
+        $row = $grid.SelectedItem
+        $script:Ui.RecommendationTitle.Text = '{0} - {1}' -f $row.PriorityText, $row.Action
+        $script:Ui.DecideText.Text = '{0} - {1}' -f $row.Action, $row.Object
+        Set-IadGuiDetail -Box $script:Ui.RecommendationDetail -Section @(Get-IadGuiRecommendationText -Row $row -DecisionSet $script:State.Opened.Decisions -Document $script:State.Documents[$row.Recommendation.typeKey + '|' + $row.Recommendation.objectId] -Labels $script:Labels)
+    }
+    else {
+        $script:Ui.RecommendationTitle.Text = $script:Ui.DecideText.Text = $(if ($count -eq 0) { 'No recommendation selected' } else { "$count recommendations selected" })
+        Set-IadGuiDetail -Box $script:Ui.RecommendationDetail -Section @(if ($count -gt 1) { [pscustomobject]@{ Title = 'Selected'; Lines = @($grid.SelectedItems | Sort-Object Order | ForEach-Object { '{0}  {1} - {2}' -f $_.Priority, $_.Action, $_.Object }) } })
+    }
+    Update-IadGuiCommand
+}
+
+function Invoke-IadGuiChange {
+    <#
+    .SYNOPSIS
+        Applies one change to a copy of the decisions, saves it, then shows it: what is on screen is
+        always what is in the file.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Title, [Parameter(Mandatory = $true)][ValidateSet('Decision', 'Priority', 'AddException', 'RemoveException')][string]$Kind, [Parameter(Mandatory = $true)][hashtable[]]$Change)
+    Start-IadGuiJob -Title $Title -Arguments @($script:State.Opened, $script:State.Protection, $Kind, $Change) -Script {
+        param($Opened, $Protection, $Kind, $Change)
+        $copy = Copy-IadJsonValue -Value $Opened.Decisions
+        foreach ($values in $Change) {
+            switch ($Kind) {
+                'Decision' { [void](Set-IadDecision -Assessment $Opened.Assessment -DecisionSet $copy @values) }
+                'Priority' { Set-IadPriorityChoice -Assessment $Opened.Assessment -DecisionSet $copy @values }
+                'AddException' { [void](Set-IadException -Assessment $Opened.Assessment -DecisionSet $copy @values) }
+                'RemoveException' { Remove-IadException -DecisionSet $copy @values }
+            }
+        }
+        [void](Save-IadAssessment -Assessment $Opened.Assessment -DecisionSet $copy -Path $Opened.Path -Protection $(if ($Opened.Encrypted) { $Protection } else { $null }))
+        Write-IadLog ('{0} saved for {1}. Nothing is applied to the tenant.' -f $Kind, (@($Change | ForEach-Object { if ($_.ContainsKey('RecommendationId') -and $_.RecommendationId) { $_.RecommendationId } else { $_.RuleId } }) -join ', '))
+        return $copy
+    } -OnSuccess { param($decisions) $script:State.Opened.Decisions = $decisions; Update-IadGuiDecisionView }
+}
+
+function Invoke-IadGuiDecide {
+    param([Parameter(Mandatory = $true)][ValidateSet('Accepted', 'Rejected', 'Deferred', 'Priority')][string]$Decision)
+    $rows = @($script:Ui.RecommendationsGrid.SelectedItems)
+    if ($rows.Count -eq 0) { return }
+    $reason = $script:Ui.ReasonBox.Text.Trim()
+    $author = $script:Ui.AuthorBox.Text.Trim()
+    $due = $script:Ui.DueBox.Text.Trim()
+    $priority = @('Calculated', 'P1', 'P2', 'P3', 'P4')[$script:Ui.NewPriorityCombo.SelectedIndex]
+    $date = [datetime]::MinValue
+    $problem = if (-not $author) { 'Write who decides.' }
+    elseif (-not $reason -and ($Decision -in 'Rejected', 'Deferred' -or ($Decision -eq 'Priority' -and $priority -ne 'Calculated'))) { 'A reason is required.' }
+    elseif ($Decision -ne 'Priority' -and $due -and -not [datetime]::TryParseExact($due, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$date)) { 'Write the due date as yyyy-MM-dd, for example 2027-03-31.' }
+    else { '' }
+    Set-IadGuiErrorText -Name DecideError -Text $problem
+    if ($problem) { return }
+    if ($Decision -eq 'Priority') { Invoke-IadGuiChange -Title 'Change the priority' -Kind Priority -Change @($rows | ForEach-Object { @{ RecommendationId = $_.Id; Priority = $priority; Reason = $reason; Author = $author } }); return }
+    Invoke-IadGuiChange -Title 'Save the decision' -Kind Decision -Change @($rows | ForEach-Object { @{ RecommendationId = $_.Id; Decision = $Decision; Reason = $reason; Author = $author; Owner = $script:Ui.OwnerBox.Text.Trim(); DueDate = $due } })
+    # The reason belongs to this decision; the names are often the same for the next one.
+    $script:Ui.ReasonBox.Text = ''
+}
+
+function New-IadGuiExceptionWindow {
+    param([Parameter(Mandatory = $true)][string]$Scope)
+    $window = New-IadGuiThemedWindow -Xaml $script:IadGuiExceptionXaml
+    if ($script:Ui.Window.IsLoaded) { $window.Owner = $script:Ui.Window }
+    $window.Icon = $script:Ui.Window.Icon
+    $window.FindName('ScopeText').Text = $Scope
+    $window.FindName('AuthorInput').Text = $script:Ui.AuthorBox.Text
+    $window.FindName('UntilInput').Text = (Get-Date).AddMonths(6).ToString('yyyy-MM-dd')
+    $window.FindName('SaveButton').Add_Click({
+            $date = [datetime]::MinValue
+            $problem = if ([string]::IsNullOrWhiteSpace($window.FindName('ReasonInput').Text)) { 'A reason is required.' }
+            elseif ([string]::IsNullOrWhiteSpace($window.FindName('AuthorInput').Text)) { 'Write who accepts the deviation.' }
+            elseif (-not [datetime]::TryParseExact($window.FindName('UntilInput').Text.Trim(), 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$date)) { 'Write the last day as yyyy-MM-dd, for example 2027-06-30.' }
+            elseif ($date -lt (Get-Date).Date) { 'This day is already passed.' }
+            else { '' }
+            $window.FindName('ErrorLine').Text = $problem
+            $window.FindName('ErrorLine').Visibility = $(if ($problem) { 'Visible' } else { 'Collapsed' })
+            if (-not $problem) { $window.DialogResult = $true }
+        }.GetNewClosure())
+    [void]$window.FindName('ReasonInput').Focus()
+    return $window
+}
+
+function Add-IadGuiException {
+    param([Parameter(Mandatory = $true)][string]$RuleId, [string]$RecommendationId = '', [Parameter(Mandatory = $true)][string]$Scope)
+    $window = New-IadGuiExceptionWindow -Scope $Scope
+    if ($SmokeTest) { $window.FindName('ReasonInput').Text = 'Smoke test' } elseif (-not $window.ShowDialog()) { return }
+    Invoke-IadGuiChange -Title 'Save the exception' -Kind AddException -Change @(@{ RuleId = $RuleId; RecommendationId = $RecommendationId; Reason = $window.FindName('ReasonInput').Text.Trim(); Author = $window.FindName('AuthorInput').Text.Trim(); ExpiresOn = $window.FindName('UntilInput').Text.Trim() })
+}
+
+#endregion
+
+#region Documents
+
+function Get-IadGuiDocumentFolder { return (Join-Path $script:State.DataRoot ('Documents\' + $script:State.Opened.Assessment.assessmentId)) }
+
+function Update-IadGuiDocumentList {
+    $folder = Get-IadGuiDocumentFolder
+    $files = @(if (Test-Path -LiteralPath $folder) { Get-ChildItem -LiteralPath $folder -File | Sort-Object Name })
+    Set-IadGuiItem -Grid $script:Ui.DocumentsGrid -Items @($files | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Length = $_.Length; Size = '{0:n0} KB' -f [Math]::Ceiling($_.Length / 1KB); Date = $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm'); Path = $_.FullName } })
+    if ($files.Count -gt 0) { $script:Ui.DocumentsGrid.SelectedIndex = 0 }
+}
+
+function Invoke-IadGuiExport {
+    $kinds = [string[]]@(if ($script:Ui.AsIsCheck.IsChecked) { 'AsIs' }; if ($script:Ui.TargetCheck.IsChecked) { 'Target' }; if ($script:Ui.ChangesCheck.IsChecked) { 'Changes' })
+    $draft = [bool]$script:Ui.DraftCheck.IsChecked
+    $open = @($script:State.Rows.Recommendations | Where-Object { $_.Priority -in 'P1', 'P2' -and $_.DecisionKey -in 'None', 'ToReview' }).Count
+    $problem = if ('Target' -in $kinds -and -not $draft -and $open -gt 0) { "$open recommendation(s) P1 or P2 have no decision. Decide, or choose Draft." } else { '' }
+    Set-IadGuiErrorText -Name ExportError -Text $problem
+    if ($problem) { return }
+    Start-IadGuiJob -Title 'Write the documents' -Arguments @($script:State.Opened, $kinds, @('en', 'fr')[$script:Ui.LanguageCombo.SelectedIndex], $draft, $script:State.DataRoot) -Script {
+        param($Opened, $Kind, $Language, $Draft, $DataRoot)
+        return , (Export-IadDocument -Opened $Opened -Kind $Kind -Language $Language -Draft:$Draft -DataRoot $DataRoot)
+    } -OnSuccess { Update-IadGuiDocumentList }
+}
+
+#endregion
+
+#region Window
+
+function Initialize-IadGuiWindow {
+    $window = New-IadGuiThemedWindow -Xaml $script:IadGuiWindowXaml
+    $script:Ui = @{ Window = $window }
+    foreach ($match in [regex]::Matches($script:IadGuiWindowXaml, 'x:Name="([^"]+)"')) { $script:Ui[$match.Groups[1].Value] = $window.FindName($match.Groups[1].Value) }
+    $u = $script:Ui
+    foreach ($control in @($u.Values)) { if ($control -is [Windows.Controls.DataGrid]) { Initialize-IadGuiGrid -Grid $control } }
+    foreach ($pair in @('FindingsGrid', 0), @('FindingsGrid', 1), @('RecommendationsGrid', 1), @('RecommendationsGrid', 2)) { $u[$pair[0]].Columns[$pair[1]].ElementStyle = $window.FindResource('StateText') }
+    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub.ico'))
+    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub-lockup-WPF.png'))
+    $area = [Windows.SystemParameters]::WorkArea
+    $window.Width = [Math]::Max($window.MinWidth, [Math]::Min($window.Width, $area.Width))
+    $window.Height = [Math]::Max($window.MinHeight, [Math]::Min($window.Height, $area.Height))
+    if ($CaptureWidth) { $window.Width = $CaptureWidth }
+    if ($CaptureHeight) { $window.Height = $CaptureHeight }
+
+    $types = [Data.DataTable]::new()
+    [void]$types.Columns.Add('Selected', [bool]); [void]$types.Columns.Add('Type', [string]); [void]$types.Columns.Add('Key', [string])
+    foreach ($type in (Get-IadCatalog).types) { [void]$types.Rows.Add($true, $type.displayName.en, $type.key) }
+    $script:State.Types = $types
+    $u.TypesGrid.ItemsSource = $types.DefaultView
+    $u.TypesGrid.CanUserAddRows = $false; $u.TypesGrid.CanUserDeleteRows = $false
+    $types.Add_RowChanged({ if (-not $script:State.Filling) { Update-IadGuiTypeCount } })
+    Update-IadGuiTypeCount
+
+    $script:State.Filling = $true
+    Set-IadGuiCombo -Name CoverageCombo -Items 'All types', 'With objects', 'With a problem'
+    Set-IadGuiCombo -Name ResultCombo -Items ([string[]](@('All', 'To handle') + @($script:IadGuiResults.Values)))
+    Set-IadGuiCombo -Name FindingAreaCombo -Items 'All'
+    Set-IadGuiCombo -Name PriorityCombo -Items 'All', 'P1', 'P2', 'P3', 'P4'
+    Set-IadGuiCombo -Name KindCombo -Items 'All', 'Quick win', 'Project'
+    Set-IadGuiCombo -Name DecisionCombo -Items ([string[]](@('All') + @($script:IadGuiDecisions.Values)))
+    Set-IadGuiCombo -Name NewPriorityCombo -Items 'As calculated', 'P1', 'P2', 'P3', 'P4'
+    Set-IadGuiCombo -Name LanguageCombo -Items 'English', 'French'
+    foreach ($name in 'MainTabs', 'FindingTabs', 'RecommendationTabs') { $u[$name].SelectedIndex = 0 }
+    $script:State.Filling = $false
+    $u.AuthorBox.Text = $env:USERNAME
+    $u.ScoreNote.Text = $script:Labels.scoreNote
+    $u.DataRootText.Text = $script:State.DataRoot
+    if ($Demo) { $u.DemoBanner.Visibility = 'Visible' }
+    Set-IadGuiPrevious
+    Update-IadGuiProfileList
+    Register-IadGuiEvent
+    Update-IadGuiCommand
+    return $window
+}
+
+function Update-IadGuiHeader {
+    # A low window keeps its height for the tables.
+    $compact = $script:Ui.Window.ActualHeight -lt 720
+    $script:Ui.HeaderLogoFrame.Visibility = $script:Ui.HeaderSubtitle.Visibility = $(if ($compact) { 'Collapsed' } else { 'Visible' })
+    $script:Ui.HeaderCard.Margin = $(if ($compact) { '12,8,12,6' } else { '12,12,12,8' })
+    $script:Ui.HeaderCard.Padding = $(if ($compact) { '14,4' } else { '14,8' })
+}
+
+function Set-IadGuiSearchFocus {
+    # Ctrl+F: the search field of the page.
+    $box = switch ($script:Ui.MainTabs.SelectedItem.Name) { 'ConfigurationTab' { $script:Ui.ObjectSearch } 'FindingsTab' { $script:Ui.FindingSearch } 'RecommendationsTab' { $script:Ui.RecommendationSearch } default { $null } }
+    if ($null -eq $box) { return $false }
+    [void]$box.Focus(); $box.SelectAll()
+    return $true
+}
+
+function Register-IadGuiEvent {
+    $u = $script:Ui
+    $clicks = @{
+        OpenItemButton = { Open-IadGuiSource -Path $script:Ui.ItemsGrid.SelectedItem.Path }
+        RefreshButton = { Update-IadGuiItemList; Update-IadGuiProfileList }
+        KeepDecisionsButton = { Set-IadGuiPrevious -Item $script:Ui.ItemsGrid.SelectedItem }
+        ClearPreviousButton = { Set-IadGuiPrevious }
+        OpenFolderButton = {
+            $dialog = [Microsoft.Win32.OpenFolderDialog]::new(); $dialog.Title = 'Folder of a collection or of an assessment'
+            if ($dialog.ShowDialog($script:Ui.Window)) { Open-IadGuiSource -Path $dialog.FolderName }
+        }
+        OpenFileButton = {
+            $dialog = [Microsoft.Win32.OpenFileDialog]::new(); $dialog.Title = 'Encrypted collection or assessment'; $dialog.Filter = 'Encrypted file (*.iadenc)|*.iadenc'
+            if ($dialog.ShowDialog($script:Ui.Window)) { Open-IadGuiSource -Path $dialog.FileName }
+        }
+        ImportProfilesButton = {
+            $dialog = [Microsoft.Win32.OpenFileDialog]::new(); $dialog.Title = 'Configuration file that holds tenant profiles'; $dialog.Filter = 'Configuration (*.json)|*.json'
+            if ($dialog.ShowDialog($script:Ui.Window)) {
+                $copied = Import-IadTenantProfile -SourcePath $dialog.FileName
+                Update-IadGuiProfileList
+                [void](Show-IadGuiMessage -Text $(if ($copied.Count -gt 0) { 'Profiles copied: ' + ($copied -join ', ') } else { 'No new profile: a profile that already exists is not replaced.' }))
+            }
+        }
+        AllTypesButton = { $script:State.Filling = $true; foreach ($row in $script:State.Types.Rows) { $row['Selected'] = $true }; $script:State.Filling = $false; Update-IadGuiTypeCount }
+        NoTypesButton = { $script:State.Filling = $true; foreach ($row in $script:State.Types.Rows) { $row['Selected'] = $false }; $script:State.Filling = $false; Update-IadGuiTypeCount }
+        CollectButton = { Invoke-IadGuiCollect }
+        CancelJobButton = { if ($script:State.Job) { $script:State.Job.Stopped = $true; $script:Ui.CancelJobButton.IsEnabled = $false; $script:Ui.StatusText.Text = 'Stopping...'; [void]$script:State.Job.PowerShell.BeginStop($null, $null) } }
+        ToggleLogButton = { Set-IadGuiLogVisible -Visible ($script:Ui.LogTextBox.Visibility -ne 'Visible') }
+        OpenLogFolderButton = { Open-IadGuiPath -Path (Join-Path $script:State.DataRoot 'Logs') }
+        AddExceptionButton = { $row = $script:Ui.FindingsGrid.SelectedItem; Add-IadGuiException -RuleId $row.Rule -Scope ('Whole rule {0}: {1}' -f $row.Rule, $row.Title) }
+        ObjectExceptionButton = { $row = $script:Ui.RecommendationsGrid.SelectedItem; Add-IadGuiException -RuleId $row.Rule -RecommendationId $row.Id -Scope ('{0}, only for: {1}' -f $row.Action, $row.Object) }
+        RemoveExceptionButton = { $row = $script:Ui.ExceptionsGrid.SelectedItem; Invoke-IadGuiChange -Title 'Remove the exception' -Kind RemoveException -Change @(@{ RuleId = $row.Rule; RecommendationId = $row.RecommendationId }) }
+        FindingSourceButton = { Open-IadGuiPage -Url $script:Ui.FindingsGrid.SelectedItem.Definition.source.url }
+        RecommendationSourceButton = { Open-IadGuiPage -Url $script:Ui.RecommendationsGrid.SelectedItem.Definition.source.url }
+        AcceptButton = { Invoke-IadGuiDecide -Decision Accepted }
+        RejectButton = { Invoke-IadGuiDecide -Decision Rejected }
+        DeferButton = { Invoke-IadGuiDecide -Decision Deferred }
+        SetPriorityButton = { Invoke-IadGuiDecide -Decision Priority }
+        ExportButton = { Invoke-IadGuiExport }
+        OpenDocumentButton = { Open-IadGuiPath -Path $script:Ui.DocumentsGrid.SelectedItem.Path }
+        OpenDocumentFolderButton = { Open-IadGuiPath -Path (Get-IadGuiDocumentFolder) }
+    }
+    foreach ($name in $clicks.Keys) { $action = $clicks[$name]; $context = $name -replace 'Button$'; $u[$name].Add_Click({ Invoke-IadGuiGuarded -Context $context -ScriptBlock $action }.GetNewClosure()) }
+
+    $u.ProfileCombo.Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Profile' -ScriptBlock { Update-IadGuiProfile; Update-IadGuiCommand } } })
+    $u.EncryptionCombo.Add_SelectionChanged({ Invoke-IadGuiGuarded -Context 'Encryption' -ScriptBlock { Update-IadGuiEncryption } })
+    $u.CoverageCombo.Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Filter' -ScriptBlock { Update-IadGuiCoverage } } })
+    foreach ($name in 'ResultCombo', 'FindingAreaCombo') { $u[$name].Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Filter' -ScriptBlock { Update-IadGuiFindingList } } }) }
+    foreach ($name in 'PriorityCombo', 'KindCombo', 'DecisionCombo') { $u[$name].Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Filter' -ScriptBlock { Update-IadGuiRecommendationList } } }) }
+    foreach ($name in 'ItemsGrid', 'ExceptionsGrid', 'DocumentsGrid') { $u[$name].Add_SelectionChanged({ Update-IadGuiCommand }) }
+    foreach ($name in 'AsIsCheck', 'TargetCheck', 'ChangesCheck') { $u[$name].Add_Click({ Update-IadGuiCommand }) }
+    $u.ConfigurationTree.Add_SelectedItemChanged({ Invoke-IadGuiGuarded -Context 'Menu' -ScriptBlock { Update-IadGuiObjectList } })
+    $u.ObjectsGrid.Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Object' -ScriptBlock { Show-IadGuiObject } } })
+    $u.FindingsGrid.Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Finding' -ScriptBlock { Show-IadGuiFinding } } })
+    $u.RecommendationsGrid.Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Recommendation' -ScriptBlock { Show-IadGuiRecommendation } } })
+
+    # A search starts when the typing stops.
+    $script:State.Timer = [Windows.Threading.DispatcherTimer]::new()
+    $script:State.Timer.Interval = [TimeSpan]::FromMilliseconds(250)
+    $script:State.Timer.Add_Tick({ $script:State.Timer.Stop(); Invoke-IadGuiGuarded -Context 'Search' -ScriptBlock { Invoke-IadGuiSearch -Name $script:State.PendingSearch } })
+    foreach ($name in 'ObjectSearch', 'FindingSearch', 'RecommendationSearch') { $u[$name].Add_TextChanged({ param($eventSource, $eventData) [void]$eventData; if (-not $script:State.Filling) { $script:State.PendingSearch = $eventSource.Name; $script:State.Timer.Stop(); $script:State.Timer.Start() } }) }
+
+    # Double-click on a line, or Enter, opens it.
+    $open = @{ ItemsGrid = { if (-not $script:State.Job -and $script:Ui.ItemsGrid.SelectedItem) { Open-IadGuiSource -Path $script:Ui.ItemsGrid.SelectedItem.Path } }; DocumentsGrid = { if ($script:Ui.DocumentsGrid.SelectedItem) { Open-IadGuiPath -Path $script:Ui.DocumentsGrid.SelectedItem.Path } } }
+    foreach ($name in $open.Keys) {
+        $action = $open[$name]
+        $u[$name].Add_MouseDoubleClick({
+                param($eventSource, $eventData)
+                [void]$eventSource
+                $element = $eventData.OriginalSource
+                while ($element -is [Windows.Media.Visual] -and $element -isnot [Windows.Controls.DataGridRow] -and $element -isnot [Windows.Controls.DataGrid]) { $element = [Windows.Media.VisualTreeHelper]::GetParent($element) }
+                if ($element -is [Windows.Controls.DataGridRow]) { Invoke-IadGuiGuarded -Context 'Open' -ScriptBlock $action }
+            }.GetNewClosure())
+        $u[$name].Add_PreviewKeyDown({ param($eventSource, $eventData) [void]$eventSource; if ($eventData.Key -eq 'Return') { $eventData.Handled = $true; Invoke-IadGuiGuarded -Context 'Open' -ScriptBlock $action } }.GetNewClosure())
+    }
+    foreach ($control in @($u.Values)) {
+        if ($control -isnot [Windows.Controls.DataGrid] -or $control.Name -eq 'TypesGrid') { continue }
+        $control.Add_Sorting({ param($eventSource, $eventData) $eventData.Handled = $true; $path = [string]$eventData.Column.SortMemberPath; if ($path) { Invoke-IadGuiGuarded -Context 'Sort' -ScriptBlock { param($grid, $name) Set-IadGuiSort -Grid $grid -Path $name } -Arguments @($eventSource, $path) } })
+    }
+    $u.Window.Add_SizeChanged({ Update-IadGuiHeader })
+    $u.Window.Add_PreviewKeyDown({
+            param($eventSource, $eventData)
+            [void]$eventSource
+            $focus = [Windows.Input.Keyboard]::FocusedElement
+            if ($eventData.Key -eq 'F' -and [Windows.Input.Keyboard]::Modifiers -eq 'Control') { $eventData.Handled = Set-IadGuiSearchFocus }
+            elseif ($eventData.Key -eq 'Escape' -and $focus -is [Windows.Controls.TextBox] -and $focus.Name -like '*Search' -and $focus.Text) { $focus.Text = ''; $eventData.Handled = $true }
+            elseif ($eventData.Key -eq 'F5' -and $script:Ui.MainTabs.SelectedItem -eq $script:Ui.SourceTab -and -not $script:State.Job) { Invoke-IadGuiGuarded -Context 'Refresh' -ScriptBlock { Update-IadGuiItemList }; $eventData.Handled = $true }
+        })
+    $u.Window.Add_Closing({
+            param($eventSource, $eventData)
+            [void]$eventSource
+            if ($script:State.Job -and -not $SmokeTest -and (Show-IadGuiMessage -Text ("'{0}' is still running. Close and stop it?" -f $script:State.Job.Title) -Icon Question -Buttons YesNo) -ne 'Yes') { $eventData.Cancel = $true }
+        })
+}
+
+function Invoke-IadGuiSearch {
+    param([AllowEmptyString()][string]$Name)
+    if ($null -eq $script:State.Opened) { return }
+    switch ($Name) { 'ObjectSearch' { Update-IadGuiObjectList } 'FindingSearch' { Update-IadGuiFindingList } 'RecommendationSearch' { Update-IadGuiRecommendationList } }
+}
+
+#endregion
+
+#region Start
+
+function Start-IadGui {
+    if ($Demo) { $script:State.DemoRoot = Join-Path ([IO.Path]::GetTempPath()) ('SmartM365-IAD-Demo-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $script:State.DataRoot = $script:State.DemoRoot }
+    else { $script:State.DataRoot = if ($OutputPath) { $OutputPath } else { Get-IadDataRoot } }
+    if ($ValidateOnly) { [void](Initialize-IadGuiWindow); Write-IadLog 'Window valid: it was built without being shown.'; return 0 }
+    $script:State.DataRoot = Assert-IadOutputFolder -Path $script:State.DataRoot
+    [void](Initialize-IadLog -Directory (Join-Path $script:State.DataRoot 'Logs') -BaseName 'SmartM365-IntuneAssessmentDesign-GUI')
+    Set-IadLogSink -Sink { param($line, $level) [void]$level; $script:LogQueue.Enqueue($line) } -Console $false
+    Write-IadLog ('{0} {1} - window{2} - READ ONLY, GET requests only' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $(if ($Demo) { ', demonstration' } else { '' }))
+
+    $splash = $null
+    $splashFile = Join-Path $script:AppRoot 'SmartM365.GuiSplash.ps1'
+    if (-not $SmokeTest -and (Test-Path -LiteralPath $splashFile -PathType Leaf)) { . $splashFile; $splash = Start-SmartM365GuiSplash -ProductName 'Intune Assessment & Design' -MinimumDurationMs 3000 }
+    try { $window = Initialize-IadGuiWindow; Initialize-IadGuiWorker } finally { if ($null -ne $splash) { Close-SmartM365GuiSplash -Splash $splash } }
+    if ($SmokeTest) { Initialize-IadGuiSmokeTest }
+    if ($Demo) {
+        Start-IadGuiJob -Title 'Prepare the fictitious tenants' -Arguments @($script:AppRoot, $script:State.DataRoot) -Script {
+            param($AppRoot, $DataRoot)
+            foreach ($name in 'Fabrikam', 'Contoso') { [void](New-IadCollection -Source (Read-IadJsonFile -Path (Join-Path $AppRoot "Demo\${name}Source.json")) -Path (Join-Path $DataRoot "Collections\$name")) }
+        } -OnSuccess { Update-IadGuiItemList }
+    }
+    else { Update-IadGuiItemList }
+
+    $timer = [Windows.Threading.DispatcherTimer]::new()
+    $timer.Interval = [TimeSpan]::FromMilliseconds(120)
+    $timer.Add_Tick({ Update-IadGuiLog; Complete-IadGuiJob; if ($SmokeTest) { Invoke-IadGuiSmokeTick } })
+    $window.Dispatcher.Add_UnhandledException({ param($eventSource, $eventData) [void]$eventSource; $eventData.Handled = $true; Write-IadGuiError ('Unexpected error: ' + $eventData.Exception.Message) })
+    $timer.Start()
+    [void]$window.ShowDialog()
+    $timer.Stop()
+    if (-not $SmokeTest) { return 0 }
+    $failed = $script:State.Smoke.Failed -or $script:State.ErrorCount -gt 0 -or $script:State.Smoke.Index -lt $script:State.Smoke.Steps.Count
+    if ($failed) { Write-Error ('Automatic test failed at step {0}: {1}' -f $script:State.Smoke.Index, $script:State.LastError) -ErrorAction Continue; return 1 }
+    Write-Output ('Automatic test passed: {0} steps.' -f $script:State.Smoke.Steps.Count) | Out-Host
+    return 0
+}
+
+$exitCode = 0
+try { $exitCode = Start-IadGui }
+catch {
+    $exitCode = 1
+    $message = $_.Exception.Message
+    try { Write-IadLog $message -Level ERROR; Write-IadLog $_.ScriptStackTrace -Level ERROR -FileOnly } catch { Write-Verbose 'Log unavailable.' }
+    if ($ValidateOnly -or $SmokeTest) { Write-Error ($message + "`n" + $_.ScriptStackTrace) -ErrorAction Continue } else { try { [void][Windows.MessageBox]::Show($message, $script:Title, 'OK', 'Error') } catch { Write-Verbose 'Message box unavailable.' } }
+}
+finally {
+    Stop-IadGuiWorker
+    # Only the folder that this process created for its fictitious tenants.
+    if ($script:State.DemoRoot -and [IO.Directory]::Exists($script:State.DemoRoot)) { try { [IO.Directory]::Delete($script:State.DemoRoot, $true) } catch { Write-Verbose 'Demonstration folder not removed.' } }
+}
+exit $exitCode
+
+#endregion

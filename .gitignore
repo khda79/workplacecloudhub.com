@@ -108,7 +108,10 @@ SmartFinOps/**
 !/SmartM365/Intune/IntuneAssessmentDesign/Rules/SmartM365.IntuneAssessmentDesign.FactMap.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.Labels.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.PropertyNames.json
-!/SmartM365/Intune/IntuneAssessmentDesign/Tests/Fixtures/ContosoSource.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Demo/ContosoSource.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Demo/FabrikamSource.json
+!/SmartM365/Intune/IntuneAssessmentDesign/WorkplaceCloudHub.ico
+!/SmartM365/Intune/IntuneAssessmentDesign/WorkplaceCloudHub-lockup-WPF.png
 !/SmartM365/Intune/IntuneAssessmentDesign/Tools/PROVENANCE.json
 !/SmartM365/Intune/IntuneAssessmentDesign/SmartM365-IntuneAssessmentDesign.config.template.json
 /SmartM365/Intune/IntuneAssessmentDesign/Internal/

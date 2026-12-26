@@ -949,6 +949,18 @@
       "en": "Not enough data",
       "fr": "Données insuffisantes"
     },
+    "priorityLine": {
+      "en": "Priority {0} chosen by {2}; the tool calculated {1}. Reason: {3}",
+      "fr": "Priorité {0} choisie par {2} ; l'outil avait calculé {1}. Motif : {3}"
+    },
+    "calculatedPriority": {
+      "en": "Calculated priority",
+      "fr": "Priorité calculée"
+    },
+    "priorityReason": {
+      "en": "Reason for the chosen priority",
+      "fr": "Motif de la priorité choisie"
+    },
     "scoreCount": {
       "en": "Evaluated: {0}. Not evaluated: {1}. Checked by hand: {4}. Not applicable: {2}. Accepted deviations: {3}.",
       "fr": "Évaluées : {0}. Non évaluées : {1}. À vérifier à la main : {4}. Non applicables : {2}. Écarts acceptés : {3}."

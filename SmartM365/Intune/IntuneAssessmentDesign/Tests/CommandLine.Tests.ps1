@@ -27,6 +27,13 @@ Describe 'Command line, tool copied alone' {
         (Invoke-App -Action RemoveException -AssessmentPath $assessment -OutputPath $out -RuleId IAD-SEC-010).Code | Should -Be 0
         @((Get-Content (Join-Path $assessment 'decisions.json') -Raw | ConvertFrom-Json).exceptions).Count | Should -Be 0
     }
+    It 'records a chosen priority, with its reason' {
+        $assessment = (Get-ChildItem (Join-Path $out 'Assessments') | Select-Object -First 1).FullName
+        $first = @((Get-Content (Join-Path $assessment 'assessment.json') -Raw | ConvertFrom-Json).recommendations)[0].recommendationId
+        (Invoke-App -Action SetPriority -AssessmentPath $assessment -OutputPath $out -RecommendationId $first -Priority P4 -Author Demo).Code | Should -Be 1
+        (Invoke-App -Action SetPriority -AssessmentPath $assessment -OutputPath $out -RecommendationId $first -Priority P4 -Author Demo -Reason Test).Code | Should -Be 0
+        (Get-Content (Join-Path $assessment 'decisions.json') -Raw | ConvertFrom-Json).priorities.calculated | Should -Be 'P1'
+    }
     It 'returns 1 with -FailOnPriority and an open recommendation' { (Invoke-App -Action Assess -CollectionPath $collection -OutputPath $out -FailOnPriority P1).Code | Should -Be 1 }
     It 'each log line starts with the date' { foreach ($line in Get-Content (Get-ChildItem (Join-Path $out 'Logs') -Filter *.log | Select-Object -First 1).FullName) { $line | Should -Match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ' } }
 }

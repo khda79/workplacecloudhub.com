@@ -120,3 +120,44 @@ Describe 'Decisions' {
     }
     It 'is refused for another tenant' { $source.tenant.id = 'other'; { Copy-IadDecision (New-TestAssessment $source $TestDrive) $assessment $set } | Should -Throw '*another tenant*' }
 }
+
+Describe 'Priority chosen by a person, and order' {
+    BeforeAll { $a = New-TestAssessment (Get-TestFullSource) $TestDrive; $r = @($a.recommendations)[0] }
+    BeforeEach { $set = New-IadDecisionSet $a.assessmentId }
+    It 'needs a reason and an author' {
+        { Set-IadPriorityChoice $a $set $r.recommendationId P4 } | Should -Throw '*reason*'
+        { Set-IadPriorityChoice $a $set $r.recommendationId P4 -Reason x -Author ' ' } | Should -Throw '*author*'
+        { Set-IadPriorityChoice $a $set 'R-0' P4 -Reason x } | Should -Throw 'Unknown*'
+    }
+    It 'changes the order and keeps the calculated priority; the assessment does not change' {
+        Set-IadPriorityChoice $a $set $r.recommendationId P4 -Reason 'After the move' -Author Demo
+        $ranked = @(Get-IadRankedRecommendation -Assessment $a -DecisionSet $set); $new = $ranked | Where-Object recommendationId -EQ $r.recommendationId
+        $new.priority | Should -Be 'P4'; $new.calculatedPriority | Should -Be 'P1'; $new.order | Should -BeGreaterThan 1; $r.priority | Should -Be 'P1'
+        @($ranked.order) | Should -Be @(1..$ranked.Count)
+        @(New-IadChangeWorkbook $a $set en)[0].Rows | ForEach-Object { $_[24] } | Where-Object { $_ } | Should -Match 'Priority P4 chosen by Demo; the tool calculated P1. Reason: After the move'
+        [void](Set-IadDecision $a $set $r.recommendationId Accepted -Author Demo)
+        ConvertTo-IadJson (New-IadDesignDocument $a $set Target en -Draft) | Should -Match 'the tool calculated P1'
+    }
+    It 'goes back to the calculated priority when asked, or when the evidence changed' {
+        Set-IadPriorityChoice $a $set $r.recommendationId P4 -Reason x -Author Demo; Set-IadPriorityChoice $a $set $r.recommendationId Calculated
+        $set.priorities.Count | Should -Be 0
+        Set-IadPriorityChoice $a $set $r.recommendationId P4 -Reason x -Author Demo; $set.priorities[0].evidenceHash = 'other'
+        @(Get-IadRankedRecommendation $a $set)[0].priority | Should -Be 'P1'
+    }
+    It 'is kept by the next assessment, and a file without priorities still works' {
+        Set-IadPriorityChoice $a $set $r.recommendationId P4 -Reason x -Author Demo
+        (Copy-IadDecision $a $a $set).priorities.Count | Should -Be 1
+        $set.PSObject.Properties.Remove('priorities'); @(Get-IadRankedRecommendation $a $set).Count | Should -Be $a.recommendations.Count
+    }
+    It 'puts a recommendation after those it depends on, even with a lower priority; a loop does not block' {
+        $s = Get-TestFullSource; $s.types | ForEach-Object { if ($_.key -eq 'CompliancePolicy') { $_.objects = @(); $_.state = 'Empty' } }
+        $b = New-TestAssessment $s $TestDrive; $rules = @($b.rules)
+        foreach ($item in $b.recommendations) { foreach ($id in @(($rules | Where-Object id -EQ $item.ruleId).remediation.dependsOn)) { foreach ($need in @($b.recommendations | Where-Object ruleId -EQ $id)) { $item.order | Should -BeGreaterThan $need.order } } }
+        $first = @($b.recommendations)[0].ruleId; $last = @($b.recommendations)[-1].ruleId; $first | Should -Not -Be $last
+        ($rules | Where-Object id -EQ $first).remediation.dependsOn = @($last)
+        $ranked = @(Get-IadRankedRecommendation $b (New-IadDecisionSet $b.assessmentId)); $ranked.Count | Should -Be $b.recommendations.Count
+        @($ranked | Where-Object ruleId -EQ $first)[0].order | Should -BeGreaterThan @($ranked | Where-Object ruleId -EQ $last)[-1].order
+        ($rules | Where-Object id -EQ $last).remediation.dependsOn = @($first)
+        @(Get-IadRankedRecommendation $b (New-IadDecisionSet $b.assessmentId)).Count | Should -Be $b.recommendations.Count
+    }
+}

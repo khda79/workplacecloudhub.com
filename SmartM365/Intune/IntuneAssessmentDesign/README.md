@@ -10,7 +10,7 @@ It reads the tenant once with Microsoft Graph (GET requests only), writes a coll
 - Shows conflicts and duplicates between assigned objects.
 - Applies 68 rules. Each one names the Microsoft page it comes from: see [RULES-CATALOG.md](RULES-CATALOG.md).
 - Gives each recommendation a priority from P1 to P4, and shows how it was calculated.
-- Records your decisions: accepted, rejected or deferred. Nothing is applied.
+- Records your decisions: accepted, rejected or deferred. Nothing is applied. You can change a priority, with a reason; the calculated one stays visible.
 - Records accepted exceptions to a rule, with a reason and an end date.
 - Gives a score for each area, always with the part that could not be evaluated and the number of points to check by hand. Above 30 %, there is no score.
 - Writes the as-is LLD and the target LLD (Word), and the list of changes (Excel), in English or French.
@@ -20,6 +20,21 @@ Data that was not read never gives "Compliant".
 ## Requirements
 
 Windows and PowerShell 7.5 or later. Reading a tenant also needs the module `Microsoft.Graph.Authentication` 2.35.1 or later. Office and other tools are not needed.
+
+## The window
+
+Start `Start-SmartM365-IntuneAssessmentDesign-GUI.cmd`. To try it without a tenant, start `Start-SmartM365-IntuneAssessmentDesign-Demo.cmd`: it opens two fictitious tenants, Contoso (many gaps) and Fabrikam (almost compliant), and deletes its files when it closes.
+
+| Page | Use |
+| --- | --- |
+| Source | Read a tenant, or open a collection or an assessment. Keep the decisions of an earlier assessment |
+| Coverage | What was read, empty or refused, with the reason and the permission |
+| Configuration | Objects, settings and assignments |
+| Findings | Result of each rule with its evidence and source, score, exceptions |
+| Recommendations | Accept, reject or defer one or several lines; change a priority |
+| Documents | Write the Word and Excel files |
+
+The window and the command line use the same functions and give the same result. Ctrl+F goes to the search field, F5 refreshes the list of files.
 
 ## Read a tenant
 
@@ -58,6 +73,8 @@ pwsh -File $app -Action RemoveException -AssessmentPath <assessment> -RuleId IAD
 
 The finding stays visible. After its end date, the exception no longer counts.
 
+To change a priority: `-Action SetPriority -AssessmentPath <assessment> -RecommendationId <id> -Priority P3 -Reason '...'`. `Calculated` gives the first value back.
+
 Other actions: `Verify` (checks a collection), `ListTypes`, `ListRules`, `ValidateRules`. With `-PreviousAssessmentPath`, `Assess` keeps the earlier decisions; a decision whose evidence has changed becomes "To review".
 
 | Exit code | Meaning |
@@ -83,7 +100,7 @@ Other actions: `Verify` (checks a collection), `ListTypes`, `ListRules`, `Valida
 - Conditional Access, LAPS in Microsoft Entra, automatic enrollment and the members of the Entra roles are not read: these points must be checked by hand.
 - The members of the groups are not read: a setting assigned to groups only is "Partial", even when these groups hold every device.
 - Setting names marked `*` in the documents are built from the technical name.
-- No anonymization or window yet.
+- No anonymization yet.
 
 ## License
 

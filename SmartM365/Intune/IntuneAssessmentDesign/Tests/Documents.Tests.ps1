@@ -40,10 +40,10 @@ Describe 'Files' {
         foreach ($part in '[Content_Types].xml', 'word/document.xml', 'word/styles.xml', 'word/settings.xml', 'word/header1.xml', 'word/footer1.xml', 'docProps/core.xml') { { [xml](Get-Part $file $part) } | Should -Not -Throw -Because $part }
         ([xml](Get-Part $file 'word/document.xml')).DocumentElement.InnerText | Should -Match ([regex]::Escape('Nom choisi pour tester <Excel> & "Word"'))
     }
-    It 'Excel: 23 columns, filters, frozen rows, lists, no formula' {
+    It 'Excel: 25 columns, filters, frozen rows, lists, no formula' {
         $file = Join-Path $TestDrive 'a.xlsx'; Save-IadExcelFile (New-IadChangeWorkbook $assessment $set fr) 'x' $file
         $raw = Get-Part $file 'xl/worksheets/sheet1.xml'; $sheet = [xml]$raw
-        $sheet.worksheet.sheetData.row[1].c.Count | Should -Be 23
+        $sheet.worksheet.sheetData.row[1].c.Count | Should -Be 25
         $sheet.worksheet.sheetData.row.Count | Should -Be (2 + $assessment.recommendations.Count)
         $raw | Should -Match '<autoFilter '; $raw | Should -Match 'state="frozen"'; $sheet.worksheet.dataValidations.count | Should -Be 2
         foreach ($i in 1..4) { $part = Get-Part $file "xl/worksheets/sheet$i.xml"; $part | Should -Not -Match '<f>|<f '; $part | Should -Not -Match ' t="(?!inlineStr)' }

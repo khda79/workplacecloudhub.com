@@ -280,6 +280,60 @@
       "sourceFunction": "Open-IbrArchiveContent",
       "sourceSha256": "EB474D1B60A1052EAAAD12F29DA19677E1E1543BCC561B46774C0236CBACAABC",
       "function": "Open-IadArchiveContent"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Gui.Theme.ps1",
+      "sourceFunction": "New-IbrGuiThemedWindow",
+      "sourceSha256": "448E810EE4819F431EC7FC8A694CC343E0F51F790918E4D217D3049FCA2CFA30",
+      "function": "New-IadGuiThemedWindow"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Gui.Theme.ps1",
+      "sourceFunction": "Move-IbrGuiGridFocus",
+      "sourceSha256": "C00F72E6E0BE4FCFE367B61F1BE0820B862073486C20975FF42F29E9E5C77736",
+      "function": "Move-IadGuiGridFocus"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Gui.Theme.ps1",
+      "sourceFunction": "Switch-IbrGuiCheckCell",
+      "sourceSha256": "1EFC901E60DB419AB8701469B66831094F031B919B8934C9E6D549EE8479C27F",
+      "function": "Switch-IadGuiCheckCell"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Gui.Theme.ps1",
+      "sourceFunction": "Initialize-IbrGuiGrid",
+      "sourceSha256": "1B73DC13C7E72756C584C8826EB3FFD256841D12D68C23A6C2DC6F0B03F62A6F",
+      "function": "Initialize-IadGuiGrid"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Gui.Theme.ps1",
+      "sourceFunction": "Set-IbrGuiFieldError",
+      "sourceSha256": "7D1FEC0296995D02B36BE2F5BEE0CEACB4E62A567E820515EDCE53129BDC310B",
+      "function": "Set-IadGuiFieldError"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Gui.Theme.ps1",
+      "sourceFunction": "New-IbrGuiMessageWindow",
+      "sourceSha256": "2A58832FD26ABC5CE54CF613C41B3748471D15FC63167A7B5F4FB0090BB4FF71",
+      "function": "New-IadGuiMessageWindow"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Gui.Theme.ps1",
+      "sourceFunction": "Show-IbrGuiMessageWindow",
+      "sourceSha256": "68404FE44AC7D95D6BFF838A17F1C03A58C2E4AB6E4672ECA5582FA373158180",
+      "function": "Show-IadGuiMessageWindow"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Gui.Theme.ps1",
+      "sourceFunction": "New-IbrGuiPasswordWindow",
+      "sourceSha256": "779B4FF7D9486207E0ED99FBA41EA1EBE9AA206C3D0A889CF5F913682281AA5A",
+      "function": "New-IadGuiPasswordWindow"
+    },
+    {
+      "sourceFile": "SmartM365-IntuneBackupRecovery-GUI.ps1",
+      "sourceFunction": "Set-IbrGuiSignInOwner",
+      "sourceSha256": "04FD3995132730DAECFD5CF601DB5FEDE8FA01B687139EDA7906E2CEA98F424F",
+      "function": "Set-IadGuiSignInOwner"
     }
   ]
 }
