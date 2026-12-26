@@ -379,6 +379,29 @@ function Invoke-IbrBackup {
             }
         }
 
+        # Objects that Intune never lists (custom profiles of visionOS and tvOS, test tenant, 2026-12-26) but that a
+        # saved policy uses: read by the id the policy holds. One that nothing uses cannot be found.
+        foreach ($type in @($Types | Where-Object { [bool](Get-IbrObjectPropertyOrDefault $_ 'readReferenced' $false) })) {
+            $result = $results[[string]$type.key]
+            $endpointPath = [string]@($type.endpoints)[0].path
+            foreach ($id in @($allReferences | Where-Object { $_.kind -eq [string]$type.referenceKind } | ForEach-Object { [string]$_.id } | Select-Object -Unique)) {
+                if ($seen.Contains(('{0}|{1}' -f $type.key, $id))) { continue }
+                try {
+                    $object = Invoke-IbrGraphRequest -Method GET -Uri (Get-IbrItemUri -EndpointPath $endpointPath -Id $id) -Api ([string]$type.api) -Step ('Referenced ' + $type.key)
+                    & $exportOne $type $object $result $endpointPath
+                    [void]$seen.Add(('{0}|{1}' -f $type.key, $id))
+                    Write-IbrLog ("[{0}] {1} is not in the list of Intune: read by its id, because a saved policy uses it." -f $type.key, $id)
+                }
+                catch {
+                    if (Test-IbrGraphObjectNotFound -ErrorRecord $_ -Id $id) { $globalWarnings.Add(('{0} {1}, used by a saved policy, was not found: deleted or not visible.' -f $type.displayName, $id)); continue }
+                    $message = $_.Exception.Message
+                    Write-IbrLog ("[{0}] Object {1} failed: {2}" -f $type.key, $id, $message) -Level ERROR
+                    $result.failed++
+                    $result.failedItems.Add([pscustomobject][ordered]@{ id = $id; displayName = ''; error = $message })
+                }
+            }
+        }
+
         foreach ($result in $results.Values) {
             if ($result.status -ne 'Failed' -and $result.failed -gt 0) { $result.status = 'Partial' }
             Write-IbrLog ("{0}: {1}, exported={2}, excluded={3}, failed={4}, warnings={5}, limited={6}" -f $result.key, $result.status, $result.count, $result.excluded, $result.failed, $result.warnings, $result.limitedItems)

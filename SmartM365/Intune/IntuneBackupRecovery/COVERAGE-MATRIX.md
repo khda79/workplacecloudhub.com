@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 21 types `Full`, 10 `Partial`, 9 `ExportOnly`, 0 `None`.
+Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 and 2026-12-26 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 21 types `Full`, 11 `Partial`, 9 `ExportOnly`, 0 `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 
@@ -109,6 +109,7 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 38 | Enrollment | Enrollment restrictions (platform, device limit) | `/deviceManagement/deviceEnrollmentConfigurations` (types `deviceEnrollmentLimitConfiguration`, `deviceEnrollmentPlatformRestriction...`) | EnrollmentConfiguration | Partial (default restrictions never restored) | ExportOnly | Read |
 | 39 | Enrollment | Other enrollment settings (Windows Hello for Business, Windows restore, others) | `/deviceManagement/deviceEnrollmentConfigurations` (every other type) | Generic | ExportOnly | ExportOnly | Read |
 | 40 | Tenant | Intune tenant settings and device cleanup rules | `/deviceManagement/settings`, `managedDeviceCleanupRules` | Generic | ExportOnly | ExportOnly | Read |
+| 41 | Configuration | Reusable settings | `/deviceManagement/reusablePolicySettings` | ReusableSetting | Full | Partial | Read |
 
 ### Not in v1
 
@@ -181,7 +182,7 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 - **Export**: list, then `GET /configurationPolicies/{id}?$expand=settings,assignments`. Settings are paginated for large policies: follow `@odata.nextLink` on `/configurationPolicies/{id}/settings`.
 - **Restore**: `POST /configurationPolicies` with `name`, `description`, `platforms`, `technologies`, `roleScopeTagIds`, `templateReference` and the full `settings` array in one request. Update: `PUT /configurationPolicies/{id}` with the whole object (partial PATCH of settings is not supported).
 - **Assignments**: `POST /configurationPolicies/{id}/assign`.
-- **References to remap**: `roleScopeTagIds`; setting values that hold object IDs (rare: some certificate and app references); `templateReference.templateId` must exist in the target: checked by the plan, blocked when absent.
+- **References to remap**: `roleScopeTagIds`; setting values that hold the id of a reusable setting (type 41), mapped to the one of the target; `templateReference.templateId` must exist in the target: checked by the plan, blocked when absent.
 - **Not exported**: secret settings (`deviceManagementConfigurationSecretSettingValue`) are returned with `valueState = encryptedValueToken` or `notEncrypted` without value depending on the setting.
 - **Not restorable**: settings whose definition no longer exists in the target catalog (removed or renamed by Microsoft). Detected before restore by checking `settingDefinitionId` against `/configurationSettings` in the target.
 - **Manual intervention**: re-enter secret settings.
@@ -254,6 +255,7 @@ Covers all `deviceConfiguration` subtypes: device restrictions, custom OMA-URI, 
 ### 13. Settings Catalog compliance
 
 - Same behaviour as type 4 on `/compliancePolicies`, with `scheduledActionsForRule` expanded and restored (the name `scheduledActionDefinitions` used before 0.3.0 is not a property: HTTP 400 on the test tenant, 2026-12-21).
+- **References to remap**: the discovery script of a Linux custom compliance policy is a reusable setting (type 41): the policy gets the id of the target (test tenant, 2026-12-26).
 - **Beta only**: yes. **Target level**: Full.
 
 ### 14. Compliance scripts
@@ -459,6 +461,19 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 - **Export**: `GET /deviceManagement/settings`, one object without id nor name: the tool gives it both (`deviceManagementSettings`, `Intune tenant settings`). `GET /deviceManagement/managedDeviceCleanupRules`. The device cleanup rules were tested offline only: the test tenant has none.
 - **Restore**: never. **Target level**: ExportOnly.
 
+### 41. Reusable settings
+
+- **What they are**: content that several policies share and name by its id: Linux compliance script (type 13), firewall address group and device control group (type 16), custom profile of visionOS and tvOS (type 4).
+- **Export**: list, then `GET /deviceManagement/reusablePolicySettings/{id}?$select=...,settingInstance`. Without its name in `$select`, Graph does not return the content; an object read without it is an error, never an empty backup.
+- **Not listed by Intune**: the custom profiles of visionOS and tvOS. The backup reads by its id each one that a saved policy uses. One that no policy uses is not backed up.
+- **Restore**: `POST`, before the policies that use it. Update: `PUT` with the whole object (Graph documents `PATCH`; Intune has no such route, HTTP 400). Intune refuses any change of a custom profile of visionOS or tvOS: the target keeps its content, the preview and the report say so, and the validation is `Partial`.
+- **Values given by Intune**: the inner id of a firewall address group is new at each creation. It is not a difference, and an update keeps the one of the target. The report lists it under the normalized values.
+- **Match**: name and setting definition. In another tenant, a custom profile of visionOS or tvOS is never found by its name, because Intune does not list it: a new one is created. Name the existing one in the mapping file to use it.
+- **Tested** on the test tenant on 2026-12-26 (certificate sign-in): Linux script, firewall address group and visionOS profile, each with a policy that uses it: creation from another tenant, change, second run without a write, rollback of each operation, creation again after a deletion. Not tested on a real tenant: device control groups, and a tvOS profile.
+- **Assignments, scope tags**: none. A change applies to every policy that uses the setting.
+- **Target level**: Full. **Validated level**: Partial since 2026-12-26: Intune refuses to change the custom profiles of visionOS and tvOS, and the kinds above were not all tested.
+- **Permissions**: `DeviceManagementConfiguration.Read.All` / `DeviceManagementConfiguration.ReadWrite.All`.
+
 ## Permissions summary
 
 | Action | Permissions (delegated or application) |
@@ -472,7 +487,7 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 ## Restore order (dependency layers)
 
 1. Scope tags
-2. Assignment filters, app categories, device categories, notification message templates, compliance scripts
+2. Assignment filters, app categories, device categories, notification message templates, compliance scripts, reusable settings
 3. Apps (26), then app relationships
 4. Certificate trusted root profiles
 5. Other device configuration profiles, Settings Catalog, administrative templates, endpoint security, update profiles, scripts
@@ -486,7 +501,7 @@ Assignments are written right after each object, because they only reference gro
 
 - **Restore risk, missing Microsoft template or definition** (types 4, 5, 16): the plan reads each template and each ADMX definition in the target. When one is missing or cannot be read, the object is blocked before any write. An imported ADMX is not validated.
 - **Names that differ only by letter case or by spaces at the ends** (objects, references and groups): Intune keeps such names apart. The object or the assignment is blocked until the choice is written in the mapping file. Several candidates are ambiguous and stay blocked.
-- **References inside setting values** (types 4, 13, 16): a policy that points to a Linux compliance script or to a reusable settings group is blocked before any write to another tenant.
+- **References inside setting values** (types 4, 13, 16): a policy that uses a reusable setting (type 41) gets the id of the target. It is blocked before any write when the target has no such setting and the restore does not create it, or when the backup was made before version 1.0.0.
 - **Creation of a deleted object from a real backup**: tested with fictitious objects only; the new object gets a new id.
 - **Notify action of a compliance policy** (type 12): restored with its message template on the test tenant; the delivery of the e-mail was not tested.
 - **App not published yet** (types 26, 27): Intune can refuse its assignments; restore them again with `AssignmentsOnly` once the app is published.
@@ -497,7 +512,7 @@ The restore engine is tested offline against a stateful fake tenant built from t
 
 | Scenario | Result expected and checked |
 | --- | --- |
-| Cross-tenant into an empty tenant with groups of the same names | 26 objects created in validation mode, 11 blocked (imported ADMX, store-synced apps, roles, policy set, other enrollment settings and tenant settings export only, app with content, compliance policy whose group no longer exists, default ESP), 4 skipped (default scope tag, built-in remediation, default portal profile, default restriction); 21 Verified, 5 Partial (3 secrets not exported: OMA-URI, Wi-Fi key, Settings Catalog; legacy intent being migrated; ESP priority shifted by Intune), 0 Failed; no source id sent |
+| Cross-tenant into an empty tenant with groups of the same names | 27 objects created in validation mode, 11 blocked (imported ADMX, store-synced apps, roles, policy set, other enrollment settings and tenant settings export only, app with content, compliance policy whose group no longer exists, default ESP), 4 skipped (default scope tag, built-in remediation, default portal profile, default restriction); 21 Verified, 5 Partial (3 secrets not exported: OMA-URI, Wi-Fi key, Settings Catalog; legacy intent being migrated; ESP priority shifted by Intune), 0 Failed; no source id sent |
 | Same tenant, nothing changed | no write in any mode |
 | Same tenant, object deleted / property changed / assignments changed | object recreated / updated with snapshot / assignments merged or replaced; each rolled back |
 | Copy with suffix | copies created without assignments, originals unchanged |

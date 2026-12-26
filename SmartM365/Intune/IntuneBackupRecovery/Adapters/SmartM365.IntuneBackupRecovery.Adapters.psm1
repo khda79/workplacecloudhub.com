@@ -244,9 +244,13 @@ function Export-IbrItem {
     $body = $ListItem
     if ([bool]$Type.itemRead) {
         $expand = [string](Get-IbrObjectPropertyOrDefault $Type 'itemExpand' '')
-        $suffix = if ($expand) { '?$expand=' + $expand } else { '' }
+        # itemSelect: properties that Graph returns only when the request names them (reusable settings).
+        $select = [string](Get-IbrObjectPropertyOrDefault $Type 'itemSelect' '')
+        $query = @(if ($select) { '$select=' + $select }) + @(if ($expand) { '$expand=' + $expand })
+        $suffix = if ($query.Count) { '?' + ($query -join '&') } else { '' }
         $body = Invoke-IbrGraphRequest -Method GET -Uri ((Get-IbrItemUri -EndpointPath $EndpointPath -Id $id) + $suffix) -Api ([string]$Type.api) -Step $step
         if ($null -eq $body) { throw "[$step] The item read returned no content." }
+        foreach ($name in @(Get-IbrObjectPropertyOrDefault $Type 'requiredContent' @())) { if ($null -eq (Get-IbrObjectPropertyOrDefault $body $name $null)) { throw "[$step] Graph did not return $name, the content of the object: it is not saved." } }
     }
     else {
         $body = Copy-IbrJsonValue $ListItem
@@ -377,6 +381,7 @@ function Test-IbrBackupItem {
     }
     try { Assert-IbrTypeEndpoint -Type $Type -Endpoint (Get-IbrPropertyText -InputObject $Envelope -Path 'ibr.endpoint') } catch { $problems.Add($_.Exception.Message) }
     if (-not (Get-IbrPropertyText -InputObject $object -Path 'id')) { $problems.Add('Object has no id.') }
+    foreach ($name in @(Get-IbrObjectPropertyOrDefault $Type 'requiredContent' @())) { if ($null -eq (Get-IbrObjectPropertyOrDefault $object $name $null)) { $problems.Add("The content of the object is missing: $name.") } }
     # Collections the backup reads apart (settings, definition values, translations, relationships): always written, as a
     # list. Only an optional one can be absent: the backup could not read it and holds a warning.
     foreach ($child in @($Type.children)) {
@@ -571,7 +576,7 @@ function Get-IbrCreateOnlyRule {
     <#
     .SYNOPSIS
         Create-only rules (catalog restore.createOnly) that apply to an object: properties Intune
-        accepts on create but refuses in an update, for the object's @odata.type (or every type).
+        accepts on create but refuses in an update, for the object's @odata.type or settingDefinitionId (or every object).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][psobject]$Type, [AllowNull()]$Object)
@@ -581,6 +586,8 @@ function Get-IbrCreateOnlyRule {
     foreach ($rule in @(Get-IbrObjectPropertyOrDefault $spec 'createOnly' @())) {
         if ($null -eq $rule) { continue }
         $ruleType = [string](Get-IbrObjectPropertyOrDefault $rule 'odataType' '')
+        $ruleDefinition = [string](Get-IbrObjectPropertyOrDefault $rule 'settingDefinitionId' '')
+        if ($ruleDefinition -and $ruleDefinition -ne [string](Get-IbrObjectPropertyOrDefault $Object 'settingDefinitionId' '')) { continue }
         if (-not $ruleType -or $ruleType -eq $objectType) { $rule }
     }
 }
@@ -979,7 +986,7 @@ foreach ($adapterFile in @(
 
 Export-ModuleMember -Function @(
     'Register-IbrAdapter', 'Get-IbrAdapterName', 'Get-IbrAdapter', 'Export-IbrItem',
-    'Test-IbrBackupEnvelope', 'Test-IbrBackupItem', 'ConvertTo-IbrComparable',
+    'Test-IbrBackupEnvelope', 'Test-IbrBackupItem', 'ConvertTo-IbrComparable', 'Update-IbrSettingReference', 'Set-IbrAddressGroupId',
     'Get-IbrItemUri', 'Get-IbrRestoreSpec', 'Get-IbrRestoreIgnorePath', 'ConvertTo-IbrWriteBody', 'Get-IbrOmitWhenNullPath', 'Get-IbrCreateOnlyRule', 'Resolve-IbrCreateOnlyDifference', 'Invoke-IbrAdapterHook', 'Test-IbrAdapterHook',
     'New-IbrTargetObject', 'Update-IbrTargetObject', 'ConvertTo-IbrAssignmentWriteBody', 'Get-IbrRefusedAssignmentTarget', 'Set-IbrTargetAssignment',
     'Get-IbrTargetObjectState', 'Remove-IbrTargetAssignment', 'Remove-IbrTargetObject', 'Get-IbrObjectPropertyOrDefault', 'Get-IbrChildWriteOrder', 'Test-IbrChildWriteNeeded'

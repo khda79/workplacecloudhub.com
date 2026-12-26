@@ -68,7 +68,7 @@ Describe 'Full backup of the fake tenant' {
         $script:Manifest.tenantId | Should -Be $script:TenantId
         $script:Manifest.secretsIncluded | Should -BeFalse
         $script:Manifest.createdUtc | Should -Be '2026-12-18T10:00:00Z'
-        @($script:Manifest.types).Count | Should -Be 40
+        @($script:Manifest.types).Count | Should -Be 41
     }
 
     It 'exports the expected number of objects per type' -ForEach @(
@@ -104,6 +104,7 @@ Describe 'Full backup of the fake tenant' {
         @{ Key = 'EnrollmentRestriction'; Count = 2 }
         @{ Key = 'EnrollmentSetting'; Count = 1 }
         @{ Key = 'TenantSetting'; Count = 2 }
+        @{ Key = 'ReusableSetting'; Count = 1 }
     ) {
         (Get-TypeResult $script:Manifest $Key).count | Should -Be $Count
     }

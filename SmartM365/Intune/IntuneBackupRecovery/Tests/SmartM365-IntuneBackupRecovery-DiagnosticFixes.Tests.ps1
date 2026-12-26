@@ -512,7 +512,7 @@ Describe 'Silent restore risks: near twin names, reference values, certificate l
         }
         # Backup of a source tenant, then plan and run against a target tenant. Returns the plan item, the map, the writes and the run.
         function Invoke-RiskRun {
-            param([string]$Key = 'FeatureUpdateProfile', $Object, [object[]]$Target, [object[]]$SourceTag, [object[]]$TargetTag, $SourceGroup, [object[]]$TargetGroup, [string]$Mode = 'MissingOnly', [string]$TargetTenant = $script:RiskOther, [hashtable]$Pin = @{}, [switch]$SkipUnresolved)
+            param([string]$Key = 'FeatureUpdateProfile', $Object, [object[]]$Target, [object[]]$SourceTag, [object[]]$TargetTag, $SourceGroup, [object[]]$TargetGroup, [string]$Mode = 'MissingOnly', [string]$TargetTenant = $script:RiskOther, [hashtable]$Pin = @{}, [switch]$SkipUnresolved, $Reusable)
             $types = @((Get-TestType $Key), (Get-TestType 'ScopeTag'))
             $collection = 'beta ' + [string]@((Get-TestType $Key).endpoints)[0].path
             if ($SourceGroup) { $Object['assignments'] = @() }
@@ -520,10 +520,11 @@ Describe 'Silent restore risks: near twin names, reference values, certificate l
             $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
             $script:RiskBackup = Invoke-IbrBackup -Catalog $script:Catalog -Types $types -BackupRoot $root -TenantId $script:RiskSource -Timestamp ([datetime]::new(2026, 12, 22, 9, 0, 0, [DateTimeKind]::Utc))
             Initialize-IbrFakeWritableGraph -Empty -Groups @($TargetGroup | Where-Object { $_ }) -Mutate (Get-RiskSeed $collection $Target $TargetTag)
+            if ($Reusable) { $script:IbrFakeStore.Collections['beta /deviceManagement/reusablePolicySettings'] = [ordered]@{ $Reusable.id = $Reusable } }
             $source = Import-IbrRestoreSource -Path $script:RiskBackup.Path -Catalog $script:Catalog
             $script:RiskItem = @($source.Items | Where-Object TypeKey -eq $Key)[0]
             $mapping = if ($Pin.Count) { [pscustomobject]@{ entries = @($Pin.Keys | ForEach-Object { [pscustomobject]@{ kind = $_.Split('|')[0]; sourceId = $_.Split('|')[1]; targetId = $Pin[$_] } }) } } else { $null }
-            $map = New-IbrReferenceMap -Source $source -Catalog $script:Catalog -Inventory (Get-IbrTargetInventory -Catalog $script:Catalog -Types $types) -TargetTenantId $TargetTenant -MappingFile $mapping
+            $map = New-IbrReferenceMap -Source $source -Catalog $script:Catalog -Inventory (Get-IbrTargetInventory -Catalog $script:Catalog -Types ($types + @(Get-TestType 'ReusableSetting'))) -TargetTenantId $TargetTenant -MappingFile $mapping
             $plan = New-IbrRestorePlan -Source $source -Catalog $script:Catalog -Map $map -Mode $Mode -IncludeType $Key -TargetEnvironment Test -AllowUnvalidatedTypes -SkipUnresolvedAssignments:$SkipUnresolved
             $script:IbrFakeStore.Writes.Clear()
             $run = Invoke-IbrRestorePlan -Plan $plan -Source $source -Catalog $script:Catalog -Map $map -RunRoot (Join-Path $root 'runs') -Confirm:$false
@@ -613,24 +614,24 @@ Describe 'Silent restore risks: near twin names, reference values, certificate l
     }
 
     It 'blocks a reference value for another tenant and sends nothing: <Key>, <Setting>' -ForEach @(
-        foreach ($key in @('SettingsCatalogPolicy', 'SettingsCatalogCompliancePolicy', 'EndpointSecurityPolicy')) { foreach ($setting in @('Simple', 'Nested')) { @{ Key = $key; Setting = $setting; Name = @{ Simple = 'contoso_script'; Nested = 'contoso_reusable' }[$setting] } } }
+        foreach ($key in @('SettingsCatalogPolicy', 'SettingsCatalogCompliancePolicy', 'EndpointSecurityPolicy')) { foreach ($setting in @('Simple', 'Nested')) { @{ Key = $key; Setting = $setting } } }
     ) {
         $policy = New-RiskPolicy 'windows10' $script:RiskSetting[$Setting]
         if ($Key -eq 'EndpointSecurityPolicy') { $policy.templateReference = [ordered]@{ templateId = 'contoso_1'; templateFamily = 'endpointSecurityFirewall' } }
         $result = Invoke-RiskRun -Key $Key -Object $policy
         $result.Item.action | Should -Be 'Blocked'
-        $result.Item.reasons -join ' ' | Should -BeLike "Setting $Name points to another object of the source tenant*"
+        $result.Item.reasons -join ' ' | Should -BeLike "Reference to ReusableSetting $($script:RiskRef) cannot be resolved*"
         $result.Writes.Count | Should -Be 0
     }
 
     It 'does not block the same reference in its own tenant: <Setting>' -ForEach @(@{ Setting = 'Simple' }, @{ Setting = 'StringGuid' }) {
-        $result = Invoke-RiskRun -Key 'SettingsCatalogPolicy' -Object (New-RiskPolicy 'windows10' $script:RiskSetting[$Setting]) -TargetTenant $script:RiskSource
+        $result = Invoke-RiskRun -Key 'SettingsCatalogPolicy' -Object (New-RiskPolicy 'windows10' $script:RiskSetting[$Setting]) -TargetTenant $script:RiskSource -Reusable ([ordered]@{ id = $script:RiskRef; displayName = 'Contoso script'; settingDefinitionId = 'contoso' })
         $result.Item.action | Should -Be 'Create'
     }
 
     It 'asks the definition of the target about a text value that is an id (<Key>): <Case>' -ForEach @(
         foreach ($key in @('SettingsCatalogPolicy', 'SettingsCatalogCompliancePolicy')) {
-            @{ Key = $key; Case = 'it names another object'; Definition = '{"id":"contoso_text","referredSettingInformationList":[{"settingDefinitionId":"contoso_reusablesetting"}]}'; Blocked = 'points to another object' }
+            @{ Key = $key; Case = 'it names another object'; Definition = '{"id":"contoso_text","referredSettingInformationList":[{"settingDefinitionId":"contoso_reusablesetting"}]}'; Blocked = 'points to a reusable setting that is not in the backup' }
             @{ Key = $key; Case = 'plain text'; Definition = '{"id":"contoso_text","referredSettingInformationList":[]}'; Blocked = '' }
             @{ Key = $key; Case = 'definition not readable'; Definition = ''; Blocked = 'could not be read in the target' }
         }

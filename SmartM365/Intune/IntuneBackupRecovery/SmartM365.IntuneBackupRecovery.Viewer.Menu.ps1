@@ -18,7 +18,7 @@
 $script:IbrViewerOtherMenu = 'Other'
 $script:IbrViewerMenu = [ordered]@{
     'Devices'               = [ordered]@{
-        'Configuration'            = @('DeviceConfiguration', 'SettingsCatalogPolicy', 'AdministrativeTemplate', 'ImportedAdmxFile')
+        'Configuration'            = @('DeviceConfiguration', 'SettingsCatalogPolicy', 'AdministrativeTemplate', 'ImportedAdmxFile', 'ReusableSetting')
         'Compliance'               = @('CompliancePolicy', 'SettingsCatalogCompliancePolicy', 'DeviceComplianceScript', 'NotificationMessageTemplate')
         'Scripts and remediations' = @('PowerShellScript', 'ShellScript', 'Remediation', 'CustomAttributeScript')
         'Windows updates'          = @('WindowsUpdateRing', 'FeatureUpdateProfile', 'QualityUpdateProfile', 'QualityUpdatePolicy', 'DriverUpdateProfile')

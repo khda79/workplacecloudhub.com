@@ -184,7 +184,7 @@
       "supportTarget": "Full",
       "supportValidated": "Partial",
       "validationEvidence": "2026-12-19, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups. P1-P7 met: create, update and ROLLBACK_UPDATE, AssignmentsOnly Merge NoChange and Replace with ROLLBACK_ASSIGN, ROLLBACK_CREATE, read-only check; validation Verified, idempotence NoChange after each write, prerequisites unchanged, no secret in evidence. F1, F2, F4 partly met, F5 not tested.",
-      "knownLimitations": ["Secret setting values are not exported.", "A policy that Intune returns in several pages of settings was tested offline only (94 settings came in one answer).", "Settings whose definition no longer exists in the target catalog cannot be restored.", "Restore risk: a policy whose Microsoft template is missing in the target (retired or not yet deployed), or cannot be read, is blocked in the plan before any write; create it by hand.", "A policy with a setting that points to another object by its id (Reference value: Linux compliance script, reusable settings group) is blocked before any write to another tenant. Reusable settings are not backed up."]
+      "knownLimitations": ["Secret setting values are not exported.", "A policy that Intune returns in several pages of settings was tested offline only (94 settings came in one answer).", "Settings whose definition no longer exists in the target catalog cannot be restored.", "Restore risk: a policy whose Microsoft template is missing in the target (retired or not yet deployed), or cannot be read, is blocked in the plan before any write; create it by hand.", "A policy that uses a reusable setting (Linux compliance script, firewall address group, device control group) gets the id of the target. It is blocked before any write when the target has no such setting and the restore does not create it (type 41), or when the backup was made before version 1.0."]
     },
     {
       "key": "AdministrativeTemplate",
@@ -564,7 +564,7 @@
       "supportTarget": "Full",
       "supportValidated": "Partial",
       "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; scheduled actions read through scheduledActionsForRule; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
-      "knownLimitations": ["A policy with a setting that points to another object by its id (Reference value: Linux compliance script, reusable settings group) is blocked before any write to another tenant. Reusable settings are not backed up."]
+      "knownLimitations": ["A policy that uses a reusable setting (Linux compliance script, firewall address group, device control group) gets the id of the target. It is blocked before any write when the target has no such setting and the restore does not create it (type 41), or when the backup was made before version 1.0."]
     },
     {
       "key": "DeviceComplianceScript",
@@ -694,7 +694,7 @@
       "supportTarget": "Full",
       "supportValidated": "Partial",
       "validationEvidence": "2026-12-21, tool 0.3.0, test tenant (delegated, Test profile), synthetic backups: create, update, assignments Merge then Replace, live backup, ROLLBACK_ASSIGN (Replace, Merge), ROLLBACK_UPDATE and ROLLBACK_CREATE each verified, final read-only check absent; post-restore validation Verified and idempotence NoChange after every write; setting instance and value template references carried by the synthetic backup; only the previewed writes sent; prerequisites unchanged, no secret in evidence. P1-P7 met. F2 and F5 not met (one object, no resumed run).",
-      "knownLimitations": ["EDR onboarding blobs from the source tenant must not be restored as-is.", "Restore risk: a policy whose Microsoft template is missing in the target (retired or not yet deployed), or cannot be read, is blocked in the plan before any write; create it by hand.", "A policy with a setting that points to another object by its id (Reference value: Linux compliance script, reusable settings group) is blocked before any write to another tenant. Reusable settings are not backed up."]
+      "knownLimitations": ["EDR onboarding blobs from the source tenant must not be restored as-is.", "Restore risk: a policy whose Microsoft template is missing in the target (retired or not yet deployed), or cannot be read, is blocked in the plan before any write; create it by hand.", "A policy that uses a reusable setting (Linux compliance script, firewall address group, device control group) gets the id of the target. It is blocked before any write when the target has no such setting and the restore does not create it (type 41), or when the backup was made before version 1.0."]
     },
     {
       "key": "EndpointSecurityIntent",
@@ -1658,6 +1658,50 @@
       "supportValidated": "ExportOnly",
       "validationEvidence": "2026-12-25, tool 1.0.0, test tenant (certificate sign-in): the tenant settings read and saved. The device cleanup rules were tested offline only: the test tenant has none. The plan always blocks this type (offline tests). Backup only: no restore exists.",
       "knownLimitations": ["Backup only: these settings apply to the whole tenant, for example the compliance validity period or the removal of inactive devices. Set them by hand from the backup.", "The settings have no id nor name in Microsoft Graph: the tool adds both to the saved object."]
+    },
+    {
+      "key": "ReusableSetting",
+      "matrixId": 41,
+      "displayName": "Reusable settings",
+      "domain": "Configuration",
+      "adapter": "ReusableSetting",
+      "api": "beta",
+      "endpoints": [ { "path": "/deviceManagement/reusablePolicySettings" } ],
+      "itemRead": true,
+      "itemExpand": "",
+      "itemSelect": "id,displayName,description,settingDefinitionId,settingInstance,version,referencingConfigurationPolicyCount,lastModifiedDateTime",
+      "requiredContent": ["settingInstance"],
+      "readReferenced": true,
+      "children": [],
+      "assignments": null,
+      "contentFiles": [],
+      "flags": [],
+      "excludeWhen": [],
+      "matchKey": ["displayName", "settingDefinitionId"],
+      "generatedProperties": ["referencingConfigurationPolicyCount"],
+      "secretProperties": [],
+      "references": [],
+      "referenceKind": "ReusableSetting",
+      "readPermissions": ["DeviceManagementConfiguration.Read.All"],
+      "writePermissions": ["DeviceManagementConfiguration.ReadWrite.All"],
+      "restore": {
+        "update": "PUT",
+        "removeOnWrite": ["referencingConfigurationPolicyCount"],
+        "createOnly": [
+          { "path": "displayName", "settingDefinitionId": "apple_customprofile_profile_referred_setting", "reason": "Intune refuses any change of a custom profile of visionOS or tvOS (HTTP 400, test tenant, 2026-12-26)" },
+          { "path": "description", "settingDefinitionId": "apple_customprofile_profile_referred_setting", "reason": "Intune refuses any change of a custom profile of visionOS or tvOS (HTTP 400, test tenant, 2026-12-26)" },
+          { "path": "settingInstance", "settingDefinitionId": "apple_customprofile_profile_referred_setting", "reason": "Intune refuses any change of a custom profile of visionOS or tvOS (HTTP 400, test tenant, 2026-12-26)" }
+        ],
+        "assign": null
+      },
+      "restoreLayer": 2,
+      "supportTarget": "Full",
+      "supportValidated": "Partial",
+      "validationEvidence": "2026-12-26, tool 1.0.0, test tenant (certificate sign-in), synthetic backups from another tenant. Linux script, firewall address group and visionOS profile, each with a policy that uses it (types 13, 16, 4): create, update, second run NoChange, live backup restored without change, rollback of each operation, creation again after a deletion with the new id in the policy; policy alone blocked; only the previewed writes sent; nothing left. P1-P7 met. F1 not met: Intune refuses any change of a visionOS profile. F2 partly met: device control group and tvOS not tested. F5 not tested.",
+      "knownLimitations": [
+        "A change of a reusable setting applies to every policy that uses it.",
+        "Intune does not list the custom profiles of visionOS and tvOS: only those used by a saved policy are backed up. Another tenant gets a new one even when it has one with the same name, and an existing one is never changed."
+      ]
     }
   ]
 }

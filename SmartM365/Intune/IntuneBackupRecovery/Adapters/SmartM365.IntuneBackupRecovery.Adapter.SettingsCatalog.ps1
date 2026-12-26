@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Settings Catalog adapter (Settings Catalog, endpoint security, compliance, device preparation). Export reports secret setting values; restore drops settings whose secret value was not exported. A setting value that points to another object by its id blocks the restore to another tenant.
+    Settings Catalog adapter (Settings Catalog, endpoint security, compliance, device preparation). Export reports secret setting values; restore drops settings whose secret value was not exported. A setting value that points to a reusable setting is a reference: it gets the id of the target, or blocks the policy.
 
 .VERSION
     1.0.0
@@ -32,26 +32,78 @@ function Find-IbrSecretSettingValue {
 function Find-IbrReferenceSetting {
     <#
     .SYNOPSIS
-        Settings whose value is, or may be, the id of another Intune object (Linux compliance
-        script, reusable settings group), children included: Reference values, and text values
-        that are an id (sure = false), to compare with the setting definition. The tool does not
-        map these ids.
+        Settings whose value is, or may be, the id of a reusable setting (Linux compliance script,
+        firewall address group, device control group...), children included: Reference values, and text
+        values that are an id (sure = false), to compare with the backup or with the setting definition.
+        Path is the concrete path of the value.
     #>
-    param($Value, [string]$DefinitionId = '')
+    param($Value, [string]$DefinitionId = '', [string]$Path = 'settings')
     if ($null -eq $Value -or $Value -is [string] -or $Value -is [ValueType]) { return }
-    if ($Value -is [Collections.IList]) { foreach ($element in $Value) { Find-IbrReferenceSetting -Value $element -DefinitionId $DefinitionId }; return }
+    if ($Value -is [Collections.IList]) {
+        $index = 0
+        foreach ($element in $Value) { Find-IbrReferenceSetting -Value $element -DefinitionId $DefinitionId -Path ('{0}[{1}]' -f $Path, $index); $index++ }
+        return
+    }
     $own = $Value.PSObject.Properties['settingDefinitionId']
     if ($null -ne $own -and $own.Value) { $DefinitionId = [string]$own.Value }
     $odataType = $Value.PSObject.Properties['@odata.type']
-    if ($null -ne $odataType -and [string]$odataType.Value -like '*ReferenceSettingValue') {
-        if (Get-IbrPropertyText -InputObject $Value -Path 'value') { [pscustomobject]@{ definitionId = $DefinitionId; sure = $true } }
+    if ($null -ne $odataType -and [string]$odataType.Value -match '(Reference|String)SettingValue$') {
+        $sure = $Matches[1] -eq 'Reference'
+        $id = [string](Get-IbrPropertyText -InputObject $Value -Path 'value')
+        if ($id -and ($sure -or $id -match '^\{?[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}?$')) { [pscustomobject]@{ definitionId = $DefinitionId; sure = $sure; path = $Path + '.value'; id = $id } }
         return
     }
-    if ($null -ne $odataType -and [string]$odataType.Value -like '*StringSettingValue') {
-        if ((Get-IbrPropertyText -InputObject $Value -Path 'value') -match '^\{?[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}?$') { [pscustomobject]@{ definitionId = $DefinitionId; sure = $false } }
-        return
+    foreach ($property in $Value.PSObject.Properties) { Find-IbrReferenceSetting -Value $property.Value -DefinitionId $DefinitionId -Path ('{0}.{1}' -f $Path, $property.Name) }
+}
+
+function Update-IbrSettingReference {
+    <#
+    .SYNOPSIS
+        Completes, in memory, the references of the policies of a backup to its reusable settings. A backup
+        made before version 1.0 does not list them; a text value is one only when the backup holds a
+        reusable setting with this id. The backup files are not changed.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes the objects in memory only.')]
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Item)
+    $known = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $Item) { if ($entry.TypeKey -eq $script:IbrReusableSettingKind -and $null -ne $entry.Envelope) { [void]$known.Add([string]$entry.SourceId) } }
+    foreach ($entry in $Item) {
+        if ($null -eq $entry.Envelope -or $null -eq $entry.Type -or [string]$entry.Type.adapter -ne 'SettingsCatalog') { continue }
+        $settings = $entry.Envelope.object.PSObject.Properties['settings']
+        if ($null -eq $settings) { continue }
+        $listed = @($entry.Envelope.ibr.references)
+        $missing = @(Find-IbrReferenceSetting -Value $settings.Value | Where-Object { ($_.sure -or $known.Contains($_.id)) -and $_.path -notin @($listed | ForEach-Object { [string]$_.path }) })
+        if ($missing.Count) { $entry.Envelope.ibr.references = @($listed) + @($missing | ForEach-Object { [pscustomobject][ordered]@{ kind = $script:IbrReusableSettingKind; path = $_.path; id = $_.id } }) }
     }
-    foreach ($property in $Value.PSObject.Properties) { Find-IbrReferenceSetting -Value $property.Value -DefinitionId $DefinitionId }
+}
+
+function Get-IbrAddressGroupId {
+    # Value objects that hold the inner id of the firewall address groups of a reusable setting.
+    param($InputObject)
+    foreach ($child in @(Get-IbrPathValue -InputObject $InputObject -Path 'settingInstance.groupSettingCollectionValue[].children[]')) {
+        if ((Get-IbrPropertyText -InputObject $child.Value -Path 'settingDefinitionId') -ne 'vendor_msft_firewall_mdmstore_dynamickeywords_addresses_{id}_id') { continue }
+        $value = $child.Value.PSObject.Properties['simpleSettingValue']
+        if ($null -ne $value -and $null -ne $value.Value -and $value.Value.PSObject.Properties['value']) { $value.Value }
+    }
+}
+
+function Set-IbrAddressGroupId {
+    <#
+    .SYNOPSIS
+        Gives to the address group of a reusable setting the inner id of the target object, in memory.
+        Intune gives this id itself when the group is created and drops the one it receives (test tenant,
+        2026-12-26); policies use the id of the reusable setting, not this one. Returns true when an id
+        was replaced; nothing is replaced unless both objects hold exactly one group with a valid id.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes the object in memory only.')]
+    [OutputType([bool])]
+    param([AllowNull()]$InputObject, [AllowNull()]$CurrentObject)
+    $own = @(Get-IbrAddressGroupId -InputObject $InputObject)
+    $current = @(Get-IbrAddressGroupId -InputObject $CurrentObject)
+    if ($own.Count -ne 1 -or $current.Count -ne 1 -or [string]$own[0].value -eq [string]$current[0].value) { return $false }
+    foreach ($value in [string]$own[0].value, [string]$current[0].value) { if ($value -notmatch '^\{?[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}?$') { return $false } }
+    $own[0].value = [string]$current[0].value
+    return $true
 }
 
 function Find-IbrDevicePreparationId {
@@ -87,9 +139,17 @@ function Test-IbrMissingSecretSetting {
     return ($found.Count -gt 0)
 }
 
+$script:IbrReusableSettingKind = 'ReusableSetting'
 # Microsoft returns this group only to a POST request, which a backup never sends (BackupOnly).
 $script:IbrDevicePreparationKey = 'AutopilotDevicePreparationPolicy'
 $script:IbrDeviceGroupMessage = 'The device group of this policy (enrollment time grouping) is not in the backup and is not restored: set it by hand in Intune.'
+
+Register-IbrAdapter -Name 'ReusableSetting' -Hooks @{
+    BeforeWrite = {
+        param($Object, $Envelope, $Type, $Context)
+        if ($Context.ContainsKey('CurrentObject') -and $null -ne $Context.CurrentObject) { [void](Set-IbrAddressGroupId -InputObject $Object -CurrentObject $Context.CurrentObject) }
+    }
+}
 
 Register-IbrAdapter -Name 'SettingsCatalog' -Hooks @{
     AfterItemRead = {
@@ -98,6 +158,7 @@ Register-IbrAdapter -Name 'SettingsCatalog' -Hooks @{
         $settings = $Item.Body.PSObject.Properties['settings']
         if ($null -ne $settings) { Find-IbrSecretSettingValue -Value $settings.Value -Path 'settings' -Found $found }
         foreach ($entry in $found) { $Item.Meta.secretsNotExported.Add($entry) }
+        if ($null -ne $settings) { foreach ($reference in @(Find-IbrReferenceSetting -Value $settings.Value | Where-Object sure)) { Add-IbrExportReference -Item $Item -Kind $script:IbrReusableSettingKind -Path $reference.path -Id $reference.id } }
         if ([string]$Type.key -eq $script:IbrDevicePreparationKey) { Add-IbrExportWarning -Item $Item -Message $script:IbrDeviceGroupMessage }
         $expected = $Item.Body.PSObject.Properties['settingCount']
         if ($null -ne $expected -and $null -ne $expected.Value -and $null -ne $settings) {
@@ -122,7 +183,10 @@ Register-IbrAdapter -Name 'SettingsCatalog' -Hooks @{
         }
         if ([bool]$Context.SameTenant -or $null -eq $settings) { return }
         $collection = if (@($Type.endpoints | ForEach-Object { [string]$_.path }) -contains '/deviceManagement/compliancePolicies') { 'complianceSettings' } else { 'configurationSettings' }
-        foreach ($group in @(Find-IbrReferenceSetting -Value $settings.Value | Group-Object -Property definitionId)) {
+        # A value listed as a reference is mapped by the plan, which blocks the policy when the target has no such object.
+        $header = $Envelope.PSObject.Properties['ibr']
+        $listed = @(if ($null -ne $header) { $header.Value.references | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.path } })
+        foreach ($group in @(Find-IbrReferenceSetting -Value $settings.Value | Where-Object { $_.path -notin $listed } | Group-Object -Property definitionId)) {
             $definition = [string]$group.Name
             if ($definition -in @($devicePreparation | ForEach-Object Name)) { continue }
             if (@($group.Group | Where-Object sure).Count -eq 0) {
@@ -132,7 +196,7 @@ Register-IbrAdapter -Name 'SettingsCatalog' -Hooks @{
                 $referred = $read.PSObject.Properties['referredSettingInformationList']
                 if ($null -eq $referred -or @($referred.Value | Where-Object { $_ }).Count -eq 0) { continue }
             }
-            [pscustomobject]@{ kind = 'Block'; message = ('Setting {0} points to another object of the source tenant by its id (script or reusable settings); the tool does not map it. Create this policy by hand in the target.' -f $definition) }
+            [pscustomobject]@{ kind = 'Block'; message = ('Setting {0} points to a reusable setting that is not in the backup: make a new backup with the reusable settings, or create this policy by hand in the target.' -f $definition) }
         }
     }
     BeforeWrite   = {

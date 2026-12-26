@@ -74,7 +74,7 @@ Describe 'Comparison: state of the objects' {
 
     It 'finds no other difference, and lists every object' {
         @($script:Comparison.Rows | Where-Object Different).Count | Should -Be 6
-        $script:Comparison.Rows.Count | Should -Be 42
+        $script:Comparison.Rows.Count | Should -Be 43
         @($script:Comparison.Rows | Where-Object { $_.Menu -eq 'Other' }).Count | Should -Be 0
         $script:Comparison.SameTenant | Should -BeTrue
         $script:Comparison.Notes | Should -BeNullOrEmpty
@@ -205,7 +205,7 @@ Describe 'Comparison: limits said to the user' {
         $row.MatchedBy | Should -Be 'Name'
         @((Get-IbrViewerCompareDetail -Comparison $other -Index $row.Index).Assignments | ForEach-Object State | Sort-Object -Unique) | Should -Be 'Not compared'
         $other.Notes -join ' ' | Should -Match 'different tenants'
-        $other.Notes -join ' ' | Should -Match '38 type\(s\) were saved in one of the two backups only'
+        $other.Notes -join ' ' | Should -Match '39 type\(s\) were saved in one of the two backups only'
     }
 
     It 'says when the first backup is the newer one' {
@@ -241,7 +241,7 @@ Describe 'Comparison: pairing by name' {
 }
 
 Describe 'Comparison: filter, report and read only' {
-    It 'filters with <Show>' -ForEach @(@{ Show = 'Differences'; Count = 6 }, @{ Show = 'Changed'; Count = 4 }, @{ Show = 'Added'; Count = 1 }, @{ Show = 'Removed'; Count = 1 }, @{ Show = 'Same'; Count = 36 }, @{ Show = 'Not compared'; Count = 0 }, @{ Show = 'All objects'; Count = 42 }) {
+    It 'filters with <Show>' -ForEach @(@{ Show = 'Differences'; Count = 6 }, @{ Show = 'Changed'; Count = 4 }, @{ Show = 'Added'; Count = 1 }, @{ Show = 'Removed'; Count = 1 }, @{ Show = 'Same'; Count = 37 }, @{ Show = 'Not compared'; Count = 0 }, @{ Show = 'All objects'; Count = 43 }) {
         @(Select-IbrViewerCompareRow -Row $script:Comparison.Rows -Show $Show).Count | Should -Be $Count
     }
 

@@ -1241,7 +1241,7 @@ function Initialize-IbrViewerSmokeTest {
             })
         $steps.Add({
                 Assert-IbrViewerSmoke ($null -ne $script:State.Backup -and $script:State.Backup.Encrypted -and $script:State.Backup.Rows.Count -gt 20) 'the encrypted backup must be open'
-                Assert-IbrViewerSmoke ($script:Ui.OverviewPanel.Visibility -eq 'Visible' -and $script:Ui.TypesGrid.Items.Count -eq 40) 'the overview must list 40 types'
+                Assert-IbrViewerSmoke ($script:Ui.OverviewPanel.Visibility -eq 'Visible' -and $script:Ui.TypesGrid.Items.Count -eq 41) 'the overview must list 41 types'
                 Save-IbrViewerCapture '02-overview'
                 (Find-IbrViewerMenuItem -Kind Health).IsSelected = $true
                 Assert-IbrViewerSmoke ($script:Ui.HealthGrid.Items.Count -gt 0) 'the health page must have lines'

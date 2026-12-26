@@ -1,6 +1,6 @@
 # Global live validation campaign (Test tenant only)
 
-The global campaign checks the 40 catalog types against a test tenant in one Microsoft Graph session: backup, restore, compare, post-restore validation and rollback of fictitious objects named `IBR-TEST - G ...`. It never changes a support level: `supportValidated` is changed by hand, type by type, against the criteria of [COVERAGE-MATRIX.md](../../COVERAGE-MATRIX.md).
+The global campaign checks the 41 catalog types against a test tenant in one Microsoft Graph session: backup, restore, compare, post-restore validation and rollback of fictitious objects named `IBR-TEST - G ...`. It never changes a support level: `supportValidated` is changed by hand, type by type, against the criteria of [COVERAGE-MATRIX.md](../../COVERAGE-MATRIX.md).
 
 Prepare is offline. The campaign runs with `Tools\LiveValidation\SmartM365-IntuneBackupRecovery-LiveCampaign.ps1`, only on the test tenant and only with `-AllowWrite`.
 
@@ -8,12 +8,12 @@ Prepare is offline. The campaign runs with `Tools\LiveValidation\SmartM365-Intun
 
 | File | Content |
 | --- | --- |
-| `SmartM365.IntuneBackupRecovery.GlobalCampaign.psm1` | Data set of the 40 types, synthetic routes, campaign generator, write plan, global report. |
+| `SmartM365.IntuneBackupRecovery.GlobalCampaign.psm1` | Data set of the 41 types, synthetic routes, campaign generator, write plan, global report. |
 | `SmartM365-IntuneBackupRecovery-GlobalCampaign.ps1` | `-Action Prepare` (offline: backups, campaign file and write plan, in the output folder) and `-Action Report`. |
 
 ## Data set
 
-- 23 types written (create, update, assignments merge and replace, round trip, rollback), 8 export-only types (6, 27, 28, 32, 33, 36, 39, 40: the preflight must show the plan Blocked, nothing is written), 8 types backed up only (34, 35, 37, 38: their restore has its own campaign; 17, 23, 30: they need a template, a device group or an app that the fictitious prerequisites do not provide; 22: Intune refuses a name with a hyphen, so the campaign prefix cannot be used), 1 type in dry run only (9, expedited quality update: the release must be one that Intune offers at that time).
+- 23 types written (create, update, assignments merge and replace, round trip, rollback), 8 export-only types (6, 27, 28, 32, 33, 36, 39, 40: the preflight must show the plan Blocked, nothing is written), 9 types backed up only (34, 35, 37, 38, 41: their restore has its own campaign; 17, 23, 30: they need a template, a device group or an app that the fictitious prerequisites do not provide; 22: Intune refuses a name with a hyphen, so the campaign prefix cannot be used), 1 type in dry run only (9, expedited quality update: the release must be one that Intune offers at that time).
 - Synthetic backups made by the real backup engine: G1 (creation, no assignment), G2 (update), G3 (two assignments, with filter or exclusion), G4 (one assignment). The source ids are fictitious; groups, filter and scope tag are mapped by name to the IBR-TEST prerequisites of the target.
 - Dependencies: NotificationMessageTemplate before CompliancePolicy, AppCategory before AppWithoutContent. A type whose dependency is left out is left out too. Rollbacks run in reverse order.
 - Enrollment Status Page: post-restore validation Partial accepted on creation (Intune shifts the priority of the other pages); the reason is in the campaign file and in the report.

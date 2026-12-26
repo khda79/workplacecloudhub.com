@@ -172,6 +172,12 @@ function New-IbrFakeStoredItem {
     param([string]$CollectionKey, [System.Collections.IDictionary]$Body)
     if (-not $script:IbrFakeStore.Collections.ContainsKey($CollectionKey)) { $script:IbrFakeStore.Collections[$CollectionKey] = [ordered]@{} }
     $item = Copy-IbrFakeValue $Body
+    # Intune gives its own id to the address group of a reusable setting and drops the one it receives (test tenant, 2026-12-26).
+    if ($CollectionKey -like '*/reusablePolicySettings') {
+        foreach ($group in @($item['settingInstance']['groupSettingCollectionValue'] | Where-Object { $_ })) {
+            foreach ($child in @($group['children'] | Where-Object { [string]$_['settingDefinitionId'] -like '*dynamickeywords_addresses_{id}_id' })) { $child['simpleSettingValue']['value'] = '{' + [guid]::NewGuid().ToString() + '}' }
+        }
+    }
     $item['id'] = [guid]::NewGuid().ToString()
     # Like Graph: the real creation time, which the rollback compares with the journal.
     $item['createdDateTime'] = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
@@ -338,11 +344,19 @@ function Initialize-IbrFakeWritableGraph {
         }
 
         $owner = Find-IbrFakeItem -Api $api -Path $path
+        # Intune never lists the custom profiles of visionOS and tvOS, and refuses to change them (test tenant, 2026-12-26).
+        $customProfile = 'apple_customprofile_profile_referred_setting'
+        if ($path -like '/deviceManagement/reusablePolicySettings*') {
+            if ($Method -eq 'PUT' -and $null -ne $owner -and [string]$owner.Item['settingDefinitionId'] -eq $customProfile) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'An error has occurred') }
+            if ($Method -eq 'GET' -and $store.Collections.ContainsKey($collectionKey)) { return (& $json ([ordered]@{ value = @($store.Collections[$collectionKey].Values | Where-Object { [string]$_['settingDefinitionId'] -ne $customProfile -and -not $store.HiddenFromList.Contains([string]$_['id']) }) })) }
+        }
         switch ($Method) {
             'GET' {
                 if ($store.Collections.ContainsKey($collectionKey)) { return (& $json ([ordered]@{ value = @($store.Collections[$collectionKey].Values | Where-Object { -not $store.HiddenFromList.Contains([string]$_['id']) }) })) }
                 if ($null -ne $owner -and -not $owner.Suffix) {
                     $copy = Copy-IbrFakeValue $owner.Item
+                    # Intune gives the content of a reusable setting only to a request that names it.
+                    if ($path -like '/deviceManagement/reusablePolicySettings/*' -and $request.Query -notlike '*$select=*settingInstance*') { $copy.Remove('settingInstance') }
                     $categories = Get-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'categories'
                     if ($null -ne $categories -and -not $copy.Contains('categories') -and $request.Query -like '*expand=categories*') { $copy['categories'] = @($categories) }
                     # Like Graph: $expand=assignments returns the assignments in the item (shell and custom attribute scripts).

@@ -2,7 +2,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 <#
 .SYNOPSIS
-    Offline tests for the base of the backup viewer: menu of the 40 types, read-only opening,
+    Offline tests for the base of the backup viewer: menu of the 41 types, read-only opening,
     refused requests, secret values removed. Backups and secrets are invented.
 
 .VERSION
@@ -75,11 +75,11 @@ Describe 'Viewer menu' {
         (Get-IbrViewerMenuPlace -TypeKey $Key).Known | Should -BeTrue
     }
 
-    It 'places the 40 types only, in the approved menus' {
+    It 'places the 41 types only, in the approved menus' {
         $keys = @($script:IbrViewerMenu.Values | ForEach-Object { $_.Values } | ForEach-Object { $_ })
-        $keys.Count | Should -Be 40
+        $keys.Count | Should -Be 41
         @($keys | Where-Object { $_ -cnotin @($script:Catalog.types.key) }).Count | Should -Be 0
-        @($script:IbrViewerMenu.Keys | ForEach-Object { '{0} {1}' -f $_, @($script:IbrViewerMenu[$_].Values | ForEach-Object { $_ }).Count }) -join ', ' | Should -Be 'Devices 24, Apps 8, Endpoint security 2, Tenant administration 6'
+        @($script:IbrViewerMenu.Keys | ForEach-Object { '{0} {1}' -f $_, @($script:IbrViewerMenu[$_].Values | ForEach-Object { $_ }).Count }) -join ', ' | Should -Be 'Devices 25, Apps 8, Endpoint security 2, Tenant administration 6'
     }
 
     It 'shows a type it does not know under Other' {
@@ -100,14 +100,14 @@ Describe 'Viewer menu' {
 Describe 'Viewer opening: offline and read only' {
     It 'opens an archive and a folder with all their objects' {
         $script:Opened.Encrypted, $script:Plain.Encrypted | Should -Be @($true, $false)
-        $script:Opened.Rows.Count | Should -Be 41
-        $script:Plain.Rows.Count | Should -Be 41
-        $script:Opened.Details.Count | Should -Be 41
+        $script:Opened.Rows.Count | Should -Be 42
+        $script:Plain.Rows.Count | Should -Be 42
+        $script:Opened.Details.Count | Should -Be 42
         $script:Opened.TenantId | Should -Be $script:Tenant
         $script:Opened.Integrity.Valid | Should -BeTrue
         @($script:Opened.Rows | Where-Object { -not $_.Readable }).Count | Should -Be 0
         @($script:Opened.Rows | Where-Object { $_.Assignments -gt 0 }).Count | Should -BeGreaterThan 0
-        $script:Opened.TypeResults.Count | Should -Be 40
+        $script:Opened.TypeResults.Count | Should -Be 41
         $script:Opened.Unclassified.Count | Should -BeGreaterThan 0
     }
 
@@ -127,7 +127,7 @@ Describe 'Viewer opening: offline and read only' {
     It 'opens a backup in a new process, in strict mode, without the Microsoft Graph module' {
         $command = "Set-StrictMode -Version Latest; `$ErrorActionPreference = 'Stop'; foreach (`$f in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data') { . (Join-Path '$($script:AppRoot)' ('SmartM365.IntuneBackupRecovery.' + `$f + '.ps1')) }; `$c = Initialize-IbrViewerEngine -AppRoot '$($script:AppRoot)'; Set-IbrLogSink -Sink {} -Console `$false; `$b = Open-IbrViewerBackup -Path '$($script:Folder.Path)' -Catalog `$c; [void]@(New-IbrViewerMenuTree -Row `$b.Rows); 'objects={0} graph={1}' -f `$b.Rows.Count, @(Get-Module 'Microsoft.Graph*').Count"
         $output = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $command 2>&1 | Out-String
-        $output | Should -Match 'objects=41 graph=0'
+        $output | Should -Match 'objects=42 graph=0'
     }
 
     It 'tells what is needed to open a backup' {
@@ -231,12 +231,12 @@ Describe 'Viewer opening: difficult backups' {
         Update-TestManifest -Path $copy -Relative $files[2]
         $backup = Open-IbrViewerBackup -Path $copy -Catalog $script:Catalog
         $backup.Integrity.Valid | Should -BeFalse
-        $backup.Rows.Count | Should -Be 41
+        $backup.Rows.Count | Should -Be 42
         $rows = @($files | ForEach-Object { $file = $_; $backup.Rows | Where-Object { $backup.Details[$_.Index].File -eq $file } })
         $rows[0].Problems | Should -Match 'hash mismatch'
         $rows[1].Readable, $rows[2].Readable | Should -Be @($false, $false)
         $rows[2].Problems | Should -Match 'Missing or invalid object'
-        @($backup.Rows | Where-Object { -not $_.Problems }).Count | Should -Be 38
+        @($backup.Rows | Where-Object { -not $_.Problems }).Count | Should -Be 39
     }
 
     It 'shows an object of an unknown type under Other' {

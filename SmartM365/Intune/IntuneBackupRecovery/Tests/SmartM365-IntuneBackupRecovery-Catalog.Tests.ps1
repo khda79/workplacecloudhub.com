@@ -26,16 +26,16 @@ Describe 'Shipped catalog' {
         @(Test-IbrCatalog -Catalog $script:Catalog -KnownAdapters (Get-IbrAdapterName)) | Should -BeNullOrEmpty
     }
 
-    It 'has the 40 types of the coverage matrix' {
-        @($script:Catalog.types).Count | Should -Be 40
-        (@($script:Catalog.types | ForEach-Object matrixId | Sort-Object)) | Should -Be (1..40)
+    It 'has the 41 types of the coverage matrix' {
+        @($script:Catalog.types).Count | Should -Be 41
+        (@($script:Catalog.types | ForEach-Object matrixId | Sort-Object)) | Should -Be (1..41)
     }
 
-    It 'declares ExportOnly for 9 types (6, 28, 32, 33, 34, 36, 38, 39, 40), Partial for 10 types and Full for 21 types only (1, 2, 5, 7, 8, 9, 10, 11, 12, 14, 15, 18, 19, 20, 21, 22, 25, 29, 31, 35, 37), each with its evidence' {
+    It 'declares ExportOnly for 9 types (6, 28, 32, 33, 34, 36, 38, 39, 40), Partial for 11 types and Full for 21 types only (1, 2, 5, 7, 8, 9, 10, 11, 12, 14, 15, 18, 19, 20, 21, 22, 25, 29, 31, 35, 37), each with its evidence' {
         $validated = @($script:Catalog.types)
-        @($validated.key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppStoreSynced', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentRestriction', 'EnrollmentSetting', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ImportedAdmxFile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PolicySet', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'RoleDefinition', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'TenantSetting', 'TermsAndConditions', 'WindowsInformationProtection', 'WindowsUpdateRing')
+        @($validated.key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppStoreSynced', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentRestriction', 'EnrollmentSetting', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ImportedAdmxFile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PolicySet', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ReusableSetting', 'RoleDefinition', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'TenantSetting', 'TermsAndConditions', 'WindowsInformationProtection', 'WindowsUpdateRing')
         @($validated | Where-Object supportValidated -eq 'Full' | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AssignmentFilter', 'AutopilotProfile', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DriverUpdateProfile', 'FeatureUpdateProfile', 'ManagedAppConfiguration', 'NotificationMessageTemplate', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ScopeTag', 'ShellScript', 'TermsAndConditions', 'WindowsUpdateRing')
-        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 10
+        @($validated | Where-Object supportValidated -eq 'Partial').Count | Should -Be 11
         # Types 28, 34 and 38 have a restore that needs validation mode (support gate of the plan); the others have none.
         $exportOnly = @($validated | Where-Object supportValidated -eq 'ExportOnly')
         @($exportOnly.key | Sort-Object) | Should -Be @('AppStoreSynced', 'CompanyPortalBranding', 'EnrollmentRestriction', 'EnrollmentSetting', 'ImportedAdmxFile', 'PolicySet', 'RoleDefinition', 'TenantSetting', 'WindowsInformationProtection')
@@ -47,7 +47,7 @@ Describe 'Shipped catalog' {
     It 'matches the summary table of COVERAGE-MATRIX.md (type id, adapter, target level)' {
         $matrix = Get-Content -LiteralPath (Join-Path $script:AppRoot 'COVERAGE-MATRIX.md')
         $rows = @($matrix | Where-Object { $_ -match '^\| (\d+) \| [^|]+ \| [^|]+ \| [^|]+ \| ([^|]+) \| ([^|]+) \| (-|ExportOnly|Partial|Full) \| (Doc|Endpoint|Gap|Read) \|$' })
-        $rows.Count | Should -Be 40
+        $rows.Count | Should -Be 41
         foreach ($row in $rows) {
             $cells = @($row.Trim('|').Split('|') | ForEach-Object Trim)
             $type = $script:Catalog.types | Where-Object { $_.matrixId -eq [int]$cells[0] }
@@ -63,8 +63,11 @@ Describe 'Shipped catalog' {
         $coverage = Get-Content -LiteralPath (Join-Path $script:AppRoot 'COVERAGE-MATRIX.md') -Raw
         $limits = { param([string]$Key) @(($script:Catalog.types | Where-Object key -eq $Key).knownLimitations) -join ' ' }
         foreach ($key in @('SettingsCatalogPolicy', 'AdministrativeTemplate', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'Restore risk: .*missing in the target' -Because $key }
-        foreach ($key in @('SettingsCatalogPolicy', 'SettingsCatalogCompliancePolicy', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'points to another object by its id .*blocked before any write to another tenant' -Because $key }
+        foreach ($key in @('SettingsCatalogPolicy', 'SettingsCatalogCompliancePolicy', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'uses a reusable setting .*blocked before any write' -Because $key }
         & $limits 'AdministrativeTemplate' | Should -Match 'imported ADMX are not validated'
+        # Custom profiles of visionOS and tvOS: Intune neither lists nor changes them.
+        & $limits 'ReusableSetting' | Should -Match 'does not list the custom profiles.*never changed'
+        foreach ($text in @($notes, $coverage)) { $text | Should -Match 'custom profiles of visionOS' }
         # Type 15 is Full on the condition that these limitations stay written.
         & $limits 'NotificationMessageTemplate' | Should -Match 'keep the description.*never deletes a translation'
         # Types 12 and 15 are Full on the condition that what was not tested stays written.
@@ -255,7 +258,7 @@ Describe 'Settings Catalog evidence' {
         $type = @($script:Catalog.types | Where-Object key -eq 'SettingsCatalogPolicy')[0]
         $type.supportValidated | Should -Be 'Partial'
         $type.validationEvidence | Should -Be $script:Evidence
-        @($script:Catalog.types | Where-Object { $_.PSObject.Properties['validationEvidence'] } | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppStoreSynced', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentRestriction', 'EnrollmentSetting', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ImportedAdmxFile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PolicySet', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'RoleDefinition', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'TenantSetting', 'TermsAndConditions', 'WindowsInformationProtection', 'WindowsUpdateRing')
+        @($script:Catalog.types | Where-Object { $_.PSObject.Properties['validationEvidence'] } | ForEach-Object key | Sort-Object) | Should -Be @('AdministrativeTemplate', 'AppCategory', 'AppProtectionPolicy', 'AppStoreSynced', 'AppWithContent', 'AppWithoutContent', 'AssignmentFilter', 'AutopilotDevicePreparationPolicy', 'AutopilotProfile', 'CompanyPortalBranding', 'CompliancePolicy', 'CustomAttributeScript', 'DeviceCategory', 'DeviceComplianceScript', 'DeviceConfiguration', 'DriverUpdateProfile', 'EndpointSecurityIntent', 'EndpointSecurityPolicy', 'EnrollmentRestriction', 'EnrollmentSetting', 'EnrollmentStatusPage', 'FeatureUpdateProfile', 'ImportedAdmxFile', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'NotificationMessageTemplate', 'PolicySet', 'PowerShellScript', 'QualityUpdatePolicy', 'QualityUpdateProfile', 'Remediation', 'ReusableSetting', 'RoleDefinition', 'ScopeTag', 'SettingsCatalogCompliancePolicy', 'SettingsCatalogPolicy', 'ShellScript', 'TenantSetting', 'TermsAndConditions', 'WindowsInformationProtection', 'WindowsUpdateRing')
     }
 
     It 'passes the catalog rules with supportValidated None and with Partial' {

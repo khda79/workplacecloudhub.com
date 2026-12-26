@@ -144,7 +144,7 @@ Describe 'Viewer window: use' {
 
     It 'shows every tab of every object without an error and without a secret value' {
         $script:Seen.SheetErrors | Should -Be 0 -Because $script:Seen.LastError
-        $script:Seen.SheetCount | Should -Be 41
+        $script:Seen.SheetCount | Should -Be 42
         $script:Seen.SheetTextLength | Should -BeGreaterThan 10000
         $script:Seen.SecretShown | Should -BeFalse
     }
@@ -154,7 +154,7 @@ Describe 'Viewer window: use' {
         $script:Seen.CompareSwapped | Should -Be '0,1'
         $script:Seen.CompareSameRefused | Should -BeTrue
         $script:Seen.CompareStates | Should -Be 'Added,Changed,Removed'
-        $script:Seen.CompareAll | Should -Be 42
+        $script:Seen.CompareAll | Should -Be 43
         $script:Seen.CompareErrors | Should -Be 0 -Because $script:Seen.LastError
     }
 

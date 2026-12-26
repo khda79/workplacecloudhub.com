@@ -192,6 +192,7 @@ function Import-IbrRestoreSource {
             $items.Add($record)
         }
     }
+    Update-IbrSettingReference -Item $items
     [void](Update-IbrBackupSchema -Manifest $integrity.Manifest -Envelope @($items | ForEach-Object Envelope | Where-Object { $null -ne $_ }))
     return [pscustomobject]@{
         Path       = $resolved
@@ -1837,6 +1838,10 @@ function Get-IbrRestoreDifference {
     param([Parameter(Mandatory = $true)][psobject]$Type, [AllowNull()]$ExpectedObject, [AllowNull()]$ActualObject, [Collections.Generic.List[string]]$Normalized)
     $ignore = @(Get-IbrRestoreIgnorePath -Type $Type) + @('assignments', '__ibrTypeKey')
     foreach ($child in @($Type.children)) { foreach ($generated in @('id', 'createdDateTime', 'lastModifiedDateTime')) { $ignore += ('{0}[].{1}' -f $child.name, $generated) } }
+    if ([string]$Type.key -eq 'ReusableSetting' -and $null -ne $ExpectedObject -and $null -ne $ActualObject) {
+        $ExpectedObject = Copy-IbrJsonValue $ExpectedObject
+        if ((Set-IbrAddressGroupId -InputObject $ExpectedObject -CurrentObject $ActualObject) -and $null -ne $Normalized) { $Normalized.Add('settingInstance address group (id given by Intune)') }
+    }
     # Service timestamps at any depth (expanded categories, apps...) are never written by the restore.
     return @(Compare-IbrObject -ReferenceObject $ExpectedObject -DifferenceObject $ActualObject -Type $Type -IgnorePath $ignore -Normalized $Normalized | Where-Object {
             $addedByService = $_.kind -eq 'Extra' -and $_.path -notmatch '[.\[]' -and ($null -eq $ExpectedObject -or $null -eq $ExpectedObject.PSObject.Properties[[string]$_.path])
