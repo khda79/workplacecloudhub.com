@@ -1498,7 +1498,7 @@ function New-IbrRestorePlan {
         }
         if ($validated -in $script:IbrUnvalidatedLevels) { $planItem.notes.Add('Validation mode: restore of this type not yet validated on a real tenant.') }
         if (Test-IbrAdapterHook -Type $type -Hook 'PlanCheck') {
-            foreach ($check in @(Invoke-IbrAdapterHook -Type $type -Hook 'PlanCheck' -Arguments @($sourceItem.Envelope, $type, @{ SameTenant = [bool]$Map.SameTenant; Action = [string]$planItem.action }))) {
+            foreach ($check in @(Invoke-IbrAdapterHook -Type $type -Hook 'PlanCheck' -Arguments @($sourceItem.Envelope, $type, @{ SameTenant = [bool]$Map.SameTenant; Action = [string]$planItem.action; Map = $Map }))) {
                 if ($null -eq $check) { continue }
                 if ([string]$check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) } elseif ([string]$check.kind -eq 'Note') { $planItem.notes.Add([string]$check.message) } else { $planItem.limitations.Add([string]$check.message) }
             }

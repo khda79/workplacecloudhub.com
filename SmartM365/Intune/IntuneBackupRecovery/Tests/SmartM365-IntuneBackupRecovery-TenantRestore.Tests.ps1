@@ -30,9 +30,9 @@ BeforeAll {
         $backup = Invoke-IbrBackup -Catalog $script:Catalog -Types (Get-Types $Key) -BackupRoot (Join-Path $TestDrive ('b-' + [guid]::NewGuid().ToString('N'))) -TenantId $script:SourceTenant
         return $backup.Path
     }
-    function New-Plan([string]$Path, [string]$Mode = 'MissingAndUpdate', [string[]]$Include = $script:Keys, [string]$AssignmentMode = 'Merge') {
+    function New-Plan([string]$Path, [string]$Mode = 'MissingAndUpdate', [string[]]$Include = $script:Keys, [string]$AssignmentMode = 'Merge', $MappingFile = $null) {
         $script:Source = Import-IbrRestoreSource -Path $Path -Catalog $script:Catalog
-        $script:Map = New-IbrReferenceMap -Source $script:Source -Catalog $script:Catalog -Inventory (Get-IbrTargetInventory -Catalog $script:Catalog -Types (Get-Types $script:Keys)) -TargetTenantId $script:TargetTenant
+        $script:Map = New-IbrReferenceMap -Source $script:Source -Catalog $script:Catalog -Inventory (Get-IbrTargetInventory -Catalog $script:Catalog -Types (Get-Types $script:Keys)) -TargetTenantId $script:TargetTenant -MappingFile $MappingFile
         return (New-IbrRestorePlan -Source $script:Source -Catalog $script:Catalog -Map $script:Map -Mode $Mode -AssignmentMode $AssignmentMode -IncludeType $Include -TargetEnvironment Test -AllowUnvalidatedTypes)
     }
     function Invoke-Plan($Plan) {
@@ -141,6 +141,25 @@ Describe 'Restore of Intune roles' {
         (Get-Item1 $plan 'RoleDefinition' 'Contoso Site Operator').action | Should -Be 'Blocked'
         $null = Invoke-Plan $plan
         @($script:Sent | Where-Object Path -Match 'role(Definitions|Assignments)').Count | Should -Be 0
+    }
+
+    It 'blocks a role whose <Part> group of the target has the same name but other properties, until the mapping file names it' -ForEach @(
+        @{ Part = 'member'; Index = 0; SourceId = 'a1000001-6b7c-4d8e-9fa0-1b2c3d4e5f01' }
+        @{ Part = 'scope'; Index = 1; SourceId = 'a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02' }
+    ) {
+        $groups = @($script:Groups | ForEach-Object { $_.Clone() })
+        $groups[$Index].mailNickname = 'someone-else'
+        Initialize-IbrFakeWritableGraph -Empty -Groups $groups
+        $item = Get-Item1 (New-Plan $script:BackupPath -Include 'ScopeTag', 'RoleDefinition') 'RoleDefinition' 'Contoso Site Operator'
+        $item.action | Should -Be 'Blocked'
+        $item.reasons -join ' ' | Should -BeLike "*$($groups[$Index].displayName)*mapping file*"
+        $file = [pscustomobject]@{ entries = @([pscustomobject]@{ kind = 'Group'; sourceId = $SourceId; targetId = $groups[$Index].id }) }
+        (Get-Item1 (New-Plan $script:BackupPath -Include 'ScopeTag', 'RoleDefinition' -MappingFile $file) 'RoleDefinition' 'Contoso Site Operator').action | Should -Be 'Create'
+    }
+
+    It 'names in the plan the groups of the target that get the rights, with their ids' {
+        $notes = (Get-Item1 $script:Plan 'RoleDefinition' 'Contoso Site Operator').notes -join ' '
+        $notes | Should -BeLike "*Contoso-Paris-Admins ($script:Admins)*"
     }
 
     It 'rolls back a creation: the assignment first, then the role' {

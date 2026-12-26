@@ -17,7 +17,27 @@ Register-IbrAdapter -Name 'Roles' -Hooks @{
     PlanCheck = {
         param($Envelope, $Type, $Context)
         $assignments = @(Get-IbrObjectPropertyOrDefault $Envelope.object 'roleAssignments' @() | Where-Object { $null -ne $_ })
-        if ($Context.Action -eq 'Create') { return [pscustomobject]@{ kind = 'Note'; message = ('This role gives administrator rights in Intune, with {0} role assignment(s): check the member groups before the restore.' -f $assignments.Count) } }
+        if ($Context.Action -eq 'Create') {
+            # Administrator rights are never given on the name of a group alone: same properties, same id or a choice in the mapping file.
+            $members = [Collections.Generic.List[string]]::new()
+            $weak = [Collections.Generic.List[string]]::new()
+            foreach ($assignment in $assignments) {
+                foreach ($list in 'members', 'scopeMembers', 'resourceScopes') {
+                    foreach ($id in @(Get-IbrObjectPropertyOrDefault $assignment $list @() | Where-Object { $_ })) {
+                        $key = 'Group|' + [string]$id
+                        if (-not $Context.Map.Entries.Contains($key)) { continue }
+                        $entry = $Context.Map.Entries[$key]
+                        if ([string]$entry.status -ne 'Mapped') { continue }
+                        $text = '{0} ({1})' -f $entry.targetName, $entry.targetId
+                        if ([string]$entry.method -eq 'Name' -and -not $weak.Contains($text)) { $weak.Add($text) }
+                        if ($list -eq 'members' -and -not $members.Contains($text)) { $members.Add($text) }
+                    }
+                }
+            }
+            if ($weak.Count -gt 0) { [pscustomobject]@{ kind = 'Block'; message = ('This role gives administrator rights in Intune, and these groups of the target have the name of a group of the backup but other properties: {0}. Choose the groups in the mapping file.' -f ($weak -join ', ')) } }
+            $given = if ($members.Count -gt 0) { ' Member groups in the target: ' + ($members -join ', ') + '.' } else { '' }
+            return [pscustomobject]@{ kind = 'Note'; message = ('This role gives administrator rights in Intune, with {0} role assignment(s): check the member groups before the restore.{1}' -f $assignments.Count, $given) }
+        }
         if ($Context.Action -eq 'Update') { return [pscustomobject]@{ kind = 'Note'; message = 'This role gives administrator rights in Intune: a change of its permissions applies at once to its current members.' } }
     }
     AfterItemRead = {
