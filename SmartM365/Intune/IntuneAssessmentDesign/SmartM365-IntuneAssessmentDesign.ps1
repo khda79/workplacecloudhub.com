@@ -41,7 +41,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'ImportProfiles', 'Assess', 'Decide', 'Export', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
+    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'ImportProfiles', 'Assess', 'Decide', 'AddException', 'RemoveException', 'Export', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
     # Collect: tenant profile of the configuration file. A production profile must always be written.
     [string]$Tenant = 'test',
     # Collect: types to read, all by default. With pwsh -File, write them with commas.
@@ -55,7 +55,11 @@ param(
     [string]$PreviousAssessmentPath,
     # Folder of the results. Default: %LOCALAPPDATA%\SmartM365\IntuneAssessmentDesign.
     [string]$OutputPath,
+    # Decide: one or several ids, with commas. AddException, RemoveException: one id, or none for the whole rule.
     [string]$RecommendationId,
+    [string]$RuleId,
+    # AddException: last day of the exception, yyyy-MM-dd.
+    [string]$ExpiresOn = '',
     [ValidateSet('Accepted', 'Rejected', 'Deferred')][string]$Decision,
     [string]$Reason = '',
     [string]$Author = $env:USERNAME,
@@ -73,7 +77,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-foreach ($name in 'Core', 'Catalog', 'Protection', 'Config', 'Graph', 'Tenant', 'Collect', 'Decisions', 'Assessment', 'Document', 'Docx', 'Xlsx') {
+foreach ($name in 'Core', 'Catalog', 'Protection', 'Config', 'Graph', 'Tenant', 'Collect', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Docx', 'Xlsx') {
     Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneAssessmentDesign.$name.psm1")
 }
 
@@ -101,7 +105,7 @@ $script:CliProtection = $null
 $exitCode = 0
 try {
     $dataRoot = if ($OutputPath) { $OutputPath } else { Join-Path $env:LOCALAPPDATA 'SmartM365\IntuneAssessmentDesign' }
-    if ($Action -in 'Collect', 'Assess', 'Decide', 'Export', 'Verify') {
+    if ($Action -in 'Collect', 'Assess', 'Decide', 'AddException', 'RemoveException', 'Export', 'Verify') {
         $dataRoot = Assert-IadOutputFolder -Path $dataRoot
         [void](Initialize-IadLog -Directory (Join-Path $dataRoot 'Logs'))
         Write-IadLog ('{0} {1} - {2} - READ ONLY, {3}' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $Action, $(if ($Action -eq 'Collect') { 'GET requests only' } else { 'offline' }))
@@ -162,7 +166,9 @@ try {
             $target = Join-Path $dataRoot ('Assessments\{0}{1}' -f $assessment.assessmentId, $(if ($null -ne $protection) { '.iadenc' } else { '' }))
             $saved = Save-IadAssessment -Assessment $assessment -DecisionSet $decisions -Path $target -Protection $protection
             foreach ($finding in $assessment.findings) { Write-IadLog ('{0}  {1}' -f $finding.ruleId, $finding.result) }
-            foreach ($recommendation in $assessment.recommendations) { Write-IadLog ('{0}  {1}  {2}  {3}  {4}' -f $recommendation.priority, $recommendation.recommendationId, $recommendation.ruleId, $(if ($recommendation.objectName) { $recommendation.objectName } else { '(object to create)' }), (Get-IadDecisionState -Recommendation $recommendation -DecisionSet $decisions)) }
+            foreach ($recommendation in $assessment.recommendations) { Write-IadLog ('{0}  {1}  {2}  {3}  {4}' -f $recommendation.priority, $recommendation.recommendationId, $recommendation.ruleId, $(if ($recommendation.objectName) { $recommendation.objectName } elseif ($recommendation.grouped) { '({0} objects)' -f @($recommendation.changes).Count } else { '(object to create)' }), (Get-IadDecisionState -Recommendation $recommendation -DecisionSet $decisions)) }
+            $score = @(Get-IadScore -Assessment $assessment -DecisionSet $decisions)[0]
+            Write-IadLog ('Score (Microsoft rules): {0}, {1} % not evaluated' -f $(if ($null -eq $score.score) { 'not enough data' } else { "$($score.score) %" }), $score.notEvaluatedPercent)
             Write-IadLog "Assessment written: $saved"
             if ($FailOnPriority) {
                 $open = @($assessment.recommendations | Where-Object { $_.priority -le $FailOnPriority -and (Get-IadDecisionState -Recommendation $_ -DecisionSet $decisions) -in 'None', 'ToReview' })
@@ -173,9 +179,18 @@ try {
             foreach ($name in 'AssessmentPath', 'RecommendationId', 'Decision') { Assert-CliValue -Name $name -Value (Get-Variable -Name $name -ValueOnly) }
             $protection = Get-CliProtection -Path $AssessmentPath
             $opened = Read-IadAssessment -Path $AssessmentPath -Protection $protection
-            $entry = Set-IadDecision -Assessment $opened.Assessment -DecisionSet $opened.Decisions -RecommendationId $RecommendationId -Decision $Decision -Reason $Reason -Author $Author -Owner $Owner -DueDate $DueDate
+            $entries = @(foreach ($id in @($RecommendationId -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { Set-IadDecision -Assessment $opened.Assessment -DecisionSet $opened.Decisions -RecommendationId $id -Decision $Decision -Reason $Reason -Author $Author -Owner $Owner -DueDate $DueDate })
             [void](Save-IadAssessment -Assessment $opened.Assessment -DecisionSet $opened.Decisions -Path $opened.Path -Protection $(if ($opened.Encrypted) { $protection } else { $null }))
-            Write-IadLog ('Decision recorded: {0} {1} (nothing is applied to the tenant)' -f $entry.recommendationId, $entry.decision)
+            foreach ($entry in $entries) { Write-IadLog ('Decision recorded: {0} {1} (nothing is applied to the tenant)' -f $entry.recommendationId, $entry.decision) }
+        }
+        { $_ -in 'AddException', 'RemoveException' } {
+            foreach ($name in 'AssessmentPath', 'RuleId') { Assert-CliValue -Name $name -Value (Get-Variable -Name $name -ValueOnly) }
+            $protection = Get-CliProtection -Path $AssessmentPath
+            $opened = Read-IadAssessment -Path $AssessmentPath -Protection $protection
+            if ($Action -eq 'AddException') { [void](Set-IadException -Assessment $opened.Assessment -DecisionSet $opened.Decisions -RuleId $RuleId -RecommendationId $RecommendationId -Reason $Reason -Author $Author -ExpiresOn $ExpiresOn) }
+            else { Remove-IadException -DecisionSet $opened.Decisions -RuleId $RuleId -RecommendationId $RecommendationId }
+            [void](Save-IadAssessment -Assessment $opened.Assessment -DecisionSet $opened.Decisions -Path $opened.Path -Protection $(if ($opened.Encrypted) { $protection } else { $null }))
+            Write-IadLog ('{0}: {1} {2}' -f $(if ($Action -eq 'AddException') { 'Exception recorded' } else { 'Exception removed' }), $RuleId, $RecommendationId)
         }
         'Export' {
             Assert-CliValue -Name AssessmentPath -Value $AssessmentPath

@@ -16,7 +16,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessm
 
 function New-IadDecisionSet {
     param([Parameter(Mandatory = $true)][string]$AssessmentId)
-    return [pscustomobject]@{ schemaVersion = (Get-IadToolInfo).DecisionSchemaVersion; kind = 'IadDecisions'; assessmentId = $AssessmentId; decisions = @() }
+    return [pscustomobject]@{ schemaVersion = (Get-IadToolInfo).DecisionSchemaVersion; kind = 'IadDecisions'; assessmentId = $AssessmentId; decisions = @(); exceptions = @() }
 }
 
 function Set-IadDecision {
@@ -62,16 +62,66 @@ function Copy-IadDecision {
     $set = New-IadDecisionSet -AssessmentId $Assessment.assessmentId
     $known = @($Assessment.recommendations | ForEach-Object { $_.recommendationId })
     $set.decisions = @($PreviousDecisionSet.decisions | Where-Object { $_.recommendationId -cin $known })
+    $set.exceptions = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'exceptions' @())
     return $set
+}
+
+function Set-IadException {
+    <#
+    .SYNOPSIS
+        Accepts a deviation from a rule, for every object or for one recommendation. The reason, the
+        author and an end date are required. The finding stays visible.
+    #>
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes an object in memory only.')]
+    param(
+        [Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet,
+        [Parameter(Mandatory = $true)][string]$RuleId, [string]$RecommendationId = '',
+        [string]$Reason = '', [string]$Author = $env:USERNAME, [string]$ExpiresOn = ''
+    )
+    if (@($Assessment.rules | Where-Object id -CEQ $RuleId).Count -eq 0) { throw (New-IadException -Message "Unknown rule: $RuleId") }
+    $recommendation = $null
+    if ($RecommendationId) {
+        $recommendation = $Assessment.recommendations | Where-Object { $_.recommendationId -CEQ $RecommendationId -and $_.ruleId -CEQ $RuleId }
+        if ($null -eq $recommendation) { throw (New-IadException -Message "Recommendation $RecommendationId does not belong to rule $RuleId.") }
+    }
+    if ([string]::IsNullOrWhiteSpace($Reason)) { throw (New-IadException -Message 'A reason is required for an exception.') }
+    if ([string]::IsNullOrWhiteSpace($Author)) { throw (New-IadException -Message 'The author of the exception is required.') }
+    $date = [datetime]::MinValue
+    if (-not [datetime]::TryParseExact($ExpiresOn, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$date)) { throw (New-IadException -Message 'An exception needs an end date, written yyyy-MM-dd.') }
+    if ($date -lt (Get-Date).Date) { throw (New-IadException -Message 'The end date of the exception is already passed.') }
+    $entry = [pscustomobject]@{ ruleId = $RuleId; recommendationId = $RecommendationId; objectName = $(if ($null -ne $recommendation) { $recommendation.objectName } else { '' }); reason = $Reason; author = $Author; createdAt = (Get-Date -Format 'yyyy-MM-ddTHH:mm:sszzz'); expiresOn = $ExpiresOn }
+    $others = @(Get-IadObjectPropertyOrDefault $DecisionSet 'exceptions' @() | Where-Object { $_.ruleId -cne $RuleId -or $_.recommendationId -cne $RecommendationId })
+    $DecisionSet | Add-Member -NotePropertyName exceptions -NotePropertyValue @($others + $entry) -Force
+    return $entry
+}
+
+function Remove-IadException {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes an object in memory only.')]
+    param([Parameter(Mandatory = $true)]$DecisionSet, [Parameter(Mandatory = $true)][string]$RuleId, [string]$RecommendationId = '')
+    $DecisionSet | Add-Member -NotePropertyName exceptions -NotePropertyValue @(Get-IadObjectPropertyOrDefault $DecisionSet 'exceptions' @() | Where-Object { $_.ruleId -cne $RuleId -or $_.recommendationId -cne $RecommendationId }) -Force
+}
+
+function Get-IadException {
+    <#
+    .SYNOPSIS
+        Valid exception for a rule, or for one of its recommendations. After its end date an
+        exception no longer counts.
+    #>
+    param([Parameter(Mandatory = $true)]$DecisionSet, [Parameter(Mandatory = $true)][string]$RuleId, [string]$RecommendationId = '')
+    $today = Get-Date -Format 'yyyy-MM-dd'
+    return (@(Get-IadObjectPropertyOrDefault $DecisionSet 'exceptions' @()) | Where-Object { $_.ruleId -ceq $RuleId -and $_.recommendationId -cin @('', $RecommendationId) -and [string]::CompareOrdinal($_.expiresOn, $today) -ge 0 } | Select-Object -First 1)
 }
 
 function Get-IadDecisionState {
     <#
     .SYNOPSIS
-        Returns None, Accepted, Rejected, Deferred or ToReview for a recommendation.
+        Returns None, Accepted, Rejected, Deferred, ToReview or Excepted for a recommendation.
     #>
     [OutputType([string])]
     param([Parameter(Mandatory = $true)]$Recommendation, [Parameter(Mandatory = $true)]$DecisionSet)
+    if ($null -ne (Get-IadException -DecisionSet $DecisionSet -RuleId $Recommendation.ruleId -RecommendationId $Recommendation.recommendationId)) { return 'Excepted' }
     $entry = Get-IadDecision -Recommendation $Recommendation -DecisionSet $DecisionSet
     if ($null -eq $entry) { return 'None' }
     if ($entry.evidenceHash -cne $Recommendation.evidenceHash) { return 'ToReview' }
@@ -83,4 +133,4 @@ function Get-IadDecision {
     return ($DecisionSet.decisions | Where-Object recommendationId -CEQ $Recommendation.recommendationId | Select-Object -First 1)
 }
 
-Export-ModuleMember -Function 'New-IadDecisionSet', 'Set-IadDecision', 'Copy-IadDecision', 'Get-IadDecisionState', 'Get-IadDecision'
+Export-ModuleMember -Function 'New-IadDecisionSet', 'Set-IadDecision', 'Copy-IadDecision', 'Get-IadDecisionState', 'Get-IadDecision', 'Set-IadException', 'Remove-IadException', 'Get-IadException'

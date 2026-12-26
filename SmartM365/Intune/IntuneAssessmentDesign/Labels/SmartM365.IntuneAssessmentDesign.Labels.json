@@ -828,6 +828,158 @@
     "typePartial": {
       "en": "Part of this type was not read: {0}.",
       "fr": "Une partie de ce type n'a pas été lue : {0}."
+    },
+    "reason.Exists": {
+      "en": "{0}: found and assigned",
+      "fr": "{0} : présent et affecté"
+    },
+    "reason.ExistsUnassigned": {
+      "en": "{0}: found, but not assigned",
+      "fr": "{0} : présent, mais non affecté"
+    },
+    "reason.Unwanted": {
+      "en": "{0}: {1} object(s)",
+      "fr": "{0} : {1} objet(s)"
+    },
+    "reason.NoneFound": {
+      "en": "{0}: no object",
+      "fr": "{0} : aucun objet"
+    },
+    "reason.NothingToCheck": {
+      "en": "{0}: nothing to check",
+      "fr": "{0} : rien à contrôler"
+    },
+    "reason.SomeWrong": {
+      "en": "{0}: {1} object(s) out of {2} to review",
+      "fr": "{0} : {1} objet(s) sur {2} à revoir"
+    },
+    "reason.AllRight": {
+      "en": "{0}: {1} object(s) checked, all right",
+      "fr": "{0} : {1} objet(s) contrôlé(s), rien à signaler"
+    },
+    "reason.ManualOnly": {
+      "en": "Microsoft Graph does not give this item with the permissions of the tool. {0}",
+      "fr": "Microsoft Graph ne donne pas cet élément avec les autorisations de l'outil. {0}"
+    },
+    "decision.Excepted": {
+      "en": "Exception accepted",
+      "fr": "Écart accepté"
+    },
+    "reason.OldFormat": {
+      "en": "\"{0}\" was not found, but policies in an older format exist and can hold it.",
+      "fr": "« {0} » n'a pas été trouvé, mais des stratégies à un ancien format existent et peuvent le contenir."
+    },
+    "reason.GroupsNotRead": {
+      "en": "The groups were not read.",
+      "fr": "Les groupes n'ont pas été lus."
+    },
+    "reason.ConflictFound": {
+      "en": "{0} setting(s) with different values for the same target.",
+      "fr": "{0} réglage(s) avec des valeurs différentes pour la même cible."
+    },
+    "reason.ConflictPossible": {
+      "en": "{0} possible conflict(s) between different groups. The members of the groups are not read: check them by hand.",
+      "fr": "{0} conflit(s) possible(s) entre des groupes différents. Les membres des groupes ne sont pas lus : à vérifier à la main."
+    },
+    "reason.NoConflict": {
+      "en": "No conflict found.",
+      "fr": "Aucun conflit trouvé."
+    },
+    "reason.CollectionIncomplete": {
+      "en": "The collection is incomplete.",
+      "fr": "La collecte est incomplète."
+    },
+    "reason.ObjectAbsent": {
+      "en": "Not used in this tenant: {0}.",
+      "fr": "Non utilisé dans ce tenant : {0}."
+    },
+    "thresholdField": {
+      "en": "Threshold chosen by the authors of this tool, not by Microsoft.",
+      "fr": "Seuil choisi par les auteurs de cet outil, pas par Microsoft."
+    },
+    "reason.ExistsAnywhere": {
+      "en": "{0}: present.",
+      "fr": "{0} : présent."
+    },
+    "reason.PropertyMissing": {
+      "en": "{0}: the value is not in the collection.",
+      "fr": "{0} : la valeur n'est pas dans la collecte."
+    },
+    "reason.NoDeviceButAsk": {
+      "en": "No enrolled {0} device. {1}",
+      "fr": "Aucun appareil {0} inscrit. {1}"
+    },
+    "severalObjects": {
+      "en": "{0} objects",
+      "fr": "{0} objets"
+    },
+    "moreObjects": {
+      "en": "And {0} other objects",
+      "fr": "Et {0} autres objets"
+    },
+    "present": {
+      "en": "Present",
+      "fr": "Présent"
+    },
+    "notSet": {
+      "en": "Not set",
+      "fr": "Non défini"
+    },
+    "score": {
+      "en": "Score",
+      "fr": "Score"
+    },
+    "scoreAll": {
+      "en": "All domains",
+      "fr": "Tous les domaines"
+    },
+    "scoreField": {
+      "en": "Field rules (not from Microsoft)",
+      "fr": "Règles de terrain (hors Microsoft)"
+    },
+    "scoreOpen": {
+      "en": "Not evaluated",
+      "fr": "Non évalué"
+    },
+    "scoreRules": {
+      "en": "Rules",
+      "fr": "Règles"
+    },
+    "scoreMissing": {
+      "en": "Not enough data",
+      "fr": "Données insuffisantes"
+    },
+    "scoreCount": {
+      "en": "Evaluated: {0}. Not evaluated: {1}. Checked by hand: {4}. Not applicable: {2}. Accepted deviations: {3}.",
+      "fr": "Évaluées : {0}. Non évaluées : {1}. À vérifier à la main : {4}. Non applicables : {2}. Écarts acceptés : {3}."
+    },
+    "scoreNote": {
+      "en": "Share of the evaluated rules that are met, weighted by severity (8, 4, 2, 1). Partial counts half. Only rules based on Microsoft documentation count. Above 30 % not evaluated, no score is given.",
+      "fr": "Part des règles évaluées qui sont respectées, pondérée par la sévérité (8, 4, 2, 1). « Partiel » compte pour moitié. Seules les règles issues de la documentation Microsoft comptent. Au-delà de 30 % non évalués, aucun score n'est donné."
+    },
+    "expiresOn": {
+      "en": "End date",
+      "fr": "Date de fin"
+    },
+    "valid": {
+      "en": "Valid",
+      "fr": "Valide"
+    },
+    "expired": {
+      "en": "Expired",
+      "fr": "Expirée"
+    },
+    "everyObject": {
+      "en": "All objects",
+      "fr": "Tous les objets"
+    },
+    "exceptionsNote": {
+      "en": "An exception no longer counts after its end date.",
+      "fr": "Une exception ne compte plus après sa date de fin."
+    },
+    "xl.score": {
+      "en": "Score",
+      "fr": "Score"
     }
   }
 }

@@ -52,7 +52,8 @@ function Get-IadRuleSet {
 
 function Get-IadConditionLeaf {
     param([Parameter(Mandatory = $true)]$Condition)
-    if ($Condition.PSObject.Properties['all']) { foreach ($child in @($Condition.all)) { Get-IadConditionLeaf -Condition $child } } else { $Condition }
+    foreach ($name in 'all', 'any') { if ($Condition.PSObject.Properties[$name]) { foreach ($child in @($Condition.$name)) { Get-IadConditionLeaf -Condition $child }; return } }
+    $Condition
 }
 
 function Test-IadRuleSet {
@@ -68,10 +69,12 @@ function Test-IadRuleSet {
     foreach ($fact in @($FactMap.facts)) {
         if ($facts.ContainsKey($fact.id)) { "Fact $($fact.id): written twice" }
         $facts[$fact.id] = $fact
-        if ($fact.kind -cnotin 'setting', 'policyPerPlatform', 'secretIndicator') { "Fact $($fact.id): unknown kind '$($fact.kind)'" }
+        if ($fact.kind -cnotin 'setting', 'policyPerPlatform', 'secretIndicator', 'object') { "Fact $($fact.id): unknown kind '$($fact.kind)'" }
         if ($fact.status -cnotin 'Provisional', 'Confirmed') { "Fact $($fact.id): unknown status '$($fact.status)'" }
         if ($fact.typeKey -notin $readTypes) { "Fact $($fact.id): type '$($fact.typeKey)' is not read" }
-        foreach ($type in @($fact.alsoPossibleIn)) { if ($type -notin $readTypes) { "Fact $($fact.id): unknown type '$type'" } }
+        foreach ($language in 'en', 'fr') { if ($fact.kind -ceq 'object' -and -not (Get-IadPropertyText -InputObject $fact -Path "label.$language")) { "Fact $($fact.id): label.$language is empty" } }
+        foreach ($condition in @(Get-IadObjectPropertyOrDefault $fact 'where' @())) { if ($condition.op -cnotin 'in', 'notIn', 'like', 'set', 'atLeast', 'hasSetting') { "Fact $($fact.id): unknown condition '$($condition.op)'" } }
+        foreach ($type in @(foreach ($name in 'alsoPossibleIn', 'alsoIn', 'doubtWhen') { Get-IadObjectPropertyOrDefault $fact $name @() })) { if ($type -notin $readTypes) { "Fact $($fact.id): unknown type '$type'" } }
         if (-not ([string]$fact.source).StartsWith('https://learn.microsoft.com/')) { "Fact $($fact.id): no Microsoft source" }
     }
     $ids = @{}
@@ -84,9 +87,21 @@ function Test-IadRuleSet {
         if ($rule.status -cnotin 'Active', 'Deprecated') { "Rule ${id}: unknown status" }
         if ($rule.severity -cnotin 'Critical', 'High', 'Medium', 'Low') { "Rule ${id}: unknown severity" }
         if ($rule.origin -cnotin 'Microsoft', 'CIS', 'Field') { "Rule ${id}: unknown origin" }
+        if ($rule.domain -cnotin @($catalog.types.chapter)) { "Rule ${id}: unknown domain '$($rule.domain)'" }
+        foreach ($other in @($rule.remediation.dependsOn)) { if ($other -cnotin @($Rules.rules.id)) { "Rule ${id}: depends on an unknown rule '$other'" } }
         if ($rule.origin -ceq 'Microsoft' -and -not ([string]$rule.source.url).StartsWith('https://learn.microsoft.com/')) { "Rule ${id}: no Microsoft source" }
         foreach ($date in 'pageUpdated', 'checkedOn') { if ([string]$rule.source.$date -notmatch '^\d{4}-\d{2}-\d{2}$') { "Rule ${id}: source.$date is not a date" } }
         foreach ($type in @($rule.requires.data)) { if ($type -notin $readTypes) { "Rule ${id}: type '$type' is not read" } }
+        if ((Get-IadPropertyText -InputObject $rule -Path 'thresholdOrigin') -cnotin '', 'Field') { "Rule ${id}: unknown thresholdOrigin" }
+        if ($null -ne $rule.appliesWhen) {
+            foreach ($name in $rule.appliesWhen.PSObject.Properties.Name) { if ($name -cnotin 'platformPresent', 'typePresent', 'objectPresent', 'otherwise') { "Rule ${id}: unknown appliesWhen '$name'" } }
+            $needed = Get-IadPropertyText -InputObject $rule -Path 'appliesWhen.objectPresent'
+            if ($needed -and -not ($facts.ContainsKey($needed) -and $facts[$needed].kind -ceq 'object')) { "Rule ${id}: unknown fact '$needed'" }
+            if ((Get-IadPropertyText -InputObject $rule -Path 'appliesWhen.otherwise') -cnotin '', 'ManualCheck') { "Rule ${id}: unknown appliesWhen.otherwise" }
+            if ((Get-IadPropertyText -InputObject $rule -Path 'appliesWhen.otherwise') -and $null -eq $rule.manualCheck) { "Rule ${id}: manualCheck is needed" }
+            $needed = Get-IadPropertyText -InputObject $rule -Path 'appliesWhen.typePresent'
+            if ($needed -and $needed -notin $readTypes) { "Rule ${id}: type '$needed' is not read" }
+        }
         if ($rule.remediation.effort -cnotin 'S', 'M', 'L') { "Rule ${id}: unknown effort" }
         if ($rule.remediation.userImpact -cnotin 'Low', 'Medium', 'High') { "Rule ${id}: unknown user impact" }
         foreach ($path in 'title', 'rationale', 'remediation.action', 'remediation.target', 'remediation.risk', 'remediation.pilot', 'remediation.rollback', 'remediation.steps') {
@@ -95,9 +110,11 @@ function Test-IadRuleSet {
         foreach ($leaf in @(Get-IadConditionLeaf -Condition $rule.condition)) {
             $op = Get-IadPropertyText -InputObject $leaf -Path 'op'
             $factId = Get-IadPropertyText -InputObject $leaf -Path 'fact'
+            if ($op -ceq 'ask') { foreach ($language in 'en', 'fr') { if (-not (Get-IadPropertyText -InputObject $rule -Path "manualCheck.$language")) { "Rule ${id}: manualCheck.$language is needed" } }; continue }
+            if ($op -ceq 'noConflict') { continue }
             if (-not $facts.ContainsKey($factId)) { "Rule ${id}: unknown fact '$factId'"; continue }
             $fact = $facts[$factId]
-            $expected = switch -CaseSensitive ($op) { 'equals' { 'setting' } 'in' { 'setting' } 'existsForEach' { 'policyPerPlatform' } 'none' { 'secretIndicator' } default { '' } }
+            $expected = switch -CaseSensitive ($op) { 'equals' { 'setting' } 'in' { 'setting' } 'existsForEach' { 'policyPerPlatform' } 'none' { 'secretIndicator' } 'exists' { 'object' } 'absent' { 'object' } 'every' { 'object' } default { '' } }
             if (-not $expected) { "Rule ${id}: unknown operator '$op'"; continue }
             if ($fact.kind -cne $expected) { "Rule ${id}: operator '$op' cannot be used on fact '$factId'" }
             if ($fact.typeKey -notin @($rule.requires.data)) { "Rule ${id}: requires.data must name '$($fact.typeKey)'" }
@@ -105,6 +122,8 @@ function Test-IadRuleSet {
                 $known = @($fact.values.PSObject.Properties.Value)
                 foreach ($value in @(Get-IadObjectPropertyOrDefault -Object $leaf -Name 'value' -Default '')) { if ($value -cnotin $known) { "Rule ${id}: value '$value' does not exist for fact '$factId'" } }
             }
+            if ((Get-IadPropertyText -InputObject $leaf -Path 'assignedTo') -cnotin '', 'Any', 'Broad', 'None') { "Rule ${id}: unknown assignedTo" }
+            if ((Get-IadPropertyText -InputObject $leaf -Path 'onFail') -cnotin '', 'ManualCheck') { "Rule ${id}: unknown onFail" }
             if ($op -ceq 'none' -and $null -eq $rule.manualCheck) { "Rule ${id}: manualCheck is needed" }
         }
     }
@@ -118,6 +137,7 @@ function Get-IadLabelSet {
     $labels = @{}
     foreach ($property in (Read-IadJsonFile -Path (Join-Path $PSScriptRoot 'Labels\SmartM365.IntuneAssessmentDesign.PropertyNames.json')).names.PSObject.Properties) { $labels['property.' + $property.Name] = [string]$property.Value.$Language }
     foreach ($property in $all.labels.PSObject.Properties) { $labels[$property.Name] = [string]$property.Value.$Language }
+    $labels['@language'] = $Language
     return $labels
 }
 

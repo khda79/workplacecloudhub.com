@@ -5,11 +5,18 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.TestHelpers.psm1') -Force
     $root = Split-Path $PSScriptRoot -Parent
     # The tests hold the forbidden words themselves.
-    $scripts = @(Get-ChildItem $root -Recurse -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.psd1' -and $_.DirectoryName -ne $PSScriptRoot } | ForEach-Object FullName)
+    $scripts = @(Get-ChildItem $root -Recurse -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.psd1' -and $_.DirectoryName -ne $PSScriptRoot -and $_.Name -ne 'SmartM365-IntuneAssessmentDesign-CheckSources.ps1' } | ForEach-Object FullName)
 }
 
 Describe 'Read only' {
     It 'only the Graph module reads the network, with one GET; no write code, no link to another tool' { $scripts.Count | Should -BeGreaterThan 14; @(Find-ForbiddenCode $scripts) | Should -BeNullOrEmpty }
+    It 'the script that checks the Microsoft pages is for development: one GET, public pages only, never called by the tool' {
+        $file = Join-Path $root 'Tools\SmartM365-IntuneAssessmentDesign-CheckSources.ps1'
+        @(Find-ForbiddenCode $file | Where-Object { $_ -notmatch ': Invoke-WebRequest$' }) | Should -BeNullOrEmpty
+        $text = [IO.File]::ReadAllText($file)
+        [regex]::Matches($text, 'Invoke-WebRequest').Count | Should -Be 1; $text | Should -MatchExactly 'Invoke-WebRequest -Method GET -Uri'; $text | Should -Match "StartsWith\('https://learn\.microsoft\.com/'\)"
+        foreach ($script in $scripts) { [IO.File]::ReadAllText($script) | Should -Not -Match 'CheckSources' }
+    }
     It 'the check finds <Case>' -ForEach @(
         @{ Case = 'a POST'; Code = 'Invoke-RestMethod -Method POST -Uri $u' }, @{ Case = 'a Graph command'; Code = 'Invoke-MgGraphRequest -Method PATCH -Uri $u' }, @{ Case = 'a web client'; Code = '[Net.Http.HttpClient]::new()' }
         @{ Case = 'a COM web client'; Code = 'New-Object -ComObject MSXML2.XMLHTTP' }, @{ Case = 'a restore function'; Code = 'function Restore-IadItem { }' }, @{ Case = 'a write function'; Code = 'Update-IbrTargetItem -Id 1' }

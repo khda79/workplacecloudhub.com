@@ -19,7 +19,7 @@ Set-StrictMode -Version Latest
 
 $script:IadToolInfo = [pscustomobject]@{
     ToolName                = 'Smart Intune Assessment & Design'
-    ToolVersion             = '0.3.0'
+    ToolVersion             = '0.4.0'
     CollectionSchemaVersion = 1
     AssessmentSchemaVersion = 1
     DecisionSchemaVersion   = 1
@@ -286,6 +286,18 @@ function Get-IadPathValue {
         $current = $next
     }
     return $current.ToArray()
+}
+
+function ConvertTo-IadUtcDate {
+    <#
+    .SYNOPSIS
+        Reads a date written by Graph. Returns nothing when it is empty, never set or not valid.
+    #>
+    param([AllowNull()][AllowEmptyString()][string]$Value)
+    $date = [datetime]::MinValue
+    if (-not $Value -or -not [datetime]::TryParse($Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal', [ref]$date)) { return $null }
+    if ($date.Year -lt 1900) { return $null }
+    return $date
 }
 
 function Get-IadPropertyText {

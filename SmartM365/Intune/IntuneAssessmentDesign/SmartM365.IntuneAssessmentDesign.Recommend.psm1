@@ -13,6 +13,7 @@
 Set-StrictMode -Version Latest
 
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Core.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Decisions.psm1') -Scope Local
 
 function Get-IadPriority {
     <#
@@ -45,18 +46,23 @@ function New-IadRecommendation {
     $list = foreach ($finding in $Findings) {
         if (@($finding.gaps).Count -eq 0) { continue }
         $rule = $Rules | Where-Object id -CEQ $finding.ruleId
-        foreach ($group in @($finding.gaps | Group-Object -CaseSensitive -Property { if ($_.objectId) { $_.objectId } else { 'missing:' + $_.subject } })) {
+        # Grouped: one recommendation for all the objects, for the housekeeping rules.
+        $grouped = [bool](Get-IadObjectPropertyOrDefault $rule 'grouped' $false)
+        foreach ($group in @($finding.gaps | Group-Object -CaseSensitive -Property { if ($grouped) { 'all' } elseif ($_.objectId) { $_.objectId } else { 'missing:' + $_.subject } })) {
             $gaps = @($group.Group)
             $risk = $riskOf[$rule.severity]
             $exposure = ($gaps.exposure | Measure-Object -Maximum).Maximum
-            $changes = @($gaps | ForEach-Object { [ordered]@{ kind = $_.kind; factId = $_.factId; label = $_.label; subject = $_.subject; current = $_.current; target = $_.target } })
+            # Urgency: 3 when a date is passed or within 30 days, 1 within 60 days.
+            $days = @($gaps | ForEach-Object { Get-IadObjectPropertyOrDefault $_ 'daysLeft' $null } | Where-Object { $null -ne $_ } | Sort-Object)
+            $urgency = if ($days.Count -eq 0) { 0 } elseif ($days[0] -le 30) { 3 } elseif ($days[0] -le 60) { 1 } else { 0 }
+            $changes = @($gaps | ForEach-Object { $change = [ordered]@{ kind = $_.kind; factId = $_.factId; label = $_.label; subject = $_.subject; current = $_.current; target = $_.target }; if ($grouped) { $change.object = $_.objectName }; $change })
             $proof = ConvertTo-IadJson -Compress -InputObject ([ordered]@{ rule = $rule.id; object = $group.Name; exposure = $exposure; changes = $changes })
             [pscustomobject]@{
                 recommendationId = 'R-' + (Get-IadTextSha256 -Text ($TenantId + '|' + $rule.id + '|' + $group.Name)).Substring(0, 12)
                 ruleId = $rule.id; findingId = $finding.findingId; result = $finding.result; domain = $rule.domain; platforms = @(if ($gaps[0].subject) { $gaps[0].subject } else { $rule.platforms }); origin = $rule.origin
-                priority = (Get-IadPriority -Risk $risk -Exposure $exposure); calculation = [ordered]@{ risk = $risk; exposure = $exposure; urgency = 0 }
+                priority = (Get-IadPriority -Risk $risk -Exposure $exposure -Urgency $urgency -ServiceUsed); calculation = [ordered]@{ risk = $risk; exposure = $exposure; urgency = $urgency }; grouped = $grouped
                 quickWin = ($rule.remediation.effort -ceq 'S' -and $rule.remediation.userImpact -ceq 'Low'); effort = $rule.remediation.effort; userImpact = $rule.remediation.userImpact
-                typeKey = $gaps[0].typeKey; objectId = $gaps[0].objectId; objectName = $gaps[0].objectName; changes = $changes
+                typeKey = $gaps[0].typeKey; objectId = $(if ($grouped) { '' } else { $gaps[0].objectId }); objectName = $(if ($grouped) { '' } else { $gaps[0].objectName }); changes = $changes
                 evidenceHash = (Get-IadTextSha256 -Text $proof); order = 0
             }
         }
@@ -66,4 +72,39 @@ function New-IadRecommendation {
     return , $sorted
 }
 
-Export-ModuleMember -Function 'Get-IadPriority', 'New-IadRecommendation'
+function Get-IadScore {
+    <#
+    .SYNOPSIS
+        Score of each domain for one origin of rules. Points: Critical 8, High 4, Medium 2, Low 1;
+        Partial counts half. Rules not applicable, accepted exceptions and
+        rules that only a person can check are left out. The part not
+        evaluated is always given; above 30 % there is no score.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet, [string]$Origin = 'Microsoft')
+    $weightOf = @{ Critical = 8; High = 4; Medium = 2; Low = 1 }
+    $lines = foreach ($finding in @($Assessment.findings)) {
+        $rule = $Assessment.rules | Where-Object id -CEQ $finding.ruleId
+        if ($rule.origin -cne $Origin) { continue }
+        # A whole rule that is accepted as an exception; an exception on one object does not change the score.
+        $excepted = $null -ne (Get-IadException -DecisionSet $DecisionSet -RuleId $finding.ruleId)
+        [pscustomobject]@{ Domain = $finding.domain; Result = $finding.result; Weight = $weightOf[$finding.severity]; Excepted = $excepted; Manual = ((Get-IadPropertyText -InputObject $rule -Path 'condition.op') -ceq 'ask') }
+    }
+    foreach ($domain in @('') + @($lines | ForEach-Object Domain | Select-Object -Unique)) {
+        $rows = @($lines | Where-Object { -not $domain -or $_.Domain -ceq $domain })
+        $counted = @($rows | Where-Object { -not $_.Excepted -and -not $_.Manual -and $_.Result -cne 'NotApplicable' })
+        $known = @($counted | Where-Object Result -CIn 'Compliant', 'Partial', 'NonCompliant')
+        $total = 0; $sure = 0; $points = 0
+        foreach ($row in $counted) { $total += $row.Weight }
+        foreach ($row in $known) { $sure += $row.Weight; $points += $row.Weight * $(switch ($row.Result) { 'Compliant' { 1 } 'Partial' { 0.5 } default { 0 } }) }
+        $open = if ($total -gt 0) { [int][Math]::Round(100 * ($total - $sure) / $total) } else { 0 }
+        [pscustomobject]@{
+            domain = $domain; rules = $rows.Count; evaluated = $known.Count; notEvaluated = $counted.Count - $known.Count
+            notApplicable = @($rows | Where-Object { -not $_.Excepted -and $_.Result -ceq 'NotApplicable' }).Count; excepted = @($rows | Where-Object Excepted).Count
+            manual = @($rows | Where-Object { $_.Manual -and -not $_.Excepted -and $_.Result -cne 'NotApplicable' }).Count
+            notEvaluatedPercent = $open; score = $(if ($sure -gt 0 -and $open -le 30) { [int][Math]::Round(100 * $points / $sure) } else { $null })
+        }
+    }
+}
+
+Export-ModuleMember -Function 'Get-IadPriority', 'New-IadRecommendation', 'Get-IadScore'

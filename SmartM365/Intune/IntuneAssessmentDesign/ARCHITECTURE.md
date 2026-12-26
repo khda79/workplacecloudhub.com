@@ -24,7 +24,9 @@ Microsoft Graph (GET) > Collection > Facts > Rules > Findings > Recommendations 
 
 ## Rules of the engine
 
-A rule is data, never code. Operators: `equals`, `in`, `existsForEach`, `none`, `all`. Results, in this order:
+A rule is data, never code. Operators on a setting: `equals`, `in`. On an object: `exists`, `absent`, `every` (each object has the right value, or a date far enough away). Others: `existsForEach` (one policy for each platform), `none` (sign of a secret), `noConflict`, `ask` (always checked by a person). `all` and `any` combine them. `appliesWhen` limits a rule to a platform, a type of object or a product in use.
+
+Results for a setting, in this order:
 
 1. The type was not read: **Not evaluated**.
 2. The platform is absent, or there is no object: **Not applicable**.
@@ -40,9 +42,13 @@ With several conditions, a gap that was read is always kept. Without a gap, one 
 
 ## Priority
 
-Risk (severity, 4 to 1), exposure (3 everyone or protection absent, 2 several groups or a filter, 1 one group or an exclusion, 0 none), urgency (always 0 in this version).
+Risk (severity, 4 to 1), exposure (3 everyone or protection absent, 2 several groups or a filter, 1 one group or an exclusion, 0 none), urgency (3 when a date is passed or within 30 days, 1 within 60 days, otherwise 0). Dates are compared with the date of the collection.
 
-P1: risk 4 and exposure 2 or more. P2: risk 3 and exposure 2 or more, or risk 4. P3: risk 2, or risk 3 and exposure 1 or less. P4: risk 1.
+P1: risk 4 and exposure 2 or more, or urgency 3. P2: risk 3 and exposure 2 or more, or risk 4. P3: risk 2, or risk 3 and exposure 1 or less. P4: risk 1.
+
+## Score
+
+Points: Critical 8, High 4, Medium 2, Low 1; Partial counts half. Rules that do not apply and accepted exceptions are left out. The rules of the authors (`Field`) have their own score.
 
 ## Facts
 

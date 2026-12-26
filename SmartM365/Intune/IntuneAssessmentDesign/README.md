@@ -8,9 +8,11 @@ It reads the tenant once with Microsoft Graph (GET requests only), writes a coll
 
 - Reads 41 kinds of Intune objects and 15 connectors and tenant states: see [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md).
 - Shows conflicts and duplicates between assigned objects.
-- Applies 6 rules. Each one names the Microsoft page it comes from: see [RULES-CATALOG.md](RULES-CATALOG.md).
+- Applies 68 rules. Each one names the Microsoft page it comes from: see [RULES-CATALOG.md](RULES-CATALOG.md).
 - Gives each recommendation a priority from P1 to P4, and shows how it was calculated.
 - Records your decisions: accepted, rejected or deferred. Nothing is applied.
+- Records accepted exceptions to a rule, with a reason and an end date.
+- Gives a score for each area, always with the part that could not be evaluated and the number of points to check by hand. Above 30 %, there is no score.
 - Writes the as-is LLD and the target LLD (Word), and the list of changes (Excel), in English or French.
 
 Data that was not read never gives "Compliant".
@@ -47,6 +49,15 @@ pwsh -File $app -Action Export -AssessmentPath <assessment> -Document AsIs,Targe
 
 `Assess` shows the path of the assessment and the id of each recommendation. The target LLD needs a decision for each P1 and P2 recommendation; `-Draft` writes a draft without them.
 
+To accept a deviation until a date, for a whole rule or for one recommendation:
+
+```powershell
+pwsh -File $app -Action AddException -AssessmentPath <assessment> -RuleId IAD-SEC-010 -Reason 'Another product is used' -ExpiresOn 2027-06-30
+pwsh -File $app -Action RemoveException -AssessmentPath <assessment> -RuleId IAD-SEC-010
+```
+
+The finding stays visible. After its end date, the exception no longer counts.
+
 Other actions: `Verify` (checks a collection), `ListTypes`, `ListRules`, `ValidateRules`. With `-PreviousAssessmentPath`, `Assess` keeps the earlier decisions; a decision whose evidence has changed becomes "To review".
 
 | Exit code | Meaning |
@@ -68,9 +79,11 @@ Other actions: `Verify` (checks a collection), `ListTypes`, `ListRules`, `Valida
 
 ## Limits of this version
 
-- Six rules only. Microsoft Graph beta can change without notice.
+- Microsoft Graph beta can change without notice.
+- Conditional Access, LAPS in Microsoft Entra, automatic enrollment and the members of the Entra roles are not read: these points must be checked by hand.
+- The members of the groups are not read: a setting assigned to groups only is "Partial", even when these groups hold every device.
 - Setting names marked `*` in the documents are built from the technical name.
-- No exceptions, score, anonymization or window yet.
+- No anonymization or window yet.
 
 ## License
 

@@ -1,7 +1,578 @@
 {
-  "ruleSetVersion": "0.1.0",
+  "ruleSetVersion": "1.0.0",
   "description": "Assessment rules. The texts are written for this tool and each rule names the Microsoft page it comes from. A rule holds no code: only the closed operators of the engine.",
   "rules": [
+    {
+      "id": "IAD-APP-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Apps",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Autopilot does not mix line-of-business and Win32 applications",
+        "fr": "Autopilot ne mélange pas applications métier et Win32"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/autopilot/troubleshooting-faq",
+        "pageUpdated": "2026-11-12",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AppWithContent"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows",
+        "typePresent": "AutopilotProfile"
+      },
+      "condition": {
+        "any": [
+          {
+            "fact": "app.msi",
+            "op": "absent",
+            "onFail": "ManualCheck"
+          },
+          {
+            "fact": "app.win32",
+            "op": "absent",
+            "onFail": "ManualCheck"
+          }
+        ]
+      },
+      "manualCheck": {
+        "en": "Check whether these applications are required during the Enrollment Status Page.",
+        "fr": "Vérifier si ces applications sont exigées pendant la page d'état d'inscription."
+      },
+      "rationale": {
+        "en": "Both use the same Windows installer service. When they install together, the enrollment can fail.",
+        "fr": "Les deux utilisent le même service d'installation de Windows. Installées en même temps, elles peuvent faire échouer l'inscription."
+      },
+      "remediation": {
+        "action": {
+          "en": "Package the line-of-business applications as Win32",
+          "fr": "Transformer les applications métier en applications Win32"
+        },
+        "target": {
+          "en": "Win32 application",
+          "fr": "Application Win32"
+        },
+        "portalPath": "Apps > Windows",
+        "steps": {
+          "en": [
+            "List the applications installed during Autopilot.",
+            "Package the MSI applications again as Win32.",
+            "Test an installation, then replace the old application."
+          ],
+          "fr": [
+            "Lister les applications installées pendant Autopilot.",
+            "Refaire les paquets MSI au format Win32.",
+            "Tester une installation, puis remplacer l'ancienne application."
+          ]
+        },
+        "risk": {
+          "en": "An application installed twice can be repaired or removed by mistake.",
+          "fr": "Une application installée deux fois peut être réparée ou supprimée par erreur."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Keep a copy of the object before the change, to create it again if needed.",
+          "fr": "Garder une copie de l'objet avant la modification, pour le recréer au besoin."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ARC-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Low",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The Company Portal shows how to reach the support",
+        "fr": "Le Portail d'entreprise indique comment joindre le support"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompanyPortalBranding"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "any": [
+          {
+            "fact": "companyPortal.contact",
+            "op": "exists",
+            "assignedTo": "None"
+          },
+          {
+            "fact": "companyPortal.email",
+            "op": "exists",
+            "assignedTo": "None"
+          },
+          {
+            "fact": "companyPortal.site",
+            "op": "exists",
+            "assignedTo": "None"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Users who recognize the portal and find the support make fewer mistakes and report problems sooner.",
+        "fr": "Les utilisateurs qui reconnaissent le portail et trouvent le support font moins d'erreurs et signalent plus vite un problème."
+      },
+      "remediation": {
+        "action": {
+          "en": "Fill in the support contact in the Company Portal",
+          "fr": "Renseigner le contact du support dans le Portail d'entreprise"
+        },
+        "target": {
+          "en": "Support contact filled in",
+          "fr": "Contact du support renseigné"
+        },
+        "portalPath": "Tenant administration > Customization",
+        "steps": {
+          "en": [
+            "Ask the support team for the contact to publish.",
+            "Fill in the support information and the logo."
+          ],
+          "fr": [
+            "Demander à l'équipe support le contact à publier.",
+            "Renseigner les informations de support et le logo."
+          ]
+        },
+        "risk": {
+          "en": "Low: no effect on the devices.",
+          "fr": "Faible : aucun effet sur les appareils."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ARC-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Low",
+      "origin": "Microsoft",
+      "title": {
+        "en": "A device cleanup rule is configured",
+        "fr": "Une règle de nettoyage des appareils est configurée"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "TenantSetting"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "any": [
+          {
+            "fact": "tenant.cleanupRule",
+            "op": "exists",
+            "assignedTo": "None"
+          },
+          {
+            "fact": "tenant.cleanupSetting",
+            "op": "exists",
+            "assignedTo": "None"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Devices that no longer connect distort the reports and hide the real ones.",
+        "fr": "Les appareils qui ne se connectent plus faussent les rapports et masquent les vrais."
+      },
+      "remediation": {
+        "action": {
+          "en": "Create a device cleanup rule",
+          "fr": "Créer une règle de nettoyage des appareils"
+        },
+        "target": {
+          "en": "Rule between 30 and 270 days",
+          "fr": "Règle entre 30 et 270 jours"
+        },
+        "portalPath": "Devices > Organize devices > Device cleanup rules",
+        "steps": {
+          "en": [
+            "Use the preview to see which devices would be hidden.",
+            "Choose a number of days longer than the usual absences.",
+            "Create the rule."
+          ],
+          "fr": [
+            "Utiliser l'aperçu pour voir quels appareils seraient masqués.",
+            "Choisir une durée plus longue que les absences habituelles.",
+            "Créer la règle."
+          ]
+        },
+        "risk": {
+          "en": "A hidden device comes back when it connects again, as long as its certificate is valid.",
+          "fr": "Un appareil masqué revient quand il se reconnecte, tant que son certificat est valide."
+        },
+        "pilot": {
+          "en": "Not possible: this value applies to the whole tenant. Prepare the change with the teams concerned.",
+          "fr": "Impossible : cette valeur vaut pour tout le tenant. Préparer la modification avec les équipes concernées."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ARC-003",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Low",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Endpoint analytics receives data from Windows devices",
+        "fr": "L'analytique des points de terminaison reçoit les données des appareils Windows"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "DeviceConfiguration"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.healthMonitoring",
+        "op": "exists"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "It shows slow starts, crashes and devices that drift from the expected state.",
+        "fr": "Elle montre les démarrages lents, les plantages et les appareils qui s'écartent de l'état attendu."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign the Windows health monitoring profile",
+          "fr": "Affecter le profil de surveillance de l'intégrité Windows"
+        },
+        "target": {
+          "en": "Profile assigned",
+          "fr": "Profil affecté"
+        },
+        "portalPath": "Reports > Endpoint analytics > Settings",
+        "steps": {
+          "en": [
+            "Check the data collection with the data protection team.",
+            "Turn on endpoint analytics for the devices."
+          ],
+          "fr": [
+            "Valider la collecte de données avec l'équipe protection des données.",
+            "Activer l'analytique des points de terminaison pour les appareils."
+          ]
+        },
+        "risk": {
+          "en": "Diagnostic data is sent to Microsoft.",
+          "fr": "Des données de diagnostic sont envoyées à Microsoft."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CFG-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Configuration",
+      "platforms": [
+        "iOS/iPadOS",
+        "macOS",
+        "Android"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The Wi-Fi profiles use enterprise authentication",
+        "fr": "Les profils Wi-Fi utilisent une authentification d'entreprise"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "DeviceConfiguration"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "wifi.security",
+        "op": "every",
+        "value": [
+          "wpaEnterprise",
+          "wpa2Enterprise",
+          "wpa3Enterprise"
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "An open network or a key shared by everyone lets an attacker listen or create a false network.",
+        "fr": "Un réseau ouvert ou une clé partagée par tous permet à un attaquant d'écouter ou de créer un faux réseau."
+      },
+      "remediation": {
+        "action": {
+          "en": "Use WPA2 or WPA3 Enterprise for the company Wi-Fi",
+          "fr": "Utiliser WPA2 ou WPA3 Entreprise pour le Wi-Fi de l'entreprise"
+        },
+        "target": {
+          "en": "Enterprise authentication",
+          "fr": "Authentification d'entreprise"
+        },
+        "portalPath": "Devices > Configuration",
+        "steps": {
+          "en": [
+            "Check that the network accepts certificates or accounts.",
+            "Create the certificate profiles, then the Wi-Fi profile.",
+            "Keep the old network until every device uses the new one."
+          ],
+          "fr": [
+            "Vérifier que le réseau accepte les certificats ou les comptes.",
+            "Créer les profils de certificats, puis le profil Wi-Fi.",
+            "Garder l'ancien réseau jusqu'à ce que tous les appareils utilisent le nouveau."
+          ]
+        },
+        "risk": {
+          "en": "A device without the certificate loses the Wi-Fi.",
+          "fr": "Un appareil sans le certificat perd le Wi-Fi."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "L",
+        "userImpact": "High",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CFG-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Configuration",
+      "platforms": [
+        "macOS"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Platform SSO is configured on macOS",
+        "fr": "Platform SSO est configuré sur macOS"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "SettingsCatalogPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "macOS"
+      },
+      "condition": {
+        "fact": "macos.platformSso",
+        "op": "exists"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Users sign in once with their Microsoft Entra account, without a second local password.",
+        "fr": "Les utilisateurs se connectent une fois avec leur compte Microsoft Entra, sans second mot de passe local."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign a Platform SSO policy",
+          "fr": "Affecter une stratégie Platform SSO"
+        },
+        "target": {
+          "en": "Policy assigned to every Mac",
+          "fr": "Stratégie affectée à tous les Mac"
+        },
+        "portalPath": "Devices > Configuration",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "Users must register the device once.",
+          "fr": "Les utilisateurs doivent enregistrer l'appareil une fois."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CMP-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Critical",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Devices without a compliance policy are marked not compliant",
+        "fr": "Les appareils sans stratégie de conformité sont marqués non conformes"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/compliance/overview",
+        "pageUpdated": "2026-12-16",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "TenantSetting"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "tenant.secureByDefault",
+        "op": "every",
+        "value": [
+          "True"
+        ],
+        "onFail": "ManualCheck",
+        "assignedTo": "None"
+      },
+      "manualCheck": {
+        "en": "Check in Microsoft Entra whether a Conditional Access policy requires compliant devices.",
+        "fr": "Vérifier dans Microsoft Entra si une stratégie d'accès conditionnel exige des appareils conformes."
+      },
+      "rationale": {
+        "en": "With the other value, a device that no policy checks is seen as compliant. When Conditional Access requires compliance, this device is let in.",
+        "fr": "Avec l'autre valeur, un appareil qu'aucune stratégie ne contrôle est considéré comme conforme. Si l'accès conditionnel exige la conformité, cet appareil est accepté."
+      },
+      "remediation": {
+        "action": {
+          "en": "Mark devices without a compliance policy as not compliant",
+          "fr": "Marquer non conformes les appareils sans stratégie de conformité"
+        },
+        "target": {
+          "en": "Not compliant",
+          "fr": "Non conforme"
+        },
+        "portalPath": "Endpoint security > Device compliance > Compliance policy settings",
+        "steps": {
+          "en": [
+            "Check whether Conditional Access requires compliant devices.",
+            "List the devices without a compliance policy and assign one to each platform.",
+            "Wait until these devices are evaluated.",
+            "Change the value to Not compliant."
+          ],
+          "fr": [
+            "Vérifier si l'accès conditionnel exige des appareils conformes.",
+            "Lister les appareils sans stratégie de conformité et en affecter une à chaque plateforme.",
+            "Attendre l'évaluation de ces appareils.",
+            "Passer la valeur à Non conforme."
+          ]
+        },
+        "risk": {
+          "en": "Users of a device without a policy can lose their access.",
+          "fr": "Les utilisateurs d'un appareil sans stratégie peuvent perdre leur accès."
+        },
+        "pilot": {
+          "en": "Not possible: this value applies to the whole tenant. Prepare the change with the teams concerned.",
+          "fr": "Impossible : cette valeur vaut pour tout le tenant. Préparer la modification avec les équipes concernées."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "High",
+        "dependsOn": [
+          "IAD-CMP-002"
+        ]
+      }
+    },
     {
       "id": "IAD-CMP-002",
       "version": "1.0.0",
@@ -75,6 +646,2735 @@
         },
         "effort": "M",
         "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CMP-003",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows compliance requires the firewall, antivirus and antispyware",
+        "fr": "La conformité Windows exige le pare-feu, l'antivirus et l'anti-espion"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+        "pageUpdated": "2026-05-31",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompliancePolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "all": [
+          {
+            "fact": "compliance.windows.firewall",
+            "op": "every",
+            "value": [
+              "True"
+            ]
+          },
+          {
+            "fact": "compliance.windows.antivirus",
+            "op": "every",
+            "value": [
+              "True"
+            ]
+          },
+          {
+            "fact": "compliance.windows.antispyware",
+            "op": "every",
+            "value": [
+              "True"
+            ]
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A device without these protections must not be seen as compliant.",
+        "fr": "Un appareil sans ces protections ne doit pas être considéré comme conforme."
+      },
+      "remediation": {
+        "action": {
+          "en": "Require the firewall, antivirus and antispyware",
+          "fr": "Exiger le pare-feu, l'antivirus et l'anti-espion"
+        },
+        "target": {
+          "en": "Required",
+          "fr": "Exigé"
+        },
+        "portalPath": "Devices > Compliance",
+        "steps": {
+          "en": [
+            "Read the compliance reports to know how many devices would fail.",
+            "Copy the policy, add the requirement and assign the copy to a pilot group.",
+            "Set a grace period, then change the main policy."
+          ],
+          "fr": [
+            "Lire les rapports de conformité pour savoir combien d'appareils échoueraient.",
+            "Copier la stratégie, ajouter l'exigence et affecter la copie à un groupe pilote.",
+            "Prévoir un délai de grâce, puis modifier la stratégie principale."
+          ]
+        },
+        "risk": {
+          "en": "A device that does not meet the new requirement becomes noncompliant, and can lose its access.",
+          "fr": "Un appareil qui ne respecte pas la nouvelle exigence devient non conforme et peut perdre ses accès."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CMP-004",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows compliance requires BitLocker, Secure Boot and code integrity",
+        "fr": "La conformité Windows exige BitLocker, le démarrage sécurisé et l'intégrité du code"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+        "pageUpdated": "2026-05-31",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompliancePolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "all": [
+          {
+            "fact": "compliance.windows.bitlocker",
+            "op": "every",
+            "value": [
+              "True"
+            ]
+          },
+          {
+            "fact": "compliance.windows.secureBoot",
+            "op": "every",
+            "value": [
+              "True"
+            ]
+          },
+          {
+            "fact": "compliance.windows.codeIntegrity",
+            "op": "every",
+            "value": [
+              "True"
+            ]
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "These three states prove that the disk is encrypted and that Windows started without change.",
+        "fr": "Ces trois états prouvent que le disque est chiffré et que Windows a démarré sans modification."
+      },
+      "remediation": {
+        "action": {
+          "en": "Require BitLocker, Secure Boot and code integrity",
+          "fr": "Exiger BitLocker, le démarrage sécurisé et l'intégrité du code"
+        },
+        "target": {
+          "en": "Required",
+          "fr": "Exigé"
+        },
+        "portalPath": "Devices > Compliance",
+        "steps": {
+          "en": [
+            "Read the compliance reports to know how many devices would fail.",
+            "Copy the policy, add the requirement and assign the copy to a pilot group.",
+            "Set a grace period, then change the main policy."
+          ],
+          "fr": [
+            "Lire les rapports de conformité pour savoir combien d'appareils échoueraient.",
+            "Copier la stratégie, ajouter l'exigence et affecter la copie à un groupe pilote.",
+            "Prévoir un délai de grâce, puis modifier la stratégie principale."
+          ]
+        },
+        "risk": {
+          "en": "A device that does not meet the new requirement becomes noncompliant, and can lose its access.",
+          "fr": "Un appareil qui ne respecte pas la nouvelle exigence devient non conforme et peut perdre ses accès."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CMP-005",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows compliance uses the risk score of Microsoft Defender for Endpoint",
+        "fr": "La conformité Windows utilise le score de risque de Microsoft Defender pour point de terminaison"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+        "pageUpdated": "2026-05-31",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompliancePolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows",
+        "objectPresent": "connector.windows"
+      },
+      "condition": {
+        "all": [
+          {
+            "fact": "compliance.windows.riskScore",
+            "op": "every",
+            "value": [
+              "secured",
+              "low",
+              "medium"
+            ]
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A device under attack then loses its compliant state, and Conditional Access can block it.",
+        "fr": "Un appareil attaqué perd alors son état conforme, et l'accès conditionnel peut le bloquer."
+      },
+      "remediation": {
+        "action": {
+          "en": "Set the highest accepted risk score to Medium or lower",
+          "fr": "Fixer le score de risque maximal accepté à Moyen ou moins"
+        },
+        "target": {
+          "en": "Medium or lower",
+          "fr": "Moyen ou moins"
+        },
+        "portalPath": "Devices > Compliance",
+        "steps": {
+          "en": [
+            "Read the compliance reports to know how many devices would fail.",
+            "Copy the policy, add the requirement and assign the copy to a pilot group.",
+            "Set a grace period, then change the main policy."
+          ],
+          "fr": [
+            "Lire les rapports de conformité pour savoir combien d'appareils échoueraient.",
+            "Copier la stratégie, ajouter l'exigence et affecter la copie à un groupe pilote.",
+            "Prévoir un délai de grâce, puis modifier la stratégie principale."
+          ]
+        },
+        "risk": {
+          "en": "A device that does not meet the new requirement becomes noncompliant, and can lose its access.",
+          "fr": "Un appareil qui ne respecte pas la nouvelle exigence devient non conforme et peut perdre ses accès."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CMP-006",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "iOS/iPadOS"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "iOS/iPadOS compliance blocks jailbroken devices",
+        "fr": "La conformité iOS/iPadOS bloque les appareils débridés"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/security-configurations/ios-ipados-compliance",
+        "pageUpdated": "2026-10-22",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompliancePolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "iOS/iPadOS"
+      },
+      "condition": {
+        "fact": "compliance.ios.jailbreak",
+        "op": "every",
+        "value": [
+          "True"
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A jailbroken device no longer has the protections of Apple.",
+        "fr": "Un appareil débridé n'a plus les protections d'Apple."
+      },
+      "remediation": {
+        "action": {
+          "en": "Block jailbroken devices",
+          "fr": "Bloquer les appareils débridés"
+        },
+        "target": {
+          "en": "Blocked",
+          "fr": "Bloqués"
+        },
+        "portalPath": "Devices > Compliance",
+        "steps": {
+          "en": [
+            "Read the compliance reports to know how many devices would fail.",
+            "Copy the policy, add the requirement and assign the copy to a pilot group.",
+            "Set a grace period, then change the main policy."
+          ],
+          "fr": [
+            "Lire les rapports de conformité pour savoir combien d'appareils échoueraient.",
+            "Copier la stratégie, ajouter l'exigence et affecter la copie à un groupe pilote.",
+            "Prévoir un délai de grâce, puis modifier la stratégie principale."
+          ]
+        },
+        "risk": {
+          "en": "A device that does not meet the new requirement becomes noncompliant, and can lose its access.",
+          "fr": "Un appareil qui ne respecte pas la nouvelle exigence devient non conforme et peut perdre ses accès."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CMP-007",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "Android"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Android compliance requires the Play Integrity check",
+        "fr": "La conformité Android exige le contrôle Play Integrity"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/security-configurations/android-fully-managed",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompliancePolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Android"
+      },
+      "condition": {
+        "fact": "compliance.android.integrity",
+        "op": "every",
+        "value": [
+          "True"
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "This check of Google finds devices that are rooted or changed.",
+        "fr": "Ce contrôle de Google détecte les appareils débridés ou modifiés."
+      },
+      "remediation": {
+        "action": {
+          "en": "Require at least the basic integrity of the device",
+          "fr": "Exiger au moins l'intégrité de base de l'appareil"
+        },
+        "target": {
+          "en": "Basic integrity at least",
+          "fr": "Intégrité de base au minimum"
+        },
+        "portalPath": "Devices > Compliance",
+        "steps": {
+          "en": [
+            "Read the compliance reports to know how many devices would fail.",
+            "Copy the policy, add the requirement and assign the copy to a pilot group.",
+            "Set a grace period, then change the main policy."
+          ],
+          "fr": [
+            "Lire les rapports de conformité pour savoir combien d'appareils échoueraient.",
+            "Copier la stratégie, ajouter l'exigence et affecter la copie à un groupe pilote.",
+            "Prévoir un délai de grâce, puis modifier la stratégie principale."
+          ]
+        },
+        "risk": {
+          "en": "A device that does not meet the new requirement becomes noncompliant, and can lose its access.",
+          "fr": "Un appareil qui ne respecte pas la nouvelle exigence devient non conforme et peut perdre ses accès."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CMP-008",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Each compliance policy sets a minimum OS version",
+        "fr": "Chaque stratégie de conformité fixe une version minimale du système"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/security/zero-trust/manage-devices-with-intune-compliance-policies",
+        "pageUpdated": "2026-04-08",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompliancePolicy"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "compliance.minimumOs",
+        "op": "every"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without a minimum version, a device that no longer receives security updates stays compliant.",
+        "fr": "Sans version minimale, un appareil qui ne reçoit plus de mises à jour de sécurité reste conforme."
+      },
+      "remediation": {
+        "action": {
+          "en": "Set a minimum OS version",
+          "fr": "Fixer une version minimale du système"
+        },
+        "target": {
+          "en": "Oldest version still supported and accepted",
+          "fr": "Plus ancienne version encore prise en charge et acceptée"
+        },
+        "portalPath": "Devices > Compliance",
+        "steps": {
+          "en": [
+            "Read the compliance reports to know how many devices would fail.",
+            "Copy the policy, add the requirement and assign the copy to a pilot group.",
+            "Set a grace period, then change the main policy."
+          ],
+          "fr": [
+            "Lire les rapports de conformité pour savoir combien d'appareils échoueraient.",
+            "Copier la stratégie, ajouter l'exigence et affecter la copie à un groupe pilote.",
+            "Prévoir un délai de grâce, puis modifier la stratégie principale."
+          ]
+        },
+        "risk": {
+          "en": "A device that does not meet the new requirement becomes noncompliant, and can lose its access.",
+          "fr": "Un appareil qui ne respecte pas la nouvelle exigence devient non conforme et peut perdre ses accès."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CMP-009",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "macOS"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "macOS compliance requires encryption",
+        "fr": "La conformité macOS exige le chiffrement"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompliancePolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "macOS"
+      },
+      "condition": {
+        "fact": "compliance.macos.encryption",
+        "op": "every",
+        "value": [
+          "True"
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "An unencrypted Mac must not be seen as compliant.",
+        "fr": "Un Mac non chiffré ne doit pas être considéré comme conforme."
+      },
+      "remediation": {
+        "action": {
+          "en": "Require the encryption of the storage",
+          "fr": "Exiger le chiffrement du stockage"
+        },
+        "target": {
+          "en": "Required",
+          "fr": "Exigé"
+        },
+        "portalPath": "Devices > Compliance",
+        "steps": {
+          "en": [
+            "Read the compliance reports to know how many devices would fail.",
+            "Copy the policy, add the requirement and assign the copy to a pilot group.",
+            "Set a grace period, then change the main policy."
+          ],
+          "fr": [
+            "Lire les rapports de conformité pour savoir combien d'appareils échoueraient.",
+            "Copier la stratégie, ajouter l'exigence et affecter la copie à un groupe pilote.",
+            "Prévoir un délai de grâce, puis modifier la stratégie principale."
+          ]
+        },
+        "risk": {
+          "en": "A device that does not meet the new requirement becomes noncompliant, and can lose its access.",
+          "fr": "Un appareil qui ne respecte pas la nouvelle exigence devient non conforme et peut perdre ses accès."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CON-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "iOS/iPadOS",
+        "macOS"
+      ],
+      "severity": "Critical",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The Apple MDM push certificate is valid",
+        "fr": "Le certificat push MDM d'Apple est valide"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-enrollment/apple/create-mdm-push-certificate",
+        "pageUpdated": "2026-11-13",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "ApplePushCertificate"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "apple.pushCertificate",
+        "op": "every",
+        "daysAhead": 60,
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "This certificate lasts 365 days. After it expires, Intune can no longer manage the Apple devices.",
+        "fr": "Ce certificat dure 365 jours. Après son expiration, Intune ne peut plus gérer les appareils Apple."
+      },
+      "remediation": {
+        "action": {
+          "en": "Renew the Apple MDM push certificate",
+          "fr": "Renouveler le certificat push MDM d'Apple"
+        },
+        "target": {
+          "en": "Certificate renewed with the same Apple account",
+          "fr": "Certificat renouvelé avec le même compte Apple"
+        },
+        "portalPath": "Devices > Enrollment > Apple > Apple MDM Push Certificate",
+        "steps": {
+          "en": [
+            "Find the Apple account that created the certificate.",
+            "Download the request file from Intune.",
+            "On the Apple site, renew the existing certificate. Do not create a new one.",
+            "Import the file in Intune and check the new date."
+          ],
+          "fr": [
+            "Retrouver le compte Apple qui a créé le certificat.",
+            "Télécharger le fichier de demande depuis Intune.",
+            "Sur le site d'Apple, renouveler le certificat existant. Ne pas en créer un nouveau.",
+            "Importer le fichier dans Intune et vérifier la nouvelle date."
+          ]
+        },
+        "risk": {
+          "en": "With a new certificate or another Apple account, every Apple device must be enrolled again.",
+          "fr": "Avec un nouveau certificat ou un autre compte Apple, tous les appareils Apple doivent être réinscrits."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "None: check the Apple account and the token before the import.",
+          "fr": "Aucun : vérifier le compte Apple et le jeton avant l'import."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      },
+      "thresholdOrigin": "Field"
+    },
+    {
+      "id": "IAD-CON-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "iOS/iPadOS",
+        "macOS"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The Apple enrollment program tokens are valid",
+        "fr": "Les jetons du programme d'inscription Apple sont valides"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune-education/renew-ios-certificate-token",
+        "pageUpdated": "2026-06-12",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AppleEnrollmentToken"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "apple.enrollmentToken",
+        "op": "every",
+        "daysAhead": 60,
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A token lasts 365 days. After it expires, new Apple devices can no longer enroll automatically.",
+        "fr": "Un jeton dure 365 jours. Après son expiration, les nouveaux appareils Apple ne peuvent plus s'inscrire automatiquement."
+      },
+      "remediation": {
+        "action": {
+          "en": "Renew the Apple enrollment program token",
+          "fr": "Renouveler le jeton du programme d'inscription Apple"
+        },
+        "target": {
+          "en": "Token renewed",
+          "fr": "Jeton renouvelé"
+        },
+        "portalPath": "Devices > Enrollment > Apple > Enrollment program tokens",
+        "steps": {
+          "en": [
+            "Sign in to Apple Business Manager with the account of the token.",
+            "Download a new token for the same server.",
+            "Renew the existing token in Intune, then start a synchronization."
+          ],
+          "fr": [
+            "Se connecter à Apple Business Manager avec le compte du jeton.",
+            "Télécharger un nouveau jeton pour le même serveur.",
+            "Renouveler le jeton existant dans Intune, puis lancer une synchronisation."
+          ]
+        },
+        "risk": {
+          "en": "Low when the existing token is renewed.",
+          "fr": "Faible si le jeton existant est renouvelé."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "None: check the Apple account and the token before the import.",
+          "fr": "Aucun : vérifier le compte Apple et le jeton avant l'import."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      },
+      "thresholdOrigin": "Field"
+    },
+    {
+      "id": "IAD-CON-003",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "iOS/iPadOS",
+        "macOS"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The Apple location tokens (VPP) are valid",
+        "fr": "Les jetons d'emplacement Apple (VPP) sont valides"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/app-management/deployment/manage-vpp-apple",
+        "pageUpdated": "2026-12-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "VppToken"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "all": [
+          {
+            "fact": "apple.vppToken",
+            "op": "every",
+            "daysAhead": 60,
+            "assignedTo": "None"
+          },
+          {
+            "fact": "apple.vppState",
+            "op": "every",
+            "value": [
+              "valid"
+            ],
+            "assignedTo": "None"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "With an expired or invalid token, Intune can no longer install or update the purchased applications.",
+        "fr": "Avec un jeton expiré ou non valide, Intune ne peut plus installer ni mettre à jour les applications achetées."
+      },
+      "remediation": {
+        "action": {
+          "en": "Renew the Apple location token",
+          "fr": "Renouveler le jeton d'emplacement Apple"
+        },
+        "target": {
+          "en": "Token valid",
+          "fr": "Jeton valide"
+        },
+        "portalPath": "Tenant administration > Connectors and tokens > Apple VPP Tokens",
+        "steps": {
+          "en": [
+            "Sign in to Apple Business Manager with the account of the token.",
+            "Download the token of the same location.",
+            "Import it in the existing token of Intune, then synchronize."
+          ],
+          "fr": [
+            "Se connecter à Apple Business Manager avec le compte du jeton.",
+            "Télécharger le jeton du même emplacement.",
+            "L'importer dans le jeton existant d'Intune, puis synchroniser."
+          ]
+        },
+        "risk": {
+          "en": "Low when the existing token is renewed.",
+          "fr": "Faible si le jeton existant est renouvelé."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "None: check the Apple account and the token before the import.",
+          "fr": "Aucun : vérifier le compte Apple et le jeton avant l'import."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      },
+      "thresholdOrigin": "Field"
+    },
+    {
+      "id": "IAD-CON-004",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "Android"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The synchronization with managed Google Play works",
+        "fr": "La synchronisation avec Google Play géré fonctionne"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-enrollment/android/connect-managed-google-play",
+        "pageUpdated": "2026-11-16",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AndroidEnterpriseBinding"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "android.playSync",
+        "op": "every",
+        "value": [
+          "success"
+        ],
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "When it fails, the new Android applications and their approvals do not reach Intune.",
+        "fr": "En cas d'échec, les nouvelles applications Android et leurs approbations n'arrivent pas dans Intune."
+      },
+      "remediation": {
+        "action": {
+          "en": "Repair the synchronization with managed Google Play",
+          "fr": "Réparer la synchronisation avec Google Play géré"
+        },
+        "target": {
+          "en": "Last synchronization successful",
+          "fr": "Dernière synchronisation réussie"
+        },
+        "portalPath": "Devices > Enrollment > Android > Managed Google Play",
+        "steps": {
+          "en": [
+            "Start a synchronization and read the error.",
+            "Check the Google account that made the connection."
+          ],
+          "fr": [
+            "Lancer une synchronisation et lire l'erreur.",
+            "Vérifier le compte Google qui a fait la connexion."
+          ]
+        },
+        "risk": {
+          "en": "Do not disconnect the account: every Android Enterprise device would have to be enrolled again.",
+          "fr": "Ne pas déconnecter le compte : tous les appareils Android Enterprise seraient à réinscrire."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "Nothing to undo: this is a check.",
+          "fr": "Rien à annuler : c'est un contrôle."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CON-005",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "All"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The threat defense connectors respond",
+        "fr": "Les connecteurs de défense contre les menaces répondent"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/mobile-threat-defense/enable-connector",
+        "pageUpdated": "2026-10-06",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "ThreatDefenseConnector"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "connector.threatDefense",
+        "op": "every",
+        "value": [
+          "enabled",
+          "available"
+        ],
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Intune ignores the compliance state sent by a partner that no longer responds.",
+        "fr": "Intune ignore l'état de conformité envoyé par un partenaire qui ne répond plus."
+      },
+      "remediation": {
+        "action": {
+          "en": "Repair the threat defense connector",
+          "fr": "Réparer le connecteur de défense contre les menaces"
+        },
+        "target": {
+          "en": "Connector available or enabled",
+          "fr": "Connecteur disponible ou activé"
+        },
+        "portalPath": "Tenant administration > Connectors and tokens > Mobile Threat Defense",
+        "steps": {
+          "en": [
+            "Read the state and the last synchronization of the connector.",
+            "Check the connection on the side of the partner.",
+            "Remove the connector if the product is no longer used."
+          ],
+          "fr": [
+            "Lire l'état et la dernière synchronisation du connecteur.",
+            "Vérifier la connexion du côté du partenaire.",
+            "Retirer le connecteur si le produit n'est plus utilisé."
+          ]
+        },
+        "risk": {
+          "en": "Low.",
+          "fr": "Faible."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "Nothing to undo: this is a check.",
+          "fr": "Rien à annuler : c'est un contrôle."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CON-006",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "Android"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Android devices are connected to Microsoft Defender for Endpoint",
+        "fr": "Les appareils Android sont connectés à Microsoft Defender pour point de terminaison"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "ThreatDefenseConnector"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Android"
+      },
+      "condition": {
+        "fact": "connector.android",
+        "op": "exists",
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without this connection, Intune does not know that an Android device is attacked.",
+        "fr": "Sans cette connexion, Intune ne sait pas qu'un appareil Android est attaqué."
+      },
+      "remediation": {
+        "action": {
+          "en": "Connect the Android devices to the threat defense service",
+          "fr": "Connecter les appareils Android au service de défense contre les menaces"
+        },
+        "target": {
+          "en": "Connection on",
+          "fr": "Connexion activée"
+        },
+        "portalPath": "Endpoint security > Microsoft Defender for Endpoint",
+        "steps": {
+          "en": [
+            "Check the Defender for Endpoint license.",
+            "Turn on the connection of the Android devices.",
+            "Deploy the Defender application and its configuration to a pilot group."
+          ],
+          "fr": [
+            "Vérifier la licence Defender pour point de terminaison.",
+            "Activer la connexion des appareils Android.",
+            "Déployer l'application Defender et sa configuration sur un groupe pilote."
+          ]
+        },
+        "risk": {
+          "en": "The compliance state can change when a policy uses the risk score.",
+          "fr": "L'état de conformité peut changer si une stratégie utilise le score de risque."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CON-007",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "All"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The certificate connectors are active",
+        "fr": "Les connecteurs de certificats sont actifs"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/fundamentals/certificates/connector/overview",
+        "pageUpdated": "2026-10-26",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "NdesConnector"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "connector.certificate",
+        "op": "every",
+        "value": [
+          "active"
+        ],
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without an active connector, devices receive no new certificate and lose Wi-Fi or VPN when the old one expires.",
+        "fr": "Sans connecteur actif, les appareils ne reçoivent plus de certificat et perdent le Wi-Fi ou le VPN à l'expiration de l'ancien."
+      },
+      "remediation": {
+        "action": {
+          "en": "Repair or remove the inactive certificate connector",
+          "fr": "Réparer ou retirer le connecteur de certificats inactif"
+        },
+        "target": {
+          "en": "Active",
+          "fr": "Actif"
+        },
+        "portalPath": "Tenant administration > Connectors and tokens > Certificate connectors",
+        "steps": {
+          "en": [
+            "Read the state and the last connection in Intune.",
+            "On the server, check the service, its account and its version.",
+            "Remove the entry of a server that no longer exists."
+          ],
+          "fr": [
+            "Lire l'état et la dernière connexion dans Intune.",
+            "Sur le serveur, vérifier le service, son compte et sa version.",
+            "Retirer l'entrée d'un serveur qui n'existe plus."
+          ]
+        },
+        "risk": {
+          "en": "Low.",
+          "fr": "Faible."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "Nothing to undo: this is a check.",
+          "fr": "Rien à annuler : c'est un contrôle."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CON-008",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Architecture",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The Active Directory connectors are active",
+        "fr": "Les connecteurs Active Directory sont actifs"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/autopilot/windows-autopilot-hybrid",
+        "pageUpdated": "2026-11-12",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "DomainJoinConnector"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "connector.domainJoin",
+        "op": "every",
+        "value": [
+          "active"
+        ],
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without an active connector, Autopilot cannot join a new device to the domain.",
+        "fr": "Sans connecteur actif, Autopilot ne peut pas joindre un nouvel appareil au domaine."
+      },
+      "remediation": {
+        "action": {
+          "en": "Repair or remove the inactive Active Directory connector",
+          "fr": "Réparer ou retirer le connecteur Active Directory inactif"
+        },
+        "target": {
+          "en": "Active",
+          "fr": "Actif"
+        },
+        "portalPath": "Devices > Enrollment > Windows > Intune Connector for Active Directory",
+        "steps": {
+          "en": [
+            "Read the state and the last connection in Intune.",
+            "On the server, check the service, its account and its version.",
+            "Remove the entry of a server that no longer exists."
+          ],
+          "fr": [
+            "Lire l'état et la dernière connexion dans Intune.",
+            "Sur le serveur, vérifier le service, son compte et sa version.",
+            "Retirer l'entrée d'un serveur qui n'existe plus."
+          ]
+        },
+        "risk": {
+          "en": "Low.",
+          "fr": "Faible."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "Nothing to undo: this is a check.",
+          "fr": "Rien à annuler : c'est un contrôle."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ENR-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Enrollment",
+      "platforms": [
+        "Android"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Enrollment with Android device administrator is off",
+        "fr": "L'inscription avec Android device administrator est désactivée"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-enrollment/android/manage-device-administrator",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "TenantSetting"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Android"
+      },
+      "condition": {
+        "fact": "android.deviceAdministrator",
+        "op": "every",
+        "value": [
+          "False"
+        ],
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Google and Microsoft have stopped this mode for the devices with Google services.",
+        "fr": "Google et Microsoft ont arrêté ce mode pour les appareils avec les services Google."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn off enrollment with Android device administrator",
+          "fr": "Désactiver l'inscription avec Android device administrator"
+        },
+        "target": {
+          "en": "Off",
+          "fr": "Désactivée"
+        },
+        "portalPath": "Devices > Enrollment > Android",
+        "steps": {
+          "en": [
+            "List the devices still enrolled in this mode.",
+            "Move them to Android Enterprise.",
+            "Turn off the enrollment."
+          ],
+          "fr": [
+            "Lister les appareils encore inscrits dans ce mode.",
+            "Les passer à Android Enterprise.",
+            "Désactiver l'inscription."
+          ]
+        },
+        "risk": {
+          "en": "Devices without Google services need another management mode.",
+          "fr": "Les appareils sans services Google demandent un autre mode de gestion."
+        },
+        "pilot": {
+          "en": "Not possible: this value applies to the whole tenant. Prepare the change with the teams concerned.",
+          "fr": "Impossible : cette valeur vaut pour tout le tenant. Préparer la modification avec les équipes concernées."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ENR-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Enrollment",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Users are told when a device is enrolled with their account",
+        "fr": "Les utilisateurs sont avertis quand un appareil est inscrit avec leur compte"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EnrollmentSetting"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "enrollment.notification",
+        "op": "exists"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A user who receives an unexpected message can report a stolen account at once.",
+        "fr": "Un utilisateur qui reçoit un message inattendu peut signaler tout de suite un compte volé."
+      },
+      "remediation": {
+        "action": {
+          "en": "Create the enrollment notifications",
+          "fr": "Créer les notifications d'inscription"
+        },
+        "target": {
+          "en": "Notification assigned for each platform",
+          "fr": "Notification affectée pour chaque plateforme"
+        },
+        "portalPath": "Devices > Enrollment > Enrollment notifications",
+        "steps": {
+          "en": [
+            "Write a short message that says who to call.",
+            "Create the notification for each platform and assign it."
+          ],
+          "fr": [
+            "Rédiger un message court qui dit qui appeler.",
+            "Créer la notification pour chaque plateforme et l'affecter."
+          ]
+        },
+        "risk": {
+          "en": "More messages for the users.",
+          "fr": "Plus de messages pour les utilisateurs."
+        },
+        "pilot": {
+          "en": "One group of volunteer users, then wider groups (field choice).",
+          "fr": "Un groupe d'utilisateurs volontaires, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ENR-003",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Enrollment",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows devices enroll automatically",
+        "fr": "Les appareils Windows s'inscrivent automatiquement"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": []
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "op": "ask"
+      },
+      "manualCheck": {
+        "en": "Read the MDM user scope: Devices > Enrollment > Windows > Automatic Enrollment.",
+        "fr": "Lire l'étendue MDM : Devices > Enrollment > Windows > Automatic Enrollment."
+      },
+      "rationale": {
+        "en": "A device joined to Microsoft Entra without Intune receives no policy.",
+        "fr": "Un appareil joint à Microsoft Entra sans Intune ne reçoit aucune stratégie."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn on automatic enrollment for Windows",
+          "fr": "Activer l'inscription automatique pour Windows"
+        },
+        "target": {
+          "en": "MDM user scope: All, or the right groups",
+          "fr": "Étendue MDM : Tous, ou les bons groupes"
+        },
+        "portalPath": "Devices > Enrollment > Windows > Automatic Enrollment",
+        "steps": {
+          "en": [
+            "Read the MDM and MAM user scopes.",
+            "Set the MDM scope to the users who must be managed."
+          ],
+          "fr": [
+            "Lire les étendues MDM et MAM.",
+            "Donner l'étendue MDM aux utilisateurs à gérer."
+          ]
+        },
+        "risk": {
+          "en": "Personal devices can enroll too when nothing restricts them.",
+          "fr": "Des appareils personnels peuvent aussi s'inscrire si rien ne les limite."
+        },
+        "pilot": {
+          "en": "One group of volunteer users, then wider groups (field choice).",
+          "fr": "Un groupe d'utilisateurs volontaires, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ENR-004",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Enrollment",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Low",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Users accept terms and conditions before enrollment",
+        "fr": "Les utilisateurs acceptent des conditions avant l'inscription"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "TermsAndConditions"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "termsAndConditions",
+        "op": "exists"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Users then know what the company sees and can do on the device.",
+        "fr": "Les utilisateurs savent alors ce que l'entreprise voit et peut faire sur l'appareil."
+      },
+      "remediation": {
+        "action": {
+          "en": "Create and assign terms and conditions",
+          "fr": "Créer et affecter des conditions d'utilisation"
+        },
+        "target": {
+          "en": "Terms and conditions assigned",
+          "fr": "Conditions d'utilisation affectées"
+        },
+        "portalPath": "Tenant administration > Terms and conditions",
+        "steps": {
+          "en": [
+            "Have the text approved by the legal team.",
+            "Create the terms and assign them to a pilot group, then to all users."
+          ],
+          "fr": [
+            "Faire valider le texte par l'équipe juridique.",
+            "Créer les conditions et les affecter à un groupe pilote, puis à tous."
+          ]
+        },
+        "risk": {
+          "en": "Users must accept the text at their next connection to the Company Portal.",
+          "fr": "Les utilisateurs doivent accepter le texte à leur prochaine connexion au Portail d'entreprise."
+        },
+        "pilot": {
+          "en": "One group of volunteer users, then wider groups (field choice).",
+          "fr": "Un groupe d'utilisateurs volontaires, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ENR-005",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Enrollment",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Autopilot shows the Enrollment Status Page",
+        "fr": "Autopilot affiche la page d'état d'inscription"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-enrollment/windows/setup-status-page",
+        "pageUpdated": "2026-11-12",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EnrollmentStatusPage"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows",
+        "typePresent": "AutopilotProfile"
+      },
+      "condition": {
+        "fact": "enrollmentStatusPage",
+        "op": "exists"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without this page, the user reaches the desktop before the security policies and applications are there.",
+        "fr": "Sans cette page, l'utilisateur arrive au bureau avant les stratégies de sécurité et les applications."
+      },
+      "remediation": {
+        "action": {
+          "en": "Show the Enrollment Status Page during Autopilot",
+          "fr": "Afficher la page d'état d'inscription pendant Autopilot"
+        },
+        "target": {
+          "en": "Progress shown",
+          "fr": "Progression affichée"
+        },
+        "portalPath": "Devices > Enrollment > Windows > Enrollment Status Page",
+        "steps": {
+          "en": [
+            "Choose the few applications that must be installed first.",
+            "Create a page, assign it to the pilot group and test a device."
+          ],
+          "fr": [
+            "Choisir les quelques applications à installer d'abord.",
+            "Créer une page, l'affecter au groupe pilote et tester un appareil."
+          ]
+        },
+        "risk": {
+          "en": "The first start takes longer. An application that fails can block the user.",
+          "fr": "Le premier démarrage est plus long. Une application en échec peut bloquer l'utilisateur."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-ENR-006",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Enrollment",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Autopilot creates a standard user account",
+        "fr": "Autopilot crée un compte utilisateur standard"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/autopilot/profiles",
+        "pageUpdated": "2026-11-12",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AutopilotProfile"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "autopilot.userType",
+        "op": "every",
+        "value": [
+          "standard"
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "With the Administrator value, the person who joins the device becomes local administrator.",
+        "fr": "Avec la valeur Administrateur, la personne qui joint l'appareil devient administrateur local."
+      },
+      "remediation": {
+        "action": {
+          "en": "Choose the standard account type in the Autopilot profile",
+          "fr": "Choisir le type de compte standard dans le profil Autopilot"
+        },
+        "target": {
+          "en": "Standard",
+          "fr": "Standard"
+        },
+        "portalPath": "Devices > Enrollment > Windows > Deployment profiles",
+        "steps": {
+          "en": [
+            "Check which applications still need local administrator rights.",
+            "Change the profile. Only new installations are concerned."
+          ],
+          "fr": [
+            "Vérifier quelles applications demandent encore les droits administrateur.",
+            "Modifier le profil. Seules les nouvelles installations sont concernées."
+          ]
+        },
+        "risk": {
+          "en": "Some tasks will need the support team.",
+          "fr": "Certaines tâches demanderont l'aide du support."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "S",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-GOV-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Governance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Low",
+      "origin": "Field",
+      "title": {
+        "en": "No old object is left without assignment",
+        "fr": "Aucun objet ancien ne reste sans affectation"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-configuration/assign-device-profile",
+        "pageUpdated": "2026-07-24",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "DeviceConfiguration"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "objects.unassigned",
+        "op": "absent",
+        "exposure": 1,
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Objects that no longer serve make the configuration hard to read, and can be assigned by mistake.",
+        "fr": "Les objets qui ne servent plus rendent la configuration difficile à lire et peuvent être affectés par erreur."
+      },
+      "remediation": {
+        "action": {
+          "en": "Remove or document the objects without assignment",
+          "fr": "Supprimer ou documenter les objets sans affectation"
+        },
+        "target": {
+          "en": "Assigned, removed or documented",
+          "fr": "Affecté, supprimé ou documenté"
+        },
+        "portalPath": "Devices > Configuration",
+        "steps": {
+          "en": [
+            "Ask the owner of each object whether it is still needed.",
+            "Export the object, then remove it."
+          ],
+          "fr": [
+            "Demander au responsable de chaque objet s'il est encore utile.",
+            "Exporter l'objet, puis le supprimer."
+          ]
+        },
+        "risk": {
+          "en": "An object can be a template kept on purpose.",
+          "fr": "Un objet peut être un modèle conservé volontairement."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "Keep a copy of the object before the change, to create it again if needed.",
+          "fr": "Garder une copie de l'objet avant la modification, pour le recréer au besoin."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      },
+      "grouped": true
+    },
+    {
+      "id": "IAD-GOV-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Governance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Low",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Scope tags separate the administrators",
+        "fr": "Des balises d'étendue séparent les administrateurs"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "ScopeTag"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "scopeTag.custom",
+        "op": "exists",
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without scope tags, each administrator sees the objects of all the teams.",
+        "fr": "Sans balise d'étendue, chaque administrateur voit les objets de toutes les équipes."
+      },
+      "remediation": {
+        "action": {
+          "en": "Create scope tags for the teams that manage their own devices",
+          "fr": "Créer des balises d'étendue pour les équipes qui gèrent leurs propres appareils"
+        },
+        "target": {
+          "en": "Scope tags used, or one single team documented",
+          "fr": "Balises utilisées, ou équipe unique documentée"
+        },
+        "portalPath": "Tenant administration > Roles > Scope tags",
+        "steps": {
+          "en": [
+            "List the teams and what each one must manage.",
+            "Create the scope tags and add them to the objects.",
+            "Add them to the role assignments."
+          ],
+          "fr": [
+            "Lister les équipes et ce que chacune doit gérer.",
+            "Créer les balises et les ajouter aux objets.",
+            "Les ajouter aux affectations de rôles."
+          ]
+        },
+        "risk": {
+          "en": "An administrator can lose the view of an object without the right tag.",
+          "fr": "Un administrateur peut ne plus voir un objet qui n'a pas la bonne balise."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "L",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-GOV-003",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Governance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Sensitive changes need a second administrator",
+        "fr": "Les modifications sensibles demandent un second administrateur"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/multi-admin-approval",
+        "pageUpdated": "2026-12-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "MultiAdminApproval"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "multiAdminApproval",
+        "op": "exists",
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "With one stolen account, an attacker can send a script or an application to every device.",
+        "fr": "Avec un seul compte volé, un attaquant peut envoyer un script ou une application à tous les appareils."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn on Multi Admin Approval for scripts and applications",
+          "fr": "Activer l'approbation par plusieurs administrateurs pour les scripts et applications"
+        },
+        "target": {
+          "en": "Access policy created",
+          "fr": "Stratégie d'accès créée"
+        },
+        "portalPath": "Tenant administration > Multi Admin Approval",
+        "steps": {
+          "en": [
+            "Check that at least two administrators can approve.",
+            "Create a group of approvers and give it a role in Intune.",
+            "Start with the scripts, then the applications. Finish with the roles."
+          ],
+          "fr": [
+            "Vérifier qu'au moins deux administrateurs peuvent approuver.",
+            "Créer un groupe d'approbateurs et lui donner un rôle dans Intune.",
+            "Commencer par les scripts, puis les applications. Terminer par les rôles."
+          ]
+        },
+        "risk": {
+          "en": "Each change waits for an approval, automated tools included.",
+          "fr": "Chaque modification attend une approbation, y compris celles des outils automatisés."
+        },
+        "pilot": {
+          "en": "Not possible: this value applies to the whole tenant. Prepare the change with the teams concerned.",
+          "fr": "Impossible : cette valeur vaut pour tout le tenant. Préparer la modification avec les équipes concernées."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-GOV-004",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Governance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "No Intune role is given on all users or all devices",
+        "fr": "Aucun rôle Intune n'est donné sur tous les utilisateurs ou appareils"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/overview",
+        "pageUpdated": "2026-05-21",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "RoleDefinition"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "role.everyone",
+        "op": "absent",
+        "exposure": 2,
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A role limited to some groups limits what a stolen account can do.",
+        "fr": "Un rôle limité à certains groupes limite ce que peut faire un compte volé."
+      },
+      "remediation": {
+        "action": {
+          "en": "Limit the scope of the role assignments",
+          "fr": "Limiter l'étendue des affectations de rôles"
+        },
+        "target": {
+          "en": "Security groups only",
+          "fr": "Groupes de sécurité seulement"
+        },
+        "portalPath": "Tenant administration > Roles",
+        "steps": {
+          "en": [
+            "List what each team really manages.",
+            "Create the groups of users and devices.",
+            "Replace the scope of the assignment by these groups."
+          ],
+          "fr": [
+            "Lister ce que chaque équipe gère vraiment.",
+            "Créer les groupes d'utilisateurs et d'appareils.",
+            "Remplacer l'étendue de l'affectation par ces groupes."
+          ]
+        },
+        "risk": {
+          "en": "An administrator can lose access to devices that they still manage.",
+          "fr": "Un administrateur peut perdre l'accès à des appareils qu'il gère encore."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-GOV-005",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Governance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Few accounts have the Intune Administrator role",
+        "fr": "Peu de comptes ont le rôle Administrateur Intune"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/overview",
+        "pageUpdated": "2026-05-21",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": []
+      },
+      "appliesWhen": null,
+      "condition": {
+        "op": "ask"
+      },
+      "manualCheck": {
+        "en": "Count the members of the Intune Administrator role in Microsoft Entra, and check that this role is not used every day.",
+        "fr": "Compter les membres du rôle Administrateur Intune dans Microsoft Entra, et vérifier que ce rôle n'est pas utilisé au quotidien."
+      },
+      "rationale": {
+        "en": "This Microsoft Entra role gives every right in Intune. Microsoft advises the smallest role for daily tasks.",
+        "fr": "Ce rôle Microsoft Entra donne tous les droits dans Intune. Microsoft conseille le plus petit rôle pour les tâches courantes."
+      },
+      "remediation": {
+        "action": {
+          "en": "Reduce the number of Intune Administrators",
+          "fr": "Réduire le nombre d'administrateurs Intune"
+        },
+        "target": {
+          "en": "Intune roles for daily tasks",
+          "fr": "Rôles Intune pour les tâches courantes"
+        },
+        "portalPath": "Microsoft Entra > Roles and administrators",
+        "steps": {
+          "en": [
+            "List the members of the role in Microsoft Entra.",
+            "Give an Intune role to those who only do daily tasks."
+          ],
+          "fr": [
+            "Lister les membres du rôle dans Microsoft Entra.",
+            "Donner un rôle Intune à ceux qui ne font que des tâches courantes."
+          ]
+        },
+        "risk": {
+          "en": "An administrator can miss a right: plan a way back.",
+          "fr": "Un droit peut manquer à un administrateur : prévoir un retour arrière."
+        },
+        "pilot": {
+          "en": "Not needed.",
+          "fr": "Sans objet."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-GOV-006",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Governance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Medium",
+      "origin": "Field",
+      "title": {
+        "en": "No setting has two values for the same target",
+        "fr": "Aucun réglage n'a deux valeurs pour la même cible"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-configuration/assign-device-profile",
+        "pageUpdated": "2026-07-24",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": []
+      },
+      "appliesWhen": null,
+      "condition": {
+        "op": "noConflict"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "When two policies disagree, the setting is often not applied.",
+        "fr": "Quand deux stratégies se contredisent, le réglage n'est souvent pas appliqué."
+      },
+      "remediation": {
+        "action": {
+          "en": "Keep each setting in one policy",
+          "fr": "Garder chaque réglage dans une seule stratégie"
+        },
+        "target": {
+          "en": "One single value",
+          "fr": "Une seule valeur"
+        },
+        "portalPath": "Devices > Monitor > Assignment failures",
+        "steps": {
+          "en": [
+            "For each setting, choose the policy that must keep it.",
+            "Remove it from the others, starting with a pilot group."
+          ],
+          "fr": [
+            "Pour chaque réglage, choisir la stratégie qui doit le garder.",
+            "Le retirer des autres, en commençant par un groupe pilote."
+          ]
+        },
+        "risk": {
+          "en": "The value really applied can change on some devices.",
+          "fr": "La valeur réellement appliquée peut changer sur certains appareils."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      },
+      "grouped": true
+    },
+    {
+      "id": "IAD-GOV-007",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Governance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "Low",
+      "origin": "Field",
+      "title": {
+        "en": "No assignment uses a deleted group",
+        "fr": "Aucune affectation n'utilise un groupe supprimé"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-configuration/assign-device-profile",
+        "pageUpdated": "2026-07-24",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "DeviceConfiguration"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "objects.deletedGroup",
+        "op": "absent",
+        "exposure": 1,
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "The object seems assigned, but reaches nobody. A removed exclusion can also apply a policy to too many devices.",
+        "fr": "L'objet semble affecté, mais n'atteint personne. Une exclusion disparue peut aussi appliquer une stratégie à trop d'appareils."
+      },
+      "remediation": {
+        "action": {
+          "en": "Remove the assignments to deleted groups",
+          "fr": "Retirer les affectations à des groupes supprimés"
+        },
+        "target": {
+          "en": "Existing groups only",
+          "fr": "Groupes existants seulement"
+        },
+        "portalPath": "Devices > Configuration",
+        "steps": {
+          "en": [
+            "Find which group was expected.",
+            "Assign the right group or remove the line."
+          ],
+          "fr": [
+            "Retrouver quel groupe était prévu.",
+            "Affecter le bon groupe ou retirer la ligne."
+          ]
+        },
+        "risk": {
+          "en": "Adding a group applies the policy to its members.",
+          "fr": "Ajouter un groupe applique la stratégie à ses membres."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      },
+      "grouped": true
+    },
+    {
+      "id": "IAD-MAM-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "AppProtection",
+      "platforms": [
+        "iOS/iPadOS"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "An app protection policy is assigned on iOS/iPadOS",
+        "fr": "Une stratégie de protection d'applications est affectée sur iOS/iPadOS"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AppProtectionPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "iOS/iPadOS",
+        "otherwise": "ManualCheck"
+      },
+      "condition": {
+        "fact": "mam.ios",
+        "op": "exists"
+      },
+      "manualCheck": {
+        "en": "Check whether users read company data on a personal iOS/iPadOS device.",
+        "fr": "Vérifier si des utilisateurs lisent des données de l'entreprise sur un appareil personnel iOS/iPadOS."
+      },
+      "rationale": {
+        "en": "It protects the company data inside the applications, on personal devices too.",
+        "fr": "Elle protège les données de l'entreprise dans les applications, même sur un appareil personnel."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign an app protection policy for iOS/iPadOS",
+          "fr": "Affecter une stratégie de protection d'applications pour iOS/iPadOS"
+        },
+        "target": {
+          "en": "Policy assigned to the users",
+          "fr": "Stratégie affectée aux utilisateurs"
+        },
+        "portalPath": "Apps > Protection",
+        "steps": {
+          "en": [
+            "Agree on the level of protection with the security team.",
+            "Change or create the policy for a pilot group.",
+            "Extend it to all the users concerned."
+          ],
+          "fr": [
+            "Convenir du niveau de protection avec l'équipe sécurité.",
+            "Modifier ou créer la stratégie pour un groupe pilote.",
+            "L'étendre à tous les utilisateurs concernés."
+          ]
+        },
+        "risk": {
+          "en": "Users must enter a PIN, and some copies are blocked.",
+          "fr": "Les utilisateurs doivent saisir un code PIN, et certaines copies sont bloquées."
+        },
+        "pilot": {
+          "en": "One group of volunteer users, then wider groups (field choice).",
+          "fr": "Un groupe d'utilisateurs volontaires, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-MAM-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "AppProtection",
+      "platforms": [
+        "Android"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "An app protection policy is assigned on Android",
+        "fr": "Une stratégie de protection d'applications est affectée sur Android"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AppProtectionPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Android",
+        "otherwise": "ManualCheck"
+      },
+      "condition": {
+        "fact": "mam.android",
+        "op": "exists"
+      },
+      "manualCheck": {
+        "en": "Check whether users read company data on a personal Android device.",
+        "fr": "Vérifier si des utilisateurs lisent des données de l'entreprise sur un appareil personnel Android."
+      },
+      "rationale": {
+        "en": "It protects the company data inside the applications, on personal devices too.",
+        "fr": "Elle protège les données de l'entreprise dans les applications, même sur un appareil personnel."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign an app protection policy for Android",
+          "fr": "Affecter une stratégie de protection d'applications pour Android"
+        },
+        "target": {
+          "en": "Policy assigned to the users",
+          "fr": "Stratégie affectée aux utilisateurs"
+        },
+        "portalPath": "Apps > Protection",
+        "steps": {
+          "en": [
+            "Agree on the level of protection with the security team.",
+            "Change or create the policy for a pilot group.",
+            "Extend it to all the users concerned."
+          ],
+          "fr": [
+            "Convenir du niveau de protection avec l'équipe sécurité.",
+            "Modifier ou créer la stratégie pour un groupe pilote.",
+            "L'étendre à tous les utilisateurs concernés."
+          ]
+        },
+        "risk": {
+          "en": "Users must enter a PIN, and some copies are blocked.",
+          "fr": "Les utilisateurs doivent saisir un code PIN, et certaines copies sont bloquées."
+        },
+        "pilot": {
+          "en": "One group of volunteer users, then wider groups (field choice).",
+          "fr": "Un groupe d'utilisateurs volontaires, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-MAM-003",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "AppProtection",
+      "platforms": [
+        "iOS/iPadOS",
+        "Android"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "App protection requires a PIN",
+        "fr": "La protection d'applications exige un code PIN"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/app-management/protection/data-protection-framework",
+        "pageUpdated": "2026-11-30",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AppProtectionPolicy"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "mam.pin",
+        "op": "every",
+        "value": [
+          "True"
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "The PIN protects the company data when the device is unlocked or lent.",
+        "fr": "Le code PIN protège les données de l'entreprise si l'appareil est déverrouillé ou prêté."
+      },
+      "remediation": {
+        "action": {
+          "en": "Require a PIN for access",
+          "fr": "Exiger un code PIN pour l'accès"
+        },
+        "target": {
+          "en": "Required",
+          "fr": "Exigé"
+        },
+        "portalPath": "Apps > Protection",
+        "steps": {
+          "en": [
+            "Agree on the level of protection with the security team.",
+            "Change or create the policy for a pilot group.",
+            "Extend it to all the users concerned."
+          ],
+          "fr": [
+            "Convenir du niveau de protection avec l'équipe sécurité.",
+            "Modifier ou créer la stratégie pour un groupe pilote.",
+            "L'étendre à tous les utilisateurs concernés."
+          ]
+        },
+        "risk": {
+          "en": "One more code for the users. Biometrics can replace it.",
+          "fr": "Un code de plus pour les utilisateurs. La biométrie peut le remplacer."
+        },
+        "pilot": {
+          "en": "One group of volunteer users, then wider groups (field choice).",
+          "fr": "Un groupe d'utilisateurs volontaires, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "S",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-MAM-004",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "AppProtection",
+      "platforms": [
+        "iOS/iPadOS",
+        "Android"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "App protection reaches level 2 for data transfer",
+        "fr": "La protection d'applications atteint le niveau 2 pour le transfert de données"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/app-management/protection/data-protection-framework",
+        "pageUpdated": "2026-11-30",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AppProtectionPolicy"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "all": [
+          {
+            "fact": "mam.transfer",
+            "op": "every",
+            "value": [
+              "managedApps",
+              "none"
+            ]
+          },
+          {
+            "fact": "mam.saveAs",
+            "op": "every",
+            "value": [
+              "True"
+            ]
+          },
+          {
+            "fact": "mam.backup",
+            "op": "every",
+            "value": [
+              "True"
+            ]
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Microsoft recommends level 2 for users who access sensitive data. It keeps this data in managed applications.",
+        "fr": "Microsoft conseille le niveau 2 aux utilisateurs qui accèdent à des données sensibles. Il garde ces données dans les applications gérées."
+      },
+      "remediation": {
+        "action": {
+          "en": "Limit the transfer, copy and backup of company data",
+          "fr": "Limiter le transfert, la copie et la sauvegarde des données"
+        },
+        "target": {
+          "en": "Managed applications only, copies and backups blocked",
+          "fr": "Applications gérées seulement, copies et sauvegardes bloquées"
+        },
+        "portalPath": "Apps > Protection",
+        "steps": {
+          "en": [
+            "Agree on the level of protection with the security team.",
+            "Change or create the policy for a pilot group.",
+            "Extend it to all the users concerned."
+          ],
+          "fr": [
+            "Convenir du niveau de protection avec l'équipe sécurité.",
+            "Modifier ou créer la stratégie pour un groupe pilote.",
+            "L'étendre à tous les utilisateurs concernés."
+          ]
+        },
+        "risk": {
+          "en": "Users can no longer save company files in personal places.",
+          "fr": "Les utilisateurs ne peuvent plus enregistrer de fichiers de l'entreprise dans un espace personnel."
+        },
+        "pilot": {
+          "en": "One group of volunteer users, then wider groups (field choice).",
+          "fr": "Un groupe d'utilisateurs volontaires, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "High",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-MAM-005",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "AppProtection",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows Information Protection is no longer used",
+        "fr": "Windows Information Protection n'est plus utilisé"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/information-protection/windows-information-protection/protect-enterprise-data-using-wip",
+        "pageUpdated": "2026-12-23",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "WindowsInformationProtection"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "wip.policy",
+        "op": "absent"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Microsoft has deprecated this feature. It receives no improvement.",
+        "fr": "Microsoft a déprécié cette fonction. Elle ne reçoit plus d'amélioration."
+      },
+      "remediation": {
+        "action": {
+          "en": "Remove Windows Information Protection",
+          "fr": "Retirer Windows Information Protection"
+        },
+        "target": {
+          "en": "Microsoft Purview, or no policy",
+          "fr": "Microsoft Purview, ou aucune stratégie"
+        },
+        "portalPath": "Apps > Protection",
+        "steps": {
+          "en": [
+            "List the users and the files still protected.",
+            "Turn the policy off step by step, then remove it."
+          ],
+          "fr": [
+            "Lister les utilisateurs et les fichiers encore protégés.",
+            "Désactiver la stratégie par étapes, puis la supprimer."
+          ]
+        },
+        "risk": {
+          "en": "A file still encrypted can become unreadable: remove the protection first.",
+          "fr": "Un fichier encore chiffré peut devenir illisible : retirer d'abord la protection."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Keep a copy of the object before the change, to create it again if needed.",
+          "fr": "Garder une copie de l'objet avant la modification, pour le recréer au besoin."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SCR-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Scripts",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Critical",
+      "origin": "Microsoft",
+      "title": {
+        "en": "No usual sign of a secret in the Windows PowerShell scripts",
+        "fr": "Aucun indice habituel de secret dans les scripts PowerShell Windows"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-powershell-scripts-windows",
+        "pageUpdated": "2026-11-13",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "PowerShellScript"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "windows.scripts.secretIndicator",
+        "op": "none"
+      },
+      "manualCheck": {
+        "en": "A usual sign of a secret was found. Someone must read the script to confirm it or rule it out.",
+        "fr": "Un indice habituel de secret a été trouvé. Une personne doit lire le script pour le confirmer ou l'écarter."
+      },
+      "rationale": {
+        "en": "A script is sent to the devices: a secret written in it can be read there.",
+        "fr": "Un script est envoyé aux appareils : un secret écrit dedans peut y être lu."
+      },
+      "remediation": {
+        "action": {
+          "en": "Read the script, and remove the secret if there is one",
+          "fr": "Lire le script et retirer le secret s'il y en a un"
+        },
+        "target": {
+          "en": "No secret in the script",
+          "fr": "Aucun secret dans le script"
+        },
+        "portalPath": "Devices > Scripts and remediations > Platform scripts",
+        "steps": {
+          "en": [
+            "Read the lines named in the evidence.",
+            "If a secret is confirmed, change it at its source first.",
+            "Replace it with a method that stores no secret in the script.",
+            "Publish the corrected script."
+          ],
+          "fr": [
+            "Lire les lignes citées dans la preuve.",
+            "Si un secret est confirmé, le changer d'abord à sa source.",
+            "Le remplacer par une méthode qui ne stocke aucun secret dans le script.",
+            "Publier le script corrigé."
+          ]
+        },
+        "risk": {
+          "en": "Changing a secret can stop another service that uses it.",
+          "fr": "Changer un secret peut arrêter un autre service qui l'utilise."
+        },
+        "pilot": {
+          "en": "Run the corrected script on a few devices (field choice).",
+          "fr": "Exécuter le script corrigé sur quelques appareils (choix terrain)."
+        },
+        "rollback": {
+          "en": "Publish the previous version, with the secret removed.",
+          "fr": "Publier la version précédente, sans le secret."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SCR-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Scripts",
+      "platforms": [
+        "Windows",
+        "macOS"
+      ],
+      "severity": "Critical",
+      "origin": "Microsoft",
+      "title": {
+        "en": "No secret in remediations, compliance scripts and macOS scripts",
+        "fr": "Pas de secret dans les corrections, scripts de conformité et scripts macOS"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations",
+        "pageUpdated": "2026-11-14",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "Remediation",
+          "ShellScript",
+          "DeviceComplianceScript",
+          "CustomAttributeScript"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "scripts.secretIndicator",
+        "op": "none"
+      },
+      "manualCheck": {
+        "en": "A usual sign of a secret was found. Someone must read the script to confirm it or rule it out.",
+        "fr": "Un indice habituel de secret a été trouvé. Une personne doit lire le script pour le confirmer ou l'écarter."
+      },
+      "rationale": {
+        "en": "A script is sent to the devices: a secret written in it can be read there.",
+        "fr": "Un script est envoyé aux appareils : un secret écrit dedans peut y être lu."
+      },
+      "remediation": {
+        "action": {
+          "en": "Read the script, and remove the secret if there is one",
+          "fr": "Lire le script et retirer le secret s'il y en a un"
+        },
+        "target": {
+          "en": "No secret in the script",
+          "fr": "Aucun secret dans le script"
+        },
+        "portalPath": "Devices > Scripts and remediations",
+        "steps": {
+          "en": [
+            "Read the lines named in the evidence.",
+            "If a secret is confirmed, change it at its source first.",
+            "Replace it with a method that stores no secret in the script.",
+            "Publish the corrected script."
+          ],
+          "fr": [
+            "Lire les lignes citées dans la preuve.",
+            "Si un secret est confirmé, le changer d'abord à sa source.",
+            "Le remplacer par une méthode qui ne stocke aucun secret dans le script.",
+            "Publier le script corrigé."
+          ]
+        },
+        "risk": {
+          "en": "Changing a secret can stop another service that uses it.",
+          "fr": "Changer un secret peut arrêter un autre service qui l'utilise."
+        },
+        "pilot": {
+          "en": "Run the corrected script on a few devices (field choice).",
+          "fr": "Exécuter le script corrigé sur quelques appareils (choix terrain)."
+        },
+        "rollback": {
+          "en": "Publish the previous version, with the secret removed.",
+          "fr": "Publier la version précédente, sans le secret."
+        },
+        "effort": "S",
+        "userImpact": "Low",
         "dependsOn": []
       }
     },
@@ -154,6 +3454,87 @@
         },
         "effort": "M",
         "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows LAPS manages the local administrator password",
+        "fr": "Windows LAPS gère le mot de passe administrateur local"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/laps/overview",
+        "pageUpdated": "2026-11-20",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.laps.backupDirectory",
+        "op": "in",
+        "value": [
+          "Microsoft Entra ID",
+          "Active Directory"
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "One password shared by many devices lets an attacker move from one to the next.",
+        "fr": "Un même mot de passe sur de nombreux appareils permet à un attaquant de passer de l'un à l'autre."
+      },
+      "remediation": {
+        "action": {
+          "en": "Back up the local administrator password with Windows LAPS",
+          "fr": "Sauvegarder le mot de passe administrateur local avec Windows LAPS"
+        },
+        "target": {
+          "en": "Microsoft Entra ID or Active Directory",
+          "fr": "Microsoft Entra ID ou Active Directory"
+        },
+        "portalPath": "Endpoint security > Account protection",
+        "steps": {
+          "en": [
+            "In Microsoft Entra, check by hand that LAPS is turned on: this tool does not read it.",
+            "Choose where the password is kept, according to the join type of the devices.",
+            "Create the LAPS policy and assign it to a pilot group.",
+            "Read a password, then extend the assignment."
+          ],
+          "fr": [
+            "Dans Microsoft Entra, vérifier à la main que LAPS est activé : cet outil ne le lit pas.",
+            "Choisir où garder le mot de passe, selon le type de jonction des appareils.",
+            "Créer la stratégie LAPS et l'affecter à un groupe pilote.",
+            "Lire un mot de passe, puis étendre l'affectation."
+          ]
+        },
+        "risk": {
+          "en": "The local password changes: tools that use the old one stop working.",
+          "fr": "Le mot de passe local change : les outils qui utilisent l'ancien ne fonctionnent plus."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Low",
         "dependsOn": []
       }
     },
@@ -427,77 +3808,1589 @@
       }
     },
     {
-      "id": "IAD-SCR-001",
+      "id": "IAD-SEC-006",
       "version": "1.0.0",
       "status": "Active",
-      "domain": "Scripts",
+      "domain": "EndpointSecurity",
       "platforms": [
-        "Windows"
+        "macOS"
       ],
-      "severity": "Critical",
+      "severity": "High",
       "origin": "Microsoft",
       "title": {
-        "en": "No usual sign of a secret in the Windows PowerShell scripts",
-        "fr": "Aucun indice habituel de secret dans les scripts PowerShell Windows"
+        "en": "FileVault is required on macOS",
+        "fr": "FileVault est exigé sur macOS"
       },
       "source": {
-        "url": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-powershell-scripts-windows",
-        "pageUpdated": "2026-11-13",
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
         "checkedOn": "2026-12-26"
       },
       "requires": {
         "data": [
-          "PowerShellScript"
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "macOS"
+      },
+      "condition": {
+        "fact": "macos.fileVault",
+        "op": "equals",
+        "value": "On"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "An unencrypted disk can be read when a Mac is lost or stolen.",
+        "fr": "Un disque non chiffré peut être lu si un Mac est perdu ou volé."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn on FileVault with a policy",
+          "fr": "Activer FileVault par une stratégie"
+        },
+        "target": {
+          "en": "On",
+          "fr": "Activé"
+        },
+        "portalPath": "Endpoint security > Disk encryption",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "The user must restart or sign out. Check that the recovery key is kept in Intune.",
+          "fr": "L'utilisateur doit redémarrer ou se déconnecter. Vérifier que la clé de récupération est conservée dans Intune."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-007",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows Hello for Business is configured",
+        "fr": "Windows Hello Entreprise est configuré"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EnrollmentSetting",
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "any": [
+          {
+            "fact": "windows.hello.tenant",
+            "op": "exists"
+          },
+          {
+            "fact": "windows.hello.use",
+            "op": "equals",
+            "value": "Enabled",
+            "assignedTo": "Any"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "It replaces the password with a key held by the device, which cannot be stolen by phishing.",
+        "fr": "Il remplace le mot de passe par une clé gardée par l'appareil, qui ne peut pas être volée par hameçonnage."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn on Windows Hello for Business",
+          "fr": "Activer Windows Hello Entreprise"
+        },
+        "target": {
+          "en": "Enabled",
+          "fr": "Activé"
+        },
+        "portalPath": "Devices > Enrollment > Windows Hello for Business",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "Users must create a PIN at sign-in. Hybrid devices need a trust model first.",
+          "fr": "Les utilisateurs doivent créer un code PIN à la connexion. Les appareils hybrides demandent d'abord un modèle d'approbation."
+        },
+        "pilot": {
+          "en": "One group of volunteer users, then wider groups (field choice).",
+          "fr": "Un groupe d'utilisateurs volontaires, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-008",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "A security baseline is assigned on Windows",
+        "fr": "Une base de référence de sécurité est affectée sur Windows"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.baseline",
+        "op": "exists"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A baseline applies the settings recommended by the Microsoft security teams in one policy.",
+        "fr": "Une base de référence applique en une seule stratégie les réglages conseillés par les équipes sécurité de Microsoft."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign a security baseline",
+          "fr": "Affecter une base de référence de sécurité"
+        },
+        "target": {
+          "en": "Baseline assigned",
+          "fr": "Base de référence affectée"
+        },
+        "portalPath": "Endpoint security > Security baselines",
+        "steps": {
+          "en": [
+            "Compare the baseline with the current policies and choose where each setting is managed.",
+            "Create the baseline in its latest version.",
+            "Assign it to a pilot group and solve the conflicts.",
+            "Extend the assignment."
+          ],
+          "fr": [
+            "Comparer la base de référence avec les stratégies actuelles et choisir où gérer chaque réglage.",
+            "Créer la base de référence dans sa dernière version.",
+            "L'affecter à un groupe pilote et résoudre les conflits.",
+            "Étendre l'affectation."
+          ]
+        },
+        "risk": {
+          "en": "A baseline holds many settings: some can conflict with policies already in place.",
+          "fr": "Une base de référence contient de nombreux réglages : certains peuvent entrer en conflit avec des stratégies existantes."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "L",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-009",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Tamper protection is on",
+        "fr": "La protection contre les falsifications est activée"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/defender-endpoint/tamper-protection-overview",
+        "pageUpdated": "2026-12-08",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.defender.tamperProtection",
+        "op": "in",
+        "value": [
+          "On",
+          "Configuration Protection"
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "It prevents malware, or a local administrator, from turning off Microsoft Defender.",
+        "fr": "Elle empêche un logiciel malveillant, ou un administrateur local, de désactiver Microsoft Defender."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn on tamper protection",
+          "fr": "Activer la protection contre les falsifications"
+        },
+        "target": {
+          "en": "On",
+          "fr": "Activée"
+        },
+        "portalPath": "Endpoint security > Antivirus > Windows Security Experience",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "Local changes to Microsoft Defender are ignored. It can also be on in the Defender portal, which this tool does not read.",
+          "fr": "Les modifications locales de Microsoft Defender sont ignorées. Elle peut aussi être activée dans le portail Defender, que cet outil ne lit pas."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-010",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Cloud protection is on in Microsoft Defender Antivirus",
+        "fr": "La protection cloud de Microsoft Defender Antivirus est activée"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/defender-endpoint/cloud-protection-configure",
+        "pageUpdated": "2026-11-17",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.defender.cloudProtection",
+        "op": "equals",
+        "value": "On"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Cloud protection recognizes new threats in seconds. Other Defender features depend on it.",
+        "fr": "La protection cloud reconnaît les nouvelles menaces en quelques secondes. D'autres fonctions de Defender en dépendent."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn on cloud protection",
+          "fr": "Activer la protection cloud"
+        },
+        "target": {
+          "en": "On",
+          "fr": "Activée"
+        },
+        "portalPath": "Endpoint security > Antivirus",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "Samples of files can be sent to Microsoft, according to the sample submission setting.",
+          "fr": "Des échantillons de fichiers peuvent être envoyés à Microsoft, selon le réglage d'envoi."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-011",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Network protection is in block mode",
+        "fr": "La protection réseau est en mode blocage"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/defender-endpoint/enable-network-protection",
+        "pageUpdated": "2026-12-14",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.defender.networkProtection",
+        "op": "equals",
+        "value": "Block"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "It blocks connections to dangerous addresses for all applications.",
+        "fr": "Elle bloque les connexions vers des adresses dangereuses pour toutes les applications."
+      },
+      "remediation": {
+        "action": {
+          "en": "Set network protection to block",
+          "fr": "Passer la protection réseau en blocage"
+        },
+        "target": {
+          "en": "Enabled (block mode)",
+          "fr": "Activé (mode blocage)"
+        },
+        "portalPath": "Endpoint security > Antivirus",
+        "steps": {
+          "en": [
+            "Use the audit mode in a test environment and read the events.",
+            "Allow the addresses that are really needed.",
+            "Change to block mode for a pilot group, then for everyone."
+          ],
+          "fr": [
+            "Utiliser le mode audit dans un environnement de test et lire les événements.",
+            "Autoriser les adresses vraiment nécessaires.",
+            "Passer en mode blocage pour un groupe pilote, puis pour tous."
+          ]
+        },
+        "risk": {
+          "en": "An application can lose access to an address that it needs.",
+          "fr": "Une application peut perdre l'accès à une adresse dont elle a besoin."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-012",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Potentially unwanted applications are blocked",
+        "fr": "Les applications potentiellement indésirables sont bloquées"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/defender-endpoint/detect-block-potentially-unwanted-apps-microsoft-defender-antivirus",
+        "pageUpdated": "2026-12-05",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.defender.pua",
+        "op": "equals",
+        "value": "Block"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "These applications slow the device, show advertising or install other software.",
+        "fr": "Ces applications ralentissent l'appareil, affichent de la publicité ou installent d'autres logiciels."
+      },
+      "remediation": {
+        "action": {
+          "en": "Block potentially unwanted applications",
+          "fr": "Bloquer les applications potentiellement indésirables"
+        },
+        "target": {
+          "en": "Block",
+          "fr": "Bloquer"
+        },
+        "portalPath": "Endpoint security > Antivirus",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "A free tool used by a team can be blocked: use the audit mode first.",
+          "fr": "Un outil gratuit utilisé par une équipe peut être bloqué : commencer par le mode audit."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-013",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows devices are onboarded to Microsoft Defender for Endpoint",
+        "fr": "Les appareils Windows sont intégrés à Microsoft Defender pour point de terminaison"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/deploy-edr",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy",
+          "DeviceConfiguration"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows",
+        "objectPresent": "connector.windows"
+      },
+      "condition": {
+        "any": [
+          {
+            "fact": "windows.edr",
+            "op": "exists"
+          },
+          {
+            "fact": "windows.edr.template",
+            "op": "exists"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without onboarding, Defender for Endpoint does not see the device and raises no alert.",
+        "fr": "Sans intégration, Defender pour point de terminaison ne voit pas l'appareil et ne lève aucune alerte."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign an endpoint detection and response policy",
+          "fr": "Affecter une stratégie de détection et de réponse"
+        },
+        "target": {
+          "en": "Policy assigned to every Windows device",
+          "fr": "Stratégie affectée à tous les appareils Windows"
+        },
+        "portalPath": "Endpoint security > Endpoint detection and response",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "Low when no other product of this kind is installed. Devices can also be onboarded without Intune.",
+          "fr": "Faible si aucun autre produit de ce type n'est installé. Les appareils peuvent aussi être intégrés sans Intune."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-014",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "macOS"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The macOS firewall is on",
+        "fr": "Le pare-feu macOS est activé"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "macOS"
+      },
+      "condition": {
+        "fact": "macos.firewall",
+        "op": "equals",
+        "value": "On"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without a policy, the user can turn off the firewall.",
+        "fr": "Sans stratégie, l'utilisateur peut désactiver le pare-feu."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn on the macOS firewall with a policy",
+          "fr": "Activer le pare-feu macOS par une stratégie"
+        },
+        "target": {
+          "en": "On",
+          "fr": "Activé"
+        },
+        "portalPath": "Endpoint security > Firewall",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "An application that waits for incoming connections can need an exception.",
+          "fr": "Une application qui attend des connexions entrantes peut demander une exception."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-015",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "macOS"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Microsoft Defender Antivirus is managed on macOS",
+        "fr": "Microsoft Defender Antivirus est géré sur macOS"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy",
+          "SettingsCatalogPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "macOS"
+      },
+      "condition": {
+        "any": [
+          {
+            "fact": "macos.antivirus",
+            "op": "exists"
+          },
+          {
+            "fact": "macos.antivirus.catalog",
+            "op": "exists"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without a policy, the protection of a Mac depends on the choices of its user.",
+        "fr": "Sans stratégie, la protection d'un Mac dépend des choix de son utilisateur."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign a Microsoft Defender Antivirus policy for macOS",
+          "fr": "Affecter une stratégie Microsoft Defender Antivirus pour macOS"
+        },
+        "target": {
+          "en": "Policy assigned to every Mac",
+          "fr": "Stratégie affectée à tous les Mac"
+        },
+        "portalPath": "Endpoint security > Antivirus",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "Check first which antivirus is used on macOS: this rule is about Microsoft Defender only.",
+          "fr": "Vérifier d'abord quel antivirus est utilisé sur macOS : cette règle ne concerne que Microsoft Defender."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-016",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The members of the local groups are managed on Windows",
+        "fr": "Les membres des groupes locaux sont gérés sur Windows"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.localGroups",
+        "op": "exists"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "An account added by hand to the Administrators group gives lasting control of the device.",
+        "fr": "Un compte ajouté à la main au groupe Administrateurs donne un contrôle durable de l'appareil."
+      },
+      "remediation": {
+        "action": {
+          "en": "Manage the local Administrators group with a policy",
+          "fr": "Gérer le groupe local Administrateurs par une stratégie"
+        },
+        "target": {
+          "en": "Local user group membership policy assigned",
+          "fr": "Stratégie d'appartenance aux groupes locaux affectée"
+        },
+        "portalPath": "Endpoint security > Account protection",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "A replacement removes every account that is not in the policy: list the needed accounts first.",
+          "fr": "Un remplacement retire tous les comptes absents de la stratégie : lister d'abord les comptes nécessaires."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-017",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "macOS"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The macOS enrollment profiles use macOS LAPS",
+        "fr": "Les profils d'inscription macOS utilisent LAPS pour macOS"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "AppleEnrollmentToken"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "macOS"
+      },
+      "condition": {
+        "fact": "macos.laps",
+        "op": "every",
+        "assignedTo": "None"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Each Mac then has its own administrator password, kept in Intune and changed regularly.",
+        "fr": "Chaque Mac a alors son propre mot de passe administrateur, conservé dans Intune et changé régulièrement."
+      },
+      "remediation": {
+        "action": {
+          "en": "Configure the local administrator account in the enrollment profile",
+          "fr": "Configurer le compte administrateur local dans le profil d'inscription"
+        },
+        "target": {
+          "en": "Local administrator account created with LAPS",
+          "fr": "Compte administrateur local créé avec LAPS"
+        },
+        "portalPath": "Devices > Enrollment > Apple > Enrollment program tokens > Profiles",
+        "steps": {
+          "en": [
+            "Choose the name of the account and how often the password changes.",
+            "Change a test enrollment profile and enroll a Mac again.",
+            "Read the password in Intune, then change the other profiles."
+          ],
+          "fr": [
+            "Choisir le nom du compte et la fréquence de changement du mot de passe.",
+            "Modifier un profil d'inscription de test et réinscrire un Mac.",
+            "Lire le mot de passe dans Intune, puis modifier les autres profils."
+          ]
+        },
+        "risk": {
+          "en": "Only new enrollments receive the account. A Mac already enrolled must be enrolled again.",
+          "fr": "Seules les nouvelles inscriptions reçoivent le compte. Un Mac déjà inscrit doit être réinscrit."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-018",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Low",
+      "origin": "Microsoft",
+      "title": {
+        "en": "No security policy uses the old format",
+        "fr": "Aucune stratégie de sécurité n'utilise l'ancien format"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/security-baselines/configure-baselines",
+        "pageUpdated": "2026-12-08",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityIntent"
         ]
       },
       "appliesWhen": null,
       "condition": {
-        "fact": "windows.scripts.secretIndicator",
-        "op": "none"
+        "fact": "windows.legacyIntents",
+        "op": "absent"
       },
-      "manualCheck": {
-        "en": "A usual sign of a secret was found. Someone must read the script to confirm it or rule it out.",
-        "fr": "Un indice habituel de secret a été trouvé. Une personne doit lire le script pour le confirmer ou l'écarter."
-      },
+      "manualCheck": null,
       "rationale": {
-        "en": "A script is sent to the devices: a secret written in it can be read there.",
-        "fr": "Un script est envoyé aux appareils : un secret écrit dedans peut y être lu."
+        "en": "An old baseline can no longer receive new settings, and its values cannot be changed.",
+        "fr": "Une ancienne base de référence ne reçoit plus de nouveaux réglages, et ses valeurs ne peuvent plus être modifiées."
       },
       "remediation": {
         "action": {
-          "en": "Read the script, and remove the secret if there is one",
-          "fr": "Lire le script et retirer le secret s'il y en a un"
+          "en": "Replace the policies in the old format",
+          "fr": "Remplacer les stratégies à l'ancien format"
         },
         "target": {
-          "en": "No secret in the script",
-          "fr": "Aucun secret dans le script"
+          "en": "Policy created again in the current format",
+          "fr": "Stratégie recréée au format actuel"
         },
-        "portalPath": "Devices > Scripts and remediations > Platform scripts",
+        "portalPath": "Endpoint security > Security baselines",
         "steps": {
           "en": [
-            "Read the lines named in the evidence.",
-            "If a secret is confirmed, change it at its source first.",
-            "Replace it with a method that stores no secret in the script.",
-            "Publish the corrected script."
+            "Note the values and assignments of the old policy.",
+            "Create the same policy in the current format.",
+            "Move the assignment group by group, then remove the old policy."
           ],
           "fr": [
-            "Lire les lignes citées dans la preuve.",
-            "Si un secret est confirmé, le changer d'abord à sa source.",
-            "Le remplacer par une méthode qui ne stocke aucun secret dans le script.",
-            "Publier le script corrigé."
+            "Noter les valeurs et affectations de l'ancienne stratégie.",
+            "Créer la même stratégie au format actuel.",
+            "Déplacer l'affectation groupe par groupe, puis retirer l'ancienne stratégie."
           ]
         },
         "risk": {
-          "en": "Changing a secret can stop another service that uses it.",
-          "fr": "Changer un secret peut arrêter un autre service qui l'utilise."
+          "en": "Two policies with the same setting can conflict during the change.",
+          "fr": "Deux stratégies avec le même réglage peuvent entrer en conflit pendant la bascule."
         },
         "pilot": {
-          "en": "Run the corrected script on a few devices (field choice).",
-          "fr": "Exécuter le script corrigé sur quelques appareils (choix terrain)."
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
         },
         "rollback": {
-          "en": "Publish the previous version, with the secret removed.",
-          "fr": "Publier la version précédente, sans le secret."
+          "en": "Keep a copy of the object before the change, to create it again if needed.",
+          "fr": "Garder une copie de l'objet avant la modification, pour le recréer au besoin."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-UPD-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Updates",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Each update ring has deadlines and a grace period",
+        "fr": "Chaque anneau de mise à jour a des échéances et un délai de grâce"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/windows/deployment/update/wufb-compliancedeadlines",
+        "pageUpdated": "2026-11-21",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "WindowsUpdateRing"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "all": [
+          {
+            "fact": "ring.quality",
+            "op": "every"
+          },
+          {
+            "fact": "ring.feature",
+            "op": "every"
+          },
+          {
+            "fact": "ring.grace",
+            "op": "every"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without a deadline, a user can delay a security update without limit.",
+        "fr": "Sans échéance, un utilisateur peut repousser sans limite une mise à jour de sécurité."
+      },
+      "remediation": {
+        "action": {
+          "en": "Set the deadlines and the grace period",
+          "fr": "Définir les échéances et le délai de grâce"
+        },
+        "target": {
+          "en": "Deadlines and grace period set",
+          "fr": "Échéances et délai de grâce définis"
+        },
+        "portalPath": "Devices > Windows updates > Update rings",
+        "steps": {
+          "en": [
+            "Choose the deadlines with the security team.",
+            "Change the pilot ring and wait for one monthly cycle.",
+            "Change the other rings."
+          ],
+          "fr": [
+            "Choisir les échéances avec l'équipe sécurité.",
+            "Modifier l'anneau pilote et attendre un cycle mensuel.",
+            "Modifier les autres anneaux."
+          ]
+        },
+        "risk": {
+          "en": "The device restarts by itself after the deadline and the grace period.",
+          "fr": "L'appareil redémarre seul après l'échéance et le délai de grâce."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "S",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-UPD-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Updates",
+      "platforms": [
+        "iOS/iPadOS",
+        "macOS"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Apple updates use declarative management (DDM)",
+        "fr": "Les mises à jour Apple utilisent la gestion déclarative (DDM)"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-updates/apple/",
+        "pageUpdated": "2026-11-12",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "DeviceConfiguration"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "apple.legacyUpdates",
+        "op": "absent"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Apple and Microsoft have deprecated the old MDM update policies. They will stop working.",
+        "fr": "Apple et Microsoft ont déprécié les anciennes stratégies de mise à jour MDM. Elles cesseront de fonctionner."
+      },
+      "remediation": {
+        "action": {
+          "en": "Replace the old update policies by DDM policies",
+          "fr": "Remplacer les anciennes stratégies par des stratégies DDM"
+        },
+        "target": {
+          "en": "Settings catalog policy, Declarative Device Management",
+          "fr": "Stratégie du catalogue de paramètres, gestion déclarative"
+        },
+        "portalPath": "Devices > Apple updates",
+        "steps": {
+          "en": [
+            "Create a DDM policy with the same goal.",
+            "Assign it to a pilot group.",
+            "Move the assignment, then remove the old policy."
+          ],
+          "fr": [
+            "Créer une stratégie DDM avec le même but.",
+            "L'affecter à un groupe pilote.",
+            "Déplacer l'affectation, puis retirer l'ancienne stratégie."
+          ]
+        },
+        "risk": {
+          "en": "Old and new policies on the same device can give a different result.",
+          "fr": "Anciennes et nouvelles stratégies sur un même appareil peuvent donner un autre résultat."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Keep a copy of the object before the change, to create it again if needed.",
+          "fr": "Garder une copie de l'objet avant la modification, pour le recréer au besoin."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-UPD-003",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Updates",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "A Windows update policy is assigned",
+        "fr": "Une stratégie de mise à jour Windows est affectée"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "WindowsUpdateRing",
+          "SettingsCatalogPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "any": [
+          {
+            "fact": "windows.updatePolicy",
+            "op": "exists"
+          },
+          {
+            "fact": "windows.updateCatalog",
+            "op": "exists"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A device that does not receive the monthly updates keeps known security holes.",
+        "fr": "Un appareil qui ne reçoit pas les mises à jour mensuelles garde des failles connues."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign a Windows update policy",
+          "fr": "Affecter une stratégie de mise à jour Windows"
+        },
+        "target": {
+          "en": "Policy assigned to every Windows device",
+          "fr": "Stratégie affectée à tous les appareils Windows"
+        },
+        "portalPath": "Devices > Windows updates > Update rings",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "Devices restart to install the updates.",
+          "fr": "Les appareils redémarrent pour installer les mises à jour."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-UPD-004",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Updates",
+      "platforms": [
+        "macOS"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "An update policy is assigned on macOS",
+        "fr": "Une stratégie de mise à jour est affectée sur macOS"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "SettingsCatalogPolicy",
+          "DeviceConfiguration"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "macOS"
+      },
+      "condition": {
+        "any": [
+          {
+            "fact": "macos.updateCatalog",
+            "op": "exists"
+          },
+          {
+            "fact": "macos.updateTemplate",
+            "op": "exists"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A device that is not updated keeps known security holes.",
+        "fr": "Un appareil non mis à jour garde des failles connues."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign an update policy for macOS",
+          "fr": "Affecter une stratégie de mise à jour pour macOS"
+        },
+        "target": {
+          "en": "Settings catalog policy, Declarative Device Management",
+          "fr": "Stratégie du catalogue de paramètres, gestion déclarative"
+        },
+        "portalPath": "Devices > Apple updates",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "The device restarts at the chosen time.",
+          "fr": "L'appareil redémarre à l'heure choisie."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-UPD-005",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Updates",
+      "platforms": [
+        "iOS/iPadOS"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "An update policy is assigned on iOS/iPadOS",
+        "fr": "Une stratégie de mise à jour est affectée sur iOS/iPadOS"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "SettingsCatalogPolicy",
+          "DeviceConfiguration"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "iOS/iPadOS"
+      },
+      "condition": {
+        "any": [
+          {
+            "fact": "ios.updateCatalog",
+            "op": "exists"
+          },
+          {
+            "fact": "ios.updateTemplate",
+            "op": "exists"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A device that is not updated keeps known security holes.",
+        "fr": "Un appareil non mis à jour garde des failles connues."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign an update policy for iOS/iPadOS",
+          "fr": "Affecter une stratégie de mise à jour pour iOS/iPadOS"
+        },
+        "target": {
+          "en": "Settings catalog policy, Declarative Device Management",
+          "fr": "Stratégie du catalogue de paramètres, gestion déclarative"
+        },
+        "portalPath": "Devices > Apple updates",
+        "steps": {
+          "en": [
+            "Create the policy with the values of the security team.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Créer la stratégie avec les valeurs de l'équipe sécurité.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "The device restarts at the chosen time.",
+          "fr": "L'appareil redémarre à l'heure choisie."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-UPD-006",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Updates",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The target Windows version is still supported",
+        "fr": "La version de Windows visée est encore prise en charge"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-feature-updates",
+        "pageUpdated": "2026-04-09",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "FeatureUpdateProfile"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "windows.featureVersion",
+        "op": "every",
+        "daysAhead": 90
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A feature update policy keeps the devices on one version. After the end of support, this version receives no security update.",
+        "fr": "Une stratégie de mise à jour de fonctionnalités garde les appareils sur une version. Après la fin de prise en charge, cette version ne reçoit plus de mise à jour de sécurité."
+      },
+      "remediation": {
+        "action": {
+          "en": "Choose a newer Windows version in the policy",
+          "fr": "Choisir une version de Windows plus récente dans la stratégie"
+        },
+        "target": {
+          "en": "Version supported for more than 90 days",
+          "fr": "Version prise en charge plus de 90 jours"
+        },
+        "portalPath": "Devices > Windows updates > Feature updates",
+        "steps": {
+          "en": [
+            "Check the compatibility of the devices with the new version.",
+            "Create a policy for a pilot group.",
+            "Extend it step by step."
+          ],
+          "fr": [
+            "Vérifier la compatibilité des appareils avec la nouvelle version.",
+            "Créer une stratégie pour un groupe pilote.",
+            "L'étendre par étapes."
+          ]
+        },
+        "risk": {
+          "en": "A version change takes time and restarts the device.",
+          "fr": "Un changement de version prend du temps et redémarre l'appareil."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
+        },
+        "effort": "L",
+        "userImpact": "Medium",
+        "dependsOn": []
+      },
+      "thresholdOrigin": "Field"
+    },
+    {
+      "id": "IAD-UPD-007",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Updates",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Medium",
+      "origin": "Microsoft",
+      "title": {
+        "en": "No update ring is paused",
+        "fr": "Aucun anneau de mise à jour n'est suspendu"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-update-rings",
+        "pageUpdated": "2026-11-17",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "WindowsUpdateRing"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "all": [
+          {
+            "fact": "ring.qualityPaused",
+            "op": "every",
+            "value": [
+              "False"
+            ]
+          },
+          {
+            "fact": "ring.featurePaused",
+            "op": "every",
+            "value": [
+              "False"
+            ]
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "During a pause, the devices of the ring do not receive the security updates.",
+        "fr": "Pendant une suspension, les appareils de l'anneau ne reçoivent pas les mises à jour de sécurité."
+      },
+      "remediation": {
+        "action": {
+          "en": "Resume the updates of the ring",
+          "fr": "Reprendre les mises à jour de l'anneau"
+        },
+        "target": {
+          "en": "Not paused",
+          "fr": "Non suspendu"
+        },
+        "portalPath": "Devices > Windows updates > Update rings",
+        "steps": {
+          "en": [
+            "Find why the ring was paused.",
+            "Resume the updates when the problem is solved."
+          ],
+          "fr": [
+            "Retrouver pourquoi l'anneau a été suspendu.",
+            "Reprendre les mises à jour quand le problème est réglé."
+          ]
+        },
+        "risk": {
+          "en": "The problem that caused the pause can come back.",
+          "fr": "Le problème à l'origine de la suspension peut revenir."
+        },
+        "pilot": {
+          "en": "One group of IT devices, then wider groups (field choice).",
+          "fr": "Un groupe d'appareils IT, puis des groupes plus larges (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the earlier value back.",
+          "fr": "Remettre l'ancienne valeur."
         },
         "effort": "S",
         "userImpact": "Low",

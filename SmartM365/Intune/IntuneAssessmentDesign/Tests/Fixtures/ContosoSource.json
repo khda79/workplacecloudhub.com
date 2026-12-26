@@ -409,7 +409,8 @@
         "groupId": "00000000-0000-4000-8000-000000000103"
        }
       }
-     ]
+     ],
+     "featureUpdatesPaused": false
     },
     {
      "id": "00000000-0000-4000-8000-000000000619",
@@ -434,7 +435,8 @@
         "groupId": "00000000-0000-4000-8000-000000000101"
        }
       }
-     ]
+     ],
+     "featureUpdatesPaused": false
     }
    ]
   },
@@ -460,7 +462,8 @@
         "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget"
        }
       }
-     ]
+     ],
+     "endOfSupportDate": "2027-10-12T00:00:00Z"
     }
    ]
   },
@@ -560,7 +563,12 @@
         "deviceAndAppManagementAssignmentFilterType": "none"
        }
       }
-     ]
+     ],
+     "activeFirewallRequired": true,
+     "antivirusRequired": true,
+     "antiSpywareRequired": false,
+     "codeIntegrityEnabled": true,
+     "deviceThreatProtectionRequiredSecurityLevel": "medium"
     },
     {
      "@odata.type": "#microsoft.graph.iosCompliancePolicy",

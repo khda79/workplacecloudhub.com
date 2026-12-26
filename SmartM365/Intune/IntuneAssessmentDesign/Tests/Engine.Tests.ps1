@@ -15,7 +15,7 @@ BeforeAll {
 }
 
 Describe 'Rules and catalog files' {
-    It 'are valid' { { Get-IadRuleSet } | Should -Not -Throw; (Get-IadRuleSet).Rules.Count | Should -Be 6 }
+    It 'are valid' { { Get-IadRuleSet } | Should -Not -Throw; (Get-IadRuleSet).Rules.Count | Should -Be 68 }
     It 'refuse <Case>' -ForEach @(
         @{ Case = 'an unknown operator'; Change = { param($r) $r.rules[1].condition.op = 'script' } }
         @{ Case = 'an unknown fact'; Change = { param($r) $r.rules[1].condition.fact = 'x' } }
@@ -23,13 +23,21 @@ Describe 'Rules and catalog files' {
         @{ Case = 'a rule without Microsoft source'; Change = { param($r) $r.rules[1].source.url = 'https://example.com' } }
         @{ Case = 'an empty French text'; Change = { param($r) $r.rules[1].title.fr = '' } }
         @{ Case = 'an id used twice'; Change = { param($r) $r.rules[1].id = $r.rules[0].id } }
+        @{ Case = 'a rule that depends on an unknown one'; Change = { param($r) $r.rules[1].remediation.dependsOn = @('IAD-XXX-999') } }
+        @{ Case = 'an unknown scope'; Change = { param($r) $r.rules[1].appliesWhen = [pscustomobject]@{ country = 'FR' } } }
+        @{ Case = 'a type that is not read'; Change = { param($r) $r.rules[1].requires.data = @('Unknown') } }
         @{ Case = 'an unknown severity'; Change = { param($r) $r.rules[1].severity = 'Huge' } }
     ) {
         $folder = Join-Path $PSScriptRoot '..\Rules'
         $rules = Read-IadJsonFile (Join-Path $folder 'SmartM365.IntuneAssessmentDesign.Rules.json')
         $map = Read-IadJsonFile (Join-Path $folder 'SmartM365.IntuneAssessmentDesign.FactMap.json')
+        $rules.rules = @($rules.rules | Sort-Object { $_.id -ne 'IAD-SCR-001' }, { $_.id -ne 'IAD-SEC-001' })
         & $Change $rules
         @(Test-IadRuleSet -Rules $rules -FactMap $map).Count | Should -BeGreaterThan 0
+    }
+    It 'RULES-CATALOG.md is up to date' {
+        $new = Join-Path $TestDrive 'catalog.md'; & (Join-Path $PSScriptRoot '..\Tools\SmartM365-IntuneAssessmentDesign-NewRulesCatalog.ps1') -Path $new | Out-Null
+        ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\RULES-CATALOG.md')) -replace "`r") | Should -Be ([IO.File]::ReadAllText($new) -replace "`r")
     }
     It 'every text exists in both languages' {
         $en = Get-IadLabelSet -Language en; $fr = Get-IadLabelSet -Language fr

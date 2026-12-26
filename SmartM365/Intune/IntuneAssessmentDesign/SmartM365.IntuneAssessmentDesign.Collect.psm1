@@ -117,7 +117,8 @@ function Read-IadCollection {
         $current = (Get-IadToolInfo).CollectionSchemaVersion
         if (-not [int]::TryParse((Get-IadPropertyText -InputObject $manifest -Path 'schemaVersion'), [ref]$schema) -or $schema -lt 1) { throw (New-IadException -ExitCode 4 -Message 'The format version of the collection is not valid.') }
         if ($schema -gt $current) { throw (New-IadException -ExitCode 4 -Message "The collection uses format $schema, newer than this tool ($current): update the tool.") }
-        foreach ($name in 'collectionId', 'createdAt', 'tenant', 'types', 'items', 'groups') { if ($null -eq (Get-IadObjectPropertyOrDefault -Object $manifest -Name $name -Default $null)) { throw (New-IadException -ExitCode 4 -Message "The manifest of the collection is damaged: '$name' is missing.") } }
+        # An empty tenant has no item and no group: only the names are needed.
+        foreach ($name in 'collectionId', 'createdAt', 'tenant', 'types', 'items', 'groups') { if ($null -eq $manifest.PSObject.Properties[$name] -or ($null -eq $manifest.$name -and $name -notin 'items', 'groups')) { throw (New-IadException -ExitCode 4 -Message "The manifest of the collection is damaged: '$name' is missing.") } }
 
         $problems = [Collections.Generic.List[object]]::new()
         $catalog = Get-IadCatalog

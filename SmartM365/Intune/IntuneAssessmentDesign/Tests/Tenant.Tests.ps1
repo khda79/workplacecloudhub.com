@@ -51,6 +51,14 @@ Describe 'Reading a tenant' {
         ($a.findings | ForEach-Object { "$($_.ruleId) $($_.result)" }) | Should -Be ($b.findings | ForEach-Object { "$($_.ruleId) $($_.result)" })
         @((Get-IadGraphJournal) | Where-Object method -NE 'GET').Count | Should -Be 0; $read.tenant.displayName | Should -Be 'Contoso'
     }
+    It 'adds the type that Graph leaves out for an app protection policy' {
+        $map = New-Server (Get-TestFullSource); $path = '/deviceAppManagement/iosManagedAppProtections'
+        foreach ($o in $map[$path].value) { $o.PSObject.Properties.Remove('@odata.type') }
+        Start-Server $map
+        $read = Get-TestType (Read-IadTenantSource -TenantProfile $tenant -TypeKey 'AppProtectionPolicy') 'AppProtectionPolicy'
+        @($read.objects).Count | Should -BeGreaterThan 0
+        foreach ($o in $read.objects) { $o.'@odata.type' | Should -Be '#microsoft.graph.iosManagedAppProtection' }
+    }
     It 'reads a shared list once' { Start-Server (New-Server (Get-TestFullSource)); [void](Read-IadTenantSource -TenantProfile $tenant); @((Get-IadGraphJournal) | Where-Object path -EQ '/beta/deviceManagement/configurationPolicies').Count | Should -Be 1 }
     It 'HTTP <Status> on a list gives <State>, and the other types are read' -ForEach @(@{ Status = 403; State = 'Denied' }, @{ Status = 401; State = 'Denied' }, @{ Status = 500; State = 'Failed' }, @{ Status = 404; State = 'Failed' }) {
         $map = New-Server (Get-TestFullSource); $map['/deviceManagement/deviceCompliancePolicies'] = $Status; Start-Server $map

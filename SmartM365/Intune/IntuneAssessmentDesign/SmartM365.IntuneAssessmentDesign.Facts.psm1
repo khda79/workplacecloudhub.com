@@ -76,7 +76,7 @@ function Get-IadPolicySetting {
     param([Parameter(Mandatory = $true)]$Policy)
     $rows = [Collections.Generic.List[object]]::new()
     $stack = [Collections.Generic.Stack[object]]::new()
-    $instances = if ($Policy.PSObject.Properties['settings']) { @(foreach ($setting in @($Policy.settings)) { Get-IadObjectPropertyOrDefault -Object $setting -Name 'settingInstance' -Default $null }) } else { @(Get-IadObjectPropertyOrDefault -Object $Policy -Name 'settingInstance' -Default @()) }
+    $instances = @(if ($Policy.PSObject.Properties['settings']) { @(foreach ($setting in @($Policy.settings)) { Get-IadObjectPropertyOrDefault -Object $setting -Name 'settingInstance' -Default $null }) } else { @(Get-IadObjectPropertyOrDefault -Object $Policy -Name 'settingInstance' -Default @()) })
     for ($i = $instances.Count - 1; $i -ge 0; $i--) { $stack.Push(@($instances[$i], '')) }
     while ($stack.Count -gt 0) {
         $entry = $stack.Pop()
@@ -343,6 +343,64 @@ function Get-IadSettingObservation {
     return , $found.ToArray()
 }
 
+function Get-IadFactValue {
+    <#
+    .SYNOPSIS
+        Value read by an object fact. Exists is false when the property is not in the object at all.
+        $platform, $exposure, $ageDays and $deletedGroup are computed.
+    #>
+    param($Node, [string]$Path, [string]$Platform, $Assignment, [datetime]$Reference)
+    switch -CaseSensitive ($Path) {
+        '' { return [pscustomobject]@{ Text = 'Present'; Exists = $true } }
+        '$platform' { return [pscustomobject]@{ Text = $Platform; Exists = $true } }
+        '$exposure' { return [pscustomobject]@{ Text = [string]$Assignment.Exposure; Exists = $true } }
+        '$ageDays' {
+            $date = ConvertTo-IadUtcDate -Value (Get-IadPropertyText -InputObject $Node -Path 'lastModifiedDateTime')
+            if ($null -eq $date) { return [pscustomobject]@{ Text = ''; Exists = $false } }
+            return [pscustomobject]@{ Text = [string][Math]::Floor(($Reference - $date).TotalDays); Exists = $true }
+        }
+        '$deletedGroup' { return [pscustomobject]@{ Text = (@($Assignment.Items | Where-Object { $_.groupId -and -not $_.groupName } | ForEach-Object groupId | Select-Object -Unique) -join ', '); Exists = $true } }
+    }
+    $values = @(Get-IadPathValue -InputObject $Node -Path $Path)
+    return [pscustomobject]@{ Text = (@($values | ForEach-Object { if ($null -ne $_.Value) { [string]$_.Value } } | Where-Object { $_ }) -join ', '); Exists = ($values.Count -gt 0) }
+}
+
+function Get-IadObjectObservation {
+    <#
+    .SYNOPSIS
+        Observations of an object fact in one object: every part of the object that meets the
+        conditions of the fact, with the value of its property.
+    #>
+    param($Item, $Fact, [string]$Platform, $Assignment, [datetime]$Reference)
+    $part = [string](Get-IadObjectPropertyOrDefault $Fact 'expand' '')
+    $nodes = @(if ($part) { Get-IadPathValue -InputObject $Item.Object -Path ($part + '[]') | ForEach-Object Value } else { $Item.Object })
+    foreach ($node in $nodes) {
+        if ($null -eq $node) { continue }
+        $match = $true
+        foreach ($condition in @(Get-IadObjectPropertyOrDefault $Fact 'where' @())) {
+            $wanted = @(Get-IadObjectPropertyOrDefault $condition 'value' @())
+            if ($condition.op -ceq 'hasSetting') {
+                $names = @((Get-IadPolicySetting -Policy $Item.Object) | ForEach-Object DefinitionId)
+                $ok = @($names | Where-Object { $name = $_; @($wanted | Where-Object { $name.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0 }).Count -gt 0
+            }
+            else {
+                $read = Get-IadFactValue -Node $node -Path $condition.path -Platform $Platform -Assignment $Assignment -Reference $Reference
+                $ok = switch -CaseSensitive ($condition.op) {
+                    'in' { $read.Text -in $wanted }
+                    'notIn' { $read.Exists -and $read.Text -notin $wanted }
+                    'like' { @($wanted | Where-Object { $read.Text -like $_ }).Count -gt 0 }
+                    'set' { $read.Text -ne '' }
+                    'atLeast' { $number = 0; [double]::TryParse($read.Text, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$number) -and $number -ge $wanted[0] }
+                }
+            }
+            if (-not $ok) { $match = $false; break }
+        }
+        if (-not $match) { continue }
+        $read = Get-IadFactValue -Node $node -Path ([string](Get-IadObjectPropertyOrDefault $Fact 'path' '')) -Platform $Platform -Assignment $Assignment -Reference $Reference
+        [pscustomobject]@{ Item = $Item; Value = $read.Text; Known = $read.Exists; Assignment = $Assignment }
+    }
+}
+
 function Get-IadFactContext {
     <#
     .SYNOPSIS
@@ -363,6 +421,11 @@ function Get-IadFactContext {
     foreach ($id in $Collection.Groups.Keys) { $names[$id] = Get-IadPropertyText -InputObject $Collection.Groups[$id] -Path 'displayName' }
     $platformFact = $Facts | Where-Object kind -EQ 'policyPerPlatform' | Select-Object -First 1
     $index = Get-IadLocationIndex -Facts $Facts
+    # Object facts by type. The dates are compared with the date of the collection: the result does not depend on the day of the assessment.
+    $objectFacts = @{}
+    foreach ($fact in $Facts) { if ($fact.kind -eq 'object') { foreach ($key in @($fact.typeKey) + @(Get-IadObjectPropertyOrDefault $fact 'alsoIn' @())) { if (-not $objectFacts.ContainsKey($key)) { $objectFacts[$key] = [Collections.Generic.List[object]]::new() }; $objectFacts[$key].Add($fact) } } }
+    $reference = ConvertTo-IadUtcDate -Value (Get-IadPropertyText -InputObject $Collection.Manifest -Path 'createdAt')
+    if ($null -eq $reference) { $reference = [datetime]::UtcNow }
 
     $observations = @{}
     foreach ($fact in $Facts) { $observations[$fact.id] = [Collections.Generic.List[object]]::new() }
@@ -384,6 +447,7 @@ function Get-IadFactContext {
         $rows = @(Get-IadSettingRow -Item $item -Type $type -Labels $Collection.Labels -Names $names)
         foreach ($found in (Get-IadSettingObservation -Item $item -Type $type -Rows $rows -Index $index -Facts $Facts)) { $observations[$found.FactId].Add([pscustomobject]@{ Item = $item; Value = $found.Value; Known = $found.Known; Assignment = $assignment }) }
         if ($type.chapter -eq 'Scripts') { foreach ($fact in $Facts) { if ($fact.kind -eq 'secretIndicator' -and $item.TypeKey -in @($fact.typeKey) + @(Get-IadObjectPropertyOrDefault $fact 'alsoIn' @())) { $observations[$fact.id].Add([pscustomobject]@{ Item = $item; Value = ''; Known = (@($item.Contents).Count -gt 0); Assignment = $assignment }) } } }
+        if ($objectFacts.ContainsKey($item.TypeKey)) { foreach ($fact in $objectFacts[$item.TypeKey]) { foreach ($found in (Get-IadObjectObservation -Item $item -Fact $fact -Platform $platform -Assignment $assignment -Reference $reference)) { $observations[$fact.id].Add($found) } } }
         $documents.Add([pscustomobject]@{
                 typeKey     = $item.TypeKey; chapter = $type.chapter; id = $item.Id; name = $item.Name
                 description = (Protect-IadText -Text (Get-IadPropertyText -InputObject $item.Object -Path 'description')); platform = $platform
@@ -395,7 +459,7 @@ function Get-IadFactContext {
     $platforms = if ($null -ne $managed) { @($managed.PSObject.Properties | Where-Object { [int64]$_.Value -gt 0 } | ForEach-Object Name) } else { @($deduced.Keys | Sort-Object) }
     return [pscustomobject]@{
         Collection = $Collection; Observations = $observations; Platforms = @($platforms); PlatformsKnown = ($null -ne $managed)
-        Facts = @($Facts); Documents = $documents.ToArray(); Conflicts = @(Get-IadConflict -Documents $documents.ToArray()); Assignments = $assignmentOf
+        Facts = @($Facts); Documents = $documents.ToArray(); Reference = $reference; Conflicts = @(Get-IadConflict -Documents $documents.ToArray()); Assignments = $assignmentOf
     }
 }
 

@@ -881,13 +881,16 @@
    },
    "endpoints": [
     {
-     "path": "/deviceAppManagement/iosManagedAppProtections"
+     "path": "/deviceAppManagement/iosManagedAppProtections",
+     "odataType": "#microsoft.graph.iosManagedAppProtection"
     },
     {
-     "path": "/deviceAppManagement/androidManagedAppProtections"
+     "path": "/deviceAppManagement/androidManagedAppProtections",
+     "odataType": "#microsoft.graph.androidManagedAppProtection"
     },
     {
-     "path": "/deviceAppManagement/windowsManagedAppProtections"
+     "path": "/deviceAppManagement/windowsManagedAppProtections",
+     "odataType": "#microsoft.graph.windowsManagedAppProtection"
     }
    ],
    "itemRead": true,
@@ -971,10 +974,12 @@
    },
    "endpoints": [
     {
-     "path": "/deviceAppManagement/windowsInformationProtectionPolicies"
+     "path": "/deviceAppManagement/windowsInformationProtectionPolicies",
+     "odataType": "#microsoft.graph.windowsInformationProtectionPolicy"
     },
     {
-     "path": "/deviceAppManagement/mdmWindowsInformationProtectionPolicies"
+     "path": "/deviceAppManagement/mdmWindowsInformationProtectionPolicies",
+     "odataType": "#microsoft.graph.mdmWindowsInformationProtectionPolicy"
     }
    ],
    "assignments": "path",

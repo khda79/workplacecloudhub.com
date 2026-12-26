@@ -141,6 +141,7 @@ function Read-IadType {
         $path = $endpoint.path
         $api = Get-IadObjectPropertyOrDefault -Object $endpoint -Name 'api' -Default 'beta'
         $singleton = Get-IadObjectPropertyOrDefault -Object $endpoint -Name 'singleton' -Default $null
+        $odataType = Get-IadObjectPropertyOrDefault -Object $endpoint -Name 'odataType' -Default ''
         try {
             if ($null -ne $singleton) {
                 $object = Invoke-IadGraphGet -Path $path -Api $api
@@ -160,7 +161,12 @@ function Read-IadType {
         }
         foreach ($listed in $ListCache[$path]) {
             if (-not (Test-IadTypeItem -Type $Type -Item $listed)) { continue }
-            try { $objects.Add((Read-IadObject -Type $Type -Listed $listed -Path $path -Api $api -Labels $Labels)) }
+            try {
+                $object = Read-IadObject -Type $Type -Listed $listed -Path $path -Api $api -Labels $Labels
+                # Graph leaves out the type of an object read under the address of this type.
+                if ($odataType -and -not (Get-IadPropertyText -InputObject $object -Path '@odata.type')) { $object | Add-Member -NotePropertyName '@odata.type' -NotePropertyValue $odataType -Force }
+                $objects.Add($object)
+            }
             catch {
                 $failure = Get-IadReadFailure -ErrorRecord $_
                 # Every read of this object is under its own address: 404 means it was deleted meanwhile.

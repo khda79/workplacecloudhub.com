@@ -32,7 +32,12 @@ function New-TestCollection {
     [void](New-IadCollection -Source $Source -Path $path -Protection $Protection)
     return (Read-IadCollection -Path $path -Protection $Protection)
 }
-function New-TestAssessment { param([Parameter(Mandatory = $true)]$Source, [Parameter(Mandatory = $true)][string]$Folder) return (New-IadAssessment -Collection (New-TestCollection -Source $Source -Folder $Folder) -RuleSet (Get-IadRuleSet)) }
+$script:RuleSet = $null
+function New-TestAssessment {
+    param([Parameter(Mandatory = $true)]$Source, [Parameter(Mandatory = $true)][string]$Folder)
+    if ($null -eq $script:RuleSet) { $script:RuleSet = Get-IadRuleSet }
+    return (New-IadAssessment -Collection (New-TestCollection -Source $Source -Folder $Folder) -RuleSet $script:RuleSet)
+}
 function Get-TestResult { param($Assessment, [string]$RuleId) return ($Assessment.findings | Where-Object ruleId -EQ $RuleId) }
 
 function Set-TestEverythingElseEmpty {

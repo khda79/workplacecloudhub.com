@@ -1,5 +1,5 @@
 {
-  "factMapVersion": "0.2.0",
+  "factMapVersion": "1.0.0",
   "description": "Where each logical setting is found. Confirmed: the id and its values were read in the Intune definitions. A provisional fact is used on fictitious data only.",
   "facts": [
     {
@@ -344,6 +344,1854 @@
       "label": "Possible secret",
       "source": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-powershell-scripts-windows",
       "typeKey": "PowerShellScript",
+      "alsoPossibleIn": []
+    },
+    {
+      "id": "tenant.secureByDefault",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Devices with no compliance policy are not compliant",
+        "fr": "Les appareils sans stratégie de conformité sont non conformes"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/overview",
+      "typeKey": "TenantSetting",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "secureByDefault",
+          "op": "set"
+        }
+      ],
+      "path": "secureByDefault"
+    },
+    {
+      "id": "compliance.windows.firewall",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: firewall required",
+        "fr": "Conformité : pare-feu exigé"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windows10CompliancePolicy"
+          ]
+        }
+      ],
+      "path": "activeFirewallRequired"
+    },
+    {
+      "id": "compliance.windows.antivirus",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: antivirus required",
+        "fr": "Conformité : antivirus exigé"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windows10CompliancePolicy"
+          ]
+        }
+      ],
+      "path": "antivirusRequired"
+    },
+    {
+      "id": "compliance.windows.antispyware",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: antispyware required",
+        "fr": "Conformité : anti-espion exigé"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windows10CompliancePolicy"
+          ]
+        }
+      ],
+      "path": "antiSpywareRequired"
+    },
+    {
+      "id": "compliance.windows.bitlocker",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: BitLocker required",
+        "fr": "Conformité : BitLocker exigé"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windows10CompliancePolicy"
+          ]
+        }
+      ],
+      "path": "bitLockerEnabled"
+    },
+    {
+      "id": "compliance.windows.secureBoot",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: Secure Boot required",
+        "fr": "Conformité : démarrage sécurisé exigé"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windows10CompliancePolicy"
+          ]
+        }
+      ],
+      "path": "secureBootEnabled"
+    },
+    {
+      "id": "compliance.windows.codeIntegrity",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: code integrity required",
+        "fr": "Conformité : intégrité du code exigée"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windows10CompliancePolicy"
+          ]
+        }
+      ],
+      "path": "codeIntegrityEnabled"
+    },
+    {
+      "id": "compliance.windows.riskScore",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: highest accepted risk score",
+        "fr": "Conformité : score de risque maximal accepté"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windows10CompliancePolicy"
+          ]
+        }
+      ],
+      "path": "deviceThreatProtectionRequiredSecurityLevel"
+    },
+    {
+      "id": "connector.windows",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Threat defense connector for Windows",
+        "fr": "Connecteur de défense contre les menaces pour Windows"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common",
+      "typeKey": "ThreatDefenseConnector",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "windowsEnabled",
+          "op": "in",
+          "value": [
+            "True"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "compliance.ios.jailbreak",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: jailbroken devices blocked",
+        "fr": "Conformité : appareils débridés bloqués"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/security-configurations/ios-ipados-compliance",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosCompliancePolicy"
+          ]
+        }
+      ],
+      "path": "securityBlockJailbrokenDevices"
+    },
+    {
+      "id": "compliance.android.integrity",
+      "kind": "object",
+      "platform": "Android",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: Play Integrity check",
+        "fr": "Conformité : contrôle Play Integrity"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/security-configurations/android-fully-managed",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.androidWorkProfileCompliancePolicy",
+            "#microsoft.graph.androidDeviceOwnerCompliancePolicy"
+          ]
+        }
+      ],
+      "path": "securityRequireSafetyNetAttestationBasicIntegrity"
+    },
+    {
+      "id": "compliance.minimumOs",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: minimum OS version",
+        "fr": "Conformité : version minimale du système"
+      },
+      "source": "https://learn.microsoft.com/en-us/security/zero-trust/manage-devices-with-intune-compliance-policies",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windows10CompliancePolicy",
+            "#microsoft.graph.iosCompliancePolicy",
+            "#microsoft.graph.macOSCompliancePolicy",
+            "#microsoft.graph.androidWorkProfileCompliancePolicy",
+            "#microsoft.graph.androidDeviceOwnerCompliancePolicy"
+          ]
+        }
+      ],
+      "path": "osMinimumVersion"
+    },
+    {
+      "id": "compliance.macos.encryption",
+      "kind": "object",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Compliance: encryption required",
+        "fr": "Conformité : chiffrement exigé"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+      "typeKey": "CompliancePolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.macOSCompliancePolicy"
+          ]
+        }
+      ],
+      "path": "storageRequireEncryption"
+    },
+    {
+      "id": "windows.laps.backupDirectory",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": "Backup Directory",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/laps/deploy-policy",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_laps_policies_backupdirectory",
+      "values": {
+        "device_vendor_msft_laps_policies_backupdirectory_0": "Disabled",
+        "device_vendor_msft_laps_policies_backupdirectory_1": "Microsoft Entra ID",
+        "device_vendor_msft_laps_policies_backupdirectory_2": "Active Directory"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ],
+      "searchText": [
+        "LAPS/Policies/BackupDirectory",
+        "password backup directory"
+      ]
+    },
+    {
+      "id": "macos.fileVault",
+      "kind": "setting",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": "FileVault: Enable",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/encrypt-filevault-macos",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "com.apple.mcx.filevault2_enable",
+      "values": {
+        "com.apple.mcx.filevault2_enable_0": "On",
+        "com.apple.mcx.filevault2_enable_1": "Off"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.macOSEndpointProtectionConfiguration|fileVaultEnabled",
+          "values": {
+            "True": "On",
+            "False": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "windows.hello.use",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": "Use Windows Hello For Business",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/identity-protection/configure-tenant-wide-policy",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_passportforwork_{tenantid}_policies_usepassportforwork",
+      "values": {
+        "device_vendor_msft_passportforwork_{tenantid}_policies_usepassportforwork_true": "Enabled",
+        "device_vendor_msft_passportforwork_{tenantid}_policies_usepassportforwork_false": "Disabled"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "catalog|user_vendor_msft_passportforwork_{tenantid}_policies_usepassportforwork",
+          "values": {
+            "user_vendor_msft_passportforwork_{tenantid}_policies_usepassportforwork_true": "Enabled",
+            "user_vendor_msft_passportforwork_{tenantid}_policies_usepassportforwork_false": "Disabled"
+          }
+        },
+        {
+          "key": "property|#microsoft.graph.windowsIdentityProtectionConfiguration|windowsHelloForBusinessBlocked",
+          "values": {
+            "True": "Disabled",
+            "False": null
+          }
+        }
+      ],
+      "searchText": [
+        "PassportForWork/",
+        "Windows Hello for Business"
+      ]
+    },
+    {
+      "id": "windows.hello.tenant",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Windows Hello for Business for the whole tenant",
+        "fr": "Windows Hello Entreprise pour tout le tenant"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/identity-protection/configure-tenant-wide-policy",
+      "typeKey": "EnrollmentSetting",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.deviceEnrollmentWindowsHelloForBusinessConfiguration"
+          ]
+        },
+        {
+          "path": "state",
+          "op": "in",
+          "value": [
+            "enabled"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windows.baseline",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Security baseline",
+        "fr": "Base de référence de sécurité"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/security-baselines/configure-baselines",
+      "typeKey": "EndpointSecurityPolicy",
+      "alsoPossibleIn": [],
+      "doubtWhen": [
+        "EndpointSecurityIntent"
+      ],
+      "where": [
+        {
+          "path": "templateReference.templateFamily",
+          "op": "in",
+          "value": [
+            "baseline"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windows.defender.tamperProtection",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": "TamperProtection (Device)",
+      "source": "https://learn.microsoft.com/en-us/defender-endpoint/tamper-protection-overview",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "vendor_msft_defender_configuration_tamperprotection_options",
+      "values": {
+        "vendor_msft_defender_configuration_tamperprotection_options_0": "On",
+        "vendor_msft_defender_configuration_tamperprotection_options_1": "Off",
+        "vendor_msft_defender_configuration_tamperprotection_options_2": "Configuration Protection"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ],
+      "searchText": [
+        "Defender/Configuration/TamperProtection"
+      ]
+    },
+    {
+      "id": "windows.defender.cloudProtection",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": "Allow Cloud Protection",
+      "source": "https://learn.microsoft.com/en-us/defender-endpoint/cloud-protection-configure",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowcloudprotection",
+      "values": {
+        "device_vendor_msft_policy_config_defender_allowcloudprotection_0": "Off",
+        "device_vendor_msft_policy_config_defender_allowcloudprotection_1": "On"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10GeneralConfiguration|defenderRequireCloudProtection",
+          "values": {
+            "True": "On",
+            "False": null
+          }
+        }
+      ],
+      "searchText": [
+        "Defender/AllowCloudProtection",
+        "Join Microsoft MAPS"
+      ]
+    },
+    {
+      "id": "windows.defender.networkProtection",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": "Enable Network Protection",
+      "source": "https://learn.microsoft.com/en-us/defender-endpoint/enable-network-protection",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_enablenetworkprotection",
+      "values": {
+        "device_vendor_msft_policy_config_defender_enablenetworkprotection_0": "Off",
+        "device_vendor_msft_policy_config_defender_enablenetworkprotection_1": "Block",
+        "device_vendor_msft_policy_config_defender_enablenetworkprotection_2": "Audit"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10EndpointProtectionConfiguration|defenderNetworkProtectionType",
+          "values": {
+            "enable": "Block",
+            "block": "Block",
+            "auditMode": "Audit",
+            "warn": "Warn",
+            "disable": "Off",
+            "userDefined": null,
+            "notConfigured": null
+          }
+        }
+      ],
+      "searchText": [
+        "Defender/EnableNetworkProtection",
+        "Prevent users and apps from accessing dangerous websites"
+      ]
+    },
+    {
+      "id": "windows.defender.pua",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": "PUA Protection",
+      "source": "https://learn.microsoft.com/en-us/defender-endpoint/detect-block-potentially-unwanted-apps-microsoft-defender-antivirus",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_puaprotection",
+      "values": {
+        "device_vendor_msft_policy_config_defender_puaprotection_0": "Off",
+        "device_vendor_msft_policy_config_defender_puaprotection_1": "Block",
+        "device_vendor_msft_policy_config_defender_puaprotection_2": "Audit"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10EndpointProtectionConfiguration|defenderPotentiallyUnwantedAppAction",
+          "values": {
+            "enable": "Block",
+            "block": "Block",
+            "auditMode": "Audit",
+            "warn": "Warn",
+            "disable": "Off",
+            "userDefined": null,
+            "notConfigured": null
+          }
+        }
+      ],
+      "searchText": [
+        "Defender/PUAProtection",
+        "potentially unwanted applications"
+      ]
+    },
+    {
+      "id": "windows.edr",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Endpoint detection and response policy (Windows)",
+        "fr": "Stratégie de détection et de réponse (Windows)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/deploy-edr",
+      "typeKey": "EndpointSecurityPolicy",
+      "alsoPossibleIn": [
+        "DeviceConfiguration"
+      ],
+      "doubtWhen": [
+        "EndpointSecurityIntent"
+      ],
+      "where": [
+        {
+          "path": "templateReference.templateFamily",
+          "op": "in",
+          "value": [
+            "endpointSecurityEndpointDetectionAndResponse"
+          ]
+        },
+        {
+          "path": "$platform",
+          "op": "like",
+          "value": [
+            "*Windows*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windows.edr.template",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Defender for Endpoint onboarding profile",
+        "fr": "Profil d'intégration à Defender pour point de terminaison"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/deploy-edr",
+      "typeKey": "DeviceConfiguration",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windowsDefenderAdvancedThreatProtectionConfiguration"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "macos.firewall",
+      "kind": "setting",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": "Enable Firewall",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/ref-firewall-settings",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "com.apple.security.firewall_enablefirewall",
+      "values": {
+        "com.apple.security.firewall_enablefirewall_true": "On",
+        "com.apple.security.firewall_enablefirewall_false": "Off"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.macOSEndpointProtectionConfiguration|firewallEnabled",
+          "values": {
+            "True": "On",
+            "False": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "macos.antivirus",
+      "kind": "object",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Microsoft Defender Antivirus policy (macOS)",
+        "fr": "Stratégie Microsoft Defender Antivirus (macOS)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+      "typeKey": "EndpointSecurityPolicy",
+      "alsoPossibleIn": [],
+      "doubtWhen": [
+        "EndpointSecurityIntent"
+      ],
+      "where": [
+        {
+          "path": "templateReference.templateFamily",
+          "op": "in",
+          "value": [
+            "endpointSecurityAntivirus"
+          ]
+        },
+        {
+          "path": "$platform",
+          "op": "like",
+          "value": [
+            "*macOS*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "macos.antivirus.catalog",
+      "kind": "object",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Microsoft Defender settings (macOS)",
+        "fr": "Réglages Microsoft Defender (macOS)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+      "typeKey": "SettingsCatalogPolicy",
+      "alsoPossibleIn": [
+        "DeviceConfiguration"
+      ],
+      "where": [
+        {
+          "path": "$platform",
+          "op": "like",
+          "value": [
+            "*macOS*"
+          ]
+        },
+        {
+          "path": "$settings",
+          "op": "hasSetting",
+          "value": [
+            "com.apple.managedclient.preferences_enforcementlevel",
+            "com.apple.managedclient.preferences_cloudblocklevel"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windows.localGroups",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Local group membership policy",
+        "fr": "Stratégie d'appartenance aux groupes locaux"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/account-protection",
+      "typeKey": "EndpointSecurityPolicy",
+      "alsoIn": [
+        "SettingsCatalogPolicy"
+      ],
+      "alsoPossibleIn": [
+        "DeviceConfiguration"
+      ],
+      "doubtWhen": [
+        "EndpointSecurityIntent"
+      ],
+      "where": [
+        {
+          "path": "$settings",
+          "op": "hasSetting",
+          "value": [
+            "device_vendor_msft_policy_config_localusersandgroups"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "macos.laps",
+      "kind": "object",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "macOS enrollment profile: local administrator account with LAPS",
+        "fr": "Profil d'inscription macOS : compte administrateur local avec LAPS"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/laps/setup-macos",
+      "typeKey": "AppleEnrollmentToken",
+      "alsoPossibleIn": [],
+      "expand": "enrollmentProfiles",
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.depMacOSEnrollmentProfile"
+          ]
+        }
+      ],
+      "path": "adminAccountUserName"
+    },
+    {
+      "id": "windows.legacyIntents",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Policy in the format used before May 2023",
+        "fr": "Stratégie au format antérieur à mai 2023"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/security-baselines/configure-baselines",
+      "typeKey": "EndpointSecurityIntent",
+      "alsoPossibleIn": [],
+      "where": []
+    },
+    {
+      "id": "apple.pushCertificate",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Expiry of the Apple MDM push certificate",
+        "fr": "Expiration du certificat push MDM d'Apple"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/apple/create-mdm-push-certificate",
+      "typeKey": "ApplePushCertificate",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "expirationDateTime"
+    },
+    {
+      "id": "apple.enrollmentToken",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Expiry of the Apple enrollment program token",
+        "fr": "Expiration du jeton du programme d'inscription Apple"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune-education/renew-ios-certificate-token",
+      "typeKey": "AppleEnrollmentToken",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "tokenExpirationDateTime"
+    },
+    {
+      "id": "apple.vppToken",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Expiry of the Apple location token (VPP)",
+        "fr": "Expiration du jeton d'emplacement Apple (VPP)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/deployment/manage-vpp-apple",
+      "typeKey": "VppToken",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "expirationDateTime"
+    },
+    {
+      "id": "apple.vppState",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "State of the Apple location token (VPP)",
+        "fr": "État du jeton d'emplacement Apple (VPP)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/deployment/manage-vpp-apple",
+      "typeKey": "VppToken",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "state"
+    },
+    {
+      "id": "android.playSync",
+      "kind": "object",
+      "platform": "Android",
+      "status": "Confirmed",
+      "label": {
+        "en": "Synchronization with managed Google Play",
+        "fr": "Synchronisation avec Google Play géré"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/android/connect-managed-google-play",
+      "typeKey": "AndroidEnterpriseBinding",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "bindStatus",
+          "op": "in",
+          "value": [
+            "bound",
+            "boundAndValidated"
+          ]
+        }
+      ],
+      "path": "lastAppSyncStatus"
+    },
+    {
+      "id": "connector.threatDefense",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "State of the threat defense connector",
+        "fr": "État du connecteur de défense contre les menaces"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/mobile-threat-defense/enable-connector",
+      "typeKey": "ThreatDefenseConnector",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "partnerState",
+          "op": "notIn",
+          "value": [
+            "notSetUp",
+            "unavailable"
+          ]
+        }
+      ],
+      "path": "partnerState"
+    },
+    {
+      "id": "connector.android",
+      "kind": "object",
+      "platform": "Android",
+      "status": "Confirmed",
+      "label": {
+        "en": "Threat defense connector for Android",
+        "fr": "Connecteur de défense contre les menaces pour Android"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/microsoft-defender/configure-integration",
+      "typeKey": "ThreatDefenseConnector",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "androidEnabled",
+          "op": "in",
+          "value": [
+            "True"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "connector.certificate",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "State of the certificate connector",
+        "fr": "État du connecteur de certificats"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/certificates/connector/overview",
+      "typeKey": "NdesConnector",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "state"
+    },
+    {
+      "id": "connector.domainJoin",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "State of the Active Directory connector",
+        "fr": "État du connecteur Active Directory"
+      },
+      "source": "https://learn.microsoft.com/en-us/autopilot/windows-autopilot-hybrid",
+      "typeKey": "DomainJoinConnector",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "state"
+    },
+    {
+      "id": "companyPortal.contact",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Company Portal: name of the support contact",
+        "fr": "Portail d'entreprise : nom du contact du support"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/configuration/configure-company-portal",
+      "typeKey": "CompanyPortalBranding",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "contactITName",
+          "op": "set"
+        }
+      ]
+    },
+    {
+      "id": "companyPortal.email",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Company Portal: support e-mail",
+        "fr": "Portail d'entreprise : courriel du support"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/configuration/configure-company-portal",
+      "typeKey": "CompanyPortalBranding",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "contactITEmailAddress",
+          "op": "set"
+        }
+      ]
+    },
+    {
+      "id": "companyPortal.site",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Company Portal: support website",
+        "fr": "Portail d'entreprise : site du support"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/configuration/configure-company-portal",
+      "typeKey": "CompanyPortalBranding",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "onlineSupportSiteUrl",
+          "op": "set"
+        }
+      ]
+    },
+    {
+      "id": "tenant.cleanupRule",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Device cleanup rule",
+        "fr": "Règle de nettoyage des appareils"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/governance/configure-cleanup-rules",
+      "typeKey": "TenantSetting",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "deviceInactivityBeforeRetirementInDays",
+          "op": "atLeast",
+          "value": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tenant.cleanupSetting",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Device cleanup rule (tenant setting)",
+        "fr": "Règle de nettoyage des appareils (réglage du tenant)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/governance/configure-cleanup-rules",
+      "typeKey": "TenantSetting",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "deviceInactivityBeforeRetirementInDay",
+          "op": "atLeast",
+          "value": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windows.healthMonitoring",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Windows health monitoring profile",
+        "fr": "Profil de surveillance de l'intégrité Windows"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/endpoint-analytics/configure",
+      "typeKey": "DeviceConfiguration",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windowsHealthMonitoringConfiguration"
+          ]
+        },
+        {
+          "path": "allowDeviceHealthMonitoring",
+          "op": "in",
+          "value": [
+            "enabled"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "objects.unassigned",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Object without assignment, not changed for 90 days",
+        "fr": "Objet sans affectation, non modifié depuis 90 jours"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/assign-device-profile",
+      "typeKey": "DeviceConfiguration",
+      "alsoIn": [
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityPolicy",
+        "EndpointSecurityIntent",
+        "CompliancePolicy",
+        "SettingsCatalogCompliancePolicy",
+        "WindowsUpdateRing",
+        "PowerShellScript",
+        "ShellScript",
+        "Remediation"
+      ],
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "$exposure",
+          "op": "in",
+          "value": [
+            "0"
+          ]
+        },
+        {
+          "path": "$ageDays",
+          "op": "atLeast",
+          "value": [
+            90
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scopeTag.custom",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Custom scope tag",
+        "fr": "Balise d'étendue personnalisée"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/scope-tags",
+      "typeKey": "ScopeTag",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "isBuiltIn",
+          "op": "in",
+          "value": [
+            "False"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "multiAdminApproval",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Multi Admin Approval policy",
+        "fr": "Stratégie d'approbation par plusieurs administrateurs"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/multi-admin-approval",
+      "typeKey": "MultiAdminApproval",
+      "alsoPossibleIn": [],
+      "where": []
+    },
+    {
+      "id": "role.everyone",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Role assignment on all users or all devices",
+        "fr": "Affectation de rôle sur tous les utilisateurs ou appareils"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/overview",
+      "typeKey": "RoleDefinition",
+      "alsoPossibleIn": [],
+      "expand": "roleAssignments",
+      "where": [
+        {
+          "path": "scopeType",
+          "op": "in",
+          "value": [
+            "allDevices",
+            "allLicensedUsers",
+            "allDevicesAndLicensedUsers"
+          ]
+        }
+      ],
+      "path": "scopeType"
+    },
+    {
+      "id": "objects.deletedGroup",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Assignment to a group that no longer exists",
+        "fr": "Affectation à un groupe qui n'existe plus"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/assign-device-profile",
+      "typeKey": "DeviceConfiguration",
+      "alsoIn": [
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityPolicy",
+        "EndpointSecurityIntent",
+        "CompliancePolicy",
+        "SettingsCatalogCompliancePolicy",
+        "WindowsUpdateRing",
+        "PowerShellScript",
+        "ShellScript",
+        "Remediation",
+        "AutopilotProfile",
+        "EnrollmentStatusPage",
+        "AppWithContent",
+        "AppWithoutContent",
+        "AppStoreSynced",
+        "AppProtectionPolicy"
+      ],
+      "alsoPossibleIn": [],
+      "needsGroups": true,
+      "where": [
+        {
+          "path": "$deletedGroup",
+          "op": "set"
+        }
+      ],
+      "path": "$deletedGroup"
+    },
+    {
+      "id": "android.deviceAdministrator",
+      "kind": "object",
+      "platform": "Android",
+      "status": "Confirmed",
+      "label": {
+        "en": "Enrollment with Android device administrator",
+        "fr": "Inscription avec Android device administrator"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/android/manage-device-administrator",
+      "typeKey": "TenantSetting",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "androidDeviceAdministratorEnrollmentEnabled",
+          "op": "set"
+        }
+      ],
+      "path": "androidDeviceAdministratorEnrollmentEnabled"
+    },
+    {
+      "id": "enrollment.notification",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Enrollment notification",
+        "fr": "Notification d'inscription"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/setup-notifications",
+      "typeKey": "EnrollmentSetting",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.deviceEnrollmentNotificationConfiguration"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "termsAndConditions",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Terms and conditions",
+        "fr": "Conditions d'utilisation"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/create-terms-and-conditions",
+      "typeKey": "TermsAndConditions",
+      "alsoPossibleIn": [],
+      "where": []
+    },
+    {
+      "id": "enrollmentStatusPage",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Enrollment Status Page that shows the progress",
+        "fr": "Page d'état d'inscription qui affiche la progression"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/windows/setup-status-page",
+      "typeKey": "EnrollmentStatusPage",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "showInstallationProgress",
+          "op": "in",
+          "value": [
+            "True"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "autopilot.userType",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Autopilot: account type of the user",
+        "fr": "Autopilot : type de compte de l'utilisateur"
+      },
+      "source": "https://learn.microsoft.com/en-us/autopilot/profiles",
+      "typeKey": "AutopilotProfile",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "outOfBoxExperienceSetting.userType"
+    },
+    {
+      "id": "ring.quality",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Update ring: deadline of quality updates (days)",
+        "fr": "Anneau : échéance des mises à jour qualité (jours)"
+      },
+      "source": "https://learn.microsoft.com/en-us/windows/deployment/update/wufb-compliancedeadlines",
+      "typeKey": "WindowsUpdateRing",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "deadlineForQualityUpdatesInDays"
+    },
+    {
+      "id": "ring.feature",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Update ring: deadline of feature updates (days)",
+        "fr": "Anneau : échéance des mises à jour de fonctionnalités (jours)"
+      },
+      "source": "https://learn.microsoft.com/en-us/windows/deployment/update/wufb-compliancedeadlines",
+      "typeKey": "WindowsUpdateRing",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "deadlineForFeatureUpdatesInDays"
+    },
+    {
+      "id": "ring.grace",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Update ring: grace period (days)",
+        "fr": "Anneau : délai de grâce (jours)"
+      },
+      "source": "https://learn.microsoft.com/en-us/windows/deployment/update/wufb-compliancedeadlines",
+      "typeKey": "WindowsUpdateRing",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "deadlineGracePeriodInDays"
+    },
+    {
+      "id": "apple.legacyUpdates",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Apple update policy in the old MDM format",
+        "fr": "Stratégie de mise à jour Apple à l'ancien format MDM"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/apple/",
+      "typeKey": "DeviceConfiguration",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosUpdateConfiguration",
+            "#microsoft.graph.macOSSoftwareUpdateConfiguration"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windows.updatePolicy",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Windows update policy",
+        "fr": "Stratégie de mise à jour Windows"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+      "typeKey": "WindowsUpdateRing",
+      "alsoIn": [
+        "QualityUpdatePolicy"
+      ],
+      "alsoPossibleIn": [],
+      "where": []
+    },
+    {
+      "id": "windows.updateCatalog",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Windows Update settings (settings catalog)",
+        "fr": "Réglages Windows Update (catalogue de paramètres)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+      "typeKey": "SettingsCatalogPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "$settings",
+          "op": "hasSetting",
+          "value": [
+            "device_vendor_msft_policy_config_update_"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "macos.updateCatalog",
+      "kind": "object",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Software update policy (macOS)",
+        "fr": "Stratégie de mise à jour logicielle (macOS)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/apple/",
+      "typeKey": "SettingsCatalogPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "$platform",
+          "op": "like",
+          "value": [
+            "*macOS*"
+          ]
+        },
+        {
+          "path": "$settings",
+          "op": "hasSetting",
+          "value": [
+            "ddm-latestsoftwareupdate",
+            "enforcement_target",
+            "softwareupdate_"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "macos.updateTemplate",
+      "kind": "object",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Software update policy, old format (macOS)",
+        "fr": "Stratégie de mise à jour, ancien format (macOS)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/apple/",
+      "typeKey": "DeviceConfiguration",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.macOSSoftwareUpdateConfiguration"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ios.updateCatalog",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Software update policy (iOS/iPadOS)",
+        "fr": "Stratégie de mise à jour logicielle (iOS/iPadOS)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/apple/",
+      "typeKey": "SettingsCatalogPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "$platform",
+          "op": "like",
+          "value": [
+            "*iOS/iPadOS*"
+          ]
+        },
+        {
+          "path": "$settings",
+          "op": "hasSetting",
+          "value": [
+            "ddm-latestsoftwareupdate",
+            "enforcement_target",
+            "softwareupdate_"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ios.updateTemplate",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Software update policy, old format (iOS/iPadOS)",
+        "fr": "Stratégie de mise à jour, ancien format (iOS/iPadOS)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/apple/",
+      "typeKey": "DeviceConfiguration",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosUpdateConfiguration"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windows.featureVersion",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "End of support of the target Windows version",
+        "fr": "Fin de prise en charge de la version de Windows visée"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-feature-updates",
+      "typeKey": "FeatureUpdateProfile",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "endOfSupportDate"
+    },
+    {
+      "id": "ring.qualityPaused",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Update ring: quality updates paused",
+        "fr": "Anneau : mises à jour qualité suspendues"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-update-rings",
+      "typeKey": "WindowsUpdateRing",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "qualityUpdatesPaused"
+    },
+    {
+      "id": "ring.featurePaused",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Update ring: feature updates paused",
+        "fr": "Anneau : mises à jour de fonctionnalités suspendues"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-update-rings",
+      "typeKey": "WindowsUpdateRing",
+      "alsoPossibleIn": [],
+      "where": [],
+      "path": "featureUpdatesPaused"
+    },
+    {
+      "id": "app.msi",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Assigned line-of-business application (MSI, APPX)",
+        "fr": "Application métier affectée (MSI, APPX)"
+      },
+      "source": "https://learn.microsoft.com/en-us/autopilot/troubleshooting-faq",
+      "typeKey": "AppWithContent",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.windowsMobileMSI",
+            "#microsoft.graph.windowsUniversalAppX",
+            "#microsoft.graph.windowsAppX"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "app.win32",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Assigned Win32 application",
+        "fr": "Application Win32 affectée"
+      },
+      "source": "https://learn.microsoft.com/en-us/autopilot/troubleshooting-faq",
+      "typeKey": "AppWithContent",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.win32LobApp"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mam.ios",
+      "kind": "object",
+      "platform": "iOS/iPadOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "App protection policy (iOS/iPadOS)",
+        "fr": "Stratégie de protection d'applications (iOS/iPadOS)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data",
+      "typeKey": "AppProtectionPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosManagedAppProtection"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mam.android",
+      "kind": "object",
+      "platform": "Android",
+      "status": "Confirmed",
+      "label": {
+        "en": "App protection policy (Android)",
+        "fr": "Stratégie de protection d'applications (Android)"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data",
+      "typeKey": "AppProtectionPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.androidManagedAppProtection"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mam.pin",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "App protection: PIN required",
+        "fr": "Protection d'applications : code PIN exigé"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/protection/data-protection-framework",
+      "typeKey": "AppProtectionPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosManagedAppProtection",
+            "#microsoft.graph.androidManagedAppProtection"
+          ]
+        }
+      ],
+      "path": "pinRequired"
+    },
+    {
+      "id": "mam.backup",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "App protection: backup of company data blocked",
+        "fr": "Protection d'applications : sauvegarde des données bloquée"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/protection/data-protection-framework",
+      "typeKey": "AppProtectionPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosManagedAppProtection",
+            "#microsoft.graph.androidManagedAppProtection"
+          ]
+        }
+      ],
+      "path": "dataBackupBlocked"
+    },
+    {
+      "id": "mam.saveAs",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "App protection: copies of company data blocked",
+        "fr": "Protection d'applications : copies des données bloquées"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/protection/data-protection-framework",
+      "typeKey": "AppProtectionPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosManagedAppProtection",
+            "#microsoft.graph.androidManagedAppProtection"
+          ]
+        }
+      ],
+      "path": "saveAsBlocked"
+    },
+    {
+      "id": "mam.transfer",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "App protection: applications that can receive data",
+        "fr": "Protection d'applications : applications pouvant recevoir des données"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/protection/data-protection-framework",
+      "typeKey": "AppProtectionPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosManagedAppProtection",
+            "#microsoft.graph.androidManagedAppProtection"
+          ]
+        }
+      ],
+      "path": "allowedOutboundDataTransferDestinations"
+    },
+    {
+      "id": "wip.policy",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "Windows Information Protection policy",
+        "fr": "Stratégie Windows Information Protection"
+      },
+      "source": "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/information-protection/windows-information-protection/protect-enterprise-data-using-wip",
+      "typeKey": "WindowsInformationProtection",
+      "alsoPossibleIn": [],
+      "where": []
+    },
+    {
+      "id": "wifi.security",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Wi-Fi: security type",
+        "fr": "Wi-Fi : type de sécurité"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data",
+      "typeKey": "DeviceConfiguration",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "@odata.type",
+          "op": "in",
+          "value": [
+            "#microsoft.graph.iosWiFiConfiguration",
+            "#microsoft.graph.iosEnterpriseWiFiConfiguration",
+            "#microsoft.graph.macOSWiFiConfiguration",
+            "#microsoft.graph.macOSEnterpriseWiFiConfiguration",
+            "#microsoft.graph.androidDeviceOwnerWiFiConfiguration",
+            "#microsoft.graph.androidDeviceOwnerEnterpriseWiFiConfiguration",
+            "#microsoft.graph.androidWorkProfileWiFiConfiguration",
+            "#microsoft.graph.androidWorkProfileEnterpriseWiFiConfiguration"
+          ]
+        }
+      ],
+      "path": "wiFiSecurityType"
+    },
+    {
+      "id": "macos.platformSso",
+      "kind": "object",
+      "platform": "macOS",
+      "status": "Confirmed",
+      "label": {
+        "en": "Platform SSO policy",
+        "fr": "Stratégie Platform SSO"
+      },
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/settings-catalog/configure-platform-sso-macos",
+      "typeKey": "SettingsCatalogPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "$settings",
+          "op": "hasSetting",
+          "value": [
+            "com.apple.extensiblesso_platformsso"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scripts.secretIndicator",
+      "kind": "secretIndicator",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": "Possible secret",
+      "source": "https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations",
+      "typeKey": "Remediation",
+      "alsoIn": [
+        "ShellScript",
+        "DeviceComplianceScript",
+        "CustomAttributeScript"
+      ],
       "alsoPossibleIn": []
     }
   ]
