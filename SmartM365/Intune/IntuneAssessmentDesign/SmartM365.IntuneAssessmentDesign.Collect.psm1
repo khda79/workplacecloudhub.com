@@ -80,6 +80,7 @@ function New-IadCollection {
         fictitious       = [bool](Get-IadObjectPropertyOrDefault -Object $Source -Name 'fictitious' -Default $false)
         tenant           = $Source.tenant
         managedPlatforms = (Get-IadObjectPropertyOrDefault -Object $Source -Name 'managedPlatforms' -Default $null)
+        identity         = (Get-IadObjectPropertyOrDefault -Object $Source -Name 'identity' -Default $null)
         types            = $states
         groups           = [ordered]@{ file = 'groups.json'; sha256 = (Get-IadTextSha256 -Text $files['groups.json']) }
         labels           = [ordered]@{ file = 'labels.json'; sha256 = (Get-IadTextSha256 -Text $files['labels.json']) }
@@ -163,7 +164,7 @@ function Read-IadCollection {
             [void][int]::TryParse((Get-IadPropertyText -InputObject $entry[0] -Path 'count'), [ref]$declared)
             $listed = $state.Count + $state.Damaged
             $emptyRead = $state.State -ceq 'Read' -and $declared -eq 0
-            if ($declared -ne $listed -or $emptyRead -or ($listed -gt 0 -and $state.State -cne 'Read')) {
+            if ($declared -ne $listed -or $emptyRead -or ($listed -gt 0 -and $state.State -cnotin 'Read', 'Denied', 'Failed')) {
                 $state.Damaged += [Math]::Max(1, $declared - $listed)
                 $problems.Add([pscustomobject]@{ code = 'CountMismatch'; typeKey = $type.key; name = ''; detail = "$declared / $listed" })
             }

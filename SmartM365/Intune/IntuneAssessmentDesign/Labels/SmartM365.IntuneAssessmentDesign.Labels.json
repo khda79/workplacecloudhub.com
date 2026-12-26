@@ -824,6 +824,10 @@
     "no": {
       "en": "No",
       "fr": "Non"
+    },
+    "typePartial": {
+      "en": "Part of this type was not read: {0}.",
+      "fr": "Une partie de ce type n'a pas été lue : {0}."
     }
   }
 }

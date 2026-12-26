@@ -49,6 +49,16 @@ Describe 'Secrets' {
         foreach ($f in Get-ChildItem $path -Recurse -File) { [IO.File]::ReadAllText($f.FullName) | Should -Not -Match 'Fictitious-Deep' }
         (Read-IadCollection $path).Incomplete | Should -BeFalse
     }
+    It 'masks <Name>, whatever its shape' -ForEach @(@{ Name = 'wifiPassword' }, @{ Name = 'adminAccountPassword' }, @{ Name = 'preSharedKey' }, @{ Name = 'productKey' }, @{ Name = 'kioskModeExitCode' }, @{ Name = 'license' }, @{ Name = 'qrCodeImage' }) {
+        foreach ($value in 'Fictitious-Deep-1', [pscustomobject]@{ type = 'image/png'; value = 'Fictitious-Deep-1' }, @('Fictitious-Deep-1')) { $o = [pscustomobject]@{ list = @([pscustomobject]@{ $Name = $value }) }; Remove-IadSecretValue $o; $o.list[0].$Name | Should -Be '[masked]' }
+    }
+    It 'keeps flags, numbers and names close to a secret' { $o = [pscustomobject]@{ passwordRequired = $true; isKioskModeExitCodeSet = $true; passwordMinimumLength = 6; passwordRequiredType = 'numeric'; licenseType = 'productKey' }; $before = $o | ConvertTo-Json; Remove-IadSecretValue $o; $o | ConvertTo-Json | Should -Be $before }
+    It 'masks the secret of the command <Line>' -ForEach @(@{ Line = 'setup.exe /S /password abcd1234' }, @{ Line = 'setup.exe LICENSEKEY=abcd1234 /qn' }, @{ Line = 'x.exe -p "abcd1234 b" -y' }, @{ Line = 'msiexec /i a.msi TOKEN="abcd1234" /qn' }, @{ Line = 'a.exe --api-key:abcd1234' }) { $text = Protect-IadCommandLine $Line; $text | Should -Not -Match 'abcd'; $text | Should -Match '\[masked\]' }
+    It 'keeps a command without secret' { Protect-IadCommandLine 'msiexec /i "7z.msi" /qn /norestart' | Should -Be 'msiexec /i "7z.msi" /qn /norestart' }
+    It 'keeps only the size and hash of configuration files' {
+        $s = Get-TestFullSource; $o = (Get-TestType $s 'DeviceConfiguration').objects[0]; foreach ($n in 'configurationXml', 'customXml', 'eapXml') { $o | Add-Member $n ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('<a>Fictitious-Deep-1</a>'))) }
+        $c = New-TestCollection $s $TestDrive; $read = $c.Objects | Where-Object Id -EQ $o.id; @($read.Contents.path) | Should -Be 'configurationXml', 'customXml', 'eapXml'; $read.Object.PSObject.Properties.Name | Should -Not -Contain 'customXml'
+    }
     It 'finds <Form>' -ForEach @(
         @{ Form = 'NamedSecret'; Text = '$clientSecret = "abcdef123"' }, @{ Form = 'PlainSecureText'; Text = "ConvertTo-SecureString 'abc' -AsPlainText -Force" }, @{ Form = 'PrivateKey'; Text = '-----BEGIN RSA PRIVATE KEY-----' } # secret-scan:allow
         @{ Form = 'ConnectionString'; Text = 'Server=a;Password=abcd1234;Database=b' }, @{ Form = 'SharedSignature'; Text = 'https://x/y?sv=1&sig=abcdefghijklmnopqrstu%3D' }, @{ Form = 'BearerToken'; Text = 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz' }, @{ Form = 'CommandPassword'; Text = "tool.exe --password 'abcd1234'" } # secret-scan:allow

@@ -5,8 +5,10 @@
     and writes the low-level design documents. Read only: nothing is ever changed in a tenant.
 
 .DESCRIPTION
-    This version works offline: it reads a collection already on the disk and has no network code.
+    Everything works offline, except Collect, which reads a tenant with GET requests only.
 
+    Collect       reads a tenant and writes a collection
+    ImportProfiles copies tenant profiles once from a configuration file that you choose
     Assess        reads a collection, applies the rules, writes an assessment
     Decide        records a decision (accept, reject, defer) for a recommendation
     Export        writes the Word and Excel documents
@@ -15,9 +17,12 @@
     ListRules     lists the rules
     ValidateRules checks the rules and the fact map
 
-    Exit codes: 0 success, 1 error, 2 collection incomplete (the result is written), 4 collection,
+    Exit codes: 0 success, 1 error, 2 collection incomplete (the result is written), 3 sign-in, 4 collection,
     assessment or archive not usable, 5 refused for safety. With -FailOnPriority, 1 is returned when a
     recommendation of this priority or higher has no decision.
+
+.EXAMPLE
+    pwsh -File .\SmartM365-IntuneAssessmentDesign.ps1 -Action Collect -Tenant test
 
 .EXAMPLE
     pwsh -File .\SmartM365-IntuneAssessmentDesign.ps1 -Action Assess -CollectionPath C:\Temp\Contoso
@@ -36,7 +41,14 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Assess', 'Decide', 'Export', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
+    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'ImportProfiles', 'Assess', 'Decide', 'Export', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
+    # Collect: tenant profile of the configuration file. A production profile must always be written.
+    [string]$Tenant = 'test',
+    # Collect: types to read, all by default. With pwsh -File, write them with commas.
+    [string[]]$Type,
+    # ImportProfiles: file to copy the profiles from, and names of the profiles (all by default).
+    [string]$Path,
+    [string[]]$ProfileName,
     [string]$CollectionPath,
     [string]$AssessmentPath,
     # Assess: earlier assessment of the same tenant, whose decisions are kept.
@@ -61,7 +73,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-foreach ($name in 'Core', 'Catalog', 'Protection', 'Collect', 'Decisions', 'Assessment', 'Document', 'Docx', 'Xlsx') {
+foreach ($name in 'Core', 'Catalog', 'Protection', 'Config', 'Graph', 'Tenant', 'Collect', 'Decisions', 'Assessment', 'Document', 'Docx', 'Xlsx') {
     Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneAssessmentDesign.$name.psm1")
 }
 
@@ -89,15 +101,47 @@ $script:CliProtection = $null
 $exitCode = 0
 try {
     $dataRoot = if ($OutputPath) { $OutputPath } else { Join-Path $env:LOCALAPPDATA 'SmartM365\IntuneAssessmentDesign' }
-    if ($Action -in 'Assess', 'Decide', 'Export', 'Verify') {
+    if ($Action -in 'Collect', 'Assess', 'Decide', 'Export', 'Verify') {
         $dataRoot = Assert-IadOutputFolder -Path $dataRoot
         [void](Initialize-IadLog -Directory (Join-Path $dataRoot 'Logs'))
-        Write-IadLog ('{0} {1} - {2} - READ ONLY, offline' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $Action)
+        Write-IadLog ('{0} {1} - {2} - READ ONLY, {3}' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $Action, $(if ($Action -eq 'Collect') { 'GET requests only' } else { 'offline' }))
     }
     switch ($Action) {
         'ListTypes' { (Get-IadCatalog).types | ForEach-Object { [pscustomobject]@{ Id = $_.id; Key = $_.key; Name = $_.displayName.$Language; Permission = ($_.readPermissions -join ', ') } } | Format-Table -AutoSize | Out-String -Width 200 | Write-Output }
         'ListRules' { (Get-IadRuleSet).Rules | ForEach-Object { [pscustomobject]@{ Id = $_.id; Version = $_.version; Severity = $_.severity; Origin = $_.origin; CheckedOn = $_.source.checkedOn; Title = $_.title.$Language } } | Format-Table -AutoSize | Out-String -Width 200 | Write-Output }
         'ValidateRules' { $rules = Get-IadRuleSet; Write-IadLog ('Rules valid: {0} rules, {1} facts, version {2}' -f $rules.Rules.Count, $rules.Facts.Count, $rules.Version) }
+        'ImportProfiles' {
+            Assert-CliValue -Name Path -Value $Path
+            $copied = @(Import-IadTenantProfile -SourcePath $Path -Name @($ProfileName | ForEach-Object { $_ -split ',' } | Where-Object { $_ }))
+            Write-IadLog ('{0} tenant profile(s) copied: {1}' -f $copied.Count, ($copied -join ', '))
+        }
+        'Collect' {
+            $tenantProfile = Get-IadTenantProfile -Name $Tenant
+            $protection = Get-CliProtection
+            # Checked before the sign-in: a long read is never lost for a missing password.
+            if ($null -eq $protection -and ($tenantProfile.RequireEncryption -or -not (Test-IadPlaintextAllowed -Tenant ([pscustomobject]@{ environment = $tenantProfile.Environment })))) { throw (New-IadException -ExitCode 5 -Message "The collection of the profile '$Tenant' must be encrypted: give -ArchivePassword or -CertificateThumbprint.") }
+            $types = @($Type | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            Clear-IadGraphJournal
+            try {
+                $session = Connect-IadGraph -TenantProfile $tenantProfile -Scope (Get-IadReadPermission -TypeKey $types)
+                $source = Read-IadTenantSource -TenantProfile $tenantProfile -TypeKey $types
+            }
+            finally {
+                Disconnect-IadGraph
+                $journal = Get-IadGraphJournal
+                if ($journal.Count -gt 0) {
+                    $journalFile = Join-Path $dataRoot ('Logs\Requests-{0:yyyyMMdd-HHmmss}.json' -f (Get-Date))
+                    Save-IadJsonFile -Path $journalFile -InputObject $journal
+                    Write-IadLog ('{0} requests sent to Microsoft Graph: {1}. List: {2}' -f $journal.Count, (@($journal | Group-Object method | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '), $journalFile)
+                }
+            }
+            $source | Add-Member -NotePropertyName identity -NotePropertyValue ([ordered]@{ authType = $session.AuthType; writeRights = $session.WriteRights; missingRights = $session.MissingRights })
+            $target = Join-Path $dataRoot ('Collections\{0}-{1:yyyyMMdd-HHmmss}{2}' -f (Get-IadSafeFileName -Name $tenantProfile.Name), (Get-Date), $(if ($null -ne $protection) { '.iadenc' } else { '' }))
+            [void][IO.Directory]::CreateDirectory((Split-Path $target -Parent))
+            [void](New-IadCollection -Source $source -Path $target -Protection $protection)
+            Write-IadLog "Collection written: $target"
+            if (@($source.types | Where-Object state -In 'Denied', 'Failed').Count -gt 0) { $exitCode = 2 }
+        }
         { $_ -in 'Verify', 'Assess' } {
             Assert-CliValue -Name CollectionPath -Value $CollectionPath
             $collection = Read-IadCollection -Path $CollectionPath -Protection (Get-CliProtection -Path $CollectionPath)

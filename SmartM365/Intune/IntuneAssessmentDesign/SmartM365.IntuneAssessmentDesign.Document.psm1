@@ -206,7 +206,7 @@ function New-IadDesignDocument {
             $items = @(if ($byType.ContainsKey($type.key)) { $byType[$type.key] | Sort-Object name })
             if ($items.Count -eq 0 -and $row.state -in 'Read', 'Empty' -and $row.damaged -eq 0) { $empty.Add($type.displayName.$Language); continue }
             Add-IadHeading $state 2 $type.displayName.$Language
-            if ($row.state -notin 'Read', 'Empty') { Add-IadText $state (Format-IadLabel $labels 'typeUnavailable' $labels['state.' + $row.state]) }
+            if ($row.state -notin 'Read', 'Empty') { Add-IadText $state (Format-IadLabel $labels $(if ($items.Count -gt 0) { 'typePartial' } else { 'typeUnavailable' }) $labels['state.' + $row.state]) }
             elseif ($items.Count -eq 0) { Add-IadText $state $labels.nothingRead }
             foreach ($document in $items) { Add-IadObject -State $state -Labels $labels -Document $document -TypeName $type.displayName.$Language }
         }
@@ -250,7 +250,13 @@ function Add-IadObject {
     Add-IadText $State (Format-IadLabel $Labels 'typeLine' $TypeName, $(if ($Document.platform) { $Document.platform } else { '-' }), $(if (@($Document.scopeTags).Count -gt 0) { $Document.scopeTags -join ', ' } else { '-' })) 'Meta'
     if ($Document.description) { Add-IadText $State (Format-IadLabel $Labels 'description' $Document.description) }
     $rows = [Collections.Generic.List[object]]::new()
-    foreach ($setting in @($Document.settings)) { $name = Get-IadRowLabel -Labels $Labels -Row $setting; $rows.Add(@(($name.Text + $(if (-not $name.Resolved) { ' *' })), (Get-IadValueText $Labels $setting.value))) }
+    # Graph can give one setting under its old and its new name: the same line is written once.
+    $written = [Collections.Generic.HashSet[string]]::new()
+    foreach ($setting in @($Document.settings)) {
+        $name = Get-IadRowLabel -Labels $Labels -Row $setting
+        $cells = @(($name.Text + $(if (-not $name.Resolved) { ' *' })), (Get-IadValueText $Labels $setting.value))
+        if ($written.Add($cells -join "`n")) { $rows.Add($cells) }
+    }
     foreach ($content in @($Document.contents)) {
         $name = Get-IadRowLabel -Labels $Labels -Row ([pscustomobject]@{ label = ''; path = @(($content.path -split '\.' | Select-Object -Last 1)); resolved = $false })
         $rows.Add(@($name.Text, (Format-IadLabel $Labels 'contentLine' $Labels.scriptMasked, $content.size, $content.sha256)))

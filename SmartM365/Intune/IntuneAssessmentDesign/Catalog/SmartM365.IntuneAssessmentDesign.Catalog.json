@@ -1,5 +1,5 @@
 {
- "catalogVersion": "0.2.0",
+ "catalogVersion": "0.3.0",
  "description": "Intune types read by Smart Intune Assessment & Design. Read only: this catalog holds no write permission, method or address.",
  "types": [
   {
@@ -69,7 +69,10 @@
    "format": "object",
    "contentProperties": [
     "payload",
-    "trustedRootCertificate"
+    "trustedRootCertificate",
+    "configurationXml",
+    "customXml",
+    "eapXml"
    ],
    "maskedProperties": [
     "omaSettings[].value"
@@ -770,7 +773,9 @@
     "relationships",
     "assignments"
    ],
-   "contentProperties": []
+   "contentProperties": [
+    "officeConfigurationXml"
+   ]
   },
   {
    "key": "AppWithContent",
@@ -1381,7 +1386,12 @@
    "contentProperties": [],
    "requiredLists": [],
    "showAll": true,
-   "addition": true
+   "addition": true,
+   "droppedProperties": [
+    "qrCodeImage",
+    "qrCodeContent",
+    "tokenValue"
+   ]
   },
   {
    "key": "ThreatDefenseConnector",

@@ -1,7 +1,7 @@
 # Architecture
 
 ```text
-Collection > Facts > Rules > Findings > Recommendations > Decisions > Documents
+Microsoft Graph (GET) > Collection > Facts > Rules > Findings > Recommendations > Decisions > Documents
 ```
 
 | Module | Role |
@@ -10,6 +10,9 @@ Collection > Facts > Rules > Findings > Recommendations > Decisions > Documents
 | `Catalog` | Catalog, rules, fact map and labels; checks the rules |
 | `Privacy` | Signs of secrets, masking, removal of script contents |
 | `Protection` | `.iadenc` archives, encrypted and opened in memory |
+| `Config` | Tenant profiles, one-time copy from another file |
+| `Graph` | The only network code: sign-in and one GET function |
+| `Tenant` | Reads the types of the catalog in the tenant |
 | `Collect` | Writes, reads and checks a collection |
 | `Facts` | Settings of every format, platforms, assignments, conflicts, documentation model |
 | `Rules` | Rule engine |
@@ -53,6 +56,10 @@ The same setting in several assigned objects. Certain when they share a target, 
 
 `manifest.json` (state of every type, SHA-256 of every file), `groups.json`, `labels.json` (published names of the settings used), `items/<type>/<object>.json`. The hashes find damage; they do not prove who wrote the collection. An encrypted archive is authenticated.
 
+## Read only
+
+One function sends requests, and it has no method or body parameter. It holds the only `Invoke-MgGraphRequest` of the tool, with `GET` written in the code. An address outside the closed list of the catalog, or on another server, is refused before anything is sent. `Safety.Tests.ps1` reads the source code and fails on any other network or write command; it also checks that it finds one added on purpose. The sign-in itself sends POST requests to Microsoft Entra to get the token.
+
 ## Independence
 
 Some functions were copied from Smart Intune Backup & Recovery, then renamed. `Tools/PROVENANCE.json` lists them for the developers. The tool and its tests never read this file, nor anything of the other tool.
@@ -63,4 +70,4 @@ Some functions were copied from Smart Intune Backup & Recovery, then renamed. `T
 pwsh -File .\Tests\SmartM365-IntuneAssessmentDesign-RunTests.ps1
 ```
 
-Pester 5 or later. `Safety.Tests.ps1` proves that no script holds network or write code, and that this check detects one added on purpose. `CommandLine.Tests.ps1` runs a copy of the tool alone in an empty folder. With `IAD_OPENXML_SDK` set to the folder of the Open XML SDK, the generated files are validated too. `SmartM365-IntuneAssessmentDesign-OfficeCheck.ps1 -Office` opens them in Word and Excel.
+Pester 5 or later. `Safety.Tests.ps1` proves that no script holds write code, that the only network code is the GET function, and that this check detects one added on purpose. `CommandLine.Tests.ps1` runs a copy of the tool alone in an empty folder. With `IAD_OPENXML_SDK` set to the folder of the Open XML SDK, the generated files are validated too. `SmartM365-IntuneAssessmentDesign-OfficeCheck.ps1 -Office` opens them in Word and Excel.

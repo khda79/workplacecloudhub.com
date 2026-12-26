@@ -152,7 +152,7 @@ function Get-IadAdmxRow {
     }
 }
 
-$script:HiddenProperty = [Collections.Generic.HashSet[string]]::new([string[]]@('id', 'displayName', 'name', 'profileName', 'fileName', 'description', 'createdDateTime', 'lastModifiedDateTime', 'createdBy', 'lastModifiedBy', 'version', 'roleScopeTagIds', 'roleScopeTags', 'assignments', 'scheduledActionsForRule', 'isBuiltIn', 'payloads', 'roleAssignments', 'roleAssignmentCount', 'supportsScopeTags', 'isAssigned', 'uploadState', 'publishingState', 'dependentAppCount', 'supersedingAppCount', 'supersededAppCount', 'committedContentVersion', 'creationSource', 'settingCount', 'priorityMetaData', 'deployedAppCount', 'isGlobalScript', 'highestAvailableVersion', 'localizedNotificationMessages@odata.context'), [StringComparer]::OrdinalIgnoreCase)
+$script:HiddenProperty = [Collections.Generic.HashSet[string]]::new([string[]]@('id', 'displayName', 'name', 'profileName', 'fileName', 'description', 'createdDateTime', 'lastModifiedDateTime', 'createdBy', 'lastModifiedBy', 'version', 'roleScopeTagIds', 'roleScopeTags', 'assignments', 'scheduledActionsForRule', 'isBuiltIn', 'payloads', 'roleAssignments', 'roleAssignmentCount', 'permissions', 'isBuiltInRoleDefinition', 'deviceEnrollmentConfigurationType', 'companyCodes', 'supportsScopeTags', 'isAssigned', 'uploadState', 'publishingState', 'dependentAppCount', 'supersedingAppCount', 'supersededAppCount', 'committedContentVersion', 'creationSource', 'settingCount', 'priorityMetaData', 'deployedAppCount', 'isGlobalScript', 'highestAvailableVersion', 'localizedNotificationMessages@odata.context'), [StringComparer]::OrdinalIgnoreCase)
 $script:DefaultValue = [Collections.Generic.HashSet[string]]::new([string[]]@('', 'False', 'notConfigured', 'deviceDefault', 'unavailable', 'userDefined', '0001-01-01T00:00:00Z'), [StringComparer]::OrdinalIgnoreCase)
 
 function Get-IadObjectRow {
@@ -165,11 +165,20 @@ function Get-IadObjectRow {
     foreach ($property in $Object.PSObject.Properties) {
         if ($property.Name.Contains('@odata') -and -not ($Depth -gt 0 -and $property.Name -eq '@odata.type')) { continue }
         if ($Depth -eq 0 -and $script:HiddenProperty.Contains($property.Name)) { continue }
+        # 'rules' repeats the detection and requirement rules of an app.
+        if ($Depth -eq 0 -and $property.Name -in 'detectionRules', 'requirementRules' -and @(Get-IadObjectPropertyOrDefault -Object $Object -Name 'rules' -Default @()).Count -gt 0) { continue }
+        # The permissions of a built-in role are described by Microsoft; 'actions' repeats 'resourceActions'.
+        if ($Depth -eq 0 -and $property.Name -eq 'rolePermissions' -and (Get-IadPropertyText -InputObject $Object -Path 'isBuiltIn') -eq 'True') { continue }
+        if ($property.Name -eq 'actions' -and $null -ne $Object.PSObject.Properties['resourceActions']) { continue }
+        # Ids and versions of entries tell nothing to a reader.
+        if ($Depth -gt 0 -and $property.Name -in 'id', 'version') { continue }
         $value = $property.Value
         if ($null -eq $value) { continue }
         $here = $Path + $property.Name
         if ($value -is [string] -or $value -is [ValueType]) {
             $text = [string]$value
+            # Date never set.
+            if ($text.StartsWith('0001-01-01')) { continue }
             if ($script:DefaultValue.Contains($text) -and ($text -eq '' -or -not $ShowAll)) { continue }
             if ($Names.ContainsKey($text)) { $text = $Names[$text] } elseif ($property.Name -eq '@odata.type') { $text = $text -replace '^#microsoft\.graph\.', '' }
             New-IadRow -Path $here -Value (Protect-IadText -Text $text) -Key $(if ($Depth -eq 0) { 'property|' + (Get-IadPropertyText -InputObject $Object -Path '@odata.type') + '|' + $property.Name } else { '' }) -Single ($Depth -eq 0)
@@ -178,6 +187,11 @@ function Get-IadObjectRow {
         if ($value -is [Collections.IList]) {
             $simple = @($value | Where-Object { $_ -is [string] -or $_ -is [ValueType] })
             if ($simple.Count -gt 0) { New-IadRow -Path $here -Value (Protect-IadText -Text ((@($simple | ForEach-Object { if ($Names.ContainsKey([string]$_)) { $Names[[string]$_] } else { [string]$_ } })) -join ', ')) }
+            if ($property.Name -eq 'apps') {
+                # Protected apps: one line with their identifiers.
+                $apps = @(foreach ($item in $value) { foreach ($name in 'bundleId', 'packageId', 'windowsAppId') { $id = Get-IadPropertyText -InputObject $item -Path "mobileAppIdentifier.$name"; if ($id) { $id } } })
+                if ($apps.Count -eq $value.Count) { if ($apps.Count -gt 0) { New-IadRow -Path $here -Value (($apps | Sort-Object) -join ', ') }; continue }
+            }
             $rank = 0
             foreach ($item in $value) {
                 if ($null -eq $item -or $item -is [string] -or $item -is [ValueType]) { continue }
@@ -186,6 +200,12 @@ function Get-IadObjectRow {
             }
             continue
         }
+        if ($property.Name -eq 'minimumSupportedOperatingSystem') {
+            $versions = @($value.PSObject.Properties | Where-Object { $_.Value -eq $true } | ForEach-Object { ($_.Name -replace '^v', '').Replace('_', '.') })
+            if ($versions.Count -gt 0) { New-IadRow -Path $here -Value ($versions -join ', ') }
+            continue
+        }
+        if ($property.Name -eq 'themeColor') { New-IadRow -Path $here -Value ((@('r', 'g', 'b') | ForEach-Object { Get-IadPropertyText -InputObject $value -Path $_ }) -join ', '); continue }
         if ($Depth -lt 6) { Get-IadObjectRow -Object $value -ShowAll $ShowAll -Names $Names -Path $here -Depth ($Depth + 1) }
     }
 }

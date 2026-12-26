@@ -110,6 +110,7 @@ SmartFinOps/**
 !/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.PropertyNames.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Tests/Fixtures/ContosoSource.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Tools/PROVENANCE.json
+!/SmartM365/Intune/IntuneAssessmentDesign/SmartM365-IntuneAssessmentDesign.config.template.json
 /SmartM365/Intune/IntuneAssessmentDesign/Internal/
 !/SmartM365/Exchange/ExchangeUserNotifications/WorkplaceCloudHub.ico
 !/SmartM365/Exchange/ExchangeUserNotifications/WorkplaceCloudHub-lockup-WPF.png

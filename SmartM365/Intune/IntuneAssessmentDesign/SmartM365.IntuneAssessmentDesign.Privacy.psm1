@@ -83,6 +83,20 @@ function ConvertTo-IadContentSummary {
     finally { [Array]::Clear($bytes) }
 }
 
+$script:SecretName = '(?i)(?:password|passphrase|secret|presharedkey|privatekey|productkey|exitcode|pincode)$|^(?:token|tokenValue|enrollmentTokenValue|qrCodeContent|qrCodeImage|certificateSerialNumber|companyCodes|license|pfxBlob\w*)$'
+
+function Protect-IadCommandLine {
+    <#
+    .SYNOPSIS
+        Masks in a command line the value after a name such as password, token or key, and after /p.
+    #>
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Text)
+    $value = '("[^"]*"|''[^'']*''|[^\s"'']\S*)'
+    $Text = [regex]::Replace($Text, '(?i)(\w*(?:password|passwd|passphrase|pwd|secret|token|apikey|license|serial|key)\w*["'']?(?:\s*[=:]\s*|\s+))(?![-/])' + $value, "`$1$script:IadMask")
+    return [regex]::Replace($Text, '(?i)((?:^|\s)[-/]p(?:\s*[=:]\s*|\s+))(?![-/])' + $value, "`$1$script:IadMask")
+}
+
 function Convert-IadPath {
     <#
     .SYNOPSIS
@@ -117,8 +131,10 @@ function Remove-IadSecretValue {
         if ($node -is [Collections.IEnumerable]) { foreach ($child in $node) { if ($null -ne $child) { $stack.Push($child) } }; continue }
         $type = Get-IadPropertyText -InputObject $node -Path '@odata.type'
         foreach ($property in @($node.PSObject.Properties)) {
-            $secret = $property.Name -match '(?i)^(?:token|tokenValue|enrollmentTokenValue|qrCodeContent|qrCodeImage|certificateSerialNumber|companyCodes|preSharedKey|sharedSecret|clientSecret|privateKey|pfxBlob\w*|password)$'
-            if (($type -like '*SecretSettingValue' -and $property.Name -eq 'value') -or ($secret -and $property.Value -is [string])) { $property.Value = $script:IadMask; continue }
+            # Any shape of value is masked, except a flag, a number or nothing: they describe a policy.
+            $holds = $null -ne $property.Value -and $property.Value -isnot [ValueType]
+            if ($holds -and (($type -like '*SecretSettingValue' -and $property.Name -eq 'value') -or $property.Name -match $script:SecretName)) { $property.Value = $script:IadMask; continue }
+            if ($property.Name -like '*CommandLine' -and $property.Value -is [string]) { $property.Value = Protect-IadText -Text (Protect-IadCommandLine -Text $property.Value); continue }
             if ($property.Value -is [string]) { if ($property.Name -notmatch '(?i)^(?:id|@odata\.\w+|\w+Id)$') { $property.Value = Protect-IadText -Text $property.Value }; continue }
             if ($property.Value -is [Collections.IList]) { for ($i = 0; $i -lt $property.Value.Count; $i++) { if ($property.Value[$i] -is [string]) { $property.Value[$i] = Protect-IadText -Text $property.Value[$i] } } }
             $stack.Push($property.Value)
@@ -126,4 +142,4 @@ function Remove-IadSecretValue {
     }
 }
 
-Export-ModuleMember -Function 'Get-IadSecretIndicator', 'Protect-IadText', 'ConvertTo-IadContentSummary', 'Convert-IadPath', 'Remove-IadSecretValue'
+Export-ModuleMember -Function 'Get-IadSecretIndicator', 'Protect-IadText', 'ConvertTo-IadContentSummary', 'Convert-IadPath', 'Protect-IadCommandLine', 'Remove-IadSecretValue'

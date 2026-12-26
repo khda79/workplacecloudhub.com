@@ -1072,6 +1072,706 @@
   "installAsManaged": {
    "en": "Installed as managed",
    "fr": "Installée comme gérée"
+  },
+  "allowNonBlockingAppInstallation": {
+   "en": "Installation of non-blocking apps allowed",
+   "fr": "Installation des applications non bloquantes autorisée"
+  },
+  "allowPartnerToCollectIOSCertificateMetadata": {
+   "en": "Partner can collect iOS certificate data",
+   "fr": "Le partenaire peut collecter les certificats iOS"
+  },
+  "allowPartnerToCollectIOSPersonalCertificateMetadata": {
+   "en": "Partner can collect personal iOS certificate data",
+   "fr": "Le partenaire peut collecter les certificats iOS personnels"
+  },
+  "allowPartnerToCollectIOSApplicationMetadata": {
+   "en": "Partner can collect the iOS app list",
+   "fr": "Le partenaire peut collecter la liste des applications iOS"
+  },
+  "allowPartnerToCollectIOSPersonalApplicationMetadata": {
+   "en": "Partner can collect personal iOS apps",
+   "fr": "Le partenaire peut collecter les applications iOS personnelles"
+  },
+  "allowedArchitectures": {
+   "en": "Allowed architectures",
+   "fr": "Architectures autorisées"
+  },
+  "allowedOutboundClipboardSharingExceptionLength": {
+   "en": "Characters allowed by copy and paste exception",
+   "fr": "Caractères autorisés par exception au copier-coller"
+  },
+  "isServerEnrollmentBlocked": {
+   "en": "Server enrollment blocked",
+   "fr": "Inscription des serveurs bloquée"
+  },
+  "androidDeviceOwnerFullyManagedEnrollmentEnabled": {
+   "en": "Android fully managed enrollment",
+   "fr": "Inscription Android entièrement géré"
+  },
+  "androidMobileApplicationManagementEnabled": {
+   "en": "Used by Android app protection",
+   "fr": "Utilisé par la protection d'applications Android"
+  },
+  "iosMobileApplicationManagementEnabled": {
+   "en": "Used by iOS app protection",
+   "fr": "Utilisé par la protection d'applications iOS"
+  },
+  "windowsMobileApplicationManagementEnabled": {
+   "en": "Used by Windows app protection",
+   "fr": "Utilisé par la protection d'applications Windows"
+  },
+  "appActionIfAndroidDeviceManufacturerNotAllowed": {
+   "en": "Action when the manufacturer is not allowed",
+   "fr": "Action si le fabricant n'est pas autorisé"
+  },
+  "appActionIfAndroidDeviceModelNotAllowed": {
+   "en": "Action when the model is not allowed",
+   "fr": "Action si le modèle n'est pas autorisé"
+  },
+  "appActionIfIosDeviceModelNotAllowed": {
+   "en": "Action when the model is not allowed",
+   "fr": "Action si le modèle n'est pas autorisé"
+  },
+  "appActionIfAndroidSafetyNetAppsVerificationFailed": {
+   "en": "Action when the app scan fails",
+   "fr": "Action si l'analyse des applications échoue"
+  },
+  "appActionIfAndroidSafetyNetDeviceAttestationFailed": {
+   "en": "Action when the device integrity check fails",
+   "fr": "Action si le contrôle d'intégrité échoue"
+  },
+  "appActionIfDeviceLockNotSet": {
+   "en": "Action without device lock",
+   "fr": "Action sans verrouillage de l'appareil"
+  },
+  "appActionIfUnableToAuthenticateUser": {
+   "en": "Action when the user cannot sign in",
+   "fr": "Action si l'utilisateur ne peut pas s'authentifier"
+  },
+  "applicableDeviceType": {
+   "en": "Device kinds",
+   "fr": "Types d'appareil"
+  },
+  "iPad": {
+   "en": "iPad",
+   "fr": "iPad"
+  },
+  "iPhoneAndIPod": {
+   "en": "iPhone and iPod",
+   "fr": "iPhone et iPod"
+  },
+  "name": {
+   "en": "Name",
+   "fr": "Nom"
+  },
+  "appsVisibilityListType": {
+   "en": "App list type",
+   "fr": "Type de liste d'applications"
+  },
+  "compliantAppListType": {
+   "en": "Compliant app list type",
+   "fr": "Type de liste d'applications conformes"
+  },
+  "autoRestartNotificationDismissal": {
+   "en": "Restart notification dismissal",
+   "fr": "Fermeture de la notification de redémarrage"
+  },
+  "blockAfterCompanyPortalUpdateDeferralInDays": {
+   "en": "Company Portal update: block after (days)",
+   "fr": "Mise à jour du portail : blocage après (jours)"
+  },
+  "warnAfterCompanyPortalUpdateDeferralInDays": {
+   "en": "Company Portal update: warn after (days)",
+   "fr": "Mise à jour du portail : avertissement après (jours)"
+  },
+  "wipeAfterCompanyPortalUpdateDeferralInDays": {
+   "en": "Company Portal update: wipe after (days)",
+   "fr": "Mise à jour du portail : effacement après (jours)"
+  },
+  "companyPortalBlockedActions": {
+   "en": "Actions hidden in the portal",
+   "fr": "Actions masquées dans le portail"
+  },
+  "action": {
+   "en": "Action",
+   "fr": "Action"
+  },
+  "ownerType": {
+   "en": "Ownership",
+   "fr": "Propriété"
+  },
+  "maxRunTimeInMinutes": {
+   "en": "Maximum run time (minutes)",
+   "fr": "Durée maximale (minutes)"
+  },
+  "deliveryOptimizationMode": {
+   "en": "Delivery optimization",
+   "fr": "Optimisation de la distribution"
+  },
+  "derivedCredentialProvider": {
+   "en": "Derived credential provider",
+   "fr": "Fournisseur d'identifiants dérivés"
+  },
+  "deviceEnrollmentConfigurationType": {
+   "en": "Kind of setting",
+   "fr": "Type de réglage"
+  },
+  "deviceOwnerManagementEnabled": {
+   "en": "Android corporate-owned management",
+   "fr": "Gestion Android appartenant à l'entreprise"
+  },
+  "deviceReporting": {
+   "en": "Device reporting",
+   "fr": "Rapports sur les appareils"
+  },
+  "dialerRestrictionLevel": {
+   "en": "Phone links open in",
+   "fr": "Liens téléphoniques ouverts dans"
+  },
+  "enableAutopilotDiagnostics": {
+   "en": "Autopilot diagnostics",
+   "fr": "Diagnostics Autopilot"
+  },
+  "enableDeviceGroupMembershipReport": {
+   "en": "Device group membership report",
+   "fr": "Rapport d'appartenance aux groupes"
+  },
+  "enableEnhancedTroubleshootingExperience": {
+   "en": "Enhanced troubleshooting",
+   "fr": "Dépannage amélioré"
+  },
+  "enableLogCollection": {
+   "en": "Log collection",
+   "fr": "Collecte de journaux"
+  },
+  "endOfSupportDate": {
+   "en": "End of support",
+   "fr": "Fin de support"
+  },
+  "enhancedSignInSecurity": {
+   "en": "Enhanced sign-in security",
+   "fr": "Sécurité de connexion renforcée"
+  },
+  "enrollmentAvailability": {
+   "en": "Enrollment in the portal",
+   "fr": "Inscription dans le portail"
+  },
+  "evaluationMode": {
+   "en": "Evaluation mode",
+   "fr": "Mode d'évaluation"
+  },
+  "exemptedAppPackages": {
+   "en": "Exempted apps",
+   "fr": "Applications exemptées"
+  },
+  "exemptedAppProtocols": {
+   "en": "Exempted app protocols",
+   "fr": "Protocoles exemptés"
+  },
+  "exemptedUniversalLinks": {
+   "en": "Exempted universal links",
+   "fr": "Liens universels exemptés"
+  },
+  "managedUniversalLinks": {
+   "en": "Managed universal links",
+   "fr": "Liens universels gérés"
+  },
+  "featureUpdatesPauseExpiryDateTime": {
+   "en": "Feature update pause ends on",
+   "fr": "Fin de suspension des mises à jour de fonctionnalités"
+  },
+  "featureUpdatesRollbackStartDateTime": {
+   "en": "Feature update rollback started on",
+   "fr": "Retour arrière des fonctionnalités commencé le"
+  },
+  "qualityUpdatesPauseExpiryDateTime": {
+   "en": "Quality update pause ends on",
+   "fr": "Fin de suspension des mises à jour de qualité"
+  },
+  "qualityUpdatesRollbackStartDateTime": {
+   "en": "Quality update rollback started on",
+   "fr": "Retour arrière de la qualité commencé le"
+  },
+  "grantMobileThreatDefensePartnerRole": {
+   "en": "Role granted to the threat defense partner",
+   "fr": "Rôle accordé au partenaire de protection"
+  },
+  "ignoreDevicesForUnsupportedSettingsEnabled": {
+   "en": "Unsupported settings ignored",
+   "fr": "Paramètres non pris en charge ignorés"
+  },
+  "installQualityUpdates": {
+   "en": "Quality updates installed",
+   "fr": "Mises à jour de qualité installées"
+  },
+  "isConfigured": {
+   "en": "Configured",
+   "fr": "Configuré"
+  },
+  "launchMobileThreatDefensePartnerOnSetupEnabled": {
+   "en": "Threat defense partner started at setup",
+   "fr": "Partenaire de protection lancé à la configuration"
+  },
+  "lockedOut": {
+   "en": "Locked",
+   "fr": "Bloquées"
+  },
+  "m365AppDiagnosticsEnabled": {
+   "en": "Microsoft 365 app diagnostics",
+   "fr": "Diagnostics des applications Microsoft 365"
+  },
+  "macDeviceBlockedOnMissingPartnerData": {
+   "en": "macOS devices blocked without partner data",
+   "fr": "Appareils macOS bloqués sans donnée du partenaire"
+  },
+  "macRestriction": {
+   "en": "macOS",
+   "fr": "macOS"
+  },
+  "tvosRestriction": {
+   "en": "tvOS",
+   "fr": "tvOS"
+  },
+  "visionOSRestriction": {
+   "en": "visionOS",
+   "fr": "visionOS"
+  },
+  "windowsHomeSkuRestriction": {
+   "en": "Windows Home",
+   "fr": "Windows Famille"
+  },
+  "windowsMobileRestriction": {
+   "en": "Windows Mobile",
+   "fr": "Windows Mobile"
+  },
+  "managedGooglePlayEnterpriseType": {
+   "en": "Managed Google Play enterprise type",
+   "fr": "Type d'entreprise Google Play géré"
+  },
+  "ownerUserPrincipalName": {
+   "en": "Owner account",
+   "fr": "Compte propriétaire"
+  },
+  "mediaContentRatingApps": {
+   "en": "App rating",
+   "fr": "Classification des applications"
+  },
+  "microsoftDefenderForEndpointAttachEnabled": {
+   "en": "Policies for devices without enrollment (Defender)",
+   "fr": "Stratégies pour appareils non inscrits (Defender)"
+  },
+  "minimumRequiredPatchVersion": {
+   "en": "Minimum patch required",
+   "fr": "Correctif minimal exigé"
+  },
+  "minimumWarningPatchVersion": {
+   "en": "Minimum patch, warning",
+   "fr": "Correctif minimal, avertissement"
+  },
+  "minimumWipePatchVersion": {
+   "en": "Minimum patch, wipe",
+   "fr": "Correctif minimal, effacement"
+  },
+  "minimumWipeOsVersion": {
+   "en": "Minimum OS version, wipe",
+   "fr": "Version minimale du système, effacement"
+  },
+  "minimumWipeAppVersion": {
+   "en": "Minimum app version, wipe",
+   "fr": "Version minimale de l'application, effacement"
+  },
+  "minimumWarningAppVersion": {
+   "en": "Minimum app version, warning",
+   "fr": "Version minimale de l'application, avertissement"
+  },
+  "mobileThreatDefenseRemediationAction": {
+   "en": "Action above the allowed threat level",
+   "fr": "Action au-delà du niveau de menace autorisé"
+  },
+  "maximumAllowedDeviceThreatLevel": {
+   "en": "Maximum allowed threat level",
+   "fr": "Niveau de menace maximal autorisé"
+  },
+  "msiInformation": {
+   "en": "MSI",
+   "fr": "MSI"
+  },
+  "packageType": {
+   "en": "Package type",
+   "fr": "Type de paquet"
+  },
+  "productCode": {
+   "en": "Product code",
+   "fr": "Code produit"
+  },
+  "productName": {
+   "en": "Product name",
+   "fr": "Nom du produit"
+  },
+  "productVersion": {
+   "en": "Product version",
+   "fr": "Version du produit"
+  },
+  "upgradeCode": {
+   "en": "Upgrade code",
+   "fr": "Code de mise à niveau"
+  },
+  "requiresReboot": {
+   "en": "Restart required",
+   "fr": "Redémarrage exigé"
+  },
+  "newUpdates": {
+   "en": "New updates",
+   "fr": "Nouvelles mises à jour"
+  },
+  "notificationRestriction": {
+   "en": "Work data in notifications",
+   "fr": "Données professionnelles dans les notifications"
+  },
+  "partnerAppType": {
+   "en": "Partner app type",
+   "fr": "Type d'application partenaire"
+  },
+  "partnerSupportsAndroidMAM": {
+   "en": "Partner supports Android app protection",
+   "fr": "Partenaire compatible avec la protection Android"
+  },
+  "partnerSupportsIOSCertificateSync": {
+   "en": "Partner supports iOS certificate sync",
+   "fr": "Partenaire compatible avec les certificats iOS"
+  },
+  "partnerSupportsIOSMAM": {
+   "en": "Partner supports iOS app protection",
+   "fr": "Partenaire compatible avec la protection iOS"
+  },
+  "partnerSupportsWindowsMAM": {
+   "en": "Partner supports Windows app protection",
+   "fr": "Partenaire compatible avec la protection Windows"
+  },
+  "partnerUnresponsivenessThresholdInDays": {
+   "en": "Partner considered silent after (days)",
+   "fr": "Partenaire considéré muet après (jours)"
+  },
+  "partnerUnsupportedOsVersionBlocked": {
+   "en": "Unsupported OS versions blocked",
+   "fr": "Versions non prises en charge bloquées"
+  },
+  "permissions": {
+   "en": "Permissions",
+   "fr": "Autorisations"
+  },
+  "pinCharacterSet": {
+   "en": "PIN characters",
+   "fr": "Caractères du code PIN"
+  },
+  "pinExpirationInDays": {
+   "en": "PIN expiration (days)",
+   "fr": "Expiration du code PIN (jours)"
+  },
+  "pinLowercaseCharactersUsage": {
+   "en": "PIN lowercase letters",
+   "fr": "Minuscules dans le code PIN"
+  },
+  "pinUppercaseCharactersUsage": {
+   "en": "PIN uppercase letters",
+   "fr": "Majuscules dans le code PIN"
+  },
+  "pinSpecialCharactersUsage": {
+   "en": "PIN special characters",
+   "fr": "Caractères spéciaux dans le code PIN"
+  },
+  "pinMaximumLength": {
+   "en": "Maximum PIN length",
+   "fr": "Longueur maximale du code PIN"
+  },
+  "pinMinimumLength": {
+   "en": "Minimum PIN length",
+   "fr": "Longueur minimale du code PIN"
+  },
+  "pinPreviousBlockCount": {
+   "en": "Previous PINs blocked",
+   "fr": "Anciens codes PIN refusés"
+  },
+  "previousPinBlockCount": {
+   "en": "Previous PINs blocked",
+   "fr": "Anciens codes PIN refusés"
+  },
+  "postponeRebootUntilAfterDeadlineForFeatureUpdates": {
+   "en": "Restart after the deadline, feature updates",
+   "fr": "Redémarrage après l'échéance, fonctionnalités"
+  },
+  "postponeRebootUntilAfterDeadlineForQualityUpdates": {
+   "en": "Restart after the deadline, quality updates",
+   "fr": "Redémarrage après l'échéance, qualité"
+  },
+  "prereleaseFeatures": {
+   "en": "Prerelease builds",
+   "fr": "Versions préliminaires"
+  },
+  "protectedMessagingRedirectAppType": {
+   "en": "Messaging links open in",
+   "fr": "Liens de messagerie ouverts dans"
+  },
+  "purviewContentEvaluationRequired": {
+   "en": "Purview content evaluation required",
+   "fr": "Évaluation Purview exigée"
+  },
+  "remotePassportEnabled": {
+   "en": "Phone sign-in",
+   "fr": "Connexion par téléphone"
+  },
+  "unlockWithBiometricsEnabled": {
+   "en": "Biometric sign-in",
+   "fr": "Connexion biométrique"
+  },
+  "securityDeviceRequired": {
+   "en": "TPM required",
+   "fr": "TPM exigé"
+  },
+  "requiredAndroidSafetyNetAppsVerificationType": {
+   "en": "App scan required",
+   "fr": "Analyse des applications exigée"
+  },
+  "requiredAndroidSafetyNetDeviceAttestationType": {
+   "en": "Device integrity check required",
+   "fr": "Contrôle d'intégrité exigé"
+  },
+  "requiredAndroidSafetyNetEvaluationType": {
+   "en": "Integrity evaluation type",
+   "fr": "Type d'évaluation d'intégrité"
+  },
+  "comparisonValue": {
+   "en": "Comparison value",
+   "fr": "Valeur de comparaison"
+  },
+  "keyPath": {
+   "en": "Registry key",
+   "fr": "Clé de registre"
+  },
+  "valueName": {
+   "en": "Registry value",
+   "fr": "Valeur de registre"
+  },
+  "operationType": {
+   "en": "Check",
+   "fr": "Contrôle"
+  },
+  "operator": {
+   "en": "Operator",
+   "fr": "Opérateur"
+  },
+  "productVersionOperator": {
+   "en": "Version operator",
+   "fr": "Opérateur de version"
+  },
+  "ruleType": {
+   "en": "Rule kind",
+   "fr": "Nature de la règle"
+  },
+  "detectionType": {
+   "en": "Detection method",
+   "fr": "Méthode de détection"
+  },
+  "detectionValue": {
+   "en": "Detection value",
+   "fr": "Valeur de détection"
+  },
+  "path": {
+   "en": "Folder",
+   "fr": "Dossier"
+  },
+  "fileOrFolderName": {
+   "en": "File or folder",
+   "fr": "Fichier ou dossier"
+  },
+  "check32BitOn64System": {
+   "en": "32-bit view on 64-bit systems",
+   "fr": "Vue 32 bits sur système 64 bits"
+  },
+  "safariCookieSettings": {
+   "en": "Safari cookies",
+   "fr": "Cookies de Safari"
+  },
+  "setupFilePath": {
+   "en": "Setup file",
+   "fr": "Fichier d'installation"
+  },
+  "showConfigurationManagerApps": {
+   "en": "Configuration Manager apps shown",
+   "fr": "Applications Configuration Manager affichées"
+  },
+  "showDisplayNameNextToLogo": {
+   "en": "Name shown next to the logo",
+   "fr": "Nom affiché à côté du logo"
+  },
+  "showLogo": {
+   "en": "Logo shown",
+   "fr": "Logo affiché"
+  },
+  "showOfficeWebApps": {
+   "en": "Office web apps shown",
+   "fr": "Applications web Office affichées"
+  },
+  "showAzureADEnterpriseApps": {
+   "en": "Entra enterprise apps shown",
+   "fr": "Applications d'entreprise Entra affichées"
+  },
+  "themeColor": {
+   "en": "Theme color",
+   "fr": "Couleur du thème"
+  },
+  "skipChecksBeforeRestart": {
+   "en": "Checks before restart skipped",
+   "fr": "Contrôles avant redémarrage ignorés"
+  },
+  "autoUpdateSettings": {
+   "en": "Automatic update settings",
+   "fr": "Paramètres de mise à jour automatique"
+  },
+  "officeSuiteAppDefaultFileFormat": {
+   "en": "Default file format",
+   "fr": "Format de fichier par défaut"
+  },
+  "officePlatformArchitecture": {
+   "en": "Architecture",
+   "fr": "Architecture"
+  },
+  "updateChannel": {
+   "en": "Update channel",
+   "fr": "Canal de mise à jour"
+  },
+  "excludedApps": {
+   "en": "Excluded apps",
+   "fr": "Applications exclues"
+  },
+  "productIds": {
+   "en": "Products",
+   "fr": "Produits"
+  },
+  "localesToInstall": {
+   "en": "Languages",
+   "fr": "Langues"
+  },
+  "useSharedComputerActivation": {
+   "en": "Shared computer activation",
+   "fr": "Activation sur ordinateur partagé"
+  },
+  "shouldUninstallOlderVersionsOfOffice": {
+   "en": "Older Office versions removed",
+   "fr": "Anciennes versions d'Office supprimées"
+  },
+  "autoAcceptEula": {
+   "en": "License terms accepted automatically",
+   "fr": "Termes du contrat acceptés automatiquement"
+  },
+  "installProgressDisplayLevel": {
+   "en": "Installation display",
+   "fr": "Affichage de l'installation"
+  },
+  "vppTokenAccountType": {
+   "en": "VPP account type",
+   "fr": "Type de compte VPP"
+  },
+  "vppTokenOrganizationName": {
+   "en": "VPP organization",
+   "fr": "Organisation VPP"
+  },
+  "totalLicenseCount": {
+   "en": "Licenses",
+   "fr": "Licences"
+  },
+  "usedLicenseCount": {
+   "en": "Licenses used",
+   "fr": "Licences utilisées"
+  },
+  "useDeviceContext": {
+   "en": "Installed for the device",
+   "fr": "Installée pour l'appareil"
+  },
+  "channel": {
+   "en": "Channel",
+   "fr": "Canal"
+  },
+  "cameraBlocked": {
+   "en": "Camera blocked",
+   "fr": "Caméra bloquée"
+  },
+  "iCloudBlockBackup": {
+   "en": "iCloud backup blocked",
+   "fr": "Sauvegarde iCloud bloquée"
+  },
+  "certFileName": {
+   "en": "Certificate file",
+   "fr": "Fichier du certificat"
+  },
+  "destinationStore": {
+   "en": "Certificate store",
+   "fr": "Magasin de certificats"
+  },
+  "connectorServerName": {
+   "en": "Server",
+   "fr": "Serveur"
+  },
+  "syncedDeviceCount": {
+   "en": "Devices synchronized",
+   "fr": "Appareils synchronisés"
+  },
+  "tokenType": {
+   "en": "Token type",
+   "fr": "Type de jeton"
+  },
+  "dataSharingConsentGranted": {
+   "en": "Data sharing accepted",
+   "fr": "Partage de données accepté"
+  },
+  "schoolDataSyncTokenId": {
+   "en": "School token",
+   "fr": "Jeton scolaire"
+  },
+  "automaticallyUpdateApps": {
+   "en": "Automatic app updates",
+   "fr": "Mises à jour automatiques des applications"
+  },
+  "countryOrRegion": {
+   "en": "Country or region",
+   "fr": "Pays ou région"
+  },
+  "deviceStatusCount": {
+   "en": "Devices",
+   "fr": "Appareils"
+  },
+  "targetPrefix": {
+   "en": "Prefix",
+   "fr": "Préfixe"
+  },
+  "targetNamespace": {
+   "en": "Namespace",
+   "fr": "Espace de noms"
+  },
+  "languageCodes": {
+   "en": "Languages",
+   "fr": "Langues"
+  },
+  "stealthModeBlocked": {
+   "en": "Stealth mode blocked",
+   "fr": "Mode furtif bloqué"
+  },
+  "firewallProfileDomain": {
+   "en": "Domain firewall profile",
+   "fr": "Profil de pare-feu domaine"
+  },
+  "firewallProfilePrivate": {
+   "en": "Private firewall profile",
+   "fr": "Profil de pare-feu privé"
+  },
+  "firewallProfilePublic": {
+   "en": "Public firewall profile",
+   "fr": "Profil de pare-feu public"
+  },
+  "displayName": {
+   "en": "Name",
+   "fr": "Nom"
   }
  }
 }

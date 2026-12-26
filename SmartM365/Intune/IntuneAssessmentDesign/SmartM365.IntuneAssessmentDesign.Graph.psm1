@@ -251,6 +251,8 @@ function Get-IadGraphCollection {
     while ($next) {
         if (-not $visited.Add($next)) { throw (New-IadException -Message "Graph returned the same page twice for $Path.") }
         $page = Invoke-IadGraphGet -Path $next -Api $Api -Language $Language
+        # A success without content, given for a retired feature, is an empty list. Later, it would hide a part of the list.
+        if ($null -eq $page -and $visited.Count -eq 1) { break }
         if ($null -eq $page -or $null -eq $page.PSObject.Properties['value']) { throw (New-IadException -Message "The answer of $Path is not a list.") }
         foreach ($item in @($page.value)) { if ($null -ne $item) { $items.Add($item) } }
         $next = if ($items.Count -lt $MaxItems) { [string](Get-IadObjectPropertyOrDefault $page '@odata.nextLink' '') } else { '' }

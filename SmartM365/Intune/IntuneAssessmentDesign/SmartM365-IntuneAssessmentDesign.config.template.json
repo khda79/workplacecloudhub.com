@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "tenants": {
+    "test": {
+      "Environment": "Test",
+      "AuthMode": "Delegated",
+      "TenantId": "",
+      "ClientId": "",
+      "CertificateThumbprint": "",
+      "RequireEncryption": false
+    },
+    "prod": {
+      "Environment": "Production",
+      "AuthMode": "Certificate",
+      "TenantId": "",
+      "ClientId": "",
+      "CertificateThumbprint": "",
+      "RequireEncryption": true
+    }
+  }
+}

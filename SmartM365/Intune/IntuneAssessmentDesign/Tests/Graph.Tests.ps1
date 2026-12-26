@@ -22,6 +22,7 @@ Describe 'Requests' {
         (Get-IadGraphJournal).method | Should -Be 'GET', 'GET'; (Get-IadGraphJournal).path | Should -Not -Match 'skip'
     }
     It 'refuses a next page on another server' { Set-IadGraphTransport { '{"value":[],"@odata.nextLink":"https://example.com/beta/deviceManagement/intents"}' }; { Get-IadGraphCollection -Path '/deviceManagement/intents' } | Should -Throw '*refused*' }
+    It 'a success without content is an empty list, but not after a first page' { Set-IadGraphTransport { '' }; (Get-IadGraphCollection -Path '/deviceManagement/intents').Count | Should -Be 0; Set-IadGraphTransport { param($u) if ($u -match 'skip') { '' } else { '{"value":[],"@odata.nextLink":"https://graph.microsoft.com/beta/deviceManagement/intents?$skip=2"}' } }; { Get-IadGraphCollection -Path '/deviceManagement/intents' } | Should -Throw }
     It 'stops when a page comes twice' { Set-IadGraphTransport { '{"value":[],"@odata.nextLink":"https://graph.microsoft.com/beta/deviceManagement/intents?a"}' }; { Get-IadGraphCollection -Path '/deviceManagement/intents' } | Should -Throw '*twice*' }
     It 'retries 429, not 403, and never shows the message of Graph' {
         $script:n = 0; Set-IadGraphTransport { $script:n++; if ($script:n -lt 3) { throw (New-HttpError 429) }; '{"id":"1"}' } -SleepMultiplier 0

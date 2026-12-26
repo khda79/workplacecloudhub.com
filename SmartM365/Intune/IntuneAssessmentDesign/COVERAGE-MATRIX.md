@@ -1,6 +1,6 @@
 # Coverage matrix
 
-Catalog 0.2.0. Endpoints are in the beta version of Microsoft Graph unless noted: several Intune objects are complete only there, and Microsoft can change it without notice. Only read permissions are used. Without a permission, the type is reported as refused and the rules that need it give "Not evaluated".
+Catalog 0.3.0. Endpoints are in the beta version of Microsoft Graph unless noted: several Intune objects are complete only there, and Microsoft can change it without notice. Only read permissions are used. Without a permission, the type is reported as refused and the rules that need it give "Not evaluated".
 
 ## Configuration objects
 
