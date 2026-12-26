@@ -1,0 +1,478 @@
+{
+ "description": "Fictitious tenant used by the demo and the tests. No value comes from a real tenant.",
+ "createdAt": "2026-12-26T09:00:00Z",
+ "fictitious": true,
+ "tenant": {
+  "id": "00000000-0000-4000-8000-000000000001",
+  "displayName": "Contoso (démo)",
+  "environment": "Test"
+ },
+ "managedPlatforms": {
+  "Windows": 420,
+  "iOS/iPadOS": 150,
+  "macOS": 0,
+  "Android": 0,
+  "Linux": 0
+ },
+ "groups": [
+  {
+   "id": "00000000-0000-4000-8000-000000000101",
+   "displayName": "GRP-WIN-Corporate",
+   "membershipRule": "(device.deviceOwnership -eq \"Company\")"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000102",
+   "displayName": "GRP-WIN-Kiosk",
+   "membershipRule": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000103",
+   "displayName": "GRP-WIN-Pilote",
+   "membershipRule": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000104",
+   "displayName": "GRP-IOS-Direction",
+   "membershipRule": null
+  }
+ ],
+ "types": [
+  {
+   "key": "ScopeTag",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "0",
+     "displayName": "Default",
+     "description": "Built-in scope tag",
+     "isBuiltIn": true
+    },
+    {
+     "id": "1",
+     "displayName": "Paris",
+     "description": "Site de Paris & région",
+     "isBuiltIn": false
+    }
+   ]
+  },
+  {
+   "key": "AssignmentFilter",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000201",
+     "displayName": "FLT-Windows-11",
+     "description": "Postes Windows 11",
+     "platform": "windows10AndLater",
+     "rule": "(device.osVersion -startsWith \"10.0.2\")",
+     "assignmentFilterManagementType": "devices",
+     "roleScopeTags": [
+      "0"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "CompliancePolicy",
+   "state": "Read",
+   "objects": [
+    {
+     "@odata.type": "#microsoft.graph.windows10CompliancePolicy",
+     "id": "00000000-0000-4000-8000-000000000301",
+     "displayName": "WIN-Compliance-Standard",
+     "description": "Socle Windows",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "bitLockerEnabled": true,
+     "secureBootEnabled": true,
+     "osMinimumVersion": "10.0.22631.0",
+     "passwordRequired": true,
+     "passwordMinimumLength": 8,
+     "rtpEnabled": true,
+     "passwordRequiredType": "deviceDefault",
+     "scheduledActionsForRule": [
+      {
+       "ruleName": null,
+       "scheduledActionConfigurations": [
+        {
+         "id": "00000000-0000-4000-8000-000000001201",
+         "gracePeriodHours": 24,
+         "actionType": "block",
+         "notificationTemplateId": "",
+         "notificationMessageCCList": []
+        }
+       ]
+      }
+     ],
+     "assignments": [
+      {
+       "id": "allDevices_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none"
+       }
+      }
+     ]
+    },
+    {
+     "@odata.type": "#microsoft.graph.iosCompliancePolicy",
+     "id": "00000000-0000-4000-8000-000000000302",
+     "displayName": "IOS-Compliance-Direction",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "passcodeRequired": true,
+     "passcodeMinimumLength": 6,
+     "securityBlockJailbrokenDevices": true,
+     "osMinimumVersion": "18.0",
+     "scheduledActionsForRule": [
+      {
+       "ruleName": null,
+       "scheduledActionConfigurations": [
+        {
+         "id": "00000000-0000-4000-8000-000000001202",
+         "gracePeriodHours": 24,
+         "actionType": "block",
+         "notificationTemplateId": "",
+         "notificationMessageCCList": []
+        }
+       ]
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000104_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none",
+        "groupId": "00000000-0000-4000-8000-000000000104"
+       }
+      }
+     ]
+    },
+    {
+     "@odata.type": "#microsoft.graph.androidDeviceOwnerCompliancePolicy",
+     "id": "00000000-0000-4000-8000-000000000303",
+     "displayName": "AND-Compliance-Projet",
+     "description": "Préparée, non affectée",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "passwordRequired": true,
+     "storageRequireEncryption": true,
+     "scheduledActionsForRule": [
+      {
+       "ruleName": null,
+       "scheduledActionConfigurations": [
+        {
+         "id": "00000000-0000-4000-8000-000000001203",
+         "gracePeriodHours": 24,
+         "actionType": "block",
+         "notificationTemplateId": "",
+         "notificationMessageCCList": []
+        }
+       ]
+      }
+     ],
+     "assignments": []
+    }
+   ]
+  },
+  {
+   "key": "EndpointSecurityPolicy",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000401",
+     "name": "WIN-SEC-BitLocker",
+     "description": "Chiffrement des postes",
+     "platforms": "windows10",
+     "technologies": "mdm",
+     "roleScopeTagIds": [
+      "0",
+      "1"
+     ],
+     "templateReference": {
+      "templateFamily": "endpointSecurityDiskEncryption"
+     },
+     "settings": [
+      {
+       "id": "0",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_bitlocker_requiredeviceencryption",
+        "choiceSettingValue": {
+         "value": "device_vendor_msft_bitlocker_requiredeviceencryption_1",
+         "children": []
+        }
+       }
+      },
+      {
+       "id": "1",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_bitlocker_allowwarningforotherdiskencryption",
+        "choiceSettingValue": {
+         "value": "device_vendor_msft_bitlocker_allowwarningforotherdiskencryption_0",
+         "children": []
+        }
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000101_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": "00000000-0000-4000-8000-000000000201",
+        "deviceAndAppManagementAssignmentFilterType": "include",
+        "groupId": "00000000-0000-4000-8000-000000000101"
+       }
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000102_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.exclusionGroupAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none",
+        "groupId": "00000000-0000-4000-8000-000000000102"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000402",
+     "name": "WIN-ASR-Baseline",
+     "description": "Règles ASR",
+     "platforms": "windows10",
+     "technologies": "mdm",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "templateReference": {
+      "templateFamily": "endpointSecurityAttackSurfaceReduction"
+     },
+     "settings": [
+      {
+       "id": "0",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationGroupSettingCollectionInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules",
+        "groupSettingCollectionValue": [
+         {
+          "children": [
+           {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+            "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem",
+            "choiceSettingValue": {
+             "value": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem_audit",
+             "children": []
+            }
+           },
+           {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+            "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers",
+            "choiceSettingValue": {
+             "value": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_block",
+             "children": []
+            }
+           },
+           {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+            "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription",
+            "choiceSettingValue": {
+             "value": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_block",
+             "children": []
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "allDevices_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000403",
+     "name": "WIN-AV-Defender",
+     "description": "Antivirus",
+     "platforms": "windows10",
+     "technologies": "mdm",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "templateReference": {
+      "templateFamily": "endpointSecurityAntivirus"
+     },
+     "settings": [
+      {
+       "id": "0",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring",
+        "choiceSettingValue": {
+         "value": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring_1",
+         "children": []
+        }
+       }
+      },
+      {
+       "id": "1",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_defender_avgcpuloadfactor",
+        "simpleSettingValue": {
+         "@odata.type": "#microsoft.graph.deviceManagementConfigurationIntegerSettingValue",
+         "value": 30
+        }
+       }
+      },
+      {
+       "id": "2",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_defender_demosecret",
+        "simpleSettingValue": {
+         "@odata.type": "#microsoft.graph.deviceManagementConfigurationSecretSettingValue",
+         "value": "Fictitious-Secret-Value"
+        }
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "allDevices_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000404",
+     "name": "=HYPERLINK(\"https://example.com\";\"test\")",
+     "description": "Nom choisi pour tester <Excel> & \"Word\"",
+     "platforms": "windows10",
+     "technologies": "mdm",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "templateReference": {
+      "templateFamily": "endpointSecurityAccountProtection"
+     },
+     "settings": [
+      {
+       "id": "0",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_demo_localadmin",
+        "simpleSettingValue": {
+         "@odata.type": "#microsoft.graph.deviceManagementConfigurationStringSettingValue",
+         "value": "+1+1"
+        }
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000105_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none",
+        "groupId": "00000000-0000-4000-8000-000000000105"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "PowerShellScript",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000501",
+     "displayName": "WIN-Set-TimeZone",
+     "description": "Fuseau horaire",
+     "fileName": "WIN-Set-TimeZone.ps1",
+     "runAsAccount": "system",
+     "enforceSignatureCheck": false,
+     "runAs32Bit": false,
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "scriptContent": "U2V0LVRpbWVab25lIC1JZCAnUm9tYW5jZSBTdGFuZGFyZCBUaW1lJw0K",
+     "assignments": [
+      {
+       "id": "allDevices_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000502",
+     "displayName": "WIN-Map-Drive",
+     "description": "Lecteur réseau",
+     "fileName": "WIN-Map-Drive.ps1",
+     "runAsAccount": "system",
+     "enforceSignatureCheck": false,
+     "runAs32Bit": false,
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "scriptContent": "JHVzZXIgPSAnZGVtbycNCiMgRmljdGl0aW91cyB2YWx1ZQ0KJHBhc3N3b3JkID0gJ0ZpY3RpdGlvdXMtT25seS0xMjM0Jw0KV3JpdGUtT3V0cHV0ICR1c2VyDQo=",
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000101_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none",
+        "groupId": "00000000-0000-4000-8000-000000000101"
+       }
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "deviceAndAppManagementAssignmentFilterId": null,
+        "deviceAndAppManagementAssignmentFilterType": "none",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,753 @@
+{
+  "description": "Texts of the generated documents.",
+  "labels": {
+    "todo": {
+      "en": "[To complete]",
+      "fr": "[À compléter]"
+    },
+    "asIsTitle": {
+      "en": "As-is low-level design",
+      "fr": "LLD de l'existant"
+    },
+    "targetTitle": {
+      "en": "Target low-level design",
+      "fr": "LLD cible"
+    },
+    "changesTitle": {
+      "en": "Proposed changes",
+      "fr": "Modifications proposées"
+    },
+    "subject": {
+      "en": "Microsoft Intune configuration",
+      "fr": "Configuration Microsoft Intune"
+    },
+    "draft": {
+      "en": "DRAFT",
+      "fr": "BROUILLON"
+    },
+    "fictitious": {
+      "en": "Fictitious data",
+      "fr": "Données fictives"
+    },
+    "warranty": {
+      "en": "Provided as is, without warranty. This document was produced from a read-only collection: no change was made in the tenant.",
+      "fr": "Fourni tel quel, sans garantie. Ce document vient d'une collecte en lecture seule : aucune modification n'a été faite dans le tenant."
+    },
+    "page": {
+      "en": "Page",
+      "fr": "Page"
+    },
+    "tenant": {
+      "en": "Tenant",
+      "fr": "Tenant"
+    },
+    "environment": {
+      "en": "Environment",
+      "fr": "Environnement"
+    },
+    "collectionDate": {
+      "en": "Collection date",
+      "fr": "Date de collecte"
+    },
+    "documentDate": {
+      "en": "Document date",
+      "fr": "Date du document"
+    },
+    "versionLabel": {
+      "en": "Tool version",
+      "fr": "Version de l'outil"
+    },
+    "author": {
+      "en": "Author",
+      "fr": "Auteur"
+    },
+    "reviewer": {
+      "en": "Reviewer",
+      "fr": "Relecteur"
+    },
+    "distribution": {
+      "en": "Distribution",
+      "fr": "Diffusion"
+    },
+    "contents": {
+      "en": "Contents",
+      "fr": "Sommaire"
+    },
+    "contentsNote": {
+      "en": "Press F9 on this list in Word to update it.",
+      "fr": "Dans Word, appuyez sur F9 sur cette liste pour la mettre à jour."
+    },
+    "item": {
+      "en": "Item",
+      "fr": "Élément"
+    },
+    "value": {
+      "en": "Value",
+      "fr": "Valeur"
+    },
+    "summary": {
+      "en": "Summary",
+      "fr": "Résumé"
+    },
+    "summaryAsIs": {
+      "en": "This document describes the Intune configuration found in the collection. It gives no opinion on this configuration.",
+      "fr": "Ce document décrit la configuration Intune trouvée dans la collecte. Il ne donne aucun avis sur cette configuration."
+    },
+    "summaryTarget": {
+      "en": "This document describes the current configuration and the changes accepted after the assessment. The tool does not apply any of them.",
+      "fr": "Ce document décrit la configuration actuelle et les modifications acceptées après l'évaluation. L'outil n'en applique aucune."
+    },
+    "type": {
+      "en": "Type",
+      "fr": "Type"
+    },
+    "objects": {
+      "en": "Objects",
+      "fr": "Objets"
+    },
+    "state": {
+      "en": "State",
+      "fr": "État"
+    },
+    "scope": {
+      "en": "Scope and sources",
+      "fr": "Périmètre et sources"
+    },
+    "collectionId": {
+      "en": "Collection",
+      "fr": "Collecte"
+    },
+    "assessmentId": {
+      "en": "Assessment",
+      "fr": "Évaluation"
+    },
+    "ruleSet": {
+      "en": "Rules version",
+      "fr": "Version des règles"
+    },
+    "managedPlatforms": {
+      "en": "Managed platforms",
+      "fr": "Plateformes gérées"
+    },
+    "platformsDeduced": {
+      "en": "{0} (deduced from the policies)",
+      "fr": "{0} (déduites des stratégies)"
+    },
+    "scopeNote": {
+      "en": "Only five Intune types are read by this version. The last chapters list what was not read.",
+      "fr": "Cette version lit seulement cinq types Intune. Les derniers chapitres listent ce qui n'a pas été lu."
+    },
+    "chapter.Governance": {
+      "en": "Governance",
+      "fr": "Gouvernance"
+    },
+    "chapter.Compliance": {
+      "en": "Compliance",
+      "fr": "Conformité"
+    },
+    "chapter.EndpointSecurity": {
+      "en": "Endpoint security",
+      "fr": "Sécurité des points de terminaison"
+    },
+    "chapter.Scripts": {
+      "en": "Scripts",
+      "fr": "Scripts"
+    },
+    "nothingRead": {
+      "en": "No object was found.",
+      "fr": "Aucun objet trouvé."
+    },
+    "typeUnavailable": {
+      "en": "This type was not read: {0}.",
+      "fr": "Ce type n'a pas été lu : {0}."
+    },
+    "typeLine": {
+      "en": "Type: {0}  -  Platform: {1}  -  Scope tags: {2}",
+      "fr": "Type : {0}  -  Plateforme : {1}  -  Balises d'étendue : {2}"
+    },
+    "description": {
+      "en": "Description: {0}",
+      "fr": "Description : {0}"
+    },
+    "setting": {
+      "en": "Setting",
+      "fr": "Paramètre"
+    },
+    "assignment": {
+      "en": "Assignment",
+      "fr": "Affectation"
+    },
+    "target": {
+      "en": "Target",
+      "fr": "Cible"
+    },
+    "filter": {
+      "en": "Filter",
+      "fr": "Filtre"
+    },
+    "included": {
+      "en": "Included",
+      "fr": "Inclus"
+    },
+    "excluded": {
+      "en": "Excluded",
+      "fr": "Exclu"
+    },
+    "allDevices": {
+      "en": "All devices",
+      "fr": "Tous les appareils"
+    },
+    "allUsers": {
+      "en": "All users",
+      "fr": "Tous les utilisateurs"
+    },
+    "unknownTarget": {
+      "en": "Unknown target",
+      "fr": "Cible inconnue"
+    },
+    "unresolvedGroup": {
+      "en": "Unresolved group ({0})",
+      "fr": "Groupe non résolu ({0})"
+    },
+    "dynamicGroup": {
+      "en": "{0} (dynamic)",
+      "fr": "{0} (dynamique)"
+    },
+    "filterInclude": {
+      "en": "Include: {0}",
+      "fr": "Inclure : {0}"
+    },
+    "filterExclude": {
+      "en": "Exclude: {0}",
+      "fr": "Exclure : {0}"
+    },
+    "notAssigned": {
+      "en": "Not assigned",
+      "fr": "Non affecté"
+    },
+    "designIntent": {
+      "en": "Design intent: ",
+      "fr": "Intention de conception : "
+    },
+    "noncompliance": {
+      "en": "Action for noncompliance",
+      "fr": "Action en cas de non-conformité"
+    },
+    "scriptSize": {
+      "en": "Script size (bytes)",
+      "fr": "Taille du script (octets)"
+    },
+    "scriptHash": {
+      "en": "Script SHA-256",
+      "fr": "SHA-256 du script"
+    },
+    "scriptContent": {
+      "en": "Script content",
+      "fr": "Contenu du script"
+    },
+    "scriptMasked": {
+      "en": "Not collected (hidden by default)",
+      "fr": "Non collecté (masqué par défaut)"
+    },
+    "limits": {
+      "en": "Limits and items not read",
+      "fr": "Limites et éléments non lus"
+    },
+    "limitsIntro": {
+      "en": "An item that was not read is never presented as correct.",
+      "fr": "Un élément non lu n'est jamais présenté comme correct."
+    },
+    "typeState": {
+      "en": "State of each type",
+      "fr": "État de chaque type"
+    },
+    "problems": {
+      "en": "Problems found in the collection",
+      "fr": "Problèmes trouvés dans la collecte"
+    },
+    "problem": {
+      "en": "Problem",
+      "fr": "Problème"
+    },
+    "object": {
+      "en": "Object",
+      "fr": "Objet"
+    },
+    "detail": {
+      "en": "Detail",
+      "fr": "Détail"
+    },
+    "noProblem": {
+      "en": "No problem found.",
+      "fr": "Aucun problème trouvé."
+    },
+    "labels": {
+      "en": "Setting names",
+      "fr": "Noms des réglages"
+    },
+    "labelsNote": {
+      "en": "{0} of {1} setting names ({2} %) come from a Microsoft source. The others, marked *, are built from the technical name.",
+      "fr": "{0} noms de réglages sur {1} ({2} %) viennent d'une source Microsoft. Les autres, marqués *, sont construits à partir du nom technique."
+    },
+    "state.Read": {
+      "en": "Read",
+      "fr": "Lu"
+    },
+    "state.Empty": {
+      "en": "Read, empty",
+      "fr": "Lu, vide"
+    },
+    "state.Denied": {
+      "en": "Access denied",
+      "fr": "Accès refusé"
+    },
+    "state.Failed": {
+      "en": "Read error",
+      "fr": "Erreur de lecture"
+    },
+    "state.NotSupported": {
+      "en": "Not handled by this version",
+      "fr": "Non géré par cette version"
+    },
+    "state.NotRequested": {
+      "en": "Not requested",
+      "fr": "Non demandé"
+    },
+    "state.NotInSource": {
+      "en": "Not in the source",
+      "fr": "Absent de la source"
+    },
+    "state.Missing": {
+      "en": "Missing from the collection",
+      "fr": "Absent de la collecte"
+    },
+    "stateDamaged": {
+      "en": "{0}, {1} damaged",
+      "fr": "{0}, {1} endommagé(s)"
+    },
+    "problem.TypeDenied": {
+      "en": "Access denied",
+      "fr": "Accès refusé"
+    },
+    "problem.TypeFailed": {
+      "en": "Read error",
+      "fr": "Erreur de lecture"
+    },
+    "problem.TypeMissing": {
+      "en": "Type missing from the collection",
+      "fr": "Type absent de la collecte"
+    },
+    "problem.UnknownType": {
+      "en": "Type not handled",
+      "fr": "Type non géré"
+    },
+    "problem.DamagedObject": {
+      "en": "Damaged object",
+      "fr": "Objet endommagé"
+    },
+    "problem.CountMismatch": {
+      "en": "Number of objects different (declared / listed)",
+      "fr": "Nombre d'objets différent (déclaré / listé)"
+    },
+    "problem.DamagedGroups": {
+      "en": "Group names not readable",
+      "fr": "Noms des groupes illisibles"
+    },
+    "problem.UnlistedFile": {
+      "en": "File not listed, ignored",
+      "fr": "Fichier non listé, ignoré"
+    },
+    "appendices": {
+      "en": "Appendices",
+      "fr": "Annexes"
+    },
+    "assignmentMatrix": {
+      "en": "Assignment matrix",
+      "fr": "Matrice des affectations"
+    },
+    "unassigned": {
+      "en": "Objects without assignment",
+      "fr": "Objets sans affectation"
+    },
+    "glossary": {
+      "en": "Glossary",
+      "fr": "Glossaire"
+    },
+    "term": {
+      "en": "Term",
+      "fr": "Terme"
+    },
+    "glossary.LLD": {
+      "en": "Low-level design: detailed description of a configuration.",
+      "fr": "Low-level design : description détaillée d'une configuration."
+    },
+    "glossary.ASR": {
+      "en": "Attack surface reduction: Microsoft Defender rules that block risky behaviours.",
+      "fr": "Attack surface reduction : règles de Microsoft Defender qui bloquent des comportements à risque."
+    },
+    "glossary.P1": {
+      "en": "Priority of a change, from P1 (first) to P4.",
+      "fr": "Priorité d'une modification, de P1 (en premier) à P4."
+    },
+    "decisions": {
+      "en": "Decisions and roadmap",
+      "fr": "Décisions et feuille de route"
+    },
+    "decisionsNote": {
+      "en": "A decision is recorded in the tool. Nothing is applied to the tenant.",
+      "fr": "Une décision est enregistrée dans l'outil. Rien n'est appliqué au tenant."
+    },
+    "decision": {
+      "en": "Decision",
+      "fr": "Décision"
+    },
+    "count": {
+      "en": "Count",
+      "fr": "Nombre"
+    },
+    "decision.Accepted": {
+      "en": "Accepted",
+      "fr": "Acceptée"
+    },
+    "decision.Rejected": {
+      "en": "Rejected",
+      "fr": "Refusée"
+    },
+    "decision.Deferred": {
+      "en": "Deferred",
+      "fr": "Reportée"
+    },
+    "decision.None": {
+      "en": "To decide",
+      "fr": "À décider"
+    },
+    "decision.ToReview": {
+      "en": "To review (evidence changed)",
+      "fr": "À revoir (preuve modifiée)"
+    },
+    "roadmap": {
+      "en": "Roadmap of the accepted changes",
+      "fr": "Feuille de route des modifications acceptées"
+    },
+    "order": {
+      "en": "Order",
+      "fr": "Ordre"
+    },
+    "priority": {
+      "en": "Priority",
+      "fr": "Priorité"
+    },
+    "effort": {
+      "en": "Effort",
+      "fr": "Effort"
+    },
+    "owner": {
+      "en": "Owner",
+      "fr": "Responsable"
+    },
+    "dueDate": {
+      "en": "Due date",
+      "fr": "Échéance"
+    },
+    "noAccepted": {
+      "en": "No change was accepted.",
+      "fr": "Aucune modification acceptée."
+    },
+    "acceptedChanges": {
+      "en": "Accepted changes",
+      "fr": "Modifications acceptées"
+    },
+    "current": {
+      "en": "Current value",
+      "fr": "Valeur actuelle"
+    },
+    "targetValue": {
+      "en": "Target value",
+      "fr": "Valeur cible"
+    },
+    "justification": {
+      "en": "Justification",
+      "fr": "Justification"
+    },
+    "decisionLine": {
+      "en": "Decision: {0} on {1}, {2}. Owner: {3}. Due date: {4}.",
+      "fr": "Décision : {0} le {1}, {2}. Responsable : {3}. Échéance : {4}."
+    },
+    "reasonLine": {
+      "en": "Reason: {0}",
+      "fr": "Motif : {0}"
+    },
+    "stepsTitle": {
+      "en": "Steps",
+      "fr": "Étapes"
+    },
+    "portalLine": {
+      "en": "Admin center: {0}",
+      "fr": "Centre d'administration : {0}"
+    },
+    "riskLine": {
+      "en": "Risk: {0}",
+      "fr": "Risque : {0}"
+    },
+    "pilotLine": {
+      "en": "Pilot: {0}",
+      "fr": "Pilote : {0}"
+    },
+    "rollbackLine": {
+      "en": "Rollback: {0}",
+      "fr": "Retour arrière : {0}"
+    },
+    "notAccepted": {
+      "en": "Recommendations rejected, deferred or without decision",
+      "fr": "Recommandations refusées, reportées ou sans décision"
+    },
+    "recommendation": {
+      "en": "Recommendation",
+      "fr": "Recommandation"
+    },
+    "reason": {
+      "en": "Reason",
+      "fr": "Motif"
+    },
+    "exceptions": {
+      "en": "Exceptions",
+      "fr": "Exceptions"
+    },
+    "noException": {
+      "en": "No exception: this version does not record any.",
+      "fr": "Aucune exception : cette version n'en enregistre pas."
+    },
+    "ruleSources": {
+      "en": "Rules and sources",
+      "fr": "Règles et sources"
+    },
+    "rule": {
+      "en": "Rule",
+      "fr": "Règle"
+    },
+    "result": {
+      "en": "Result",
+      "fr": "Résultat"
+    },
+    "source": {
+      "en": "Source",
+      "fr": "Source"
+    },
+    "checkedOn": {
+      "en": "Checked on",
+      "fr": "Vérifiée le"
+    },
+    "sourceOld": {
+      "en": "{0} (source to review)",
+      "fr": "{0} (source à revoir)"
+    },
+    "result.Compliant": {
+      "en": "Compliant",
+      "fr": "Conforme"
+    },
+    "result.Partial": {
+      "en": "Partial",
+      "fr": "Partiel"
+    },
+    "result.NonCompliant": {
+      "en": "Noncompliant",
+      "fr": "Non conforme"
+    },
+    "result.NotEvaluated": {
+      "en": "Not evaluated",
+      "fr": "Non évalué"
+    },
+    "result.NotApplicable": {
+      "en": "Not applicable",
+      "fr": "Non applicable"
+    },
+    "result.ManualCheck": {
+      "en": "To check manually",
+      "fr": "À vérifier manuellement"
+    },
+    "reason.Found": {
+      "en": "{0}: expected value, assigned to everyone",
+      "fr": "{0} : valeur attendue, affectée à tous"
+    },
+    "reason.WrongValue": {
+      "en": "{0}: value found {1}",
+      "fr": "{0} : valeur trouvée {1}"
+    },
+    "reason.MixedValues": {
+      "en": "{0}: several values in the assigned policies",
+      "fr": "{0} : plusieurs valeurs dans les stratégies affectées"
+    },
+    "reason.NotForEveryone": {
+      "en": "{0}: expected value, but not for everyone",
+      "fr": "{0} : valeur attendue, mais pas pour tous"
+    },
+    "reason.UnknownValue": {
+      "en": "{0}: value unknown to this version",
+      "fr": "{0} : valeur inconnue de cette version"
+    },
+    "reason.DamagedObject": {
+      "en": "An object of type {0} is damaged",
+      "fr": "Un objet du type {0} est endommagé"
+    },
+    "reason.MaybeElsewhere": {
+      "en": "{0}: not found, but it can be in a type not read",
+      "fr": "{0} : non trouvé, mais peut se trouver dans un type non lu"
+    },
+    "reason.NotFound": {
+      "en": "{0}: not found",
+      "fr": "{0} : non trouvé"
+    },
+    "reason.ProvisionalMapping": {
+      "en": "{0}: technical name not confirmed, used on fictitious data only",
+      "fr": "{0} : nom technique non confirmé, utilisé sur des données fictives seulement"
+    },
+    "reason.UnknownPlatform": {
+      "en": "The platform of a compliance policy is unknown",
+      "fr": "La plateforme d'une stratégie de conformité est inconnue"
+    },
+    "reason.PlatformsUnknown": {
+      "en": "The list of managed platforms was not read",
+      "fr": "La liste des plateformes gérées n'a pas été lue"
+    },
+    "reason.NoPlatform": {
+      "en": "No managed platform",
+      "fr": "Aucune plateforme gérée"
+    },
+    "reason.NoObject": {
+      "en": "No object of this type",
+      "fr": "Aucun objet de ce type"
+    },
+    "reason.SignFound": {
+      "en": "{0} script(s) with a sign of a secret",
+      "fr": "{0} script(s) avec un indice de secret"
+    },
+    "reason.ContentNotRead": {
+      "en": "The content of a script was not read",
+      "fr": "Le contenu d'un script n'a pas été lu"
+    },
+    "reason.NoSign": {
+      "en": "{0} script(s) read, no usual sign found",
+      "fr": "{0} script(s) lu(s), aucun indice habituel trouvé"
+    },
+    "reason.TypeNotRead": {
+      "en": "Type {0} not read ({1})",
+      "fr": "Type {0} non lu ({1})"
+    },
+    "reason.PlatformAbsent": {
+      "en": "No {0} device",
+      "fr": "Aucun appareil {0}"
+    },
+    "absent": {
+      "en": "(absent)",
+      "fr": "(absent)"
+    },
+    "everyone": {
+      "en": "All devices or all users, without filter or exclusion",
+      "fr": "Tous les appareils ou utilisateurs, sans filtre ni exclusion"
+    },
+    "newObject": {
+      "en": "(object to create)",
+      "fr": "(objet à créer)"
+    },
+    "manualLabel": {
+      "en": "Lines to read",
+      "fr": "Lignes à lire"
+    },
+    "xl.changes": {
+      "en": "Changes",
+      "fr": "Modifications"
+    },
+    "xl.coverage": {
+      "en": "Coverage",
+      "fr": "Couverture"
+    },
+    "xl.exceptions": {
+      "en": "Exceptions",
+      "fr": "Exceptions"
+    },
+    "xl.about": {
+      "en": "About",
+      "fr": "À propos"
+    },
+    "xl.note": {
+      "en": "Editing this file does not change the decisions of the tool.",
+      "fr": "Modifier ce fichier ne change pas les décisions de l'app."
+    },
+    "domain": {
+      "en": "Domain",
+      "fr": "Domaine"
+    },
+    "platform": {
+      "en": "Platform",
+      "fr": "Plateforme"
+    },
+    "finding": {
+      "en": "Finding",
+      "fr": "Constat"
+    },
+    "risk": {
+      "en": "Risk",
+      "fr": "Risque"
+    },
+    "userImpact": {
+      "en": "User impact",
+      "fr": "Impact utilisateur"
+    },
+    "dependencies": {
+      "en": "Dependencies",
+      "fr": "Dépendances"
+    },
+    "origin": {
+      "en": "Origin",
+      "fr": "Origine"
+    },
+    "quickWin": {
+      "en": "Quick win",
+      "fr": "Gain rapide"
+    },
+    "project": {
+      "en": "Project",
+      "fr": "Chantier"
+    },
+    "permission": {
+      "en": "Permission",
+      "fr": "Permission"
+    },
+    "none": {
+      "en": "None",
+      "fr": "Aucune"
+    },
+    "level.Low": {
+      "en": "Low",
+      "fr": "Faible"
+    },
+    "level.Medium": {
+      "en": "Medium",
+      "fr": "Moyen"
+    },
+    "level.High": {
+      "en": "High",
+      "fr": "Élevé"
+    },
+    "effortNote": {
+      "en": "Effort: S small, M medium, L large.",
+      "fr": "Effort : S petit, M moyen, L grand."
+    },
+    "field": {
+      "en": "Field",
+      "fr": "Champ"
+    },
+    "yes": {
+      "en": "Yes",
+      "fr": "Oui"
+    },
+    "masked": {
+      "en": "[masked]",
+      "fr": "[masqué]"
+    },
+    "pair": {
+      "en": "{0}: {1}",
+      "fr": "{0} : {1}"
+    }
+  }
+}

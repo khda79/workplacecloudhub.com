@@ -1,0 +1,285 @@
+{
+  "description": "Development aid only: functions copied from Smart Intune Backup & Recovery, then renamed. Nothing in the tool or its tests reads this file.",
+  "sourceTag": "smart-intune-backup-recovery-v1.0.0",
+  "sourceFolder": "SmartM365/Intune/IntuneBackupRecovery",
+  "copiedOn": "2026-12-26",
+  "sourceSha256Of": "text of the function, LF line ends, UTF-8",
+  "functions": [
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Format-IbrLogLines",
+      "sourceSha256": "5D8C37BB9AC128F27A26574DFD697110AABABBB199D0628AD2F2A9B9CAE382E4",
+      "function": "Format-IadLogLines"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Set-IbrLogSink",
+      "sourceSha256": "67EAB1D6A02FF86070874D8DAAA7C0DFEE6CBF55CC591E4A944F74E4F9885AC2",
+      "function": "Set-IadLogSink"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Set-IbrLogPath",
+      "sourceSha256": "EF097F7F7BE4C9B78E843597772BDB5355CF430C766AA5F8C0A7DB0F844073F0",
+      "function": "Set-IadLogPath"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrLogPath",
+      "sourceSha256": "8AF089315347260CF8F653FA0C3F7DE63B5624BC01C2499DD2440186D936C7D1",
+      "function": "Get-IadLogPath"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Initialize-IbrLog",
+      "sourceSha256": "A18D777AA8C78421FF97B6E17BCA9CD7F971442A942D4C9E239323AA2D90D4B1",
+      "function": "Initialize-IadLog"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Write-IbrLog",
+      "sourceSha256": "E26AC59F4695EE53AF637C621ED1AFFA6683E5CC09D97D83A44128DF1F7F9448",
+      "function": "Write-IadLog"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "ConvertFrom-IbrJson",
+      "sourceSha256": "C159E4936FD60FE3434FDCA10645A0E3AA19D51F1B6F7361A2CA7902B6E4D9FC",
+      "function": "ConvertFrom-IadJson"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "ConvertTo-IbrJson",
+      "sourceSha256": "C49C914897A71C9066679B257BA02EBC64AF336F8F692BCD169B15811069D9AF",
+      "function": "ConvertTo-IadJson"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Copy-IbrJsonValue",
+      "sourceSha256": "1DD4D9A6F6C6CE867208EAD35C1AADF5E13C9BB295F509DCB234ABC59A82A209",
+      "function": "Copy-IadJsonValue"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Read-IbrJsonFile",
+      "sourceSha256": "95700B1C12C42E3E9F2C6D0E97E9562D5D56310C7D0531B43958C8410EBD245D",
+      "function": "Read-IadJsonFile"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Save-IbrJsonFile",
+      "sourceSha256": "89FA9BC56E621795E42315062E09602343BE8487BB2EEC6379388072E9972E1C",
+      "function": "Save-IadJsonFile"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Test-IbrPathInside",
+      "sourceSha256": "A67A17FBC0D9CBBFE2A487520B10BE9E49E0D9CEFE9A1ED50C4041ED98B57AF9",
+      "function": "Test-IadPathInside"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Split-IbrObjectPath",
+      "sourceSha256": "FB4067FEB6AD93BF3349FAD13015A9ECCA854DBFDDDA00803D6B96618C2AFB37",
+      "function": "Split-IadObjectPath"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrPathValue",
+      "sourceSha256": "8C8B59CBCCBA186E72A84994E2695DA59D8F9C44B92438AD4F0B2A513A2CDA16",
+      "function": "Get-IadPathValue"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrPropertyText",
+      "sourceSha256": "84A14F0DA40208E682E41452E1DEACD373D2332A2E8DC480BB8A3DDE3786861C",
+      "function": "Get-IadPropertyText"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrObjectDisplayName",
+      "sourceSha256": "F288A79613C88A9237E3D24864D8DF5BCE81E03CDCF9B0367B018950383FB963",
+      "function": "Get-IadObjectDisplayName"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrSafeFileName",
+      "sourceSha256": "708271D4AFD68A4E6A2AD0764DF81AF95AD0202827DA778FA5E64667F0D2ABCF",
+      "function": "Get-IadSafeFileName"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrFileSha256",
+      "sourceSha256": "D5EB333F9DDB3D2F2D8F1CC3D12F256BA08F79164B7C1E88A85DEC5813C29469",
+      "function": "Get-IadFileSha256"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrRelativePath",
+      "sourceSha256": "34ADBFA76794885CE1E021B08B224C4EFCF337A4BC2A17276E3A76AA50398441",
+      "function": "Get-IadRelativePath"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "New-IbrBackupContent",
+      "sourceSha256": "03406E001A950087DB2E989A981CBF85014131B11145083DD48EBBF859D07BCD",
+      "function": "New-IadCollectionContent"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrFolderContent",
+      "sourceSha256": "FB88469A10A39C3F55EA81A7A4F8D636FF74BDF4DCA7B2BD151B6DA9DDF8D41C",
+      "function": "Get-IadFolderContent"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrContentFile",
+      "sourceSha256": "1152C2A3132468895F63CC983CF1CB63D16BC457537E9E04DB8C0C011C3A5228",
+      "function": "Get-IadContentFile"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Read-IbrContentParallel",
+      "sourceSha256": "1537193FBE2BEC27AC6D20351F8AB1635E79F9D37693077CE31518ECFEEFF9AA",
+      "function": "Read-IadContentParallel"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Read-IbrContentEntry",
+      "sourceSha256": "43AF120315EC1C984924B9907411F0AF5390E1D718D3641383531FC7E8E14A96",
+      "function": "Read-IadContentEntry"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Get-IbrContentSha256",
+      "sourceSha256": "1E66E6DD2EDF60D0994656D653124F17C15AC28856F24A1550BAF530D284DF8E",
+      "function": "Get-IadContentSha256"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Read-IbrContentJson",
+      "sourceSha256": "5B5D305EE3D4B44E69B570879E3E1C9333341CBD0D35301830547B36BF5F9C3D",
+      "function": "Read-IadContentJson"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Core.psm1",
+      "sourceFunction": "Close-IbrBackupContent",
+      "sourceSha256": "2A4C45FB3B1F74D75C327B7FF2C75E25B65C080FEFCB8914F8CBD4916AE3FE09",
+      "function": "Close-IadCollectionContent"
+    },
+    {
+      "sourceFile": "Adapters/SmartM365.IntuneBackupRecovery.Adapters.psm1",
+      "sourceFunction": "Get-IbrObjectPropertyOrDefault",
+      "sourceSha256": "35471986872EB9401F190A5E4947991C9D2B6D7D5A980DCB22AA90CF7CA71869",
+      "function": "Get-IadObjectPropertyOrDefault"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "New-IbrProtectionException",
+      "sourceSha256": "C8E76B6FB2872F36604CF3A581CA0CC32293B0D03961BAD204F5B91BA7E273A6",
+      "function": "New-IadProtectionException"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "New-IbrPasswordProtection",
+      "sourceSha256": "103ACEB471646FC522D64F0E0461F3F95324E828E1A4E2E380CA11942BD9B072",
+      "function": "New-IadPasswordProtection"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Test-IbrSecureStringEqual",
+      "sourceSha256": "B5CA536C59FF1FF63D434433CC5A71CAEC7CFBA4AC26E4CC86B345289107D626",
+      "function": "Test-IadSecureStringEqual"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Find-IbrCertificate",
+      "sourceSha256": "61F441BE1B98C345C437467F76FDD2BC71D44602457540BAB96B66537A7F8ED5",
+      "function": "Find-IadCertificate"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "New-IbrCertificateProtection",
+      "sourceSha256": "E16C0B0A50ADA2C34EF18CE1A691899E457B93595C7E9AE9F1D799FEEABE3BB3",
+      "function": "New-IadCertificateProtection"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "ConvertTo-IbrPasswordUtf8",
+      "sourceSha256": "070042F7E6DECE5DD9061410F854CCBCCEFDEE3A9C10356BA69B23752D9BBEFE",
+      "function": "ConvertTo-IadPasswordUtf8"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "New-IbrArchiveKey",
+      "sourceSha256": "28558D80D8A7ED394BF6A12656356EBF6BB5C62B948A8E51BFCB6E4E21D5C9F3",
+      "function": "New-IadArchiveKey"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Open-IbrArchiveKey",
+      "sourceSha256": "60DF3D16BB39F70FC3DD4122383EB6380FF226BC3C893205F773B5B97BB9B9E8",
+      "function": "Open-IadArchiveKey"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Get-IbrChunkNonce",
+      "sourceSha256": "1AB68580D8A423C6F079D608820C5715253BB1B53264BBDB7A5040E170618E01",
+      "function": "Get-IadChunkNonce"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Get-IbrChunkData",
+      "sourceSha256": "7A56F8686022F40597053BDAD3F553C0E411379D6668C93732CAA509F03F6175",
+      "function": "Get-IadChunkData"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Read-IbrStreamBlock",
+      "sourceSha256": "2318A4DC8F03F0CDCFB8942EFF676ED828A5CEBFE3699FD98EEBEB28175D55B3",
+      "function": "Read-IadStreamBlock"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Read-IbrArchiveHeaderBlock",
+      "sourceSha256": "5ED1E3D5385FC65646F9397D0AAEC8FB0FFE96FAABEFB6655636B2BD34AD5081",
+      "function": "Read-IadArchiveHeaderBlock"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Read-IbrArchiveHeader",
+      "sourceSha256": "110D1AE06B0222D90326B61D6E3A1BEF98631723EA5BA6B23A8F1D428B25C07D",
+      "function": "Read-IadArchiveHeader"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Test-IbrArchivePath",
+      "sourceSha256": "211ED63A355513F70A2DAB45079DB65C8B1CD78486AFFCDC891768905394B3FA",
+      "function": "Test-IadArchivePath"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Protect-IbrBackupFolder",
+      "sourceSha256": "C405A9FF23C92A766E91DB605861FBD1E4100C912C36789AFCF69A7BE5C04145",
+      "function": "Protect-IadCollectionFolder"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Invoke-IbrArchiveDecryption",
+      "sourceSha256": "C88238A4888018490B23A8CAA6169C5F7B4034B47A8363B25D9A49677DE873A6",
+      "function": "Invoke-IadArchiveDecryption"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Test-IbrEncryptedBackup",
+      "sourceSha256": "B0886BE743D0392361BD6B6B49A4CC916BA26D8E6BEE6A96365E60C434DB0E9E",
+      "function": "Test-IadEncryptedCollection"
+    },
+    {
+      "sourceFile": "SmartM365.IntuneBackupRecovery.Protection.psm1",
+      "sourceFunction": "Open-IbrArchiveContent",
+      "sourceSha256": "EB474D1B60A1052EAAAD12F29DA19677E1E1543BCC561B46774C0236CBACAABC",
+      "function": "Open-IadArchiveContent"
+    }
+  ]
+}

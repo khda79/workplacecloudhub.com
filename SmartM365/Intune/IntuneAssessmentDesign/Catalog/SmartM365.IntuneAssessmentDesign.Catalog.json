@@ -1,0 +1,130 @@
+{
+  "catalogVersion": "0.1.0",
+  "description": "Intune types read by Smart Intune Assessment & Design. Read only: this catalog holds no write permission, method or address.",
+  "types": [
+    {
+      "key": "ScopeTag",
+      "id": 1,
+      "chapter": "Governance",
+      "displayName": {
+        "en": "Scope tags",
+        "fr": "Balises d'étendue"
+      },
+      "endpoint": "/deviceManagement/roleScopeTags",
+      "readPermission": "DeviceManagementRBAC.Read.All",
+      "contentProperties": [],
+      "requiredLists": []
+    },
+    {
+      "key": "AssignmentFilter",
+      "id": 2,
+      "chapter": "Governance",
+      "displayName": {
+        "en": "Assignment filters",
+        "fr": "Filtres d'affectation"
+      },
+      "endpoint": "/deviceManagement/assignmentFilters",
+      "readPermission": "DeviceManagementConfiguration.Read.All",
+      "contentProperties": [],
+      "requiredLists": []
+    },
+    {
+      "key": "CompliancePolicy",
+      "id": 12,
+      "chapter": "Compliance",
+      "displayName": {
+        "en": "Compliance policies",
+        "fr": "Stratégies de conformité"
+      },
+      "endpoint": "/deviceManagement/deviceCompliancePolicies",
+      "readPermission": "DeviceManagementConfiguration.Read.All",
+      "contentProperties": [],
+      "requiredLists": [
+        "assignments"
+      ]
+    },
+    {
+      "key": "EndpointSecurityPolicy",
+      "id": 16,
+      "chapter": "EndpointSecurity",
+      "displayName": {
+        "en": "Endpoint security policies",
+        "fr": "Stratégies de sécurité des points de terminaison"
+      },
+      "endpoint": "/deviceManagement/configurationPolicies",
+      "readPermission": "DeviceManagementConfiguration.Read.All",
+      "contentProperties": [],
+      "requiredLists": [
+        "settings",
+        "assignments"
+      ]
+    },
+    {
+      "key": "PowerShellScript",
+      "id": 18,
+      "chapter": "Scripts",
+      "displayName": {
+        "en": "Windows PowerShell scripts",
+        "fr": "Scripts PowerShell Windows"
+      },
+      "endpoint": "/deviceManagement/deviceManagementScripts",
+      "readPermission": "DeviceManagementScripts.Read.All",
+      "contentProperties": [
+        "scriptContent"
+      ],
+      "requiredLists": [
+        "assignments"
+      ]
+    }
+  ],
+  "typesNotReadYet": [
+    {
+      "key": "DeviceConfiguration",
+      "id": 3,
+      "displayName": {
+        "en": "Device configuration profiles (templates)",
+        "fr": "Profils de configuration (modèles)"
+      }
+    },
+    {
+      "key": "SettingsCatalogPolicy",
+      "id": 4,
+      "displayName": {
+        "en": "Settings Catalog policies",
+        "fr": "Stratégies du catalogue de paramètres"
+      }
+    },
+    {
+      "key": "AdministrativeTemplate",
+      "id": 5,
+      "displayName": {
+        "en": "Administrative templates",
+        "fr": "Modèles d'administration"
+      }
+    },
+    {
+      "key": "SettingsCatalogCompliancePolicy",
+      "id": 13,
+      "displayName": {
+        "en": "Settings Catalog compliance policies",
+        "fr": "Conformité du catalogue de paramètres"
+      }
+    },
+    {
+      "key": "EndpointSecurityIntent",
+      "id": 17,
+      "displayName": {
+        "en": "Legacy endpoint security policies and baselines",
+        "fr": "Anciennes stratégies de sécurité et baselines"
+      }
+    },
+    {
+      "key": "OtherTypes",
+      "id": 0,
+      "displayName": {
+        "en": "Every other Intune type (31 types of the coverage matrix)",
+        "fr": "Tous les autres types Intune (31 types de la matrice de couverture)"
+      }
+    }
+  ]
+}

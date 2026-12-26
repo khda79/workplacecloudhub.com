@@ -1,0 +1,198 @@
+{
+  "factMapVersion": "0.1.0",
+  "description": "Where each logical setting is found. Provisional: the setting ids are built from the CSP paths of the Microsoft documentation and are not confirmed in a tenant. A provisional fact is used on fictitious data only.",
+  "facts": [
+    {
+      "id": "windows.bitlocker.requireDeviceEncryption",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Provisional",
+      "label": "Require Device Encryption",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/encrypt-bitlocker-windows",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_bitlocker_requiredeviceencryption",
+      "values": {
+        "device_vendor_msft_bitlocker_requiredeviceencryption_1": "Enabled",
+        "device_vendor_msft_bitlocker_requiredeviceencryption_0": "Disabled"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "EndpointSecurityIntent"
+      ]
+    },
+    {
+      "id": "windows.defender.realtimeMonitoring",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Provisional",
+      "label": "AllowRealtimeMonitoring",
+      "source": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-defender",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring",
+      "values": {
+        "device_vendor_msft_policy_config_defender_allowrealtimemonitoring_1": "Allowed",
+        "device_vendor_msft_policy_config_defender_allowrealtimemonitoring_0": "Not allowed"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ]
+    },
+    {
+      "id": "windows.firewall.domainProfile",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Provisional",
+      "label": "Turn on Windows Firewall for domain networks",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/ref-firewall-settings",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "vendor_msft_firewall_mdmstore_domainprofile_enablefirewall",
+      "values": {
+        "vendor_msft_firewall_mdmstore_domainprofile_enablefirewall_true": "Enabled",
+        "vendor_msft_firewall_mdmstore_domainprofile_enablefirewall_false": "Disabled"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "EndpointSecurityIntent"
+      ]
+    },
+    {
+      "id": "windows.firewall.privateProfile",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Provisional",
+      "label": "Turn on Windows Firewall for private networks",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/ref-firewall-settings",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "vendor_msft_firewall_mdmstore_privateprofile_enablefirewall",
+      "values": {
+        "vendor_msft_firewall_mdmstore_privateprofile_enablefirewall_true": "Enabled",
+        "vendor_msft_firewall_mdmstore_privateprofile_enablefirewall_false": "Disabled"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "EndpointSecurityIntent"
+      ]
+    },
+    {
+      "id": "windows.firewall.publicProfile",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Provisional",
+      "label": "Turn on Windows Firewall for public networks",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/ref-firewall-settings",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "vendor_msft_firewall_mdmstore_publicprofile_enablefirewall",
+      "values": {
+        "vendor_msft_firewall_mdmstore_publicprofile_enablefirewall_true": "Enabled",
+        "vendor_msft_firewall_mdmstore_publicprofile_enablefirewall_false": "Disabled"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "EndpointSecurityIntent"
+      ]
+    },
+    {
+      "id": "windows.asr.blockLsassTheft",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Provisional",
+      "label": "Block credential stealing from the Windows local security authority subsystem",
+      "source": "https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem",
+      "values": {
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem_off": "Off",
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem_block": "Block",
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem_audit": "Audit"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ]
+    },
+    {
+      "id": "windows.asr.blockVulnerableDrivers",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Provisional",
+      "label": "Block abuse of exploited vulnerable signed drivers (Device)",
+      "source": "https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers",
+      "values": {
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_off": "Off",
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_block": "Block",
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_audit": "Audit",
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_warn": "Warn"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ]
+    },
+    {
+      "id": "windows.asr.blockWmiPersistence",
+      "kind": "setting",
+      "platform": "Windows",
+      "status": "Provisional",
+      "label": "Block persistence through WMI event subscription",
+      "source": "https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference",
+      "typeKey": "EndpointSecurityPolicy",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription",
+      "values": {
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_off": "Off",
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_block": "Block",
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_audit": "Audit",
+        "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_warn": "Warn"
+      },
+      "alsoPossibleIn": [
+        "DeviceConfiguration",
+        "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
+        "EndpointSecurityIntent"
+      ]
+    },
+    {
+      "id": "compliance.policy",
+      "kind": "policyPerPlatform",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": "Compliance policy",
+      "source": "https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-devicecompliancepolicy?view=graph-rest-beta",
+      "typeKey": "CompliancePolicy",
+      "platforms": {
+        "#microsoft.graph.windows10CompliancePolicy": "Windows",
+        "#microsoft.graph.iosCompliancePolicy": "iOS/iPadOS",
+        "#microsoft.graph.macOSCompliancePolicy": "macOS",
+        "#microsoft.graph.androidCompliancePolicy": "Android",
+        "#microsoft.graph.androidWorkProfileCompliancePolicy": "Android",
+        "#microsoft.graph.androidDeviceOwnerCompliancePolicy": "Android",
+        "#microsoft.graph.aospDeviceOwnerCompliancePolicy": "Android"
+      },
+      "alsoPossibleIn": [
+        "SettingsCatalogCompliancePolicy"
+      ]
+    },
+    {
+      "id": "windows.scripts.secretIndicator",
+      "kind": "secretIndicator",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": "Possible secret",
+      "source": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-powershell-scripts-windows",
+      "typeKey": "PowerShellScript",
+      "alsoPossibleIn": []
+    }
+  ]
+}

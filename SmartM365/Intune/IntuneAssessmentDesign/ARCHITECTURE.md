@@ -1,0 +1,58 @@
+# Architecture
+
+```text
+Collection > Facts > Rules > Findings > Recommendations > Decisions > Documents
+```
+
+| Module | Role |
+| --- | --- |
+| `Core` | Log, JSON, object paths, hashes, content of a collection, check of the output folder |
+| `Catalog` | Catalog, rules, fact map and labels; checks the rules |
+| `Privacy` | Signs of secrets, masking, removal of script contents |
+| `Protection` | `.iadenc` archives, encrypted and opened in memory |
+| `Collect` | Writes, reads and checks a collection |
+| `Facts` | Settings, assignments and documentation model |
+| `Rules` | Rule engine |
+| `Recommend` | Grouping of the gaps, priority, order |
+| `Decisions` | Decisions and their history |
+| `Assessment` | Runs the rules; saves and opens an assessment |
+| `Document` | Content of the documents, without any file format |
+| `Ooxml`, `Docx`, `Xlsx` | Word and Excel files, written with .NET only |
+
+## Rules of the engine
+
+A rule is data, never code. Operators: `equals`, `in`, `existsForEach`, `none`, `all`. Results, in this order:
+
+1. The type was not read: **Not evaluated**.
+2. The platform is absent, or there is no object: **Not applicable**.
+3. A wrong value is assigned: **Noncompliant**, or **Partial** when a right value also exists.
+4. The right value is assigned, but not to everyone: **Partial**.
+5. An unknown value, or a damaged object of the same type: **Not evaluated**.
+6. The right value is assigned to everyone: **Compliant**. Types that were not read are listed in `coverage`, because another policy could hold a different value there.
+7. Nothing was found: **Not evaluated** while the setting can be in a type that was not read, otherwise **Noncompliant**.
+
+With several conditions, a gap that was read is always kept. Without a gap, one condition that could not be evaluated prevents **Compliant**.
+
+"Everyone" means all devices or all users, without filter or exclusion. Group members are not read.
+
+## Priority
+
+Risk (severity, 4 to 1), exposure (3 everyone or protection absent, 2 several groups or a filter, 1 one group or an exclusion, 0 none), urgency (always 0 in this version).
+
+P1: risk 4 and exposure 2 or more. P2: risk 3 and exposure 2 or more, or risk 4. P3: risk 2, or risk 3 and exposure 1 or less. P4: risk 1.
+
+## Collection format
+
+`manifest.json` (state of every type, SHA-256 of every file), `groups.json`, `items/<type>/<object>.json`. The hashes find damage; they do not prove who wrote the collection. An encrypted archive is authenticated.
+
+## Independence
+
+Some functions were copied from Smart Intune Backup & Recovery, then renamed. `Tools/PROVENANCE.json` lists them for the developers. The tool and its tests never read this file, nor anything of the other tool.
+
+## Tests
+
+```powershell
+pwsh -File .\Tests\SmartM365-IntuneAssessmentDesign-RunTests.ps1
+```
+
+Pester 5 or later. `Safety.Tests.ps1` proves that no script holds network or write code, and that this check detects one added on purpose. `CommandLine.Tests.ps1` runs a copy of the tool alone in an empty folder. With `IAD_OPENXML_SDK` set to the folder of the Open XML SDK, the generated files are validated too. `SmartM365-IntuneAssessmentDesign-OfficeCheck.ps1 -Office` opens them in Word and Excel.

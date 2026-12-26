@@ -1,0 +1,103 @@
+#Requires -Version 7.5
+<#
+.SYNOPSIS
+    Privacy of Smart Intune Assessment & Design: signs of secrets, masking, removal of script contents.
+
+.DESCRIPTION
+    A secret is never returned, written or logged: only its form and its line number are kept.
+
+.VERSION
+    0.1.0
+
+.NOTES
+    Author: https://github.com/khda79/workplacecloudhub.com
+#>
+
+Set-StrictMode -Version Latest
+
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Core.psm1') -Scope Local
+
+$script:IadMask = '[masked]'
+
+# Usual forms only. A script without a sign can still hold a secret.
+$script:IadSecretPatterns = [ordered]@{
+    PrivateKey       = '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+    PlainSecureText  = '(?i)ConvertTo-SecureString\b.*(?:-AsPlainText|\s-a[a-z]*\b)'
+    NamedSecret      = '(?i)(?:password|passwd|pwd|passphrase|secret|api[_-]?key|access[_-]?key|shared[_-]?key|psk)\w*["'']?\s*(?:=|:)\s*["''](?!\s*["''])[^"''$][^"'']{2,}["'']'
+    CommandPassword  = '(?i)(?:\s|/)(?:-{0,2}password|/p|-p)[:=\s]\s*["''](?!\$)[^"'']{4,}["'']'
+    ConnectionString = '(?i)(?:AccountKey|SharedAccessKey|Password|Pwd)\s*=\s*[^;"''\s$]{4,}\s*;'
+    SharedSignature  = '(?i)[?&]sig=[A-Za-z0-9%+/=]{16,}'
+    BearerToken      = '(?i)bearer\s+[A-Za-z0-9._~+/-]{20,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
+}
+
+function Get-IadSecretIndicator {
+    <#
+    .SYNOPSIS
+        Returns the form and the line of each usual sign of a secret. Never the text itself.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyString()][string]$Text)
+    $found = [Collections.Generic.List[object]]::new()
+    $number = 0
+    foreach ($line in ([string]$Text -split "`r?`n")) {
+        $number++
+        foreach ($name in $script:IadSecretPatterns.Keys) {
+            if ($line -match $script:IadSecretPatterns[$name]) { $found.Add([pscustomobject]@{ form = $name; line = $number }) }
+        }
+    }
+    return , $found.ToArray()
+}
+
+function Protect-IadText {
+    <#
+    .SYNOPSIS
+        Returns the text, or a mask when it has a usual form of secret.
+    #>
+    [OutputType([string])]
+    param([AllowNull()][AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return '' }
+    if ((Get-IadSecretIndicator -Text $Text).Count -gt 0) { return $script:IadMask }
+    return $Text
+}
+
+function ConvertTo-IadContentSummary {
+    <#
+    .SYNOPSIS
+        Replaces a base64 content by its size, its hash and the signs of secrets found in it.
+    #>
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Base64)
+    $bytes = [Convert]::FromBase64String($Base64)
+    try {
+        $reader = [IO.StreamReader]::new([IO.MemoryStream]::new($bytes), [Text.Encoding]::UTF8, $true)
+        return [pscustomobject]@{
+            size       = $bytes.Length
+            sha256     = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            indicators = (Get-IadSecretIndicator -Text $reader.ReadToEnd())
+        }
+    }
+    finally { [Array]::Clear($bytes) }
+}
+
+function Remove-IadSecretValue {
+    <#
+    .SYNOPSIS
+        Removes in place the values that Microsoft Graph marks as secret, and the properties that
+        always hold one, before anything is written.
+    #>
+    param([AllowNull()]$InputObject)
+    $stack = [Collections.Generic.Stack[object]]::new()
+    if ($null -ne $InputObject) { $stack.Push($InputObject) }
+    while ($stack.Count -gt 0) {
+        $node = $stack.Pop()
+        if ($null -eq $node -or $node -is [string] -or $node -is [ValueType]) { continue }
+        if ($node -is [Collections.IEnumerable]) { foreach ($child in $node) { if ($null -ne $child) { $stack.Push($child) } }; continue }
+        $type = Get-IadPropertyText -InputObject $node -Path '@odata.type'
+        foreach ($property in @($node.PSObject.Properties)) {
+            $secret = $property.Name -match '(?i)^(?:token|enrollmentTokenValue|qrCodeContent|qrCodeImage|preSharedKey|sharedSecret|clientSecret|privateKey|pfxBlob\w*|password)$'
+            if (($type -like '*SecretSettingValue' -and $property.Name -eq 'value') -or ($secret -and $property.Value -is [string])) { $property.Value = $script:IadMask; continue }
+            $stack.Push($property.Value)
+        }
+    }
+}
+
+Export-ModuleMember -Function 'Get-IadSecretIndicator', 'Protect-IadText', 'ConvertTo-IadContentSummary', 'Remove-IadSecretValue'

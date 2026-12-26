@@ -102,6 +102,14 @@ SmartFinOps/**
 !/SmartM365/Intune/IntuneBackupRecovery/WorkplaceCloudHub-lockup-WPF.png
 # Local working documents of Intune Backup & Recovery: never committed (after the *.md and *.ps1 exceptions above).
 /SmartM365/Intune/IntuneBackupRecovery/Internal/
+# Intune Assessment & Design: JSON files of the tool, never a collection or a configuration.
+!/SmartM365/Intune/IntuneAssessmentDesign/Catalog/SmartM365.IntuneAssessmentDesign.Catalog.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Rules/SmartM365.IntuneAssessmentDesign.Rules.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Rules/SmartM365.IntuneAssessmentDesign.FactMap.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.Labels.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Tests/Fixtures/ContosoSource.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Tools/PROVENANCE.json
+/SmartM365/Intune/IntuneAssessmentDesign/Internal/
 !/SmartM365/Exchange/ExchangeUserNotifications/WorkplaceCloudHub.ico
 !/SmartM365/Exchange/ExchangeUserNotifications/WorkplaceCloudHub-lockup-WPF.png
 !/SmartM365/SharePointMigration/WorkplaceCloudHub.ico

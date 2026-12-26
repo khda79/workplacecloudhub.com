@@ -1,0 +1,120 @@
+#Requires -Version 7.5
+<#
+.SYNOPSIS
+    Reads and checks the catalog, the rules, the fact map and the document labels.
+
+.VERSION
+    0.1.0
+
+.NOTES
+    Author: https://github.com/khda79/workplacecloudhub.com
+#>
+
+Set-StrictMode -Version Latest
+
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Core.psm1') -Scope Local
+
+$script:IadCatalog = $null
+
+function Get-IadCatalog {
+    [CmdletBinding()]
+    param()
+    if ($null -eq $script:IadCatalog) {
+        $script:IadCatalog = Read-IadJsonFile -Path (Join-Path $PSScriptRoot 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')
+    }
+    return $script:IadCatalog
+}
+
+function Get-IadRuleSet {
+    <#
+    .SYNOPSIS
+        Returns the rules and the fact map, checked, with the hash written in every assessment.
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$RulesPath = (Join-Path $PSScriptRoot 'Rules\SmartM365.IntuneAssessmentDesign.Rules.json'),
+        [string]$FactMapPath = (Join-Path $PSScriptRoot 'Rules\SmartM365.IntuneAssessmentDesign.FactMap.json')
+    )
+    $rules = Read-IadJsonFile -Path $RulesPath
+    $map = Read-IadJsonFile -Path $FactMapPath
+    $errors = @(Test-IadRuleSet -Rules $rules -FactMap $map)
+    if ($errors.Count -gt 0) { throw (New-IadException -Message ("The rules are not valid:`n" + ($errors -join "`n"))) }
+    return [pscustomobject]@{
+        Version = [string]$rules.ruleSetVersion
+        Sha256  = Get-IadTextSha256 -Text ((ConvertTo-IadJson -InputObject $rules -Compress) + (ConvertTo-IadJson -InputObject $map -Compress))
+        Rules   = @($rules.rules | Where-Object status -EQ 'Active')
+        Facts   = @($map.facts)
+    }
+}
+
+function Get-IadConditionLeaf {
+    param([Parameter(Mandatory = $true)]$Condition)
+    if ($Condition.PSObject.Properties['all']) { foreach ($child in @($Condition.all)) { Get-IadConditionLeaf -Condition $child } } else { $Condition }
+}
+
+function Test-IadRuleSet {
+    <#
+    .SYNOPSIS
+        Checks the structure of the rules and of the fact map. Returns the errors, one text each.
+    #>
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)]$Rules, [Parameter(Mandatory = $true)]$FactMap)
+    $catalog = Get-IadCatalog
+    $readTypes = @($catalog.types.key)
+    $allTypes = $readTypes + @($catalog.typesNotReadYet.key)
+    $facts = @{}
+    foreach ($fact in @($FactMap.facts)) {
+        if ($facts.ContainsKey($fact.id)) { "Fact $($fact.id): written twice" }
+        $facts[$fact.id] = $fact
+        if ($fact.kind -cnotin 'setting', 'policyPerPlatform', 'secretIndicator') { "Fact $($fact.id): unknown kind '$($fact.kind)'" }
+        if ($fact.status -cnotin 'Provisional', 'Confirmed') { "Fact $($fact.id): unknown status '$($fact.status)'" }
+        if ($fact.typeKey -notin $readTypes) { "Fact $($fact.id): type '$($fact.typeKey)' is not read" }
+        foreach ($type in @($fact.alsoPossibleIn)) { if ($type -notin $allTypes) { "Fact $($fact.id): unknown type '$type'" } }
+        if (-not ([string]$fact.source).StartsWith('https://learn.microsoft.com/')) { "Fact $($fact.id): no Microsoft source" }
+    }
+    $ids = @{}
+    foreach ($rule in @($Rules.rules)) {
+        $id = [string]$rule.id
+        if ($id -cnotmatch '^IAD-[A-Z]{2,4}-\d{3}$') { "Rule '$id': id not valid" }
+        if ($ids.ContainsKey($id)) { "Rule ${id}: written twice" }
+        $ids[$id] = $true
+        if ([string]$rule.version -notmatch '^\d+\.\d+\.\d+$') { "Rule ${id}: version not valid" }
+        if ($rule.status -cnotin 'Active', 'Deprecated') { "Rule ${id}: unknown status" }
+        if ($rule.severity -cnotin 'Critical', 'High', 'Medium', 'Low') { "Rule ${id}: unknown severity" }
+        if ($rule.origin -cnotin 'Microsoft', 'CIS', 'Field') { "Rule ${id}: unknown origin" }
+        if ($rule.origin -ceq 'Microsoft' -and -not ([string]$rule.source.url).StartsWith('https://learn.microsoft.com/')) { "Rule ${id}: no Microsoft source" }
+        foreach ($date in 'pageUpdated', 'checkedOn') { if ([string]$rule.source.$date -notmatch '^\d{4}-\d{2}-\d{2}$') { "Rule ${id}: source.$date is not a date" } }
+        foreach ($type in @($rule.requires.data)) { if ($type -notin $readTypes) { "Rule ${id}: type '$type' is not read" } }
+        if ($rule.remediation.effort -cnotin 'S', 'M', 'L') { "Rule ${id}: unknown effort" }
+        if ($rule.remediation.userImpact -cnotin 'Low', 'Medium', 'High') { "Rule ${id}: unknown user impact" }
+        foreach ($path in 'title', 'rationale', 'remediation.action', 'remediation.target', 'remediation.risk', 'remediation.pilot', 'remediation.rollback', 'remediation.steps') {
+            foreach ($language in 'en', 'fr') { if (-not (Get-IadPropertyText -InputObject $rule -Path "$path.$language")) { "Rule ${id}: $path.$language is empty" } }
+        }
+        foreach ($leaf in @(Get-IadConditionLeaf -Condition $rule.condition)) {
+            $op = Get-IadPropertyText -InputObject $leaf -Path 'op'
+            $factId = Get-IadPropertyText -InputObject $leaf -Path 'fact'
+            if (-not $facts.ContainsKey($factId)) { "Rule ${id}: unknown fact '$factId'"; continue }
+            $fact = $facts[$factId]
+            $expected = switch -CaseSensitive ($op) { 'equals' { 'setting' } 'in' { 'setting' } 'existsForEach' { 'policyPerPlatform' } 'none' { 'secretIndicator' } default { '' } }
+            if (-not $expected) { "Rule ${id}: unknown operator '$op'"; continue }
+            if ($fact.kind -cne $expected) { "Rule ${id}: operator '$op' cannot be used on fact '$factId'" }
+            if ($fact.typeKey -notin @($rule.requires.data)) { "Rule ${id}: requires.data must name '$($fact.typeKey)'" }
+            if ($expected -eq 'setting') {
+                $known = @($fact.values.PSObject.Properties.Value)
+                foreach ($value in @(Get-IadObjectPropertyOrDefault -Object $leaf -Name 'value' -Default '')) { if ($value -cnotin $known) { "Rule ${id}: value '$value' does not exist for fact '$factId'" } }
+            }
+            if ($op -ceq 'none' -and $null -eq $rule.manualCheck) { "Rule ${id}: manualCheck is needed" }
+        }
+    }
+}
+
+function Get-IadLabelSet {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language)
+    $all = Read-IadJsonFile -Path (Join-Path $PSScriptRoot 'Labels\SmartM365.IntuneAssessmentDesign.Labels.json')
+    $labels = @{}
+    foreach ($property in $all.labels.PSObject.Properties) { $labels[$property.Name] = [string]$property.Value.$Language }
+    return $labels
+}
+
+Export-ModuleMember -Function 'Get-IadCatalog', 'Get-IadRuleSet', 'Test-IadRuleSet', 'Get-IadLabelSet'

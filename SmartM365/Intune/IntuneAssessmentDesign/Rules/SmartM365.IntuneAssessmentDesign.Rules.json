@@ -1,0 +1,508 @@
+{
+  "ruleSetVersion": "0.1.0",
+  "description": "Assessment rules. The texts are written for this tool and each rule names the Microsoft page it comes from. A rule holds no code: only the closed operators of the engine.",
+  "rules": [
+    {
+      "id": "IAD-CMP-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Compliance",
+      "platforms": [
+        "All"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "A compliance policy is assigned for each managed platform",
+        "fr": "Une stratégie de conformité est affectée pour chaque plateforme gérée"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "CompliancePolicy"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "compliance.policy",
+        "op": "existsForEach",
+        "assignedTo": "Broad"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without an assigned compliance policy, Intune does not check the devices of the platform, and an access rule based on compliance cannot rely on it.",
+        "fr": "Sans stratégie de conformité affectée, Intune ne contrôle pas les appareils de la plateforme, et une règle d'accès fondée sur la conformité ne peut pas s'y fier."
+      },
+      "remediation": {
+        "action": {
+          "en": "Assign a compliance policy to every device of the platform",
+          "fr": "Affecter une stratégie de conformité à tous les appareils de la plateforme"
+        },
+        "target": {
+          "en": "Policy assigned to every device of the platform",
+          "fr": "Stratégie affectée à tous les appareils de la plateforme"
+        },
+        "portalPath": "Devices > Compliance",
+        "steps": {
+          "en": [
+            "Choose the requirements of the platform with the security team.",
+            "Create or complete the compliance policy and its notification.",
+            "Assign it to a pilot group and read the results.",
+            "Extend the assignment to every device of the platform."
+          ],
+          "fr": [
+            "Choisir les exigences de la plateforme avec l'équipe sécurité.",
+            "Créer ou compléter la stratégie de conformité et sa notification.",
+            "L'affecter à un groupe pilote et lire les résultats.",
+            "Étendre l'affectation à tous les appareils de la plateforme."
+          ]
+        },
+        "risk": {
+          "en": "A device that becomes noncompliant can lose access when Conditional Access requires compliance.",
+          "fr": "Un appareil devenu non conforme peut perdre ses accès si l'accès conditionnel exige la conformité."
+        },
+        "pilot": {
+          "en": "One group of IT devices, with a grace period (field choice).",
+          "fr": "Un groupe d'appareils IT, avec un délai de grâce (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the new assignment.",
+          "fr": "Retirer la nouvelle affectation."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "BitLocker is required and assigned on Windows",
+        "fr": "BitLocker est exigé et affecté sur Windows"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/encrypt-bitlocker-windows",
+        "pageUpdated": "2026-11-11",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.bitlocker.requireDeviceEncryption",
+        "op": "equals",
+        "value": "Enabled",
+        "assignedTo": "Broad"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "An unencrypted disk can be read when a device is lost or stolen.",
+        "fr": "Un disque non chiffré peut être lu si l'appareil est perdu ou volé."
+      },
+      "remediation": {
+        "action": {
+          "en": "Require BitLocker on every Windows device",
+          "fr": "Exiger BitLocker sur tous les appareils Windows"
+        },
+        "target": {
+          "en": "Enabled",
+          "fr": "Enabled"
+        },
+        "portalPath": "Endpoint security > Disk encryption",
+        "steps": {
+          "en": [
+            "Check that no other disk encryption product is present.",
+            "Check where the recovery keys are saved.",
+            "Create or complete the BitLocker policy.",
+            "Assign it to a pilot group, then extend it."
+          ],
+          "fr": [
+            "Vérifier qu'aucun autre produit de chiffrement n'est présent.",
+            "Vérifier où les clés de récupération sont enregistrées.",
+            "Créer ou compléter la stratégie BitLocker.",
+            "L'affecter à un groupe pilote, puis l'étendre."
+          ]
+        },
+        "risk": {
+          "en": "Silent encryption on a device that already has another encryption product can cause data loss.",
+          "fr": "Un chiffrement silencieux sur un appareil qui a déjà un autre produit de chiffrement peut causer une perte de données."
+        },
+        "pilot": {
+          "en": "A few devices of each hardware model (field choice).",
+          "fr": "Quelques appareils de chaque modèle (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the assignment. The disks already encrypted stay encrypted.",
+          "fr": "Retirer l'affectation. Les disques déjà chiffrés restent chiffrés."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-003",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "The standard protection ASR rules are in Block mode",
+        "fr": "Les règles ASR de protection standard sont en mode Block"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-overview",
+        "pageUpdated": "2026-12-14",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "all": [
+          {
+            "fact": "windows.asr.blockLsassTheft",
+            "op": "equals",
+            "value": "Block",
+            "assignedTo": "Broad"
+          },
+          {
+            "fact": "windows.asr.blockVulnerableDrivers",
+            "op": "equals",
+            "value": "Block",
+            "assignedTo": "Broad"
+          },
+          {
+            "fact": "windows.asr.blockWmiPersistence",
+            "op": "equals",
+            "value": "Block",
+            "assignedTo": "Broad"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "These three rules stop common techniques: theft of credentials, vulnerable drivers and persistence. In Audit mode they only write events.",
+        "fr": "Ces trois règles arrêtent des techniques courantes : vol d'identifiants, pilotes vulnérables et persistance. En mode Audit, elles écrivent seulement des événements."
+      },
+      "remediation": {
+        "action": {
+          "en": "Set the standard protection ASR rules to Block",
+          "fr": "Passer les règles ASR de protection standard en mode Block"
+        },
+        "target": {
+          "en": "Block",
+          "fr": "Block"
+        },
+        "portalPath": "Endpoint security > Attack surface reduction",
+        "steps": {
+          "en": [
+            "Read the audit events of the rule.",
+            "Copy the policy for the pilot and set the rule to Block.",
+            "Assign it to the pilot and read the events again.",
+            "Extend by rings, then update the main policy."
+          ],
+          "fr": [
+            "Lire les événements d'audit de la règle.",
+            "Copier la stratégie pour le pilote et passer la règle en Block.",
+            "L'affecter au pilote et relire les événements.",
+            "Élargir par anneaux, puis mettre à jour la stratégie principale."
+          ]
+        },
+        "risk": {
+          "en": "Low in general. The WMI rule needs long tests when Configuration Manager manages the devices. The credential rule is redundant when LSA protection is on: check it first.",
+          "fr": "Faible en général. La règle WMI demande de longs tests si Configuration Manager gère les appareils. La règle sur les identifiants est redondante si la protection LSA est active : le vérifier d'abord."
+        },
+        "pilot": {
+          "en": "IT and business devices, for two weeks (field choice).",
+          "fr": "Des appareils IT et métiers, pendant deux semaines (choix terrain)."
+        },
+        "rollback": {
+          "en": "Set the rule back to its previous mode.",
+          "fr": "Remettre la règle dans son mode précédent."
+        },
+        "effort": "M",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-004",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Microsoft Defender Antivirus real-time protection is enforced on Windows",
+        "fr": "La protection en temps réel de Microsoft Defender Antivirus est imposée sur Windows"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "fact": "windows.defender.realtimeMonitoring",
+        "op": "equals",
+        "value": "Allowed",
+        "assignedTo": "Broad"
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "Without an assigned antivirus policy, the protection can differ from one device to another or be turned off.",
+        "fr": "Sans stratégie antivirus affectée, la protection peut varier d'un appareil à l'autre ou être désactivée."
+      },
+      "remediation": {
+        "action": {
+          "en": "Enforce real-time protection on every Windows device",
+          "fr": "Imposer la protection en temps réel sur tous les appareils Windows"
+        },
+        "target": {
+          "en": "Allowed",
+          "fr": "Allowed"
+        },
+        "portalPath": "Endpoint security > Antivirus",
+        "steps": {
+          "en": [
+            "Check whether another antivirus product is in use.",
+            "Create or complete the Microsoft Defender Antivirus policy.",
+            "Assign it to a pilot group.",
+            "Extend the assignment to every Windows device."
+          ],
+          "fr": [
+            "Vérifier si un autre antivirus est utilisé.",
+            "Créer ou compléter la stratégie Microsoft Defender Antivirus.",
+            "L'affecter à un groupe pilote.",
+            "Étendre l'affectation à tous les appareils Windows."
+          ]
+        },
+        "risk": {
+          "en": "Conflict with another antivirus product, or slower business applications.",
+          "fr": "Conflit avec un autre antivirus, ou applications métiers ralenties."
+        },
+        "pilot": {
+          "en": "A group that uses the main business applications (field choice).",
+          "fr": "Un groupe qui utilise les principales applications métiers (choix terrain)."
+        },
+        "rollback": {
+          "en": "Put the previous assignments back.",
+          "fr": "Remettre les affectations précédentes."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SEC-005",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "EndpointSecurity",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Windows Firewall is on for the three network profiles",
+        "fr": "Le pare-feu Windows est actif pour les trois profils réseau"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "EndpointSecurityPolicy"
+        ]
+      },
+      "appliesWhen": {
+        "platformPresent": "Windows"
+      },
+      "condition": {
+        "all": [
+          {
+            "fact": "windows.firewall.domainProfile",
+            "op": "equals",
+            "value": "Enabled",
+            "assignedTo": "Broad"
+          },
+          {
+            "fact": "windows.firewall.privateProfile",
+            "op": "equals",
+            "value": "Enabled",
+            "assignedTo": "Broad"
+          },
+          {
+            "fact": "windows.firewall.publicProfile",
+            "op": "equals",
+            "value": "Enabled",
+            "assignedTo": "Broad"
+          }
+        ]
+      },
+      "manualCheck": null,
+      "rationale": {
+        "en": "A local firewall limits the movement of an attacker from one device to another.",
+        "fr": "Un pare-feu local limite les déplacements d'un attaquant d'un appareil à l'autre."
+      },
+      "remediation": {
+        "action": {
+          "en": "Turn on Windows Firewall for the three network profiles",
+          "fr": "Activer le pare-feu Windows pour les trois profils réseau"
+        },
+        "target": {
+          "en": "Enabled",
+          "fr": "Enabled"
+        },
+        "portalPath": "Endpoint security > Firewall",
+        "steps": {
+          "en": [
+            "List the inbound flows needed by the business applications.",
+            "Create the Windows Firewall policy and the needed rules.",
+            "Assign it to a pilot group.",
+            "Extend by rings."
+          ],
+          "fr": [
+            "Lister les flux entrants nécessaires aux applications métiers.",
+            "Créer la stratégie Windows Firewall et les règles nécessaires.",
+            "L'affecter à un groupe pilote.",
+            "Élargir par anneaux."
+          ]
+        },
+        "risk": {
+          "en": "A needed inbound flow without a rule can be blocked.",
+          "fr": "Un flux entrant nécessaire mais sans règle peut être bloqué."
+        },
+        "pilot": {
+          "en": "Devices that use applications with inbound flows (field choice).",
+          "fr": "Des appareils qui utilisent des applications avec des flux entrants (choix terrain)."
+        },
+        "rollback": {
+          "en": "Remove the assignment of the policy.",
+          "fr": "Retirer l'affectation de la stratégie."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-SCR-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "Scripts",
+      "platforms": [
+        "Windows"
+      ],
+      "severity": "Critical",
+      "origin": "Microsoft",
+      "title": {
+        "en": "No usual sign of a secret in the Windows PowerShell scripts",
+        "fr": "Aucun indice habituel de secret dans les scripts PowerShell Windows"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-powershell-scripts-windows",
+        "pageUpdated": "2026-11-13",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "PowerShellScript"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "fact": "windows.scripts.secretIndicator",
+        "op": "none"
+      },
+      "manualCheck": {
+        "en": "A usual sign of a secret was found. Someone must read the script to confirm it or rule it out.",
+        "fr": "Un indice habituel de secret a été trouvé. Une personne doit lire le script pour le confirmer ou l'écarter."
+      },
+      "rationale": {
+        "en": "A script is sent to the devices: a secret written in it can be read there.",
+        "fr": "Un script est envoyé aux appareils : un secret écrit dedans peut y être lu."
+      },
+      "remediation": {
+        "action": {
+          "en": "Read the script, and remove the secret if there is one",
+          "fr": "Lire le script et retirer le secret s'il y en a un"
+        },
+        "target": {
+          "en": "No secret in the script",
+          "fr": "Aucun secret dans le script"
+        },
+        "portalPath": "Devices > Scripts and remediations > Platform scripts",
+        "steps": {
+          "en": [
+            "Read the lines named in the evidence.",
+            "If a secret is confirmed, change it at its source first.",
+            "Replace it with a method that stores no secret in the script.",
+            "Publish the corrected script."
+          ],
+          "fr": [
+            "Lire les lignes citées dans la preuve.",
+            "Si un secret est confirmé, le changer d'abord à sa source.",
+            "Le remplacer par une méthode qui ne stocke aucun secret dans le script.",
+            "Publier le script corrigé."
+          ]
+        },
+        "risk": {
+          "en": "Changing a secret can stop another service that uses it.",
+          "fr": "Changer un secret peut arrêter un autre service qui l'utilise."
+        },
+        "pilot": {
+          "en": "Run the corrected script on a few devices (field choice).",
+          "fr": "Exécuter le script corrigé sur quelques appareils (choix terrain)."
+        },
+        "rollback": {
+          "en": "Publish the previous version, with the secret removed.",
+          "fr": "Publier la version précédente, sans le secret."
+        },
+        "effort": "S",
+        "userImpact": "Low",
+        "dependsOn": []
+      }
+    }
+  ]
+}

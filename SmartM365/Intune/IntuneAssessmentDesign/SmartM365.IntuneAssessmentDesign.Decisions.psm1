@@ -1,0 +1,86 @@
+#Requires -Version 7.5
+<#
+.SYNOPSIS
+    Decisions of Smart Intune Assessment & Design. A decision is kept locally: nothing is applied to a tenant.
+
+.VERSION
+    0.1.0
+
+.NOTES
+    Author: https://github.com/khda79/workplacecloudhub.com
+#>
+
+Set-StrictMode -Version Latest
+
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Core.psm1') -Scope Local
+
+function New-IadDecisionSet {
+    param([Parameter(Mandatory = $true)][string]$AssessmentId)
+    return [pscustomobject]@{ schemaVersion = (Get-IadToolInfo).DecisionSchemaVersion; kind = 'IadDecisions'; assessmentId = $AssessmentId; decisions = @() }
+}
+
+function Set-IadDecision {
+    <#
+    .SYNOPSIS
+        Records a decision for a recommendation. The previous one is kept in its history.
+    #>
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes an object in memory only.')]
+    param(
+        [Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet,
+        [Parameter(Mandatory = $true)][string]$RecommendationId,
+        [Parameter(Mandatory = $true)][ValidateSet('Accepted', 'Rejected', 'Deferred')][string]$Decision,
+        [string]$Reason = '', [string]$Author = $env:USERNAME, [string]$Owner = '', [string]$DueDate = ''
+    )
+    $recommendation = $Assessment.recommendations | Where-Object recommendationId -EQ $RecommendationId
+    if ($null -eq $recommendation) { throw (New-IadException -Message "Unknown recommendation: $RecommendationId") }
+    if ($Decision -ne 'Accepted' -and [string]::IsNullOrWhiteSpace($Reason)) { throw (New-IadException -Message 'A reason is required to reject or defer a recommendation.') }
+    if ([string]::IsNullOrWhiteSpace($Author)) { throw (New-IadException -Message 'The author of the decision is required.') }
+    $date = [datetime]::MinValue
+    if ($DueDate -and -not [datetime]::TryParseExact($DueDate, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$date)) { throw (New-IadException -Message 'The due date must be written yyyy-MM-dd.') }
+    $previous = @($DecisionSet.decisions | Where-Object recommendationId -EQ $RecommendationId)
+    $history = @()
+    if ($previous.Count -gt 0) { $history = @($previous[0].history) + @($previous[0] | Select-Object -Property * -ExcludeProperty history) }
+    $entry = [pscustomobject]@{
+        recommendationId = $recommendation.recommendationId; ruleId = $recommendation.ruleId; objectName = $recommendation.objectName
+        decision = $Decision; reason = $Reason; author = $Author; decidedAt = (Get-Date -Format 'yyyy-MM-ddTHH:mm:sszzz'); owner = $Owner; dueDate = $DueDate
+        evidenceHash = $recommendation.evidenceHash; history = $history
+    }
+    $DecisionSet.decisions = @($DecisionSet.decisions | Where-Object recommendationId -NE $RecommendationId) + $entry
+    return $entry
+}
+
+function Copy-IadDecision {
+    <#
+    .SYNOPSIS
+        Brings the decisions of an earlier assessment of the same tenant. A decision whose evidence
+        has changed becomes "to review": it is never applied silently.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$Previous, [Parameter(Mandatory = $true)]$PreviousDecisionSet)
+    if ($Previous.collection.tenant.id -cne $Assessment.collection.tenant.id) { throw (New-IadException -Message 'The earlier assessment is for another tenant: its decisions cannot be used.') }
+    $set = New-IadDecisionSet -AssessmentId $Assessment.assessmentId
+    $known = @($Assessment.recommendations | ForEach-Object { $_.recommendationId })
+    $set.decisions = @($PreviousDecisionSet.decisions | Where-Object { $_.recommendationId -cin $known })
+    return $set
+}
+
+function Get-IadDecisionState {
+    <#
+    .SYNOPSIS
+        Returns None, Accepted, Rejected, Deferred or ToReview for a recommendation.
+    #>
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)]$Recommendation, [Parameter(Mandatory = $true)]$DecisionSet)
+    $entry = Get-IadDecision -Recommendation $Recommendation -DecisionSet $DecisionSet
+    if ($null -eq $entry) { return 'None' }
+    if ($entry.evidenceHash -cne $Recommendation.evidenceHash) { return 'ToReview' }
+    return [string]$entry.decision
+}
+
+function Get-IadDecision {
+    param([Parameter(Mandatory = $true)]$Recommendation, [Parameter(Mandatory = $true)]$DecisionSet)
+    return ($DecisionSet.decisions | Where-Object recommendationId -CEQ $Recommendation.recommendationId | Select-Object -First 1)
+}
+
+Export-ModuleMember -Function 'New-IadDecisionSet', 'Set-IadDecision', 'Copy-IadDecision', 'Get-IadDecisionState', 'Get-IadDecision'
