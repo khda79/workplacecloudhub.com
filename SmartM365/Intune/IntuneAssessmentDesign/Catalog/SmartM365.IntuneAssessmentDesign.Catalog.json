@@ -1,130 +1,1613 @@
 {
-  "catalogVersion": "0.1.0",
-  "description": "Intune types read by Smart Intune Assessment & Design. Read only: this catalog holds no write permission, method or address.",
-  "types": [
+ "catalogVersion": "0.2.0",
+ "description": "Intune types read by Smart Intune Assessment & Design. Read only: this catalog holds no write permission, method or address.",
+ "types": [
+  {
+   "key": "ScopeTag",
+   "id": 1,
+   "chapter": "Governance",
+   "displayName": {
+    "en": "Scope tags",
+    "fr": "Balises d'étendue"
+   },
+   "endpoints": [
     {
-      "key": "ScopeTag",
-      "id": 1,
-      "chapter": "Governance",
-      "displayName": {
-        "en": "Scope tags",
-        "fr": "Balises d'étendue"
-      },
-      "endpoint": "/deviceManagement/roleScopeTags",
-      "readPermission": "DeviceManagementRBAC.Read.All",
-      "contentProperties": [],
-      "requiredLists": []
-    },
-    {
-      "key": "AssignmentFilter",
-      "id": 2,
-      "chapter": "Governance",
-      "displayName": {
-        "en": "Assignment filters",
-        "fr": "Filtres d'affectation"
-      },
-      "endpoint": "/deviceManagement/assignmentFilters",
-      "readPermission": "DeviceManagementConfiguration.Read.All",
-      "contentProperties": [],
-      "requiredLists": []
-    },
-    {
-      "key": "CompliancePolicy",
-      "id": 12,
-      "chapter": "Compliance",
-      "displayName": {
-        "en": "Compliance policies",
-        "fr": "Stratégies de conformité"
-      },
-      "endpoint": "/deviceManagement/deviceCompliancePolicies",
-      "readPermission": "DeviceManagementConfiguration.Read.All",
-      "contentProperties": [],
-      "requiredLists": [
-        "assignments"
-      ]
-    },
-    {
-      "key": "EndpointSecurityPolicy",
-      "id": 16,
-      "chapter": "EndpointSecurity",
-      "displayName": {
-        "en": "Endpoint security policies",
-        "fr": "Stratégies de sécurité des points de terminaison"
-      },
-      "endpoint": "/deviceManagement/configurationPolicies",
-      "readPermission": "DeviceManagementConfiguration.Read.All",
-      "contentProperties": [],
-      "requiredLists": [
-        "settings",
-        "assignments"
-      ]
-    },
-    {
-      "key": "PowerShellScript",
-      "id": 18,
-      "chapter": "Scripts",
-      "displayName": {
-        "en": "Windows PowerShell scripts",
-        "fr": "Scripts PowerShell Windows"
-      },
-      "endpoint": "/deviceManagement/deviceManagementScripts",
-      "readPermission": "DeviceManagementScripts.Read.All",
-      "contentProperties": [
-        "scriptContent"
-      ],
-      "requiredLists": [
-        "assignments"
-      ]
+     "path": "/deviceManagement/roleScopeTags"
     }
-  ],
-  "typesNotReadYet": [
+   ],
+   "readPermissions": [
+    "DeviceManagementRBAC.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": []
+  },
+  {
+   "key": "AssignmentFilter",
+   "id": 2,
+   "chapter": "Governance",
+   "displayName": {
+    "en": "Assignment filters",
+    "fr": "Filtres d'affectation"
+   },
+   "endpoints": [
     {
-      "key": "DeviceConfiguration",
-      "id": 3,
-      "displayName": {
-        "en": "Device configuration profiles (templates)",
-        "fr": "Profils de configuration (modèles)"
-      }
-    },
-    {
-      "key": "SettingsCatalogPolicy",
-      "id": 4,
-      "displayName": {
-        "en": "Settings Catalog policies",
-        "fr": "Stratégies du catalogue de paramètres"
-      }
-    },
-    {
-      "key": "AdministrativeTemplate",
-      "id": 5,
-      "displayName": {
-        "en": "Administrative templates",
-        "fr": "Modèles d'administration"
-      }
-    },
-    {
-      "key": "SettingsCatalogCompliancePolicy",
-      "id": 13,
-      "displayName": {
-        "en": "Settings Catalog compliance policies",
-        "fr": "Conformité du catalogue de paramètres"
-      }
-    },
-    {
-      "key": "EndpointSecurityIntent",
-      "id": 17,
-      "displayName": {
-        "en": "Legacy endpoint security policies and baselines",
-        "fr": "Anciennes stratégies de sécurité et baselines"
-      }
-    },
-    {
-      "key": "OtherTypes",
-      "id": 0,
-      "displayName": {
-        "en": "Every other Intune type (31 types of the coverage matrix)",
-        "fr": "Tous les autres types Intune (31 types de la matrice de couverture)"
-      }
+     "path": "/deviceManagement/assignmentFilters"
     }
-  ]
+   ],
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": []
+  },
+  {
+   "key": "DeviceConfiguration",
+   "id": 3,
+   "chapter": "Configuration",
+   "displayName": {
+    "en": "Device configuration profiles (templates)",
+    "fr": "Profils de configuration (modèles)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceConfigurations"
+    }
+   ],
+   "partition": {
+    "path": "@odata.type",
+    "exclude": [
+     "#microsoft.graph.windowsUpdateForBusinessConfiguration"
+    ]
+   },
+   "itemRead": true,
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [
+    "payload",
+    "trustedRootCertificate"
+   ],
+   "maskedProperties": [
+    "omaSettings[].value"
+   ],
+   "requiredLists": [
+    "assignments"
+   ]
+  },
+  {
+   "key": "SettingsCatalogPolicy",
+   "id": 4,
+   "chapter": "Configuration",
+   "displayName": {
+    "en": "Settings Catalog policies",
+    "fr": "Stratégies du catalogue de paramètres"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/configurationPolicies"
+    }
+   ],
+   "partition": {
+    "path": "templateReference.templateFamily",
+    "exclude": [
+     "endpointSecurity*",
+     "baseline",
+     "enrollmentConfiguration"
+    ]
+   },
+   "itemRead": true,
+   "children": [
+    {
+     "name": "settings",
+     "path": "settings",
+     "expand": "settingDefinitions"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "catalog",
+   "requiredLists": [
+    "settings",
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "AdministrativeTemplate",
+   "id": 5,
+   "chapter": "Configuration",
+   "displayName": {
+    "en": "Administrative templates",
+    "fr": "Modèles d'administration"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/groupPolicyConfigurations"
+    }
+   ],
+   "children": [
+    {
+     "name": "definitionValues",
+     "path": "definitionValues?$expand=definition($select=id,classType,displayName,categoryPath)",
+     "perItem": [
+      {
+       "name": "presentationValues",
+       "path": "presentationValues?$expand=presentation"
+      }
+     ]
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "admx",
+   "platform": "Windows",
+   "requiredLists": [
+    "definitionValues",
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "ImportedAdmxFile",
+   "id": 6,
+   "chapter": "Configuration",
+   "displayName": {
+    "en": "Imported ADMX files",
+    "fr": "Fichiers ADMX importés"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/groupPolicyUploadedDefinitionFiles"
+    }
+   ],
+   "itemRead": true,
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "contentProperties": [
+    "content",
+    "groupPolicyUploadedLanguageFiles[].content"
+   ],
+   "requiredLists": []
+  },
+  {
+   "key": "WindowsUpdateRing",
+   "id": 7,
+   "chapter": "Updates",
+   "displayName": {
+    "en": "Windows Update rings",
+    "fr": "Anneaux de mise à jour Windows"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceConfigurations"
+    }
+   ],
+   "partition": {
+    "path": "@odata.type",
+    "include": [
+     "#microsoft.graph.windowsUpdateForBusinessConfiguration"
+    ]
+   },
+   "itemRead": true,
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": [],
+   "showAll": true
+  },
+  {
+   "key": "FeatureUpdateProfile",
+   "id": 8,
+   "chapter": "Updates",
+   "displayName": {
+    "en": "Feature update profiles",
+    "fr": "Mises à jour de fonctionnalités"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/windowsFeatureUpdateProfiles"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "QualityUpdateProfile",
+   "id": 9,
+   "chapter": "Updates",
+   "displayName": {
+    "en": "Quality update profiles (expedite)",
+    "fr": "Mises à jour de qualité accélérées"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/windowsQualityUpdateProfiles"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "QualityUpdatePolicy",
+   "id": 10,
+   "chapter": "Updates",
+   "displayName": {
+    "en": "Quality update policies (hotpatch)",
+    "fr": "Stratégies de mise à jour de qualité (hotpatch)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/windowsQualityUpdatePolicies"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "DriverUpdateProfile",
+   "id": 11,
+   "chapter": "Updates",
+   "displayName": {
+    "en": "Driver update profiles",
+    "fr": "Mises à jour de pilotes"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/windowsDriverUpdateProfiles"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "CompliancePolicy",
+   "id": 12,
+   "chapter": "Compliance",
+   "displayName": {
+    "en": "Compliance policies",
+    "fr": "Stratégies de conformité"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceCompliancePolicies"
+    }
+   ],
+   "itemRead": true,
+   "itemExpand": "scheduledActionsForRule($expand=scheduledActionConfigurations)",
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "SettingsCatalogCompliancePolicy",
+   "id": 13,
+   "chapter": "Compliance",
+   "displayName": {
+    "en": "Settings Catalog compliance policies",
+    "fr": "Stratégies de conformité (catalogue de paramètres)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/compliancePolicies"
+    }
+   ],
+   "itemRead": true,
+   "itemExpand": "scheduledActionsForRule($expand=scheduledActionConfigurations)",
+   "children": [
+    {
+     "name": "settings",
+     "path": "settings",
+     "expand": "settingDefinitions"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "catalog",
+   "requiredLists": [
+    "settings",
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "DeviceComplianceScript",
+   "id": 14,
+   "chapter": "Compliance",
+   "displayName": {
+    "en": "Compliance scripts",
+    "fr": "Scripts de conformité"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceComplianceScripts"
+    }
+   ],
+   "itemRead": true,
+   "readPermissions": [
+    "DeviceManagementScripts.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "contentProperties": [
+    "detectionScriptContent"
+   ],
+   "requiredLists": []
+  },
+  {
+   "key": "NotificationMessageTemplate",
+   "id": 15,
+   "chapter": "Compliance",
+   "displayName": {
+    "en": "Notification message templates",
+    "fr": "Modèles de notification"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/notificationMessageTemplates"
+    }
+   ],
+   "children": [
+    {
+     "name": "localizedNotificationMessages",
+     "path": "localizedNotificationMessages"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "requiredLists": [
+    "localizedNotificationMessages"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "EndpointSecurityPolicy",
+   "id": 16,
+   "chapter": "EndpointSecurity",
+   "displayName": {
+    "en": "Endpoint security policies",
+    "fr": "Stratégies de sécurité des points de terminaison"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/configurationPolicies"
+    }
+   ],
+   "partition": {
+    "path": "templateReference.templateFamily",
+    "include": [
+     "endpointSecurity*",
+     "baseline"
+    ]
+   },
+   "itemRead": true,
+   "children": [
+    {
+     "name": "settings",
+     "path": "settings",
+     "expand": "settingDefinitions"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "catalog",
+   "requiredLists": [
+    "settings",
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "EndpointSecurityIntent",
+   "id": 17,
+   "chapter": "EndpointSecurity",
+   "displayName": {
+    "en": "Legacy endpoint security policies and baselines",
+    "fr": "Anciennes stratégies de sécurité et lignes de base"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/intents"
+    }
+   ],
+   "children": [
+    {
+     "name": "settings",
+     "path": "settings"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "intent",
+   "requiredLists": [
+    "settings",
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "PowerShellScript",
+   "id": 18,
+   "chapter": "Scripts",
+   "displayName": {
+    "en": "Windows PowerShell scripts",
+    "fr": "Scripts PowerShell Windows"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceManagementScripts"
+    }
+   ],
+   "itemRead": true,
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementScripts.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "contentProperties": [
+    "scriptContent"
+   ],
+   "requiredLists": [
+    "assignments"
+   ]
+  },
+  {
+   "key": "ShellScript",
+   "id": 19,
+   "chapter": "Scripts",
+   "displayName": {
+    "en": "macOS shell scripts",
+    "fr": "Scripts shell macOS"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceShellScripts"
+    }
+   ],
+   "itemRead": true,
+   "assignments": "expand",
+   "readPermissions": [
+    "DeviceManagementScripts.Read.All"
+   ],
+   "format": "object",
+   "platform": "macOS",
+   "contentProperties": [
+    "scriptContent"
+   ],
+   "requiredLists": [
+    "assignments"
+   ]
+  },
+  {
+   "key": "Remediation",
+   "id": 20,
+   "chapter": "Scripts",
+   "displayName": {
+    "en": "Remediations",
+    "fr": "Corrections (remediations)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceHealthScripts"
+    }
+   ],
+   "itemRead": true,
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementScripts.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "contentProperties": [
+    "detectionScriptContent",
+    "remediationScriptContent"
+   ],
+   "requiredLists": [
+    "assignments"
+   ]
+  },
+  {
+   "key": "CustomAttributeScript",
+   "id": 21,
+   "chapter": "Scripts",
+   "displayName": {
+    "en": "macOS custom attributes",
+    "fr": "Attributs personnalisés macOS"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceCustomAttributeShellScripts"
+    }
+   ],
+   "itemRead": true,
+   "assignments": "expand",
+   "readPermissions": [
+    "DeviceManagementScripts.Read.All"
+   ],
+   "format": "object",
+   "platform": "macOS",
+   "contentProperties": [
+    "scriptContent"
+   ],
+   "requiredLists": [
+    "assignments"
+   ]
+  },
+  {
+   "key": "AutopilotProfile",
+   "id": 22,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Windows Autopilot deployment profiles",
+    "fr": "Profils de déploiement Windows Autopilot"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/windowsAutopilotDeploymentProfiles"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": [],
+   "showAll": true
+  },
+  {
+   "key": "AutopilotDevicePreparationPolicy",
+   "id": 23,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Autopilot device preparation policies",
+    "fr": "Stratégies de préparation d'appareil Autopilot"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/configurationPolicies"
+    }
+   ],
+   "partition": {
+    "path": "templateReference.templateFamily",
+    "include": [
+     "enrollmentConfiguration"
+    ]
+   },
+   "itemRead": true,
+   "children": [
+    {
+     "name": "settings",
+     "path": "settings",
+     "expand": "settingDefinitions"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "catalog",
+   "platform": "Windows",
+   "requiredLists": [
+    "settings",
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "EnrollmentStatusPage",
+   "id": 24,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Enrollment Status Page",
+    "fr": "Page d'état d'inscription"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceEnrollmentConfigurations"
+    }
+   ],
+   "partition": {
+    "path": "@odata.type",
+    "include": [
+     "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration"
+    ]
+   },
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": [],
+   "showAll": true
+  },
+  {
+   "key": "AppCategory",
+   "id": 25,
+   "chapter": "Apps",
+   "displayName": {
+    "en": "App categories",
+    "fr": "Catégories d'applications"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/mobileAppCategories"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": []
+  },
+  {
+   "key": "AppWithoutContent",
+   "id": 26,
+   "chapter": "Apps",
+   "displayName": {
+    "en": "Apps without content",
+    "fr": "Applications sans contenu"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/mobileApps"
+    }
+   ],
+   "partition": {
+    "path": "@odata.type",
+    "include": [
+     "#microsoft.graph.winGetApp",
+     "#microsoft.graph.webApp",
+     "#microsoft.graph.windowsWebApp",
+     "#microsoft.graph.officeSuiteApp",
+     "#microsoft.graph.windowsMicrosoftEdgeApp",
+     "#microsoft.graph.macOSMicrosoftEdgeApp",
+     "#microsoft.graph.macOSOfficeSuiteApp",
+     "#microsoft.graph.macOSMicrosoftDefenderApp",
+     "#microsoft.graph.iosStoreApp",
+     "#microsoft.graph.androidStoreApp",
+     "#microsoft.graph.iosiPadOSWebApp",
+     "#microsoft.graph.macOSWebClip",
+     "#microsoft.graph.windowsStoreApp",
+     "#microsoft.graph.managedIOSStoreApp",
+     "#microsoft.graph.managedAndroidStoreApp"
+    ]
+   },
+   "itemRead": true,
+   "itemExpand": "categories",
+   "children": [
+    {
+     "name": "relationships",
+     "path": "relationships"
+    }
+   ],
+   "assignments": "path",
+   "excludeWhen": [
+    {
+     "path": "appAvailability",
+     "equals": "global"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "droppedProperties": [
+    "largeIcon"
+   ],
+   "requiredLists": [
+    "relationships",
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "AppWithContent",
+   "id": 27,
+   "chapter": "Apps",
+   "displayName": {
+    "en": "Apps with content (Win32, MSI, MSIX, LOB)",
+    "fr": "Applications avec contenu (Win32, MSI, MSIX, LOB)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/mobileApps"
+    }
+   ],
+   "partition": {
+    "path": "@odata.type",
+    "include": [
+     "#microsoft.graph.win32LobApp",
+     "#microsoft.graph.win32CatalogApp",
+     "#microsoft.graph.windowsMobileMSI",
+     "#microsoft.graph.windowsUniversalAppX",
+     "#microsoft.graph.windowsAppX",
+     "#microsoft.graph.macOSLobApp",
+     "#microsoft.graph.macOSPkgApp",
+     "#microsoft.graph.macOSDmgApp",
+     "#microsoft.graph.iosLobApp",
+     "#microsoft.graph.androidLobApp",
+     "#microsoft.graph.managedAndroidLobApp",
+     "#microsoft.graph.managedIOSLobApp"
+    ]
+   },
+   "itemRead": true,
+   "itemExpand": "categories",
+   "children": [
+    {
+     "name": "relationships",
+     "path": "relationships"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [
+    "rules[].scriptContent",
+    "detectionRules[].scriptContent"
+   ],
+   "droppedProperties": [
+    "largeIcon"
+   ],
+   "requiredLists": [
+    "relationships",
+    "assignments"
+   ]
+  },
+  {
+   "key": "AppStoreSynced",
+   "id": 28,
+   "chapter": "Apps",
+   "displayName": {
+    "en": "Store-synced apps (VPP, managed Google Play)",
+    "fr": "Applications synchronisées (VPP, Google Play géré)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/mobileApps"
+    }
+   ],
+   "partition": {
+    "path": "@odata.type",
+    "include": [
+     "#microsoft.graph.iosVppApp",
+     "#microsoft.graph.macOsVppApp",
+     "#microsoft.graph.androidManagedStoreApp",
+     "#microsoft.graph.androidManagedStoreWebApp",
+     "#microsoft.graph.androidForWorkApp",
+     "#microsoft.graph.microsoftStoreForBusinessApp"
+    ]
+   },
+   "itemRead": true,
+   "itemExpand": "categories",
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "droppedProperties": [
+    "largeIcon"
+   ],
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "AppProtectionPolicy",
+   "id": 29,
+   "chapter": "AppProtection",
+   "displayName": {
+    "en": "App protection policies",
+    "fr": "Stratégies de protection d'applications"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/iosManagedAppProtections"
+    },
+    {
+     "path": "/deviceAppManagement/androidManagedAppProtections"
+    },
+    {
+     "path": "/deviceAppManagement/windowsManagedAppProtections"
+    }
+   ],
+   "itemRead": true,
+   "itemExpand": "apps",
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "maskedProperties": [
+    "customSettings[].value"
+   ],
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "ManagedDeviceAppConfiguration",
+   "id": 30,
+   "chapter": "AppProtection",
+   "displayName": {
+    "en": "App configuration policies (managed devices)",
+    "fr": "Configuration d'applications (appareils gérés)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/mobileAppConfigurations"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "maskedProperties": [
+    "payloadJson",
+    "encodedSettingXml",
+    "settings[].appConfigKeyValue"
+   ],
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "ManagedAppConfiguration",
+   "id": 31,
+   "chapter": "AppProtection",
+   "displayName": {
+    "en": "App configuration policies (managed apps)",
+    "fr": "Configuration d'applications (applications gérées)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/targetedManagedAppConfigurations"
+    }
+   ],
+   "itemRead": true,
+   "itemExpand": "apps",
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "maskedProperties": [
+    "customSettings[].value"
+   ],
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "WindowsInformationProtection",
+   "id": 32,
+   "chapter": "AppProtection",
+   "displayName": {
+    "en": "Windows Information Protection (deprecated)",
+    "fr": "Windows Information Protection (obsolète)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/windowsInformationProtectionPolicies"
+    },
+    {
+     "path": "/deviceAppManagement/mdmWindowsInformationProtectionPolicies"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "platform": "Windows",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "RoleDefinition",
+   "id": 33,
+   "chapter": "Governance",
+   "displayName": {
+    "en": "Intune roles and role assignments",
+    "fr": "Rôles Intune et affectations de rôles"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/roleDefinitions"
+    }
+   ],
+   "children": [
+    {
+     "name": "roleAssignments",
+     "path": "roleAssignments"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementRBAC.Read.All"
+   ],
+   "format": "object",
+   "requiredLists": [
+    "roleAssignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "CompanyPortalBranding",
+   "id": 34,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Company portal branding",
+    "fr": "Personnalisation du portail d'entreprise"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/intuneBrandingProfiles"
+    }
+   ],
+   "itemRead": true,
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "droppedProperties": [
+    "themeColorLogo",
+    "lightBackgroundLogo",
+    "landingPageCustomizedImage"
+   ],
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "TermsAndConditions",
+   "id": 35,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Terms and conditions",
+    "fr": "Conditions d'utilisation"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/termsAndConditions"
+    }
+   ],
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "PolicySet",
+   "id": 36,
+   "chapter": "Governance",
+   "displayName": {
+    "en": "Policy sets",
+    "fr": "Ensembles de stratégies"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/policySets"
+    }
+   ],
+   "itemRead": true,
+   "itemExpand": "items",
+   "assignments": "expand",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "DeviceCategory",
+   "id": 37,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Device categories",
+    "fr": "Catégories d'appareils"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceCategories"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementManagedDevices.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": []
+  },
+  {
+   "key": "EnrollmentRestriction",
+   "id": 38,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Enrollment restrictions (platform, device limit)",
+    "fr": "Restrictions d'inscription"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceEnrollmentConfigurations"
+    }
+   ],
+   "partition": {
+    "path": "@odata.type",
+    "include": [
+     "#microsoft.graph.deviceEnrollmentLimitConfiguration",
+     "#microsoft.graph.deviceEnrollmentPlatformRestrictionsConfiguration",
+     "#microsoft.graph.deviceEnrollmentPlatformRestrictionConfiguration"
+    ]
+   },
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": [],
+   "showAll": true
+  },
+  {
+   "key": "EnrollmentSetting",
+   "id": 39,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Other enrollment settings (Windows Hello for Business, others)",
+    "fr": "Autres paramètres d'inscription"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceEnrollmentConfigurations"
+    }
+   ],
+   "partition": {
+    "path": "@odata.type",
+    "exclude": [
+     "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration",
+     "#microsoft.graph.deviceEnrollmentLimitConfiguration",
+     "#microsoft.graph.deviceEnrollmentPlatformRestrictionsConfiguration",
+     "#microsoft.graph.deviceEnrollmentPlatformRestrictionConfiguration"
+    ]
+   },
+   "assignments": "path",
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "requiredLists": [
+    "assignments"
+   ],
+   "contentProperties": []
+  },
+  {
+   "key": "TenantSetting",
+   "id": 40,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Intune tenant settings and device cleanup rules",
+    "fr": "Paramètres du tenant et règles de nettoyage"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/settings",
+     "singleton": {
+      "id": "deviceManagementSettings",
+      "displayName": "Intune tenant settings"
+     }
+    },
+    {
+     "path": "/deviceManagement/managedDeviceCleanupRules"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All",
+    "DeviceManagementManagedDevices.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true
+  },
+  {
+   "key": "ReusableSetting",
+   "id": 41,
+   "chapter": "Configuration",
+   "displayName": {
+    "en": "Reusable settings",
+    "fr": "Paramètres réutilisables"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/reusablePolicySettings"
+    }
+   ],
+   "itemRead": true,
+   "itemSelect": "id,displayName,description,settingDefinitionId,settingInstance,version,referencingConfigurationPolicyCount,lastModifiedDateTime",
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "catalog",
+   "contentProperties": [],
+   "requiredLists": []
+  },
+  {
+   "key": "MultiAdminApproval",
+   "id": 42,
+   "chapter": "Governance",
+   "displayName": {
+    "en": "Multi Admin Approval policies",
+    "fr": "Stratégies d'approbation par plusieurs administrateurs"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/operationApprovalPolicies"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementRBAC.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true
+  },
+  {
+   "key": "ApplePushCertificate",
+   "id": 43,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Apple MDM push certificate",
+    "fr": "Certificat push MDM Apple"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/applePushNotificationCertificate",
+     "singleton": {
+      "id": "applePushCertificate",
+      "displayName": "Apple MDM push certificate"
+     }
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "absentStatus": [
+    404
+   ],
+   "droppedProperties": [
+    "certificate"
+   ]
+  },
+  {
+   "key": "AppleEnrollmentToken",
+   "id": 44,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Apple enrollment program tokens",
+    "fr": "Jetons du programme d'inscription Apple"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/depOnboardingSettings"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [
+    "enrollmentProfiles"
+   ],
+   "showAll": true,
+   "addition": true,
+   "children": [
+    {
+     "name": "enrollmentProfiles",
+     "path": "enrollmentProfiles"
+    }
+   ]
+  },
+  {
+   "key": "VppToken",
+   "id": 45,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Apple VPP tokens",
+    "fr": "Jetons VPP Apple"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceAppManagement/vppTokens"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementApps.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true
+  },
+  {
+   "key": "AndroidEnterpriseBinding",
+   "id": 46,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Managed Google Play connection",
+    "fr": "Connexion Google Play géré"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/androidManagedStoreAccountEnterpriseSettings",
+     "singleton": {
+      "id": "androidEnterpriseBinding",
+      "displayName": "Managed Google Play connection"
+     }
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "absentStatus": [
+    404
+   ],
+   "maskedProperties": [
+    "ownerUserPrincipalName"
+   ]
+  },
+  {
+   "key": "AndroidEnrollmentProfile",
+   "id": 47,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Android Enterprise enrollment profiles",
+    "fr": "Profils d'inscription Android Enterprise"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/androidDeviceOwnerEnrollmentProfiles"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true
+  },
+  {
+   "key": "ThreatDefenseConnector",
+   "id": 48,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Mobile threat defense and Defender connectors",
+    "fr": "Connecteurs Defender et protection mobile"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/mobileThreatDefenseConnectors"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true
+  },
+  {
+   "key": "CompliancePartner",
+   "id": 49,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Compliance partners",
+    "fr": "Partenaires de conformité"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/complianceManagementPartners"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "excludeWhen": [
+    {
+     "path": "partnerState",
+     "equals": "unknown"
+    }
+   ]
+  },
+  {
+   "key": "ManagementPartner",
+   "id": 50,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Device management partners",
+    "fr": "Partenaires de gestion"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/deviceManagementPartners"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true
+  },
+  {
+   "key": "NdesConnector",
+   "id": 51,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Certificate connectors",
+    "fr": "Connecteurs de certificats"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/ndesConnectors"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true
+  },
+  {
+   "key": "DomainJoinConnector",
+   "id": 52,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Active Directory connectors (hybrid join)",
+    "fr": "Connecteurs Active Directory (jonction hybride)"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/domainJoinConnectors"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true
+  },
+  {
+   "key": "TunnelConfiguration",
+   "id": 53,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Microsoft Tunnel configurations",
+    "fr": "Configurations Microsoft Tunnel"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/microsoftTunnelConfigurations"
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementConfiguration.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true
+  },
+  {
+   "key": "RemoteAssistance",
+   "id": 54,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Remote Help settings",
+    "fr": "Paramètres Remote Help"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/remoteAssistanceSettings",
+     "singleton": {
+      "id": "remoteAssistance",
+      "displayName": "Remote Help settings"
+     }
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "absentStatus": [
+    404
+   ]
+  },
+  {
+   "key": "AutopilotSync",
+   "id": 55,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Windows Autopilot synchronization",
+    "fr": "Synchronisation Windows Autopilot"
+   },
+   "endpoints": [
+    {
+     "path": "/deviceManagement/windowsAutopilotSettings",
+     "singleton": {
+      "id": "autopilotSync",
+      "displayName": "Windows Autopilot synchronization"
+     }
+    }
+   ],
+   "readPermissions": [
+    "DeviceManagementServiceConfig.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "absentStatus": [
+    404
+   ]
+  },
+  {
+   "key": "License",
+   "id": 56,
+   "chapter": "Architecture",
+   "displayName": {
+    "en": "Licenses",
+    "fr": "Licences"
+   },
+   "endpoints": [
+    {
+     "path": "/subscribedSkus",
+     "api": "v1.0"
+    }
+   ],
+   "readPermissions": [
+    "Organization.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "droppedProperties": [
+    "servicePlans",
+    "accountId",
+    "accountName",
+    "subscriptionIds",
+    "skuId"
+   ]
+  }
+ ]
 }

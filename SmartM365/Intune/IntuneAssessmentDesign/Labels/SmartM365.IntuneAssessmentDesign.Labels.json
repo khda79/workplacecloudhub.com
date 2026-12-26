@@ -134,8 +134,8 @@
       "fr": "{0} (déduites des stratégies)"
     },
     "scopeNote": {
-      "en": "Only five Intune types are read by this version. The last chapters list what was not read.",
-      "fr": "Cette version lit seulement cinq types Intune. Les derniers chapitres listent ce qui n'a pas été lu."
+      "en": "This document covers the Intune types listed in \"Limits\". The setting names come from Intune, in English.",
+      "fr": "Ce document couvre les types Intune listés dans « Limites ». Les noms de paramètres viennent d'Intune, en anglais."
     },
     "chapter.Governance": {
       "en": "Governance",
@@ -286,8 +286,8 @@
       "fr": "Noms des réglages"
     },
     "labelsNote": {
-      "en": "{0} of {1} setting names ({2} %) come from a Microsoft source. The others, marked *, are built from the technical name.",
-      "fr": "{0} noms de réglages sur {1} ({2} %) viennent d'une source Microsoft. Les autres, marqués *, sont construits à partir du nom technique."
+      "en": "{0} setting names out of {1} ({2} %) are published by Microsoft or written for this tool. The others, marked *, are built from the technical name.",
+      "fr": "{0} noms de réglages sur {1} ({2} %) sont publiés par Microsoft ou rédigés pour cet outil. Les autres, marqués *, sont construits à partir du nom technique."
     },
     "state.Read": {
       "en": "Read",
@@ -748,6 +748,82 @@
     "pair": {
       "en": "{0}: {1}",
       "fr": "{0} : {1}"
+    },
+    "chapter.Architecture": {
+      "en": "Architecture and connectors",
+      "fr": "Architecture et connecteurs"
+    },
+    "chapter.Enrollment": {
+      "en": "Enrollment",
+      "fr": "Inscription des appareils"
+    },
+    "chapter.Configuration": {
+      "en": "Device configuration",
+      "fr": "Configuration des appareils"
+    },
+    "chapter.Updates": {
+      "en": "Updates",
+      "fr": "Mises à jour"
+    },
+    "chapter.Apps": {
+      "en": "Apps",
+      "fr": "Applications"
+    },
+    "chapter.AppProtection": {
+      "en": "App protection and configuration",
+      "fr": "Protection et configuration d'applications"
+    },
+    "emptyTypes": {
+      "en": "Read, without any object: {0}.",
+      "fr": "Lus, sans aucun objet : {0}."
+    },
+    "contentLine": {
+      "en": "{0}: {1} bytes, SHA-256 {2}",
+      "fr": "{0} : {1} octets, SHA-256 {2}"
+    },
+    "conflicts": {
+      "en": "Conflicts and duplicates",
+      "fr": "Conflits et doublons"
+    },
+    "conflictsNote": {
+      "en": "The same setting in several assigned objects. \"Certain\": a common target. \"Possible\": different groups, whose members are not read. Intune, not this tool, decides which value a device gets.",
+      "fr": "Même paramètre dans plusieurs objets affectés. « Certain » : une cible commune. « Possible » : des groupes différents, dont les membres ne sont pas lus. Intune, et non cet outil, décide de la valeur reçue par un appareil."
+    },
+    "conflict.Conflict": {
+      "en": "Different values",
+      "fr": "Valeurs différentes"
+    },
+    "conflict.Duplicate": {
+      "en": "Same value",
+      "fr": "Même valeur"
+    },
+    "certain": {
+      "en": "Certain",
+      "fr": "Certain"
+    },
+    "possible": {
+      "en": "Possible",
+      "fr": "Possible"
+    },
+    "noConflict": {
+      "en": "None found.",
+      "fr": "Aucun trouvé."
+    },
+    "certainty": {
+      "en": "Certainty",
+      "fr": "Certitude"
+    },
+    "xl.conflicts": {
+      "en": "Conflicts",
+      "fr": "Conflits"
+    },
+    "problem.DamagedLabels": {
+      "en": "Setting names damaged",
+      "fr": "Noms de paramètres endommagés"
+    },
+    "no": {
+      "en": "No",
+      "fr": "Non"
     }
   }
 }

@@ -1,12 +1,12 @@
 {
-  "factMapVersion": "0.1.0",
-  "description": "Where each logical setting is found. Provisional: the setting ids are built from the CSP paths of the Microsoft documentation and are not confirmed in a tenant. A provisional fact is used on fictitious data only.",
+  "factMapVersion": "0.2.0",
+  "description": "Where each logical setting is found. Confirmed: the id and its values were read in the Intune definitions. A provisional fact is used on fictitious data only.",
   "facts": [
     {
       "id": "windows.bitlocker.requireDeviceEncryption",
       "kind": "setting",
       "platform": "Windows",
-      "status": "Provisional",
+      "status": "Confirmed",
       "label": "Require Device Encryption",
       "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/encrypt-bitlocker-windows",
       "typeKey": "EndpointSecurityPolicy",
@@ -18,15 +18,35 @@
       "alsoPossibleIn": [
         "DeviceConfiguration",
         "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
         "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10EndpointProtectionConfiguration|bitLockerEncryptDevice",
+          "values": {
+            "True": "Enabled",
+            "False": null
+          }
+        },
+        {
+          "key": "intent|bitLockerEncryptDevice",
+          "values": {
+            "True": "Enabled",
+            "False": null
+          }
+        }
+      ],
+      "searchText": [
+        "RequireDeviceEncryption"
       ]
     },
     {
       "id": "windows.defender.realtimeMonitoring",
       "kind": "setting",
       "platform": "Windows",
-      "status": "Provisional",
-      "label": "AllowRealtimeMonitoring",
+      "status": "Confirmed",
+      "label": "Allow Realtime Monitoring",
       "source": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-defender",
       "typeKey": "EndpointSecurityPolicy",
       "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring",
@@ -39,14 +59,34 @@
         "SettingsCatalogPolicy",
         "AdministrativeTemplate",
         "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10GeneralConfiguration|defenderRequireRealTimeMonitoring",
+          "values": {
+            "True": "Allowed",
+            "False": null
+          }
+        },
+        {
+          "key": "intent|defenderRequireRealTimeMonitoring",
+          "values": {
+            "True": "Allowed",
+            "False": null
+          }
+        }
+      ],
+      "searchText": [
+        "AllowRealtimeMonitoring",
+        "Turn off real-time protection"
       ]
     },
     {
       "id": "windows.firewall.domainProfile",
       "kind": "setting",
       "platform": "Windows",
-      "status": "Provisional",
-      "label": "Turn on Windows Firewall for domain networks",
+      "status": "Confirmed",
+      "label": "Enable Domain Network Firewall",
       "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/ref-firewall-settings",
       "typeKey": "EndpointSecurityPolicy",
       "settingDefinitionId": "vendor_msft_firewall_mdmstore_domainprofile_enablefirewall",
@@ -57,15 +97,31 @@
       "alsoPossibleIn": [
         "DeviceConfiguration",
         "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
         "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10EndpointProtectionConfiguration|firewallProfileDomain.firewallEnabled",
+          "values": {
+            "allowed": "Enabled",
+            "blocked": "Disabled",
+            "notConfigured": null
+          }
+        }
+      ],
+      "searchText": [
+        "DomainProfile/EnableFirewall",
+        "firewallProfileDomain",
+        "Protect all network connections"
       ]
     },
     {
       "id": "windows.firewall.privateProfile",
       "kind": "setting",
       "platform": "Windows",
-      "status": "Provisional",
-      "label": "Turn on Windows Firewall for private networks",
+      "status": "Confirmed",
+      "label": "Enable Private Network Firewall",
       "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/ref-firewall-settings",
       "typeKey": "EndpointSecurityPolicy",
       "settingDefinitionId": "vendor_msft_firewall_mdmstore_privateprofile_enablefirewall",
@@ -76,15 +132,31 @@
       "alsoPossibleIn": [
         "DeviceConfiguration",
         "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
         "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10EndpointProtectionConfiguration|firewallProfilePrivate.firewallEnabled",
+          "values": {
+            "allowed": "Enabled",
+            "blocked": "Disabled",
+            "notConfigured": null
+          }
+        }
+      ],
+      "searchText": [
+        "PrivateProfile/EnableFirewall",
+        "firewallProfilePrivate",
+        "Protect all network connections"
       ]
     },
     {
       "id": "windows.firewall.publicProfile",
       "kind": "setting",
       "platform": "Windows",
-      "status": "Provisional",
-      "label": "Turn on Windows Firewall for public networks",
+      "status": "Confirmed",
+      "label": "Enable Public Network Firewall",
       "source": "https://learn.microsoft.com/en-us/intune/device-configuration/endpoint-security/ref-firewall-settings",
       "typeKey": "EndpointSecurityPolicy",
       "settingDefinitionId": "vendor_msft_firewall_mdmstore_publicprofile_enablefirewall",
@@ -95,14 +167,30 @@
       "alsoPossibleIn": [
         "DeviceConfiguration",
         "SettingsCatalogPolicy",
+        "AdministrativeTemplate",
         "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10EndpointProtectionConfiguration|firewallProfilePublic.firewallEnabled",
+          "values": {
+            "allowed": "Enabled",
+            "blocked": "Disabled",
+            "notConfigured": null
+          }
+        }
+      ],
+      "searchText": [
+        "PublicProfile/EnableFirewall",
+        "firewallProfilePublic",
+        "Protect all network connections"
       ]
     },
     {
       "id": "windows.asr.blockLsassTheft",
       "kind": "setting",
       "platform": "Windows",
-      "status": "Provisional",
+      "status": "Confirmed",
       "label": "Block credential stealing from the Windows local security authority subsystem",
       "source": "https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference",
       "typeKey": "EndpointSecurityPolicy",
@@ -117,13 +205,43 @@
         "SettingsCatalogPolicy",
         "AdministrativeTemplate",
         "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10EndpointProtectionConfiguration|defenderPreventCredentialStealingType",
+          "values": {
+            "block": "Block",
+            "enable": "Block",
+            "auditMode": "Audit",
+            "warn": "Warn",
+            "disable": "Off",
+            "userDefined": null,
+            "notConfigured": null
+          }
+        },
+        {
+          "key": "intent|defenderPreventCredentialStealingType",
+          "values": {
+            "block": "Block",
+            "enable": "Block",
+            "auditMode": "Audit",
+            "warn": "Warn",
+            "disable": "Off",
+            "userDefined": null,
+            "notConfigured": null
+          }
+        }
+      ],
+      "searchText": [
+        "AttackSurfaceReductionRules",
+        "Configure Attack Surface Reduction rules"
       ]
     },
     {
       "id": "windows.asr.blockVulnerableDrivers",
       "kind": "setting",
       "platform": "Windows",
-      "status": "Provisional",
+      "status": "Confirmed",
       "label": "Block abuse of exploited vulnerable signed drivers (Device)",
       "source": "https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference",
       "typeKey": "EndpointSecurityPolicy",
@@ -139,13 +257,17 @@
         "SettingsCatalogPolicy",
         "AdministrativeTemplate",
         "EndpointSecurityIntent"
+      ],
+      "searchText": [
+        "AttackSurfaceReductionRules",
+        "Configure Attack Surface Reduction rules"
       ]
     },
     {
       "id": "windows.asr.blockWmiPersistence",
       "kind": "setting",
       "platform": "Windows",
-      "status": "Provisional",
+      "status": "Confirmed",
       "label": "Block persistence through WMI event subscription",
       "source": "https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference",
       "typeKey": "EndpointSecurityPolicy",
@@ -161,6 +283,36 @@
         "SettingsCatalogPolicy",
         "AdministrativeTemplate",
         "EndpointSecurityIntent"
+      ],
+      "locations": [
+        {
+          "key": "property|#microsoft.graph.windows10EndpointProtectionConfiguration|defenderBlockPersistenceThroughWmiType",
+          "values": {
+            "block": "Block",
+            "enable": "Block",
+            "auditMode": "Audit",
+            "warn": "Warn",
+            "disable": "Off",
+            "userDefined": null,
+            "notConfigured": null
+          }
+        },
+        {
+          "key": "intent|defenderBlockPersistenceThroughWmiType",
+          "values": {
+            "block": "Block",
+            "enable": "Block",
+            "auditMode": "Audit",
+            "warn": "Warn",
+            "disable": "Off",
+            "userDefined": null,
+            "notConfigured": null
+          }
+        }
+      ],
+      "searchText": [
+        "AttackSurfaceReductionRules",
+        "Configure Attack Surface Reduction rules"
       ]
     },
     {

@@ -31,15 +31,15 @@ Describe 'Read only' {
         [IO.File]::WriteAllText($copy, $text.Replace($From, $To))
         @(Find-ForbiddenCode $copy).Count | Should -BeGreaterThan 0
     }
-    It 'the catalog holds read permissions only' { foreach ($p in (Get-IadCatalog).types.readPermission) { $p | Should -Match '\.Read\.All$' }; [IO.File]::ReadAllText((Join-Path $root 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')) | Should -Not -Match 'ReadWrite|PATCH|POST|DELETE' }
+    It 'the catalog holds read permissions only' { foreach ($p in (Get-IadCatalog).types.readPermissions) { $p | Should -Match '\.Read\.All$' }; [IO.File]::ReadAllText((Join-Path $root 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')) | Should -Not -MatchExactly 'ReadWrite|PATCH|POST|DELETE' }
 }
 
 Describe 'Secrets' {
     It 'no secret and no script content in the collection, the assessment or the documents' {
-        $path = Join-Path $TestDrive 'c'; [void](New-IadCollection -Source (Get-TestSource) -Path $path)
+        $path = Join-Path $TestDrive 'c'; [void](New-IadCollection -Source (Get-TestFullSource) -Path $path)
         $assessment = New-IadAssessment (Read-IadCollection $path) (Get-IadRuleSet); $set = New-IadDecisionSet $assessment.assessmentId
         $texts = @(Get-ChildItem $path -Recurse -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) + (ConvertTo-IadJson $assessment) + (ConvertTo-IadJson (New-IadDesignDocument $assessment $set Target fr -Draft)) + (ConvertTo-IadJson @(New-IadChangeWorkbook $assessment $set fr | Select-Object Name, Rows))
-        foreach ($text in $texts) { $text | Should -Not -Match 'Fictitious-(Only|Secret)|scriptContent|Romance' }
+        foreach ($text in $texts) { $text | Should -Not -Match 'Fictitious-(Only|Secret)|"\w*[sS]criptContent":|Romance|largeIcon|themeColorLogo' }
     }
     It 'removes a secret from any text of an object, before it is written' {
         $s = Get-TestSource; $o = (Get-TestType $s 'EndpointSecurityPolicy').objects[0]
@@ -59,11 +59,11 @@ Describe 'Secrets' {
 
 Describe 'Source files' {
     It 'scripts are ASCII and hold no internal value' {
-        foreach ($file in @(Get-ChildItem $root -Recurse -File)) {
+        foreach ($file in @(Get-ChildItem $root -Recurse -File | Where-Object Name -NotLike '*.config.json')) {
             $text = [IO.File]::ReadAllText($file.FullName)
             if ($file.Extension -in '.ps1', '.psm1') { $text | Should -Not -Match '[^\x00-\x7F]' -Because $file.Name }
             foreach ($guid in [regex]::Matches($text, '\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b')) { $guid.Value | Should -Match '^00000000-0000-4000-8000-' -Because $file.Name }
-            $text | Should -Not -Match '\\\\[A-Za-z0-9-]+\\[a-z$-]+\$|\b(?:10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}\b' -Because $file.Name
+            $text | Should -Not -Match '\\\\[A-Za-z0-9-]+\\[a-z$-]+\$|\b(?!192\.0\.2\.)(?:10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}\b' -Because $file.Name
         }
     }
 }

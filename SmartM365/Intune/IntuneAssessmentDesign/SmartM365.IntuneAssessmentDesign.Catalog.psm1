@@ -20,7 +20,10 @@ function Get-IadCatalog {
     [CmdletBinding()]
     param()
     if ($null -eq $script:IadCatalog) {
-        $script:IadCatalog = Read-IadJsonFile -Path (Join-Path $PSScriptRoot 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')
+        $catalog = Read-IadJsonFile -Path (Join-Path $PSScriptRoot 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')
+        $default = [ordered]@{ partition = $null; itemRead = $false; itemExpand = ''; itemSelect = ''; children = @(); assignments = ''; excludeWhen = @(); platform = ''; maskedProperties = @(); droppedProperties = @(); absentStatus = @(); showAll = $false; addition = $false }
+        foreach ($type in $catalog.types) { foreach ($name in $default.Keys) { if ($null -eq $type.PSObject.Properties[$name]) { $type | Add-Member -NotePropertyName $name -NotePropertyValue $default[$name] } } }
+        $script:IadCatalog = $catalog
     }
     return $script:IadCatalog
 }
@@ -61,7 +64,6 @@ function Test-IadRuleSet {
     param([Parameter(Mandatory = $true)]$Rules, [Parameter(Mandatory = $true)]$FactMap)
     $catalog = Get-IadCatalog
     $readTypes = @($catalog.types.key)
-    $allTypes = $readTypes + @($catalog.typesNotReadYet.key)
     $facts = @{}
     foreach ($fact in @($FactMap.facts)) {
         if ($facts.ContainsKey($fact.id)) { "Fact $($fact.id): written twice" }
@@ -69,7 +71,7 @@ function Test-IadRuleSet {
         if ($fact.kind -cnotin 'setting', 'policyPerPlatform', 'secretIndicator') { "Fact $($fact.id): unknown kind '$($fact.kind)'" }
         if ($fact.status -cnotin 'Provisional', 'Confirmed') { "Fact $($fact.id): unknown status '$($fact.status)'" }
         if ($fact.typeKey -notin $readTypes) { "Fact $($fact.id): type '$($fact.typeKey)' is not read" }
-        foreach ($type in @($fact.alsoPossibleIn)) { if ($type -notin $allTypes) { "Fact $($fact.id): unknown type '$type'" } }
+        foreach ($type in @($fact.alsoPossibleIn)) { if ($type -notin $readTypes) { "Fact $($fact.id): unknown type '$type'" } }
         if (-not ([string]$fact.source).StartsWith('https://learn.microsoft.com/')) { "Fact $($fact.id): no Microsoft source" }
     }
     $ids = @{}
@@ -112,7 +114,9 @@ function Get-IadLabelSet {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language)
     $all = Read-IadJsonFile -Path (Join-Path $PSScriptRoot 'Labels\SmartM365.IntuneAssessmentDesign.Labels.json')
+    # Names of properties are looked up without case difference, under 'property.'.
     $labels = @{}
+    foreach ($property in (Read-IadJsonFile -Path (Join-Path $PSScriptRoot 'Labels\SmartM365.IntuneAssessmentDesign.PropertyNames.json')).names.PSObject.Properties) { $labels['property.' + $property.Name] = [string]$property.Value.$Language }
     foreach ($property in $all.labels.PSObject.Properties) { $labels[$property.Name] = [string]$property.Value.$Language }
     return $labels
 }

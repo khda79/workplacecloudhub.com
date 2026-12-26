@@ -71,7 +71,8 @@ Describe 'Every possible result of a setting rule' {
     }
     It 'NotEvaluated on real data while the technical names are provisional' {
         $source.fictitious = $false
-        $a = New-TestAssessment $source $TestDrive
+        $set = Get-IadRuleSet; foreach ($fact in $set.Facts) { $fact.status = 'Provisional' }
+        $a = New-IadAssessment (New-TestCollection $source $TestDrive) $set
         foreach ($rule in 'IAD-SEC-001', 'IAD-SEC-003', 'IAD-SEC-004', 'IAD-SEC-005') { (Get-TestResult $a $rule).reasons.code | Should -Contain 'ProvisionalMapping' }
     }
 }

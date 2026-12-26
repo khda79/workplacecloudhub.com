@@ -34,6 +34,21 @@
    "id": "00000000-0000-4000-8000-000000000104",
    "displayName": "GRP-IOS-Direction",
    "membershipRule": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000601",
+   "displayName": "GRP-USR-Bureautique",
+   "membershipRule": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000602",
+   "displayName": "GRP-MAC-Tous",
+   "membershipRule": "(device.deviceOSType -eq \"MacMDM\")"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000603",
+   "displayName": "GRP-ADM-Support",
+   "membershipRule": null
   }
  ],
  "types": [
@@ -68,6 +83,437 @@
      "assignmentFilterManagementType": "devices",
      "roleScopeTags": [
       "0"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "DeviceConfiguration",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000604",
+     "displayName": "WIN-CFG-EndpointProtection",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.windows10EndpointProtectionConfiguration",
+     "firewallProfileDomain": {
+      "firewallEnabled": "allowed",
+      "stealthModeBlocked": true
+     },
+     "bitLockerEncryptDevice": false,
+     "assignments": [
+      {
+       "id": "all_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000605",
+     "displayName": "WIN-CFG-OMA-Personnalise",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.windows10CustomConfiguration",
+     "omaSettings": [
+      {
+       "@odata.type": "#microsoft.graph.omaSettingString",
+       "displayName": "Fond",
+       "omaUri": "./Device/Vendor/MSFT/Policy/Config/Fictif",
+       "value": "Fictitious-Only-OMA",
+       "isEncrypted": false
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000606",
+     "displayName": "IOS-CFG-Restrictions",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.iosGeneralDeviceConfiguration",
+     "cameraBlocked": false,
+     "iCloudBlockBackup": true,
+     "passcodeRequired": true,
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000104_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000104"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000607",
+     "displayName": "MAC-CFG-Certificat",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.macOSTrustedRootCertificate",
+     "trustedRootCertificate": "ZmljdGl0aW91cyBjZXJ0aWZpY2F0ZQ==",
+     "certFileName": "contoso-root.cer",
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000602_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000602"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "SettingsCatalogPolicy",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000608",
+     "name": "WIN-SC-Optimisation",
+     "description": "",
+     "platforms": "windows10",
+     "technologies": "mdm",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "templateReference": {
+      "templateFamily": "none"
+     },
+     "settings": [
+      {
+       "id": "0",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_deliveryoptimization_dodownloadmode",
+        "choiceSettingValue": {
+         "value": "device_vendor_msft_policy_config_deliveryoptimization_dodownloadmode_1",
+         "children": []
+        }
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "all_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000609",
+     "name": "WIN-SC-Optimisation-Pilote",
+     "description": "",
+     "platforms": "windows10",
+     "technologies": "mdm",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "templateReference": {
+      "templateFamily": "none"
+     },
+     "settings": [
+      {
+       "id": "0",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_deliveryoptimization_dodownloadmode",
+        "choiceSettingValue": {
+         "value": "device_vendor_msft_policy_config_deliveryoptimization_dodownloadmode_2",
+         "children": []
+        }
+       }
+      },
+      {
+       "id": "1",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_smartscreenenabled",
+        "choiceSettingValue": {
+         "value": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_smartscreenenabled_1",
+         "children": []
+        }
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000610",
+     "name": "MAC-SC-Verrouillage",
+     "description": "",
+     "platforms": "macOS",
+     "technologies": "mdm",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "templateReference": {
+      "templateFamily": "none"
+     },
+     "settings": [
+      {
+       "id": "0",
+       "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+        "settingDefinitionId": "com.apple.screensaver_idletime",
+        "simpleSettingValue": {
+         "value": 600
+        }
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000602_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000602"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "AdministrativeTemplate",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000616",
+     "displayName": "WIN-ADMX-OneDrive",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "definitionValues": [
+      {
+       "id": "00000000-0000-4000-8000-000000000611",
+       "enabled": true,
+       "definition": {
+        "id": "00000000-0000-4000-8000-000000000612",
+        "classType": "machine",
+        "displayName": "Silently sign in users to the OneDrive sync app",
+        "categoryPath": "\\OneDrive"
+       },
+       "presentationValues": []
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000613",
+       "enabled": true,
+       "definition": {
+        "id": "00000000-0000-4000-8000-000000000614",
+        "classType": "machine",
+        "displayName": "Limit the sync app upload speed",
+        "categoryPath": "\\OneDrive"
+       },
+       "presentationValues": [
+        {
+         "id": "00000000-0000-4000-8000-000000000615",
+         "value": 125,
+         "presentation": {
+          "label": "Bandwidth:"
+         }
+        }
+       ]
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000601_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000601"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "ImportedAdmxFile",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000617",
+     "displayName": "contoso.admx",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "fileName": "contoso.admx",
+     "status": "available",
+     "targetPrefix": "contoso",
+     "targetNamespace": "Contoso.Policies",
+     "groupPolicyUploadedLanguageFiles": [
+      {
+       "fileName": "contoso.adml",
+       "languageCode": "fr-FR"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "WindowsUpdateRing",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000618",
+     "displayName": "WIN-WU-Pilote",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.windowsUpdateForBusinessConfiguration",
+     "qualityUpdatesDeferralPeriodInDays": 0,
+     "featureUpdatesDeferralPeriodInDays": 0,
+     "deadlineForQualityUpdatesInDays": 3,
+     "deadlineForFeatureUpdatesInDays": 7,
+     "deadlineGracePeriodInDays": 2,
+     "automaticUpdateMode": "autoInstallAtMaintenanceTime",
+     "qualityUpdatesPaused": false,
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000619",
+     "displayName": "WIN-WU-Production",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.windowsUpdateForBusinessConfiguration",
+     "qualityUpdatesDeferralPeriodInDays": 7,
+     "featureUpdatesDeferralPeriodInDays": 0,
+     "deadlineForQualityUpdatesInDays": 3,
+     "deadlineForFeatureUpdatesInDays": 7,
+     "deadlineGracePeriodInDays": 2,
+     "automaticUpdateMode": "autoInstallAtMaintenanceTime",
+     "qualityUpdatesPaused": false,
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000101_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000101"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "FeatureUpdateProfile",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000620",
+     "displayName": "WIN-FU-25H2",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "featureUpdateVersion": "Windows 11, version 25H2",
+     "rolloutSettings": {
+      "offerStartDateTimeInUTC": null
+     },
+     "assignments": [
+      {
+       "id": "all_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "QualityUpdateProfile",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "QualityUpdatePolicy",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000621",
+     "displayName": "WIN-QU-Hotpatch",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "hotpatchEnabled": true,
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "DriverUpdateProfile",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000622",
+     "displayName": "WIN-DRV-Pilote",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "approvalType": "manual",
+     "deploymentDeferralInDays": 0,
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      }
      ]
     }
    ]
@@ -179,6 +625,53 @@
       }
      ],
      "assignments": []
+    }
+   ]
+  },
+  {
+   "key": "SettingsCatalogCompliancePolicy",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "DeviceComplianceScript",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000623",
+     "displayName": "WIN-CS-Antivirus",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "publisher": "Contoso",
+     "runAsAccount": "system",
+     "detectionScriptContent": "V3JpdGUtT3V0cHV0ICJ7fSI="
+    }
+   ]
+  },
+  {
+   "key": "NotificationMessageTemplate",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000625",
+     "displayName": "Courriel de non-conformité",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "defaultLocale": "fr-fr",
+     "brandingOptions": "includeCompanyLogo",
+     "localizedNotificationMessages": [
+      {
+       "id": "00000000-0000-4000-8000-000000000624",
+       "locale": "fr-fr",
+       "subject": "Votre appareil doit être mis à jour",
+       "messageTemplate": "Contactez le support.",
+       "isDefault": true
+      }
+     ]
     }
    ]
   },
@@ -409,6 +902,110 @@
        }
       }
      ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000657",
+     "name": "WIN-FW-Regles",
+     "description": "",
+     "platforms": "windows10",
+     "technologies": "mdm",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "templateReference": {
+      "templateFamily": "endpointSecurityFirewall"
+     },
+     "settings": [
+      {
+       "id": "0",
+       "settingInstance": {
+        "settingDefinitionId": "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}",
+        "groupSettingCollectionValue": [
+         {
+          "children": [
+           {
+            "settingDefinitionId": "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_name",
+            "simpleSettingValue": {
+             "value": "Autoriser RDP admin"
+            }
+           },
+           {
+            "settingDefinitionId": "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_action_type",
+            "choiceSettingValue": {
+             "value": "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_action_type_1",
+             "children": []
+            }
+           }
+          ]
+         },
+         {
+          "children": [
+           {
+            "settingDefinitionId": "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_name",
+            "simpleSettingValue": {
+             "value": "Bloquer SMB"
+            }
+           },
+           {
+            "settingDefinitionId": "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_action_type",
+            "choiceSettingValue": {
+             "value": "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_action_type_0",
+             "children": []
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000101_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000101"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "EndpointSecurityIntent",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000629",
+     "displayName": "WIN-BASE-Ancienne",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "templateId": "00000000-0000-4000-8000-000000000626",
+     "settings": [
+      {
+       "@odata.type": "#microsoft.graph.deviceManagementBooleanSettingInstance",
+       "id": "00000000-0000-4000-8000-000000000627",
+       "definitionId": "deviceConfiguration--windows10EndpointProtectionConfiguration_bitLockerEncryptDevice",
+       "valueJson": "true"
+      },
+      {
+       "@odata.type": "#microsoft.graph.deviceManagementStringSettingInstance",
+       "id": "00000000-0000-4000-8000-000000000628",
+       "definitionId": "deviceConfiguration--windows10EndpointProtectionConfiguration_defenderBlockPersistenceThroughWmiType",
+       "valueJson": "\"block\""
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      }
+     ]
     }
    ]
   },
@@ -473,6 +1070,845 @@
      ]
     }
    ]
+  },
+  {
+   "key": "ShellScript",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000630",
+     "displayName": "MAC-SH-Inventaire",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "runAsAccount": "system",
+     "executionFrequency": "P1D",
+     "scriptContent": "IyEvYmluL3NoCmVjaG8gb2sK",
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000602_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000602"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "Remediation",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000631",
+     "displayName": "WIN-REM-Espace-disque",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "publisher": "Contoso",
+     "runAsAccount": "system",
+     "detectionScriptContent": "ZXhpdCAw",
+     "remediationScriptContent": "Q2xlYXItSXRlbSB4",
+     "assignments": [
+      {
+       "id": "all_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "CustomAttributeScript",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "AutopilotProfile",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000632",
+     "displayName": "WIN-AP-Standard",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.azureADWindowsAutopilotDeploymentProfile",
+     "language": "fr-FR",
+     "deviceNameTemplate": "CTS-%SERIAL%",
+     "deviceType": "windowsPc",
+     "outOfBoxExperienceSetting": {
+      "privacySettingsHidden": true,
+      "eulaHidden": true,
+      "userType": "standard",
+      "deviceUsageType": "singleUser",
+      "keyboardSelectionPageSkipped": true,
+      "escapeLinkHidden": true
+     },
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000101_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000101"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "AutopilotDevicePreparationPolicy",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "EnrollmentStatusPage",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000634",
+     "displayName": "Tous les utilisateurs et appareils",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration",
+     "priority": 0,
+     "showInstallationProgress": false,
+     "assignments": [
+      {
+       "id": "users_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allLicensedUsersAssignmentTarget"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000635",
+     "displayName": "WIN-ESP-Standard",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration",
+     "priority": 1,
+     "showInstallationProgress": true,
+     "blockDeviceSetupRetryByUser": false,
+     "installProgressTimeoutInMinutes": 60,
+     "selectedMobileAppIds": [
+      "00000000-0000-4000-8000-000000000633"
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000101_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000101"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "AppCategory",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000636",
+     "displayName": "Bureautique",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "AppWithoutContent",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000637",
+     "displayName": "Microsoft 365 Apps",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.officeSuiteApp",
+     "publisher": "Microsoft",
+     "categories": [],
+     "relationships": [],
+     "largeIcon": {
+      "type": "image/png",
+      "value": "aWNvbg=="
+     },
+     "assignments": [
+      {
+       "id": "all_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "AppWithContent",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000633",
+     "displayName": "7-Zip 25",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.win32LobApp",
+     "publisher": "7-Zip",
+     "displayVersion": "25.01",
+     "installCommandLine": "7z.exe /S",
+     "uninstallCommandLine": "uninstall.exe /S",
+     "installExperience": {
+      "runAsAccount": "system",
+      "deviceRestartBehavior": "suppress"
+     },
+     "rules": [
+      {
+       "@odata.type": "#microsoft.graph.win32LobAppFileSystemRule",
+       "ruleType": "detection",
+       "path": "C:\\Program Files\\7-Zip",
+       "fileOrFolderName": "7z.exe",
+       "operationType": "exists"
+      },
+      {
+       "@odata.type": "#microsoft.graph.win32LobAppPowerShellScriptRule",
+       "ruleType": "requirement",
+       "scriptContent": "JHRydWU="
+      }
+     ],
+     "returnCodes": [
+      {
+       "returnCode": 0,
+       "type": "success"
+      },
+      {
+       "returnCode": 3010,
+       "type": "softReboot"
+      }
+     ],
+     "categories": [],
+     "relationships": [],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000601_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000601"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "AppStoreSynced",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000639",
+     "displayName": "Outlook",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.iosVppApp",
+     "publisher": "Microsoft",
+     "bundleId": "com.microsoft.Office.Outlook",
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000104_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000104"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "AppProtectionPolicy",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000640",
+     "displayName": "IOS-APP-Protection",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.iosManagedAppProtection",
+     "pinRequired": true,
+     "minimumPinLength": 6,
+     "simplePinBlocked": true,
+     "dataBackupBlocked": true,
+     "saveAsBlocked": true,
+     "organizationalCredentialsRequired": false,
+     "allowedOutboundDataTransferDestinations": "managedApps",
+     "allowedOutboundClipboardSharingLevel": "managedAppsWithPasteIn",
+     "allowedInboundDataTransferSources": "allApps",
+     "appDataEncryptionType": "whenDeviceLocked",
+     "minimumRequiredOsVersion": "18.0",
+     "periodOfflineBeforeWipeIsEnforced": "P90D",
+     "deviceComplianceRequired": true,
+     "appActionIfDeviceComplianceRequired": "block",
+     "apps": [
+      {
+       "id": "com.microsoft.office.outlook",
+       "mobileAppIdentifier": {
+        "@odata.type": "#microsoft.graph.iosMobileAppIdentifier",
+        "bundleId": "com.microsoft.office.outlook"
+       }
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000601_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000601"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "ManagedDeviceAppConfiguration",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000641",
+     "displayName": "IOS-APPCFG-Outlook",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.iosMobileAppConfiguration",
+     "targetedMobileApps": [
+      "00000000-0000-4000-8000-000000000639"
+     ],
+     "settings": [
+      {
+       "appConfigKey": "com.contoso.tenant",
+       "appConfigKeyType": "stringType",
+       "appConfigKeyValue": "Fictitious-Only-AppConfig"
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000104_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000104"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "ManagedAppConfiguration",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "WindowsInformationProtection",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "RoleDefinition",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000643",
+     "displayName": "Help Desk Operator",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "isBuiltIn": true,
+     "rolePermissions": [
+      {
+       "resourceActions": [
+        {
+         "allowedResourceActions": [
+          "Microsoft.Intune_ManagedDevices_Read",
+          "Microsoft.Intune_RemoteTasks_RebootNow"
+         ]
+        }
+       ]
+      }
+     ],
+     "roleAssignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000642",
+       "displayName": "Support Paris",
+       "members": [
+        "00000000-0000-4000-8000-000000000603"
+       ],
+       "scopeType": "resourceScope",
+       "resourceScopes": [
+        "00000000-0000-4000-8000-000000000101"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "CompanyPortalBranding",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000644",
+     "displayName": "Contoso",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "profileName": "Portail Contoso",
+     "isDefaultProfile": true,
+     "contactITName": "Support Contoso",
+     "onlineSupportSiteUrl": "https://support.contoso.example",
+     "themeColorLogo": {
+      "type": "image/png",
+      "value": "bG9nbw=="
+     },
+     "assignments": []
+    }
+   ]
+  },
+  {
+   "key": "TermsAndConditions",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000645",
+     "displayName": "Charte informatique",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "title": "Charte",
+     "bodyText": "Texte fictif.",
+     "acceptanceStatement": "J'accepte",
+     "assignments": [
+      {
+       "id": "users_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allLicensedUsersAssignmentTarget"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "PolicySet",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000646",
+     "displayName": "WIN-Set-Standard",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "status": "success",
+     "items": [
+      {
+       "@odata.type": "#microsoft.graph.windowsAutopilotDeploymentProfilePolicySetItem",
+       "payloadId": "00000000-0000-4000-8000-000000000632",
+       "itemType": "#microsoft.graph.azureADWindowsAutopilotDeploymentProfile"
+      }
+     ],
+     "assignments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000103_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.groupAssignmentTarget",
+        "groupId": "00000000-0000-4000-8000-000000000103"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "DeviceCategory",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000647",
+     "displayName": "Bureau",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000648",
+     "displayName": "Mobile",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "EnrollmentRestriction",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000649",
+     "displayName": "Restriction par défaut",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.deviceEnrollmentPlatformRestrictionsConfiguration",
+     "priority": 0,
+     "windowsRestriction": {
+      "platformBlocked": false,
+      "personalDeviceEnrollmentBlocked": false,
+      "osMinimumVersion": ""
+     },
+     "androidRestriction": {
+      "platformBlocked": false,
+      "personalDeviceEnrollmentBlocked": false
+     },
+     "assignments": [
+      {
+       "id": "users_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allLicensedUsersAssignmentTarget"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000650",
+     "displayName": "Limite d'appareils",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.deviceEnrollmentLimitConfiguration",
+     "priority": 0,
+     "limit": 5,
+     "assignments": [
+      {
+       "id": "users_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allLicensedUsersAssignmentTarget"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "EnrollmentSetting",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000651",
+     "displayName": "Windows Hello for Business",
+     "description": "",
+     "roleScopeTagIds": [
+      "0"
+     ],
+     "@odata.type": "#microsoft.graph.deviceEnrollmentWindowsHelloForBusinessConfiguration",
+     "priority": 0,
+     "state": "notConfigured",
+     "assignments": [
+      {
+       "id": "users_0",
+       "target": {
+        "@odata.type": "#microsoft.graph.allLicensedUsersAssignmentTarget"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "TenantSetting",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "deviceManagementSettings",
+     "displayName": "Intune tenant settings",
+     "secureByDefault": false,
+     "deviceComplianceCheckinThresholdDays": 30,
+     "isScheduledActionEnabled": true,
+     "androidDeviceAdministratorEnrollmentEnabled": true
+    }
+   ]
+  },
+  {
+   "key": "ReusableSetting",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000652",
+     "displayName": "FW-Plages-Contoso",
+     "description": "",
+     "settingDefinitionId": "vendor_msft_firewall_mdmstore_dynamickeywords_addresses_{id}",
+     "settingInstance": {
+      "settingDefinitionId": "vendor_msft_firewall_mdmstore_dynamickeywords_addresses_{id}",
+      "simpleSettingValue": {
+       "value": "192.0.2.0/24"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "key": "MultiAdminApproval",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "ApplePushCertificate",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "applePushCertificate",
+     "displayName": "Apple MDM push certificate",
+     "appleIdentifier": "mdm@contoso.example",
+     "expirationDateTime": "2027-01-16T00:00:00Z",
+     "certificate": "x"
+    }
+   ]
+  },
+  {
+   "key": "AppleEnrollmentToken",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000653",
+     "tokenName": "ADE Contoso",
+     "appleIdentifier": "mdm@contoso.example",
+     "tokenExpirationDateTime": "2027-09-01T00:00:00Z",
+     "lastSuccessfulSyncDateTime": "2026-12-26T05:00:00Z",
+     "enrollmentProfiles": []
+    }
+   ]
+  },
+  {
+   "key": "VppToken",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000654",
+     "displayName": "VPP Contoso",
+     "organizationName": "Contoso",
+     "state": "valid",
+     "expirationDateTime": "2027-06-30T00:00:00Z",
+     "token": "Fictitious-Secret-Vpp"
+    }
+   ]
+  },
+  {
+   "key": "AndroidEnterpriseBinding",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "androidEnterpriseBinding",
+     "displayName": "Managed Google Play connection",
+     "bindStatus": "notBound"
+    }
+   ]
+  },
+  {
+   "key": "AndroidEnrollmentProfile",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "ThreatDefenseConnector",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000655",
+     "displayName": "Microsoft Defender",
+     "partnerState": "enabled",
+     "lastHeartbeatDateTime": "2026-12-26T04:00:00Z",
+     "windowsEnabled": true,
+     "iosEnabled": false,
+     "androidEnabled": false,
+     "macEnabled": false,
+     "windowsDeviceBlockedOnMissingPartnerData": false
+    }
+   ]
+  },
+  {
+   "key": "CompliancePartner",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "ManagementPartner",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "NdesConnector",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "DomainJoinConnector",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "TunnelConfiguration",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "RemoteAssistance",
+   "state": "Denied",
+   "reason": "HTTP 403",
+   "objects": []
+  },
+  {
+   "key": "AutopilotSync",
+   "state": "Empty",
+   "objects": []
+  },
+  {
+   "key": "License",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000656",
+     "skuPartNumber": "SPE_E5",
+     "consumedUnits": 540,
+     "prepaidUnits": {
+      "enabled": 600,
+      "suspended": 0,
+      "warning": 0
+     },
+     "capabilityStatus": "Enabled",
+     "appliesTo": "User"
+    }
+   ]
   }
- ]
+ ],
+ "labels": {
+  "device_vendor_msft_policy_config_deliveryoptimization_dodownloadmode": {
+   "name": "DO Download Mode",
+   "options": {
+    "device_vendor_msft_policy_config_deliveryoptimization_dodownloadmode_1": "HTTP blended with peering behind the same NAT.",
+    "device_vendor_msft_policy_config_deliveryoptimization_dodownloadmode_2": "HTTP blended with peering across a private group."
+   }
+  },
+  "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_smartscreenenabled": {
+   "name": "Configure Microsoft Defender SmartScreen",
+   "options": {
+    "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_smartscreenenabled_1": "Enabled",
+    "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_smartscreenenabled_0": "Disabled"
+   }
+  },
+  "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_name": {
+   "name": "Name"
+  },
+  "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_action_type": {
+   "name": "Action",
+   "options": {
+    "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_action_type_1": "Allow",
+    "vendor_msft_firewall_mdmstore_firewallrules_{firewallrulename}_action_type_0": "Block"
+   }
+  },
+  "com.apple.screensaver_idletime": {
+   "name": "Idle Time"
+  },
+  "device_vendor_msft_bitlocker_requiredeviceencryption": {
+   "name": "Require Device Encryption",
+   "options": {
+    "device_vendor_msft_bitlocker_requiredeviceencryption_1": "Enabled",
+    "device_vendor_msft_bitlocker_requiredeviceencryption_0": "Disabled"
+   }
+  },
+  "device_vendor_msft_policy_config_defender_allowrealtimemonitoring": {
+   "name": "Allow Realtime Monitoring",
+   "options": {
+    "device_vendor_msft_policy_config_defender_allowrealtimemonitoring_1": "Allowed",
+    "device_vendor_msft_policy_config_defender_allowrealtimemonitoring_0": "Not allowed"
+   }
+  },
+  "vendor_msft_firewall_mdmstore_domainprofile_enablefirewall": {
+   "name": "Enable Domain Network Firewall",
+   "options": {
+    "vendor_msft_firewall_mdmstore_domainprofile_enablefirewall_true": "Enabled",
+    "vendor_msft_firewall_mdmstore_domainprofile_enablefirewall_false": "Disabled"
+   }
+  },
+  "vendor_msft_firewall_mdmstore_privateprofile_enablefirewall": {
+   "name": "Enable Private Network Firewall",
+   "options": {
+    "vendor_msft_firewall_mdmstore_privateprofile_enablefirewall_true": "Enabled",
+    "vendor_msft_firewall_mdmstore_privateprofile_enablefirewall_false": "Disabled"
+   }
+  },
+  "vendor_msft_firewall_mdmstore_publicprofile_enablefirewall": {
+   "name": "Enable Public Network Firewall",
+   "options": {
+    "vendor_msft_firewall_mdmstore_publicprofile_enablefirewall_true": "Enabled",
+    "vendor_msft_firewall_mdmstore_publicprofile_enablefirewall_false": "Disabled"
+   }
+  },
+  "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem": {
+   "name": "Block credential stealing from the Windows local security authority subsystem",
+   "options": {
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem_off": "Off",
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem_block": "Block",
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem_audit": "Audit"
+   }
+  },
+  "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers": {
+   "name": "Block abuse of exploited vulnerable signed drivers (Device)",
+   "options": {
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_off": "Off",
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_block": "Block",
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_audit": "Audit",
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers_warn": "Warn"
+   }
+  },
+  "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription": {
+   "name": "Block persistence through WMI event subscription",
+   "options": {
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_off": "Off",
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_block": "Block",
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_audit": "Audit",
+    "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription_warn": "Warn"
+   }
+  }
+ }
 }

@@ -321,7 +321,7 @@ function Get-IadObjectDisplayName {
     [OutputType([string])]
     param([AllowNull()]$InputObject)
 
-    foreach ($name in @('profileName', 'displayName', 'name', 'fileName')) {
+    foreach ($name in @('profileName', 'displayName', 'name', 'fileName', 'tokenName', 'skuPartNumber', 'machineName')) {
         $text = Get-IadPropertyText -InputObject $InputObject -Path $name
         if ($text) { return $text }
     }

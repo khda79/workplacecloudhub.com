@@ -56,37 +56,6 @@ function ConvertTo-IadAssignment {
     }
 }
 
-function Get-IadPolicySetting {
-    <#
-    .SYNOPSIS
-        Lists the settings of a policy of the Settings Catalog format, children included.
-    #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Policy)
-    $rows = [Collections.Generic.List[object]]::new()
-    $stack = [Collections.Generic.Stack[object]]::new()
-    $settings = @($Policy.settings)
-    [array]::Reverse($settings)
-    foreach ($setting in $settings) { $stack.Push((Get-IadObjectPropertyOrDefault -Object $setting -Name 'settingInstance' -Default $null)) }
-    while ($stack.Count -gt 0) {
-        $instance = $stack.Pop()
-        if ($null -eq $instance) { continue }
-        $id = Get-IadPropertyText -InputObject $instance -Path 'settingDefinitionId'
-        $values = [Collections.Generic.List[string]]::new()
-        $children = [Collections.Generic.List[object]]::new()
-        $grouped = $false
-        foreach ($name in 'choiceSettingValue', 'simpleSettingValue', 'groupSettingValue', 'choiceSettingCollectionValue', 'simpleSettingCollectionValue', 'groupSettingCollectionValue') {
-            foreach ($value in @(Get-IadObjectPropertyOrDefault -Object $instance -Name $name -Default @())) {
-                if ($name -like 'group*') { $grouped = $true } else { $values.Add((Protect-IadText -Text (Get-IadPropertyText -InputObject $value -Path 'value'))) }
-                foreach ($child in @(Get-IadObjectPropertyOrDefault -Object $value -Name 'children' -Default @())) { $children.Add($child) }
-            }
-        }
-        if (-not $grouped) { $rows.Add([pscustomobject]@{ DefinitionId = $id; Values = $values.ToArray() }) }
-        for ($i = $children.Count - 1; $i -ge 0; $i--) { $stack.Push($children[$i]) }
-    }
-    return , $rows.ToArray()
-}
-
 function ConvertTo-IadReadableName {
     # storageRequireEncryption -> Storage require encryption
     [OutputType([string])]
@@ -96,99 +65,318 @@ function ConvertTo-IadReadableName {
     return $text.Substring(0, 1).ToUpperInvariant() + $text.Substring(1)
 }
 
-function Get-IadSettingRow {
-    # Settings shown in the documents: label, value, and whether the label comes from a source.
-    param([Parameter(Mandatory = $true)]$Item, [Parameter(Mandatory = $true)][hashtable]$SettingFacts)
-    $object = $Item.Object
-    if ($Item.TypeKey -eq 'EndpointSecurityPolicy') {
-        foreach ($setting in (Get-IadPolicySetting -Policy $object)) {
-            $fact = $SettingFacts[$setting.DefinitionId]
-            $shown = foreach ($value in $setting.Values) {
-                if ($null -ne $fact -and $fact.values.PSObject.Properties[$value]) { [string]$fact.values.$value }
-                elseif ($setting.DefinitionId -and $value.StartsWith($setting.DefinitionId + '_', [StringComparison]::OrdinalIgnoreCase)) { $value.Substring($setting.DefinitionId.Length + 1) }
-                else { $value }
+function Get-IadPolicySetting {
+    <#
+    .SYNOPSIS
+        Lists the settings of a policy of the Settings Catalog format, children included. Group: the
+        rank of the entry in a repeated group, such as a firewall rule. Repeated: this setting is a
+        list, or belongs to a repeated group, so two policies add their values instead of a conflict.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Policy)
+    $rows = [Collections.Generic.List[object]]::new()
+    $stack = [Collections.Generic.Stack[object]]::new()
+    $instances = if ($Policy.PSObject.Properties['settings']) { @(foreach ($setting in @($Policy.settings)) { Get-IadObjectPropertyOrDefault -Object $setting -Name 'settingInstance' -Default $null }) } else { @(Get-IadObjectPropertyOrDefault -Object $Policy -Name 'settingInstance' -Default @()) }
+    for ($i = $instances.Count - 1; $i -ge 0; $i--) { $stack.Push(@($instances[$i], '')) }
+    while ($stack.Count -gt 0) {
+        $entry = $stack.Pop()
+        $instance = $entry[0]
+        if ($null -eq $instance) { continue }
+        $id = Get-IadPropertyText -InputObject $instance -Path 'settingDefinitionId'
+        $values = [Collections.Generic.List[string]]::new()
+        $children = [Collections.Generic.List[object]]::new()
+        $grouped = $false; $repeated = [bool]$entry[1]
+        foreach ($name in 'choiceSettingValue', 'simpleSettingValue', 'groupSettingValue', 'choiceSettingCollectionValue', 'simpleSettingCollectionValue', 'groupSettingCollectionValue') {
+            $list = @(Get-IadObjectPropertyOrDefault -Object $instance -Name $name -Default @())
+            $rank = 0
+            foreach ($value in $list) {
+                $rank++
+                $group = $entry[1]
+                if ($name -like 'group*') { $grouped = $true; if ($list.Count -gt 1) { $group = if ($group) { "$group.$rank" } else { "$rank" } } } else { $values.Add((Protect-IadText -Text (Get-IadPropertyText -InputObject $value -Path 'value'))); if ($name -like '*Collection*') { $repeated = $true } }
+                foreach ($child in @(Get-IadObjectPropertyOrDefault -Object $value -Name 'children' -Default @())) { $children.Add(@($child, $group)) }
             }
-            [pscustomobject]@{ factId = $(if ($null -ne $fact) { $fact.id } else { '' }); label = $(if ($null -ne $fact) { $fact.label } else { ConvertTo-IadReadableName -Name ($setting.DefinitionId -split '_' | Select-Object -Last 1) }); resolved = ($null -ne $fact); value = ($shown -join '; ') }
         }
-        return
+        if (-not $grouped) { $rows.Add([pscustomobject]@{ DefinitionId = $id; Values = $values.ToArray(); Group = $entry[1]; Repeated = $repeated }) }
+        for ($i = $children.Count - 1; $i -ge 0; $i--) { $stack.Push($children[$i]) }
     }
-    $hidden = '@odata.type', 'id', 'displayName', 'name', 'description', 'createdDateTime', 'lastModifiedDateTime', 'version', 'roleScopeTagIds', 'roleScopeTags', 'assignments', 'scheduledActionsForRule', 'isBuiltIn', 'payloads'
-    foreach ($property in $object.PSObject.Properties) {
-        if ($property.Name -in $hidden -or $property.Name.Contains('@odata')) { continue }
+    return , $rows.ToArray()
+}
+
+function New-IadRow {
+    # A setting shown in the documents. Path: property names of an object without published label.
+    param([string]$Label = '', [AllowEmptyString()][string]$Value, [string[]]$Path = @(), [bool]$Resolved = $false, [string]$FactId = '', [string]$Key = '', [bool]$Single = $false)
+    return [pscustomobject]@{ factId = $FactId; label = $Label; path = $Path; resolved = $Resolved; value = $Value; key = $Key; single = $Single }
+}
+
+function Get-IadCatalogRow {
+    param($Object, [hashtable]$Labels)
+    foreach ($setting in (Get-IadPolicySetting -Policy $Object)) {
+        $id = $setting.DefinitionId
+        $definition = $Labels[$id]
+        $options = Get-IadObjectPropertyOrDefault -Object $definition -Name 'options' -Default $null
+        $shown = foreach ($value in $setting.Values) {
+            if ($null -ne $options -and $options.PSObject.Properties[$value]) { [string]$options.$value }
+            elseif ($id -and $value.StartsWith($id + '_', [StringComparison]::OrdinalIgnoreCase)) { $value.Substring($id.Length + 1) }
+            else { $value }
+        }
+        $name = Get-IadPropertyText -InputObject $definition -Path 'name'
+        $label = if ($name) { $name } else { ConvertTo-IadReadableName -Name ($id -split '_' | Select-Object -Last 1) }
+        if ($setting.Group) { $label = '[{0}] {1}' -f $setting.Group, $label }
+        New-IadRow -Label $label -Value ($shown -join '; ') -Resolved ([bool]$name) -Key "catalog|$id" -Single (-not $setting.Repeated)
+    }
+}
+
+function Get-IadIntentRow {
+    param($Object)
+    foreach ($setting in @($Object.settings)) {
+        $id = Get-IadPropertyText -InputObject $setting -Path 'definitionId'
+        $value = Get-IadPropertyText -InputObject $setting -Path 'valueJson'
+        if (-not $value -or $value -in 'null', '"notConfigured"', '[]', '{}') { continue }
+        New-IadRow -Value (Protect-IadText -Text $value.Trim('"')) -Path (($id -split '_' | Select-Object -Last 1)) -Key ('intent|' + ($id -split '_' | Select-Object -Last 1)) -Single ($value[0] -notin '[', '{')
+    }
+}
+
+function Get-IadAdmxRow {
+    param($Object)
+    foreach ($entry in @($Object.definitionValues)) {
+        $name = Get-IadPropertyText -InputObject $entry -Path 'definition.displayName'
+        $state = if ((Get-IadPropertyText -InputObject $entry -Path 'enabled') -eq 'True') { 'Enabled' } else { 'Disabled' }
+        $scope = Get-IadPropertyText -InputObject $entry -Path 'definition.classType'
+        $label = if ($name) { $name } else { Get-IadPropertyText -InputObject $entry -Path 'id' }
+        New-IadRow -Label $label -Value $state -Resolved ([bool]$name) -Key "admx|$scope|$label" -Single $true
+        foreach ($part in @(Get-IadObjectPropertyOrDefault -Object $entry -Name 'presentationValues' -Default @())) {
+            $text = @(foreach ($name in 'value', 'values') { foreach ($value in @(Get-IadObjectPropertyOrDefault -Object $part -Name $name -Default @())) { if ($value -is [string] -or $value -is [ValueType]) { [string]$value } else { @((Get-IadPropertyText -InputObject $value -Path 'name'), (Get-IadPropertyText -InputObject $value -Path 'value')).Where({ $_ }) -join ' = ' } } }) -join '; '
+            $partLabel = (Get-IadPropertyText -InputObject $part -Path 'presentation.label').Trim().TrimEnd(':').Trim()
+            New-IadRow -Label ('{0} > {1}' -f $label, $(if ($partLabel) { $partLabel } else { '-' })) -Value (Protect-IadText -Text $text) -Resolved ([bool]$partLabel)
+        }
+    }
+}
+
+$script:HiddenProperty = [Collections.Generic.HashSet[string]]::new([string[]]@('id', 'displayName', 'name', 'profileName', 'fileName', 'description', 'createdDateTime', 'lastModifiedDateTime', 'createdBy', 'lastModifiedBy', 'version', 'roleScopeTagIds', 'roleScopeTags', 'assignments', 'scheduledActionsForRule', 'isBuiltIn', 'payloads', 'roleAssignments', 'roleAssignmentCount', 'supportsScopeTags', 'isAssigned', 'uploadState', 'publishingState', 'dependentAppCount', 'supersedingAppCount', 'supersededAppCount', 'committedContentVersion', 'creationSource', 'settingCount', 'priorityMetaData', 'deployedAppCount', 'isGlobalScript', 'highestAvailableVersion', 'localizedNotificationMessages@odata.context'), [StringComparer]::OrdinalIgnoreCase)
+$script:DefaultValue = [Collections.Generic.HashSet[string]]::new([string[]]@('', 'False', 'notConfigured', 'deviceDefault', 'unavailable', 'userDefined', '0001-01-01T00:00:00Z'), [StringComparer]::OrdinalIgnoreCase)
+
+function Get-IadObjectRow {
+    <#
+    .SYNOPSIS
+        Settings of an object described by its properties, nested ones included. Default values are
+        left out, except for the types whose defaults matter (ShowAll). A known id is shown by its name.
+    #>
+    param($Object, [bool]$ShowAll, [hashtable]$Names, [string[]]$Path = @(), [int]$Depth = 0)
+    foreach ($property in $Object.PSObject.Properties) {
+        if ($property.Name.Contains('@odata') -and -not ($Depth -gt 0 -and $property.Name -eq '@odata.type')) { continue }
+        if ($Depth -eq 0 -and $script:HiddenProperty.Contains($property.Name)) { continue }
         $value = $property.Value
-        if ($null -eq $value -or $value -eq '' -or $value -eq $false -or $value -in 'notConfigured', 'deviceDefault', 'unavailable') { continue }
-        $text = if ($value -is [string] -or $value -is [ValueType]) { [string]$value } else { ConvertTo-IadJson -InputObject $value -Compress }
-        if ($text -in '[]', '{}') { continue }
-        [pscustomobject]@{ factId = ''; label = (ConvertTo-IadReadableName -Name $property.Name); resolved = $false; value = (Protect-IadText -Text $text) }
+        if ($null -eq $value) { continue }
+        $here = $Path + $property.Name
+        if ($value -is [string] -or $value -is [ValueType]) {
+            $text = [string]$value
+            if ($script:DefaultValue.Contains($text) -and ($text -eq '' -or -not $ShowAll)) { continue }
+            if ($Names.ContainsKey($text)) { $text = $Names[$text] } elseif ($property.Name -eq '@odata.type') { $text = $text -replace '^#microsoft\.graph\.', '' }
+            New-IadRow -Path $here -Value (Protect-IadText -Text $text) -Key $(if ($Depth -eq 0) { 'property|' + (Get-IadPropertyText -InputObject $Object -Path '@odata.type') + '|' + $property.Name } else { '' }) -Single ($Depth -eq 0)
+            continue
+        }
+        if ($value -is [Collections.IList]) {
+            $simple = @($value | Where-Object { $_ -is [string] -or $_ -is [ValueType] })
+            if ($simple.Count -gt 0) { New-IadRow -Path $here -Value (Protect-IadText -Text ((@($simple | ForEach-Object { if ($Names.ContainsKey([string]$_)) { $Names[[string]$_] } else { [string]$_ } })) -join ', ')) }
+            $rank = 0
+            foreach ($item in $value) {
+                if ($null -eq $item -or $item -is [string] -or $item -is [ValueType]) { continue }
+                $rank++
+                if ($Depth -lt 6) { Get-IadObjectRow -Object $item -ShowAll $ShowAll -Names $Names -Path ($here + "[$rank]") -Depth ($Depth + 1) }
+            }
+            continue
+        }
+        if ($Depth -lt 6) { Get-IadObjectRow -Object $value -ShowAll $ShowAll -Names $Names -Path $here -Depth ($Depth + 1) }
+    }
+}
+
+function Get-IadSettingRow {
+    # Settings of one object, whatever its format.
+    param([Parameter(Mandatory = $true)]$Item, [Parameter(Mandatory = $true)]$Type, [Parameter(Mandatory = $true)][hashtable]$Labels, [Parameter(Mandatory = $true)][hashtable]$Names)
+    $object = $Item.Object
+    switch ($Type.format) {
+        'catalog' { Get-IadCatalogRow -Object $object -Labels $Labels }
+        'intent' { Get-IadIntentRow -Object $object }
+        'admx' { Get-IadAdmxRow -Object $object }
+        default { Get-IadObjectRow -Object $object -ShowAll $Type.showAll -Names $Names }
     }
     foreach ($node in @(Get-IadPathValue -InputObject $object -Path 'scheduledActionsForRule[].scheduledActionConfigurations[]')) {
         $hours = 0
         [void][int]::TryParse((Get-IadPropertyText -InputObject $node.Value -Path 'gracePeriodHours'), [ref]$hours)
-        [pscustomobject]@{ factId = 'noncompliance'; label = ''; resolved = $true; value = ('{0} ({1} h)' -f (Get-IadPropertyText -InputObject $node.Value -Path 'actionType'), $hours) }
+        New-IadRow -FactId 'noncompliance' -Resolved $true -Value ('{0} ({1} h)' -f (Get-IadPropertyText -InputObject $node.Value -Path 'actionType'), $hours)
     }
+    foreach ($assignment in @(Get-IadObjectPropertyOrDefault -Object $object -Name 'roleAssignments' -Default @())) {
+        $show = { param($ids) (@($ids | Where-Object { $_ } | ForEach-Object { if ($Names.ContainsKey([string]$_)) { $Names[[string]$_] } else { [string]$_ } }) -join ', ') }
+        $name = Get-IadPropertyText -InputObject $assignment -Path 'displayName'
+        New-IadRow -Label $name -Path 'roleMembers' -Resolved $true -Value (& $show @(Get-IadObjectPropertyOrDefault -Object $assignment -Name 'members' -Default @()))
+        $scope = Get-IadPropertyText -InputObject $assignment -Path 'scopeType'
+        New-IadRow -Label $name -Path 'roleScope' -Resolved $true -Value $(if ($scope -and $scope -ne 'resourceScope') { $scope } else { & $show @(Get-IadObjectPropertyOrDefault -Object $assignment -Name 'resourceScopes' -Default @()) })
+    }
+}
+
+function Get-IadPlatform {
+    <#
+    .SYNOPSIS
+        Platform of an object: Windows, iOS/iPadOS, macOS, Android, Linux, a list, or an empty text.
+    #>
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)]$Object, [Parameter(Mandatory = $true)]$Type)
+    if ($Type.platform) { return $Type.platform }
+    $text = Get-IadPropertyText -InputObject $Object -Path 'platforms'
+    if (-not $text) { $text = Get-IadPropertyText -InputObject $Object -Path 'platform' }
+    if (-not $text) { $text = (Get-IadPropertyText -InputObject $Object -Path '@odata.type') -replace '^#microsoft\.graph\.(?:managed|targetedManaged|default)?', '' }
+    $found = foreach ($part in ($text -split ',')) {
+        switch -Regex ($part.Trim()) {
+            '^macOs' { 'macOS'; break }
+            '^(ios|appleDevice)' { 'iOS/iPadOS'; break }
+            '^(android|aosp)' { 'Android'; break }
+            '^linux' { 'Linux'; break }
+            '^(windows|win32|winGet|sharedPC|editionUpgrade|officeSuite|microsoftStoreForBusiness|deviceEnrollmentWindows)' { 'Windows'; break }
+        }
+    }
+    return (@($found | Select-Object -Unique) -join ', ')
+}
+
+function Get-IadConflict {
+    <#
+    .SYNOPSIS
+        Same setting in several assigned objects: Conflict when the values differ, Duplicate when they
+        are the same. Certain when both have a common target (all devices, or the same group);
+        otherwise possible, because group members are not read.
+    #>
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Documents)
+    $index = [ordered]@{}
+    foreach ($document in $Documents) {
+        if ($document.exposure -eq 0) { continue }
+        foreach ($row in $document.settings) {
+            if (-not $row.key -or -not $row.single -or $document.typeKey -in 'AppWithContent', 'AppWithoutContent', 'AppStoreSynced', 'PowerShellScript', 'ShellScript', 'Remediation', 'CustomAttributeScript', 'EnrollmentStatusPage', 'EnrollmentRestriction', 'EnrollmentSetting', 'AutopilotProfile', 'AppProtectionPolicy', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'CompanyPortalBranding', 'TermsAndConditions', 'PolicySet', 'FeatureUpdateProfile', 'QualityUpdateProfile', 'QualityUpdatePolicy', 'DriverUpdateProfile') { continue }
+            if (-not $index.Contains($row.key)) { $index[$row.key] = [Collections.Generic.List[object]]::new() }
+            $index[$row.key].Add([pscustomobject]@{ Document = $document; Row = $row })
+        }
+    }
+    foreach ($key in $index.Keys) {
+        $entries = @($index[$key] | Group-Object { $_.Document.id } | ForEach-Object { $_.Group[0] })
+        if ($entries.Count -lt 2) { continue }
+        $targets = foreach ($entry in $entries) { @($entry.Document.assignments | Where-Object kind -In 'AllDevices', 'AllUsers', 'Group' | ForEach-Object { if ($_.kind -eq 'Group') { $_.groupId } else { $_.kind } } | Select-Object -Unique) }
+        [pscustomobject]@{
+            kind = $(if (@($entries.Row.value | Select-Object -Unique).Count -gt 1) { 'Conflict' } else { 'Duplicate' })
+            certain = (@($targets | Group-Object | Where-Object Count -GT 1).Count -gt 0)
+            label = $entries[0].Row.label; path = $entries[0].Row.path; resolved = $entries[0].Row.resolved
+            objects = @($entries | ForEach-Object { [pscustomobject]@{ typeKey = $_.Document.typeKey; name = $_.Document.name; value = $_.Row.value } } | Sort-Object name)
+        }
+    }
+}
+
+function Get-IadLocationIndex {
+    # key of a setting row -> facts and accepted values. The first location of a fact is its own catalog id.
+    param([Parameter(Mandatory = $true)][object[]]$Facts)
+    $index = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($fact in $Facts) {
+        if ($fact.kind -ne 'setting') { continue }
+        $locations = @([pscustomobject]@{ key = 'catalog|' + $fact.settingDefinitionId; values = (Get-IadObjectPropertyOrDefault $fact 'values' $null) }) + @(Get-IadObjectPropertyOrDefault $fact 'locations' @())
+        foreach ($location in $locations) {
+            if (-not $index.ContainsKey($location.key)) { $index[$location.key] = [Collections.Generic.List[object]]::new() }
+            $index[$location.key].Add([pscustomobject]@{ Fact = $fact; Values = $location.values })
+        }
+    }
+    return $index
+}
+
+function Get-IadSettingObservation {
+    <#
+    .SYNOPSIS
+        Values of the known settings in one object: definition id, property of a template, legacy
+        intent or administrative template. An OMA-URI or an administrative template that names the
+        setting without a known mapping gives an unknown value, never silence.
+    #>
+    param($Item, $Type, [object[]]$Rows, $Index, [object[]]$Facts)
+    $found = [Collections.Generic.List[object]]::new()
+    $add = {
+        param($key, $raw)
+        if (-not $Index.ContainsKey($key)) { return }
+        foreach ($entry in $Index[$key]) {
+            $known = $true; $value = $raw
+            if ($null -ne $entry.Values) {
+                $property = $entry.Values.PSObject.Properties[$raw]
+                $known = $null -ne $property
+                # A value mapped to null means "not configured".
+                if ($known) { if ($null -eq $property.Value) { continue }; $value = [string]$property.Value }
+            }
+            $found.Add([pscustomobject]@{ FactId = $entry.Fact.id; Value = $value; Known = $known })
+        }
+    }
+    if ($Type.format -eq 'catalog') { foreach ($setting in (Get-IadPolicySetting -Policy $Item.Object)) { foreach ($value in $setting.Values) { & $add ('catalog|' + $setting.DefinitionId) $value } } }
+    elseif ($Type.format -in 'intent', 'admx') { foreach ($row in $Rows) { if ($row.key) { & $add $row.key $row.value } } }
+    else {
+        $odataType = Get-IadPropertyText -InputObject $Item.Object -Path '@odata.type'
+        $prefix = "property|$odataType|"
+        foreach ($key in $Index.Keys) { if ($key.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $value = Get-IadPropertyText -InputObject $Item.Object -Path $key.Substring($prefix.Length); if ($value) { & $add $key $value } } }
+    }
+    $texts = @(if ($Type.format -eq 'intent') { foreach ($row in $Rows) { if ($row.key -and -not $Index.ContainsKey($row.key)) { $row.key } } } elseif ($Type.format -eq 'admx') { foreach ($row in $Rows) { if ($row.key -and -not $Index.ContainsKey($row.key)) { $row.label } } } else { foreach ($node in @(Get-IadPathValue -InputObject $Item.Object -Path 'omaSettings[].omaUri')) { [string]$node.Value } })
+    if ($texts.Count -gt 0) {
+        foreach ($fact in $Facts) {
+            foreach ($word in @(Get-IadObjectPropertyOrDefault $fact 'searchText' @())) {
+                if (@($texts | Where-Object { $_.Contains($word, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { $found.Add([pscustomobject]@{ FactId = $fact.id; Value = $word; Known = $false }); break }
+            }
+        }
+    }
+    return , $found.ToArray()
 }
 
 function Get-IadFactContext {
     <#
     .SYNOPSIS
         Builds what the rules and the documents need from a collection: the observations of each
-        fact, and the documentation model of each object.
+        fact, the documentation model of each object, the conflicts and duplicates.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][psobject]$Collection, [Parameter(Mandatory = $true)][object[]]$Facts)
     $filters = @{}
     $tags = @{ '0' = 'Default' }
+    $names = @{}
+    $types = @{}
+    foreach ($type in (Get-IadCatalog).types) { $types[$type.key] = $type }
     foreach ($item in $Collection.Objects) {
         if ($item.TypeKey -eq 'AssignmentFilter') { $filters[$item.Id] = $item.Name }
-        if ($item.TypeKey -eq 'ScopeTag') { $tags[$item.Id] = $item.Name }
+        if ($item.TypeKey -eq 'ScopeTag') { $tags[$item.Id] = $item.Name } elseif ($item.Id.Length -ge 20) { $names[$item.Id] = $item.Name }
     }
-    $settingFacts = @{}
-    $platformFact = $null
-    foreach ($fact in $Facts) { if ($fact.kind -eq 'setting') { $settingFacts[$fact.settingDefinitionId] = $fact } elseif ($fact.kind -eq 'policyPerPlatform') { $platformFact = $fact } }
-    $chapters = @{}
-    foreach ($type in (Get-IadCatalog).types) { $chapters[$type.key] = $type.chapter }
+    foreach ($id in $Collection.Groups.Keys) { $names[$id] = Get-IadPropertyText -InputObject $Collection.Groups[$id] -Path 'displayName' }
+    $platformFact = $Facts | Where-Object kind -EQ 'policyPerPlatform' | Select-Object -First 1
+    $index = Get-IadLocationIndex -Facts $Facts
 
     $observations = @{}
     foreach ($fact in $Facts) { $observations[$fact.id] = [Collections.Generic.List[object]]::new() }
     $deduced = @{}
     $documents = [Collections.Generic.List[object]]::new()
+    $assignmentOf = @{}
     foreach ($item in $Collection.Objects) {
+        $type = $types[$item.TypeKey]
         $assignment = ConvertTo-IadAssignment -Object $item.Object -Groups $Collection.Groups -Filters $filters
-        $platform = Get-IadPropertyText -InputObject $item.Object -Path 'platforms'
-        if (-not $platform) { $platform = Get-IadPropertyText -InputObject $item.Object -Path 'platform' }
-        if ($platform -like 'windows10*') { $platform = 'Windows' }
-        if ($item.TypeKey -eq 'PowerShellScript') { $platform = 'Windows' }
+        $assignmentOf["$($item.TypeKey)|$($item.Id)"] = $assignment
+        $platform = Get-IadPlatform -Object $item.Object -Type $type
         if ($item.TypeKey -eq 'CompliancePolicy' -and $null -ne $platformFact) {
             $odataType = Get-IadPropertyText -InputObject $item.Object -Path '@odata.type'
             $platform = if ($platformFact.platforms.PSObject.Properties[$odataType]) { [string]$platformFact.platforms.$odataType } else { '?' }
             $observations[$platformFact.id].Add([pscustomobject]@{ Item = $item; Value = $platform; Known = ($platform -ne '?'); Assignment = $assignment })
         }
-        if ($item.TypeKey -in 'CompliancePolicy', 'EndpointSecurityPolicy', 'PowerShellScript' -and $platform -and $platform -ne '?') { $deduced[$platform] = $true }
-        if ($item.TypeKey -eq 'EndpointSecurityPolicy') {
-            foreach ($setting in (Get-IadPolicySetting -Policy $item.Object)) {
-                $fact = $settingFacts[$setting.DefinitionId]
-                if ($null -eq $fact) { continue }
-                foreach ($value in $setting.Values) {
-                    $known = $null -ne $fact.values.PSObject.Properties[$value]
-                    $observations[$fact.id].Add([pscustomobject]@{ Item = $item; Value = $(if ($known) { [string]$fact.values.$value } else { $value }); Known = $known; Assignment = $assignment })
-                }
-            }
-        }
-        if ($item.TypeKey -eq 'PowerShellScript') { foreach ($fact in $Facts) { if ($fact.kind -eq 'secretIndicator') { $observations[$fact.id].Add([pscustomobject]@{ Item = $item; Value = ''; Known = ($null -ne $item.Content); Assignment = $assignment }) } } }
+        if ($item.TypeKey -eq 'SettingsCatalogCompliancePolicy' -and $null -ne $platformFact) { $observations[$platformFact.id].Add([pscustomobject]@{ Item = $item; Value = $(if ($platform) { $platform } else { '?' }); Known = [bool]$platform; Assignment = $assignment }) }
+        if ($type.chapter -in 'Compliance', 'Configuration', 'EndpointSecurity', 'Scripts', 'Updates' -and $platform -and $platform -ne '?') { foreach ($part in ($platform -split ', ')) { $deduced[$part] = $true } }
+        $rows = @(Get-IadSettingRow -Item $item -Type $type -Labels $Collection.Labels -Names $names)
+        foreach ($found in (Get-IadSettingObservation -Item $item -Type $type -Rows $rows -Index $index -Facts $Facts)) { $observations[$found.FactId].Add([pscustomobject]@{ Item = $item; Value = $found.Value; Known = $found.Known; Assignment = $assignment }) }
+        if ($type.chapter -eq 'Scripts') { foreach ($fact in $Facts) { if ($fact.kind -eq 'secretIndicator' -and $item.TypeKey -in @($fact.typeKey) + @(Get-IadObjectPropertyOrDefault $fact 'alsoIn' @())) { $observations[$fact.id].Add([pscustomobject]@{ Item = $item; Value = ''; Known = (@($item.Contents).Count -gt 0); Assignment = $assignment }) } } }
         $documents.Add([pscustomobject]@{
-                typeKey     = $item.TypeKey; chapter = $chapters[$item.TypeKey]; id = $item.Id; name = $item.Name
+                typeKey     = $item.TypeKey; chapter = $type.chapter; id = $item.Id; name = $item.Name
                 description = (Protect-IadText -Text (Get-IadPropertyText -InputObject $item.Object -Path 'description')); platform = $platform
-                scopeTags   = @(@(Get-IadObjectPropertyOrDefault -Object $item.Object -Name 'roleScopeTagIds' -Default @()) | ForEach-Object { if ($tags.ContainsKey([string]$_)) { $tags[[string]$_] } else { [string]$_ } })
-                settings    = @(Get-IadSettingRow -Item $item -SettingFacts $settingFacts)
-                assignments = $assignment.Items; exposure = $assignment.Exposure; content = $item.Content
+                scopeTags   = @(@(Get-IadObjectPropertyOrDefault -Object $item.Object -Name 'roleScopeTagIds' -Default @()) + @(Get-IadObjectPropertyOrDefault -Object $item.Object -Name 'roleScopeTags' -Default @()) | ForEach-Object { if ($tags.ContainsKey([string]$_)) { $tags[[string]$_] } else { [string]$_ } })
+                settings    = $rows; assignments = $assignment.Items; exposure = $assignment.Exposure; assignable = [bool]$type.assignments; contents = @($item.Contents)
             })
     }
     $managed = Get-IadObjectPropertyOrDefault -Object $Collection.Manifest -Name 'managedPlatforms' -Default $null
     $platforms = if ($null -ne $managed) { @($managed.PSObject.Properties | Where-Object { [int64]$_.Value -gt 0 } | ForEach-Object Name) } else { @($deduced.Keys | Sort-Object) }
     return [pscustomobject]@{
         Collection = $Collection; Observations = $observations; Platforms = @($platforms); PlatformsKnown = ($null -ne $managed)
-        Facts = @($Facts); Documents = $documents.ToArray()
+        Facts = @($Facts); Documents = $documents.ToArray(); Conflicts = @(Get-IadConflict -Documents $documents.ToArray()); Assignments = $assignmentOf
     }
 }
 
-Export-ModuleMember -Function 'ConvertTo-IadAssignment', 'Get-IadPolicySetting', 'Get-IadFactContext'
+Export-ModuleMember -Function 'ConvertTo-IadAssignment', 'Get-IadPolicySetting', 'Get-IadFactContext', 'ConvertTo-IadReadableName', 'Get-IadPlatform'

@@ -70,7 +70,8 @@ function ConvertTo-IadContentSummary {
         Replaces a base64 content by its size, its hash and the signs of secrets found in it.
     #>
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Base64)
-    $bytes = [Convert]::FromBase64String($Base64)
+    # Graph gives most contents in base64; the others are measured as they are.
+    $bytes = try { [Convert]::FromBase64String($Base64) } catch { [Text.Encoding]::UTF8.GetBytes($Base64) }
     try {
         $reader = [IO.StreamReader]::new([IO.MemoryStream]::new($bytes), [Text.Encoding]::UTF8, $true)
         return [pscustomobject]@{
@@ -80,6 +81,25 @@ function ConvertTo-IadContentSummary {
         }
     }
     finally { [Array]::Clear($bytes) }
+}
+
+function Convert-IadPath {
+    <#
+    .SYNOPSIS
+        Replaces in place each value found at a path such as 'rules[].scriptContent' by the answer of a
+        script block; $null removes the property.
+    #>
+    param([AllowNull()]$InputObject, [Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][scriptblock]$Action)
+    $parts = $Path -split '\.', 2
+    $name = $parts[0] -replace '\[\]$', ''
+    foreach ($node in @($InputObject)) {
+        if ($null -eq $node -or $node -is [string] -or $node -is [ValueType]) { continue }
+        $property = $node.PSObject.Properties[$name]
+        if ($null -eq $property -or $null -eq $property.Value) { continue }
+        if ($parts.Count -gt 1) { Convert-IadPath -InputObject $property.Value -Path $parts[1] -Action $Action; continue }
+        $new = & $Action $property.Value
+        if ($null -eq $new) { $node.PSObject.Properties.Remove($name) } else { $property.Value = $new }
+    }
 }
 
 function Remove-IadSecretValue {
@@ -97,7 +117,7 @@ function Remove-IadSecretValue {
         if ($node -is [Collections.IEnumerable]) { foreach ($child in $node) { if ($null -ne $child) { $stack.Push($child) } }; continue }
         $type = Get-IadPropertyText -InputObject $node -Path '@odata.type'
         foreach ($property in @($node.PSObject.Properties)) {
-            $secret = $property.Name -match '(?i)^(?:token|enrollmentTokenValue|qrCodeContent|qrCodeImage|preSharedKey|sharedSecret|clientSecret|privateKey|pfxBlob\w*|password)$'
+            $secret = $property.Name -match '(?i)^(?:token|tokenValue|enrollmentTokenValue|qrCodeContent|qrCodeImage|certificateSerialNumber|companyCodes|preSharedKey|sharedSecret|clientSecret|privateKey|pfxBlob\w*|password)$'
             if (($type -like '*SecretSettingValue' -and $property.Name -eq 'value') -or ($secret -and $property.Value -is [string])) { $property.Value = $script:IadMask; continue }
             if ($property.Value -is [string]) { if ($property.Name -notmatch '(?i)^(?:id|@odata\.\w+|\w+Id)$') { $property.Value = Protect-IadText -Text $property.Value }; continue }
             if ($property.Value -is [Collections.IList]) { for ($i = 0; $i -lt $property.Value.Count; $i++) { if ($property.Value[$i] -is [string]) { $property.Value[$i] = Protect-IadText -Text $property.Value[$i] } } }
@@ -106,4 +126,4 @@ function Remove-IadSecretValue {
     }
 }
 
-Export-ModuleMember -Function 'Get-IadSecretIndicator', 'Protect-IadText', 'ConvertTo-IadContentSummary', 'Remove-IadSecretValue'
+Export-ModuleMember -Function 'Get-IadSecretIndicator', 'Protect-IadText', 'ConvertTo-IadContentSummary', 'Convert-IadPath', 'Remove-IadSecretValue'

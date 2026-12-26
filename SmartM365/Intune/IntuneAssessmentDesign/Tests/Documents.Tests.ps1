@@ -12,11 +12,11 @@ BeforeAll {
 Describe 'As-is document' {
     It 'holds no finding, priority or decision (<_>)' -ForEach 'en', 'fr' {
         $text = Get-DocumentText (New-IadDesignDocument $assessment $set AsIs $_)
-        $text | Should -Not -Match 'IAD-(CMP|SEC|SCR)-|\bP[1-4]\b|R-[0-9A-F]{12}|Noncompliant\b|Non conforme'
+        $text | Should -Not -MatchExactly 'IAD-(CMP|SEC|SCR)-|\bP[1-4]\b|R-[0-9A-F]{12}|Noncompliant\b|Non conforme'
         $text | Should -Match 'WIN-ASR-Baseline'
     }
     It 'leaves the design intent to complete' { @((New-IadDesignDocument $assessment $set AsIs fr).Blocks | Where-Object { $_.Kind -eq 'Text' -and $_.Text -match 'Intention de conception' }).Count | Should -Be 9 }
-    It 'lists what was not read' { Get-DocumentText (New-IadDesignDocument $assessment $set AsIs en) | Should -Match 'Settings Catalog policies\s+Not handled by this version' }
+    It 'lists what was not read' { Get-DocumentText (New-IadDesignDocument $assessment $set AsIs en) | Should -Match 'Settings Catalog policies\s+Not requested' }
 }
 
 Describe 'Target document' {

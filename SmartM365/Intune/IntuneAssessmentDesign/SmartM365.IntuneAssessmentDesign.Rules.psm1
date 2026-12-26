@@ -43,7 +43,7 @@ function Test-IadObservation {
     param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)]$Fact, [AllowEmptyCollection()][object[]]$Observations, [string[]]$Expected, [string]$Subject = '')
     $target = $Expected -join ' / '
     $evidence = @($Observations | ForEach-Object { New-IadEvidence -Fact $Fact -Observation $_ -Target $target })
-    $notRead = @($Fact.alsoPossibleIn | Where-Object { $Context.Collection.Types[$_].State -cne 'Empty' })
+    $notRead = @($Fact.alsoPossibleIn | Where-Object { $Context.Collection.Types[$_].State -cnotin 'Read', 'Empty' -or $Context.Collection.Types[$_].Damaged -gt 0 })
     $damaged = $Context.Collection.Types[$Fact.typeKey].Damaged -gt 0
     $assigned = @($Observations | Where-Object { $_.Assignment.Exposure -gt 0 })
     $unknown = @($assigned | Where-Object { -not $_.Known })
@@ -94,7 +94,7 @@ function Invoke-IadCondition {
             $gaps = [Collections.Generic.List[object]]::new()
             foreach ($observation in $observations) {
                 if (-not $observation.Known) { continue }
-                $signs = @($observation.Item.Content.indicators)
+                $signs = @($observation.Item.Contents | ForEach-Object { $_.indicators })
                 if ($signs.Count -eq 0) { continue }
                 $observation.Value = (@($signs | ForEach-Object { '{0} (L{1})' -f $_.form, $_.line }) -join ', ')
                 $evidence.Add((New-IadEvidence -Fact $fact -Observation $observation -Target ''))

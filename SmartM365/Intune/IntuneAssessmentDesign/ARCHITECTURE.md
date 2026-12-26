@@ -11,7 +11,7 @@ Collection > Facts > Rules > Findings > Recommendations > Decisions > Documents
 | `Privacy` | Signs of secrets, masking, removal of script contents |
 | `Protection` | `.iadenc` archives, encrypted and opened in memory |
 | `Collect` | Writes, reads and checks a collection |
-| `Facts` | Settings, assignments and documentation model |
+| `Facts` | Settings of every format, platforms, assignments, conflicts, documentation model |
 | `Rules` | Rule engine |
 | `Recommend` | Grouping of the gaps, priority, order |
 | `Decisions` | Decisions and their history |
@@ -41,9 +41,17 @@ Risk (severity, 4 to 1), exposure (3 everyone or protection absent, 2 several gr
 
 P1: risk 4 and exposure 2 or more. P2: risk 3 and exposure 2 or more, or risk 4. P3: risk 2, or risk 3 and exposure 1 or less. P4: risk 1.
 
+## Facts
+
+`FactMap.json` lists the places where one logical setting can be: a Settings Catalog id, a property of a template, a legacy security policy. Values are translated to one vocabulary. An OMA-URI or an administrative template that names the setting without a known mapping gives an unknown value, so the rule answers **Not evaluated**.
+
+## Conflicts and duplicates
+
+The same setting in several assigned objects. Certain when they share a target, possible otherwise. Lists and repeated groups, such as firewall rules, are left out: Intune adds them.
+
 ## Collection format
 
-`manifest.json` (state of every type, SHA-256 of every file), `groups.json`, `items/<type>/<object>.json`. The hashes find damage; they do not prove who wrote the collection. An encrypted archive is authenticated.
+`manifest.json` (state of every type, SHA-256 of every file), `groups.json`, `labels.json` (published names of the settings used), `items/<type>/<object>.json`. The hashes find damage; they do not prove who wrote the collection. An encrypted archive is authenticated.
 
 ## Independence
 

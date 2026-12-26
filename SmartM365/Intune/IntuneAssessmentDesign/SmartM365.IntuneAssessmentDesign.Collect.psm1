@@ -47,17 +47,20 @@ function New-IadCollection {
         foreach ($original in @(Get-IadObjectPropertyOrDefault -Object $entry -Name 'objects' -Default @())) {
             if ($null -eq $type) { throw (New-IadException -Message "The type '$($entry.key)' cannot hold objects in this version.") }
             $object = Copy-IadJsonValue -Value $original
-            $content = $null
-            foreach ($name in @($type.contentProperties)) {
-                $value = Get-IadPropertyText -InputObject $object -Path $name
-                if ($value) { $content = ConvertTo-IadContentSummary -Base64 $value }
-                $object.PSObject.Properties.Remove($name)
+            $contents = [Collections.Generic.List[object]]::new()
+            foreach ($name in $type.contentProperties) {
+                Convert-IadPath -InputObject $object -Path $name -Action {
+                    param($value)
+                    if ($value -is [string] -and $value) { $summary = ConvertTo-IadContentSummary -Base64 $value; $contents.Add([ordered]@{ path = $name; size = $summary.size; sha256 = $summary.sha256; indicators = $summary.indicators }) }
+                }
             }
+            foreach ($name in $type.droppedProperties) { Convert-IadPath -InputObject $object -Path $name -Action { } }
+            foreach ($name in $type.maskedProperties) { Convert-IadPath -InputObject $object -Path $name -Action { '[masked]' } }
             Remove-IadSecretValue -InputObject $object
             $id = [string]$object.id
             $displayName = Protect-IadText -Text (Get-IadObjectDisplayName -InputObject $object)
             $file = 'items/{0}/{1}_{2}.json' -f $entry.key, (Get-IadSafeFileName -Name $displayName), (Get-IadTextSha256 -Text $id).Substring(0, 8)
-            $text = ConvertTo-IadJson -InputObject ([ordered]@{ iad = [ordered]@{ typeKey = $entry.key; id = $id; content = $content }; object = $object })
+            $text = ConvertTo-IadJson -InputObject ([ordered]@{ iad = [ordered]@{ typeKey = $entry.key; id = $id; contents = $contents }; object = $object })
             $files[$file] = $text
             $items.Add([ordered]@{ typeKey = $entry.key; id = $id; displayName = $displayName; file = $file; sha256 = (Get-IadTextSha256 -Text $text) })
             $count++
@@ -65,6 +68,8 @@ function New-IadCollection {
         $states.Add([ordered]@{ key = $entry.key; state = $entry.state; count = $count; reason = (Get-IadPropertyText -InputObject $entry -Path 'reason') })
     }
     $files['groups.json'] = ConvertTo-IadJson -InputObject @($Source.groups)
+    # Published names of the settings used, given by Graph.
+    $files['labels.json'] = ConvertTo-IadJson -InputObject (Get-IadObjectPropertyOrDefault -Object $Source -Name 'labels' -Default ([pscustomobject]@{}))
     $manifest = [ordered]@{
         schemaVersion    = (Get-IadToolInfo).CollectionSchemaVersion
         kind             = 'IadCollection'
@@ -77,6 +82,7 @@ function New-IadCollection {
         managedPlatforms = (Get-IadObjectPropertyOrDefault -Object $Source -Name 'managedPlatforms' -Default $null)
         types            = $states
         groups           = [ordered]@{ file = 'groups.json'; sha256 = (Get-IadTextSha256 -Text $files['groups.json']) }
+        labels           = [ordered]@{ file = 'labels.json'; sha256 = (Get-IadTextSha256 -Text $files['labels.json']) }
         items            = $items
     }
     # The manifest is written last: a folder without it is not a collection.
@@ -122,14 +128,7 @@ function Read-IadCollection {
             $types[$type.key] = [pscustomobject]@{ Key = $type.key; State = $state; Count = 0; Damaged = 0; Reason = $(if ($entry.Count -eq 1) { Get-IadPropertyText -InputObject $entry[0] -Path 'reason' } else { '' }) }
             if ($state -cin 'Denied', 'Failed', 'Missing') { $problems.Add([pscustomobject]@{ code = 'Type' + $state; typeKey = $type.key; name = ''; detail = $types[$type.key].Reason }) }
         }
-        # These types are not handled yet: only a declared empty type can prove that nothing is there.
-        foreach ($type in $catalog.typesNotReadYet) {
-            $entry = @($manifest.types | Where-Object { (Get-IadPropertyText -InputObject $_ -Path 'key') -ceq $type.key })
-            $empty = $entry.Count -eq 1 -and (Get-IadPropertyText -InputObject $entry[0] -Path 'state') -ceq 'Empty'
-            $types[$type.key] = [pscustomobject]@{ Key = $type.key; State = $(if ($empty) { 'Empty' } else { 'NotSupported' }); Count = 0; Damaged = 0; Reason = '' }
-        }
-
-        $names = @($manifest.items | ForEach-Object { Get-IadPropertyText -InputObject $_ -Path 'file' }) + 'groups.json'
+        $names = @($manifest.items | ForEach-Object { Get-IadPropertyText -InputObject $_ -Path 'file' }) + 'groups.json' + 'labels.json'
         $hashes = Get-IadContentSha256 -Content $content -RelativePath $names -KeepJson
         $objects = [Collections.Generic.List[object]]::new()
         $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -154,7 +153,7 @@ function Read-IadCollection {
                 continue
             }
             $types[$key].Count++
-            $objects.Add([pscustomobject]@{ TypeKey = $key; Id = [string]$envelope.iad.id; Name = (Protect-IadText -Text (Get-IadObjectDisplayName -InputObject $envelope.object)); Object = $envelope.object; Content = (Get-IadObjectPropertyOrDefault -Object $envelope.iad -Name 'content' -Default $null) })
+            $objects.Add([pscustomobject]@{ TypeKey = $key; Id = [string]$envelope.iad.id; Name = (Protect-IadText -Text (Get-IadObjectDisplayName -InputObject $envelope.object)); Object = $envelope.object; Contents = @(Get-IadObjectPropertyOrDefault -Object $envelope.iad -Name 'contents' -Default @()) })
         }
         foreach ($type in $catalog.types) {
             $state = $types[$type.key]
@@ -174,12 +173,17 @@ function Read-IadCollection {
             foreach ($group in @(Read-IadContentJson -Content $content -RelativePath 'groups.json')) { if ($null -ne $group) { $groups[[string]$group.id] = $group } }
         }
         else { $problems.Add([pscustomobject]@{ code = 'DamagedGroups'; typeKey = ''; name = 'groups.json'; detail = '' }) }
-        foreach ($name in $content.Names) { if ($name -notin 'manifest.json', 'groups.json' -and -not $seen.Contains($name)) { $problems.Add([pscustomobject]@{ code = 'UnlistedFile'; typeKey = ''; name = $name; detail = '' }) } }
+        $labels = @{}
+        if ($hashes.ContainsKey('labels.json') -and $hashes['labels.json'] -eq (Get-IadPropertyText -InputObject $manifest -Path 'labels.sha256')) {
+            foreach ($property in (Read-IadContentJson -Content $content -RelativePath 'labels.json').PSObject.Properties) { $labels[$property.Name] = $property.Value }
+        }
+        else { $problems.Add([pscustomobject]@{ code = 'DamagedLabels'; typeKey = ''; name = 'labels.json'; detail = '' }) }
+        foreach ($name in $content.Names) { if ($name -notin 'manifest.json', 'groups.json', 'labels.json' -and -not $seen.Contains($name)) { $problems.Add([pscustomobject]@{ code = 'UnlistedFile'; typeKey = ''; name = $name; detail = '' }) } }
 
         return [pscustomobject]@{
-            Manifest = $manifest; Encrypted = $encrypted; Types = $types; Objects = $objects.ToArray(); Groups = $groups; Problems = $problems.ToArray()
+            Manifest = $manifest; Encrypted = $encrypted; Types = $types; Objects = $objects.ToArray(); Groups = $groups; Labels = $labels; Problems = $problems.ToArray()
             Fictitious = ((Get-IadObjectPropertyOrDefault -Object $manifest -Name 'fictitious' -Default $false) -eq $true)
-            Incomplete = (@($problems | Where-Object code -NE 'UnlistedFile').Count -gt 0)
+            Incomplete = (@($problems | Where-Object code -NotIn 'UnlistedFile', 'DamagedLabels').Count -gt 0)
         }
     }
     finally { Close-IadCollectionContent -Content $content }

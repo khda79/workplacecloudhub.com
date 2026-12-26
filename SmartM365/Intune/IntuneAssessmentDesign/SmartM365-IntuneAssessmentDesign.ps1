@@ -95,7 +95,7 @@ try {
         Write-IadLog ('{0} {1} - {2} - READ ONLY, offline' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $Action)
     }
     switch ($Action) {
-        'ListTypes' { (Get-IadCatalog).types | ForEach-Object { [pscustomobject]@{ Id = $_.id; Key = $_.key; Name = $_.displayName.$Language; Permission = $_.readPermission } } | Format-Table -AutoSize | Out-String -Width 200 | Write-Output }
+        'ListTypes' { (Get-IadCatalog).types | ForEach-Object { [pscustomobject]@{ Id = $_.id; Key = $_.key; Name = $_.displayName.$Language; Permission = ($_.readPermissions -join ', ') } } | Format-Table -AutoSize | Out-String -Width 200 | Write-Output }
         'ListRules' { (Get-IadRuleSet).Rules | ForEach-Object { [pscustomobject]@{ Id = $_.id; Version = $_.version; Severity = $_.severity; Origin = $_.origin; CheckedOn = $_.source.checkedOn; Title = $_.title.$Language } } | Format-Table -AutoSize | Out-String -Width 200 | Write-Output }
         'ValidateRules' { $rules = Get-IadRuleSet; Write-IadLog ('Rules valid: {0} rules, {1} facts, version {2}' -f $rules.Rules.Count, $rules.Facts.Count, $rules.Version) }
         { $_ -in 'Verify', 'Assess' } {

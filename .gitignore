@@ -107,6 +107,7 @@ SmartFinOps/**
 !/SmartM365/Intune/IntuneAssessmentDesign/Rules/SmartM365.IntuneAssessmentDesign.Rules.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Rules/SmartM365.IntuneAssessmentDesign.FactMap.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.Labels.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.PropertyNames.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Tests/Fixtures/ContosoSource.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Tools/PROVENANCE.json
 /SmartM365/Intune/IntuneAssessmentDesign/Internal/

@@ -33,9 +33,9 @@ function New-IadAssessment {
     $tenantId = Get-IadPropertyText -InputObject $Collection.Manifest -Path 'tenant.id'
     $recommendations = New-IadRecommendation -Findings $findings -Rules $RuleSet.Rules -TenantId $tenantId
     $catalog = Get-IadCatalog
-    $coverage = foreach ($type in @($catalog.types) + @($catalog.typesNotReadYet)) {
+    $coverage = foreach ($type in $catalog.types) {
         $state = $Collection.Types[$type.key]
-        [ordered]@{ typeKey = $type.key; displayName = $type.displayName; state = $state.State; count = $state.Count; damaged = $state.Damaged; reason = $state.Reason; permission = (Get-IadPropertyText -InputObject $type -Path 'readPermission') }
+        [ordered]@{ typeKey = $type.key; displayName = $type.displayName; state = $state.State; count = $state.Count; damaged = $state.Damaged; reason = $state.Reason; permission = ($type.readPermissions -join ', ') }
     }
     $assessment = [ordered]@{
         schemaVersion = (Get-IadToolInfo).AssessmentSchemaVersion; kind = 'IadAssessment'
@@ -44,7 +44,7 @@ function New-IadAssessment {
         ruleSet = [ordered]@{ version = $RuleSet.Version; sha256 = $RuleSet.Sha256 }
         collection = [ordered]@{ id = $Collection.Manifest.collectionId; createdAt = $Collection.Manifest.createdAt; tenant = $Collection.Manifest.tenant; fictitious = $Collection.Fictitious; incomplete = $Collection.Incomplete; platforms = $context.Platforms; platformsKnown = $context.PlatformsKnown }
         coverage = @($coverage); problems = @($Collection.Problems); findings = $findings; recommendations = $recommendations
-        rules = @($RuleSet.Rules); configuration = @($context.Documents)
+        rules = @($RuleSet.Rules); configuration = @($context.Documents); conflicts = @($context.Conflicts)
     }
     # Same shape as an assessment read from a file.
     return (Copy-IadJsonValue -Value ([pscustomobject]$assessment))

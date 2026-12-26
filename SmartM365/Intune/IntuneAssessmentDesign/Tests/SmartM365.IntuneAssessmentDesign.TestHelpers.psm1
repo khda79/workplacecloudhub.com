@@ -13,7 +13,16 @@ Set-StrictMode -Version Latest
 $script:Root = Split-Path $PSScriptRoot -Parent
 foreach ($name in 'Core', 'Catalog', 'Protection', 'Privacy', 'Collect', 'Facts', 'Rules', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Ooxml', 'Docx', 'Xlsx', 'Config', 'Graph') { Import-Module (Join-Path $script:Root "SmartM365.IntuneAssessmentDesign.$name.psm1") -Global }
 
-function Get-TestSource { return (Read-IadJsonFile -Path (Join-Path $script:Root 'Tests\Fixtures\ContosoSource.json')) }
+$script:SmallTypes = 'ScopeTag', 'AssignmentFilter', 'CompliancePolicy', 'EndpointSecurityPolicy', 'PowerShellScript'
+function Get-TestFullSource { return (Read-IadJsonFile -Path (Join-Path $script:Root 'Tests\Fixtures\ContosoSource.json')) }
+function Get-TestSource {
+    # Five types with their 12 objects; the other types are not requested, so nothing is known about them.
+    $source = Get-TestFullSource
+    foreach ($type in $source.types) { if ($type.key -notin $script:SmallTypes) { $type.state = 'NotRequested'; $type.objects = @() } }
+    $policies = $source.types | Where-Object key -EQ 'EndpointSecurityPolicy'
+    $policies.objects = @($policies.objects | Where-Object name -NE 'WIN-FW-Regles')
+    return $source
+}
 function Get-TestType { param($Source, [string]$Key) return ($Source.types | Where-Object key -EQ $Key) }
 
 function New-TestCollection {
@@ -27,9 +36,9 @@ function New-TestAssessment { param([Parameter(Mandatory = $true)]$Source, [Para
 function Get-TestResult { param($Assessment, [string]$RuleId) return ($Assessment.findings | Where-Object ruleId -EQ $RuleId) }
 
 function Set-TestEverythingElseEmpty {
-    # Declares the types not handled yet as empty: only then can an absence be proved.
+    # Keeps the five types used by the first tests; the others are read and empty.
     param($Source)
-    $Source.types = @($Source.types) + @((Get-IadCatalog).typesNotReadYet | ForEach-Object { [pscustomobject]@{ key = $_.key; state = 'Empty' } })
+    foreach ($type in $Source.types) { if ($type.key -notin $script:SmallTypes) { $type.state = 'Empty'; $type.objects = @() } }
 }
 
 function Find-ForbiddenCode {
