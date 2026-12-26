@@ -8,7 +8,7 @@
     from the same functions as the documents.
 
 .VERSION
-    0.5.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

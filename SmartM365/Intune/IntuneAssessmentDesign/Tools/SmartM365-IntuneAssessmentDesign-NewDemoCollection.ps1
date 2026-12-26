@@ -11,7 +11,7 @@
     pwsh -File .\Tools\SmartM365-IntuneAssessmentDesign-NewDemoCollection.ps1 -Path C:\Temp\Contoso
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

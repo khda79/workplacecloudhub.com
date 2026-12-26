@@ -35,7 +35,7 @@
     pwsh -File .\SmartM365-IntuneAssessmentDesign.ps1 -Action Export -AssessmentPath <assessment> -Document AsIs,Target,Changes -Language fr
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -121,6 +121,7 @@ try {
         $dataRoot = Assert-IadOutputFolder -Path $dataRoot
         [void](Initialize-IadLog -Directory (Join-Path $dataRoot 'Logs'))
         Write-IadLog ('{0} {1} - {2} - READ ONLY, {3}' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $Action, $(if ($Action -eq 'Collect') { 'GET requests only' } else { 'offline' }))
+        Write-IadOldFileNotice -DataRoot $dataRoot
     }
     switch ($Action) {
         'ListTypes' { (Get-IadCatalog).types | ForEach-Object { [pscustomobject]@{ Id = $_.id; Key = $_.key; Name = $_.displayName.$Language; Permission = ($_.readPermissions -join ', ') } } | Format-Table -AutoSize | Out-String -Width 200 | Write-Output }

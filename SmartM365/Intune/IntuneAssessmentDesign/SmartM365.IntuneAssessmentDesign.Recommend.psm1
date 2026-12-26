@@ -4,7 +4,7 @@
     Recommendations of Smart Intune Assessment & Design: grouping of the gaps, priority and order.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

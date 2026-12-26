@@ -4,7 +4,7 @@
     Assessment of Smart Intune Assessment & Design: runs the rules, saves and opens the result.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

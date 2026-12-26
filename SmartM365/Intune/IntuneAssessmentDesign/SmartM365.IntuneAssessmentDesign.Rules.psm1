@@ -4,7 +4,7 @@
     Rule engine of Smart Intune Assessment & Design. Missing data never gives Compliant.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

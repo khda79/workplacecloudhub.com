@@ -7,7 +7,7 @@
     A secret is never returned, written or logged: only its form and its line number are kept.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

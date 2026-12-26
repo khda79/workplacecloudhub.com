@@ -9,7 +9,7 @@
     timestamps of Microsoft Graph are kept as they are.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -19,7 +19,7 @@ Set-StrictMode -Version Latest
 
 $script:IadToolInfo = [pscustomobject]@{
     ToolName                = 'Smart Intune Assessment & Design'
-    ToolVersion             = '0.8.0'
+    ToolVersion             = '1.0.0'
     CollectionSchemaVersion = 1
     AssessmentSchemaVersion = 1
     DecisionSchemaVersion   = 1

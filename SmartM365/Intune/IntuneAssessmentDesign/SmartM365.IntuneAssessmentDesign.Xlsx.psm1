@@ -4,7 +4,7 @@
     Excel files of Smart Intune Assessment & Design. Every cell is a text: nothing can run as a formula.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

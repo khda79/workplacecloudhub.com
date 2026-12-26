@@ -133,6 +133,7 @@ Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `List
 - Script contents and secret values are removed before a collection is written. Only the size, the hash and the line numbers of possible secrets are kept.
 - Collections and assessments can be encrypted (`.iadenc`, AES-256-GCM) with a password or a certificate. This is mandatory for production. They are opened in memory only, up to 512 MB.
 - **Word and Excel files are not encrypted.** Check where you keep them and who receives them.
+- Nothing is deleted for you. The log names the collections older than 90 days (the last 3 left out), the assessments older than one year and the documents older than 30 days: delete them when they are no longer needed.
 - The search for secrets finds usual forms only. A script without a sign can still hold one.
 
 ## Limits of this version
@@ -141,6 +142,7 @@ Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `List
 - LAPS in Microsoft Entra and the members of the Entra roles are not read: these points must be checked by hand. So are Conditional Access and automatic enrollment without the Entra option.
 - The members of the groups are not read: a setting assigned to groups only is "Partial", even when these groups hold every device.
 - Setting names marked `*` in the documents are built from the technical name.
+- Microsoft Graph gives no name for the connectors of Defender and mobile protection: the documents show their id.
 - Anonymizing a tenant of 5,000 objects takes about one minute.
 
 ## License

@@ -13,7 +13,7 @@
     authentication, not a change in the tenant.
 
 .VERSION
-    0.2.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

@@ -8,7 +8,7 @@
     answers in a local folder, never in Git. Shows no tenant value. Refuses a production profile.
 
 .VERSION
-    0.2.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

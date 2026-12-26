@@ -8,7 +8,7 @@
     the result goes to New-IadCollection, which removes the secrets before the first file.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

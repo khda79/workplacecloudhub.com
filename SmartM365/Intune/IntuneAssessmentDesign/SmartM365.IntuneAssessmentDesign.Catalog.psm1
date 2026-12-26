@@ -4,7 +4,7 @@
     Reads and checks the catalog, the rules, the fact map and the document labels.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

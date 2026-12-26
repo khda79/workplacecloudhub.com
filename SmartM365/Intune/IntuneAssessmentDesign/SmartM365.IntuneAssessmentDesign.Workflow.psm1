@@ -5,7 +5,7 @@
     tenant, assess a collection, write the documents. Both give the same result.
 
 .VERSION
-    0.5.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -16,6 +16,21 @@ foreach ($name in 'Core', 'Catalog', 'Graph', 'Tenant', 'Collect', 'Decisions', 
 }
 
 function Get-IadDataRoot { return (Join-Path $env:LOCALAPPDATA 'SmartM365\IntuneAssessmentDesign') }
+
+function Write-IadOldFileNotice {
+    <#
+    .SYNOPSIS
+        Says which results are old: collections after 90 days (the last 3 left out), assessments after
+        one year, documents after 30 days, because they are not encrypted. Nothing is ever deleted.
+    #>
+    param([Parameter(Mandatory = $true)][string]$DataRoot)
+    foreach ($kind in @{ Name = 'Collections'; Days = 90; Keep = 3 }, @{ Name = 'Assessments'; Days = 365; Keep = 0 }, @{ Name = 'Documents'; Days = 30; Keep = 0 }) {
+        $folder = Join-Path $DataRoot $kind.Name
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) { continue }
+        $old = @(Get-ChildItem -LiteralPath $folder | Sort-Object LastWriteTime -Descending | Select-Object -Skip $kind.Keep | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$kind.Days) })
+        if ($old.Count -gt 0) { Write-IadLog -Level WARN ('{0} item(s) older than {1} days in {2}: delete them yourself when they are no longer needed.' -f $old.Count, $kind.Days, $folder) }
+    }
+}
 
 function Assert-IadProfileProtection {
     <#
@@ -144,4 +159,4 @@ function Get-IadModelText {
     return $text.ToString()
 }
 
-Export-ModuleMember -Function 'Get-IadDataRoot', 'Assert-IadProfileProtection', 'Invoke-IadTenantCollection', 'Invoke-IadCollectionAssessment', 'Export-IadDocument', 'Get-IadModelText'
+Export-ModuleMember -Function 'Get-IadDataRoot', 'Write-IadOldFileNotice', 'Assert-IadProfileProtection', 'Invoke-IadTenantCollection', 'Invoke-IadCollectionAssessment', 'Export-IadDocument', 'Get-IadModelText'

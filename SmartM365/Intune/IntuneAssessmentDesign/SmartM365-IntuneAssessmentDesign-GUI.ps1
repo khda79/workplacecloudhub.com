@@ -21,7 +21,7 @@
     pwsh -NoProfile -File .\SmartM365-IntuneAssessmentDesign-GUI.ps1 -Demo
 
 .VERSION
-    0.5.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -891,6 +891,7 @@ function Start-IadGui {
     if ($ValidateOnly) { [void](Initialize-IadGuiWindow); Write-IadLog 'Window valid: it was built without being shown.'; return 0 }
     $script:State.DataRoot = Assert-IadOutputFolder -Path $script:State.DataRoot
     [void](Initialize-IadLog -Directory (Join-Path $script:State.DataRoot 'Logs') -BaseName 'SmartM365-IntuneAssessmentDesign-GUI')
+    Write-IadOldFileNotice -DataRoot $script:State.DataRoot
     Set-IadLogSink -Sink { param($line, $level) [void]$level; $script:LogQueue.Enqueue($line) } -Console $false
     Write-IadLog ('{0} {1} - window{2} - READ ONLY, GET requests only' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $(if ($Demo) { ', demonstration' } else { '' }))
 

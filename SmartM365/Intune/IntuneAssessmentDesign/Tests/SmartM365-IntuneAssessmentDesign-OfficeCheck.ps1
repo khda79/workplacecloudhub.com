@@ -11,7 +11,7 @@
     pwsh -File .\Tests\SmartM365-IntuneAssessmentDesign-OfficeCheck.ps1 -Path C:\Temp\Documents -SdkPath C:\Temp\sdk -Office
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

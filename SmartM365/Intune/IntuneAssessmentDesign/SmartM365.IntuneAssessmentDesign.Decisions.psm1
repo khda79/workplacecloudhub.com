@@ -4,7 +4,7 @@
     Decisions of Smart Intune Assessment & Design. A decision is kept locally: nothing is applied to a tenant.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

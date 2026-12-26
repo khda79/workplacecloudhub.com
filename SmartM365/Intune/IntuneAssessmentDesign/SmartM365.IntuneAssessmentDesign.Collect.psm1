@@ -4,7 +4,7 @@
     Collection of Smart Intune Assessment & Design: writes one, reads one and checks it. No network call.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

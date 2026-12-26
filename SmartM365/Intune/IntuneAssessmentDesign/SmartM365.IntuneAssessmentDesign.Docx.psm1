@@ -4,7 +4,7 @@
     Word files of Smart Intune Assessment & Design, written without any other component.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

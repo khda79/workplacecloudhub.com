@@ -10,7 +10,7 @@
     stay: a person must read the documents before they are shared.
 
 .VERSION
-    0.6.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

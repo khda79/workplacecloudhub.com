@@ -306,8 +306,8 @@
       "fr": "Erreur de lecture"
     },
     "state.NotSupported": {
-      "en": "Not handled by this version",
-      "fr": "Non géré par cette version"
+      "en": "Not readable with this sign-in",
+      "fr": "Non lisible avec cette connexion"
     },
     "state.NotRequested": {
       "en": "Not requested",

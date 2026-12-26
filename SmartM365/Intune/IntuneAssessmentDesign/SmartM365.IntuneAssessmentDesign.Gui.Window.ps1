@@ -4,7 +4,7 @@
     Layout of the windows of Smart Intune Assessment & Design. Dot-sourced; no logic.
 
 .VERSION
-    0.5.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

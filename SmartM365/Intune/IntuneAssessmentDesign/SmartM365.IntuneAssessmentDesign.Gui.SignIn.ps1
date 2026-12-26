@@ -7,7 +7,7 @@
     The only file of the tool that calls Windows functions: owner and style of its own console.
 
 .VERSION
-    0.5.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

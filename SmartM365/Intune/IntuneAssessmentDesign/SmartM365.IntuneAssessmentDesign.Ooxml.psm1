@@ -4,7 +4,7 @@
     Office Open XML of Smart Intune Assessment & Design: package, XML text. Uses .NET only.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

@@ -8,7 +8,7 @@
     XML SDK to add its validation; without it, this one test is skipped and counted as such.
 
 .VERSION
-    0.1.0
+    1.0.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
