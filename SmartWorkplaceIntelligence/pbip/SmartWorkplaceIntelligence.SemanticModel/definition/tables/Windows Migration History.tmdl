@@ -22,11 +22,6 @@ table 'Windows Migration History'
 		summarizeBy: none
 		sourceColumn: Snapshot Date
 
-		variation Variation
-			isDefault
-			relationship: b2e36157-b645-4d93-8482-218dd1dd94c8
-			defaultHierarchy: LocalDateTable_391e0fd3-2e65-424c-9946-867c32d26a61.'Date Hierarchy'
-
 		annotation UnderlyingDateTimeDataType = Date
 
 		annotation SummarizationSetBy = Automatic

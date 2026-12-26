@@ -20,23 +20,12 @@ table 'Application Trend Evidence'
 		displayFolder: Applications | Trend
 		lineageTag: ed8d4912-fe5d-4a48-8597-6c5169f4a806
 
-	/// Percentage-point change in dominant-version coverage across the observed weekly history.
-	measure 'Dominant Version Coverage Period Change' = VAR _FirstObservedDate = MINX(ALLSELECTED('Application Trend Evidence'[Snapshot Date]), 'Application Trend Evidence'[Snapshot Date]) VAR _LastObservedDate = MAXX(ALLSELECTED('Application Trend Evidence'[Snapshot Date]), 'Application Trend Evidence'[Snapshot Date]) VAR _FirstObservedValue = CALCULATE([Trend Dominant Version Coverage (%)], 'Application Trend Evidence'[Snapshot Date] = _FirstObservedDate) VAR _LastObservedValue = CALCULATE([Trend Dominant Version Coverage (%)], 'Application Trend Evidence'[Snapshot Date] = _LastObservedDate) RETURN IF(ISBLANK(_FirstObservedValue) || ISBLANK(_LastObservedValue), "--", FORMAT((_LastObservedValue - _FirstObservedValue) * 100, "+0.0;-0.0;0.0") & " pp")
-		formatString: @
-		displayFolder: Applications | Trend
-		lineageTag: 1273ad15-1459-497b-97eb-aec6ff46ac1c
-
 	column 'Snapshot Date'
 		dataType: dateTime
 		formatString: yyyy-MM-dd
 		lineageTag: 048dfe06-9afc-4c59-ab9d-52bcab18d9cf
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: 0f2508f5-3317-4474-97d9-1287acfc99a0
-			defaultHierarchy: LocalDateTable_fff5b984-93b9-400c-b9b1-816638dc659b.'Date Hierarchy'
 
 	column 'Date Key'
 		dataType: int64

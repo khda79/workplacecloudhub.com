@@ -50,12 +50,6 @@ table 'Application Inventory Evidence'
 		displayFolder: Applications | Standardization
 		lineageTag: a0c6b066-4dbf-4c7e-b78e-ef946986b177
 
-	/// Share of discovered applications with multiple observed versions.
-	measure 'Standardization Opportunity Rate (%)' = DIVIDE([Fragmented Applications], [Applications])
-		formatString: 0.0%
-		displayFolder: Applications | Standardization
-		lineageTag: a5a8ee6c-d323-4d82-8aa2-1b88e1518b0d
-
 	/// Secondary versions observed on five or fewer devices.
 	measure 'Long Tail Versions' = CALCULATE([Application Versions], KEEPFILTERS('Application Inventory Evidence'[Version Footprint State] = "Long tail version"))
 		formatString: #,0
@@ -204,11 +198,6 @@ table 'Application Inventory Evidence'
 		summarizeBy: none
 		sourceColumn: Snapshot Date
 
-		variation Variation
-			isDefault
-			relationship: fb74ea06-15bb-4aff-9b4e-c1419788d31c
-			defaultHierarchy: LocalDateTable_907dcf50-c645-4908-abf0-a270c18cfb44.'Date Hierarchy'
-
 	column 'Snapshot Week'
 		dataType: string
 		lineageTag: 6585ced0-cb13-4f45-bdff-d1d00bfc02cb
@@ -256,3 +245,4 @@ table 'Application Inventory Evidence'
 				    Typed)
 				in
 				    Readers[Finish](BusinessRows)
+

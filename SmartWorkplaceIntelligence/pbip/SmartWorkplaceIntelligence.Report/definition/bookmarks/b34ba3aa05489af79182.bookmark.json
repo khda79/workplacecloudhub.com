@@ -7,16 +7,11 @@
     "targetVisualNames": [
       "020a68837ab1e4142264",
       "05cdff5da39da0ea86eb",
-      "2126a4b3c4fb6811be92",
-      "3eddc2307a90af5dd252",
       "6c76b3c17fa0a5b5af97",
       "85c78b4558cc2a14ed5c",
       "875c1fb0e4922aea38b8",
       "b0b0ebdc53fa0b467e8f",
       "db5072c5edbfdb9dd9a6",
-      "fa97920737bd2e1c8531",
-      "fb4afc01f98a718de907",
-      "80833e19638ec7f26dce",
       "fa4692ca7c6fb08bcb46",
       "c52cefb219c2fa901110",
       "1fc855e92aca9f9f93ed",
@@ -36,13 +31,6 @@
     "sections": {
       "c8ce269962e9453ea038": {
         "visualContainers": {
-          "80833e19638ec7f26dce": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
           "fa4692ca7c6fb08bcb46": {
             "singleVisual": {
               "display": {
@@ -103,12 +91,6 @@
           "05cdff5da39da0ea86eb": {
             "isHidden": false
           },
-          "2126a4b3c4fb6811be92": {
-            "isHidden": true
-          },
-          "3eddc2307a90af5dd252": {
-            "isHidden": true
-          },
           "6c76b3c17fa0a5b5af97": {
             "isHidden": true
           },
@@ -122,12 +104,6 @@
             "isHidden": true
           },
           "db5072c5edbfdb9dd9a6": {
-            "isHidden": true
-          },
-          "fa97920737bd2e1c8531": {
-            "isHidden": true
-          },
-          "fb4afc01f98a718de907": {
             "isHidden": true
           },
           "d2f1906a4bb74ceda005": {

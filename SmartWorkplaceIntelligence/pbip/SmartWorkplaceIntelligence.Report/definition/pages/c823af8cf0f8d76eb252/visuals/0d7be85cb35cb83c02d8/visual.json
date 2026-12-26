@@ -23,12 +23,12 @@
                       "Entity": "Security Control Evidence"
                     }
                   },
-                  "Property": "Defender Protection Active (%)"
+                  "Property": "Expected Antivirus Display"
                 }
               },
-              "queryRef": "Security Control Evidence.Defender Protection Active (%)",
-              "nativeQueryRef": "Defender Protection Active (%)",
-              "displayName": "Defender · reported checks (%)"
+              "queryRef": "Security Control Evidence.Expected Antivirus Display",
+              "nativeQueryRef": "Expected Antivirus Display",
+              "displayName": "Expected antivirus"
             }
           ]
         }
@@ -450,37 +450,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "text": {
-              "expr": {
-                "Measure": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "License Report Qualification"
-                    }
-                  },
-                  "Property": "License Qualification Label"
-                }
-              }
-            },
-            "fontSize": {
-              "expr": {
-                "Literal": {
-                  "Value": "10D"
-                }
-              }
-            },
-            "fontColor": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "Literal": {
-                      "Value": "'#52606D'"
-                    }
-                  }
+                  "Value": "false"
                 }
               }
             }

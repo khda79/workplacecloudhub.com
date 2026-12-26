@@ -175,7 +175,7 @@
               {
                 "textRuns": [
                   {
-                    "value": "Workforce coverage is explicit. Missing evidence is not absence of licence. An observed assignment does not prove Exchange entitlement. This signal never changes Exchange migration status.",
+                    "value": "Workforce coverage is explicit. Missing evidence is not absence of a license. An observed assignment does not prove Exchange entitlement. This signal never changes Exchange migration status.",
                     "textStyle": {
                       "fontFamily": "Segoe UI",
                       "fontSize": "13px",

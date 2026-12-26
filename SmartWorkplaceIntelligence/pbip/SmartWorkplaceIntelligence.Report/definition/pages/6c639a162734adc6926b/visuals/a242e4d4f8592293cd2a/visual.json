@@ -61,7 +61,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'User licences'"
+                  "Value": "'User licenses'"
                 }
               }
             },

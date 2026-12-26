@@ -1,0 +1,16 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "31e509b1154369cf7599",
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": 130000,
+    "height": 1080,
+    "width": 1920,
+    "tabOrder": 130000
+  },
+  "visualGroup": {
+    "displayName": "Topic · Inventory",
+    "groupMode": "ScaleMode"
+  }
+}

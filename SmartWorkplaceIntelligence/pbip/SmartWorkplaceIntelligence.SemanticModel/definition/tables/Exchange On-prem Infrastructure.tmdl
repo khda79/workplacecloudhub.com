@@ -3,18 +3,6 @@ table 'Exchange On-prem Infrastructure'
 	lineageTag: fc3ca5b2-7bbf-4fa6-a98e-8327fe09770a
 
 	/// Observed selected-batch infrastructure. Missing captures and missing numeric observations stay blank. This is not a licensing, migration-readiness or effective health assertion.
-	measure 'Exchange Infrastructure Captured Sources' = COALESCE(CALCULATE(DISTINCTCOUNT('Exchange On-prem Infrastructure'[Source File]), REMOVEFILTERS('Exchange On-prem Infrastructure'), 'Exchange On-prem Infrastructure'[Source Available]=TRUE()),0)
-		formatString: #,0
-		displayFolder: Infrastructure
-		lineageTag: ca331a46-3601-4560-8fad-13ad604ef92e
-
-	/// Observed selected-batch infrastructure. Missing captures and missing numeric observations stay blank. This is not a licensing, migration-readiness or effective health assertion.
-	measure 'Exchange Infrastructure Status' = VAR _n=[Exchange Infrastructure Captured Sources] RETURN IF(_n=0,"Not captured in selected batch | Infrastructure files require a future prepared batch; unknown is not healthy.",FORMAT(_n,"0") & "/12 source files captured | Observed configuration; inspect collection status and missing evidence.")
-		formatString: @
-		displayFolder: Infrastructure
-		lineageTag: 17a51966-4fe0-4438-95e1-40bb5c0666ef
-
-	/// Observed selected-batch infrastructure. Missing captures and missing numeric observations stay blank. This is not a licensing, migration-readiness or effective health assertion.
 	measure 'Exchange Infrastructure Servers' = VAR _n=CALCULATE(COUNTROWS('Exchange On-prem Infrastructure'),KEEPFILTERS('Exchange On-prem Infrastructure'[Dataset]="Servers"),KEEPFILTERS('Exchange On-prem Infrastructure'[Attribute]="Name"),KEEPFILTERS('Exchange On-prem Infrastructure'[Source Available]=TRUE())) RETURN IF(_n>0,CALCULATE(DISTINCTCOUNT('Exchange On-prem Infrastructure'[Source Row Key]),KEEPFILTERS('Exchange On-prem Infrastructure'[Dataset]="Servers"),KEEPFILTERS('Exchange On-prem Infrastructure'[Attribute]="Name"),KEEPFILTERS('Exchange On-prem Infrastructure'[Source Available]=TRUE())))
 		formatString: #,0
 		displayFolder: Infrastructure

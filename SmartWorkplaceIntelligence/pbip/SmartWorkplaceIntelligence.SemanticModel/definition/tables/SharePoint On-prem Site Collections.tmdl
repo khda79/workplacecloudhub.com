@@ -7,11 +7,6 @@ table 'SharePoint On-prem Site Collections'
 		formatString: #,##0
 		lineageTag: 0d98f8be-4037-4923-8cbf-5f1f1a10d55d
 
-	/// Observed site collection rows whose collection status is incomplete.
-	measure 'Site Rows With Missing Metadata' = CALCULATE(COUNTROWS('SharePoint On-prem Site Collections'), KEEPFILTERS('SharePoint On-prem Site Collections'[Collection Status] <> "Collected"))
-		formatString: #,##0
-		lineageTag: 8fc2c4f4-b828-471c-ba53-392676d1b671
-
 	/// Site collection lock observations missing or conflicting; boolean properties do not substitute for Lock State.
 	measure 'Unverified Lock Observations' = CALCULATE(COUNTROWS('SharePoint On-prem Site Collections'), KEEPFILTERS('SharePoint On-prem Site Collections'[Lock Status] <> "Observed"))
 		formatString: #,##0
@@ -21,16 +16,6 @@ table 'SharePoint On-prem Site Collections'
 	measure 'Restricted Site Collections' = CALCULATE(COUNTROWS('SharePoint On-prem Site Collections'), KEEPFILTERS('SharePoint On-prem Site Collections'[Lock Status] = "Observed"), KEEPFILTERS('SharePoint On-prem Site Collections'[Lock State] IN {"NoAdditions","ReadOnly","NoAccess"}))
 		formatString: #,##0
 		lineageTag: b6d21d23-639d-47b3-a38f-526d5b824799
-
-	/// Observed site collection rows without a resolved Site Category; inspect Site Category Status, including HostListUnconfigured.
-	measure 'Site Categories Unresolved' = CALCULATE(COUNTROWS('SharePoint On-prem Site Collections'), KEEPFILTERS(ISBLANK('SharePoint On-prem Site Collections'[Site Category]) || 'SharePoint On-prem Site Collections'[Site Category] = ""))
-		formatString: #,##0
-		lineageTag: ea0eb472-5fb2-4bd9-891a-503ed4ce175d
-
-	/// Observed site rows with a positive quota and a calculated Quota Usage Percent.
-	measure 'Sites With Measured Quota' = CALCULATE(COUNTROWS('SharePoint On-prem Site Collections'), KEEPFILTERS('SharePoint On-prem Site Collections'[Quota Usage Status] = "Observed"))
-		formatString: #,##0
-		lineageTag: 995150ed-6425-4e27-af9b-4b245af2d41b
 
 	/// Storage in GB across observed site rows only. Partial Content runs are not farm-wide storage totals.
 	measure 'Observed Site Storage (GB)' = DIVIDE(SUM('SharePoint On-prem Site Collections'[Storage Bytes]), 1000000000)

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "91cc31c9c4a8d1261edc",
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": 130002,
+    "height": 1080,
+    "width": 1920,
+    "tabOrder": 130002
+  },
+  "visualGroup": {
+    "displayName": "Topic · Lifecycle",
+    "groupMode": "ScaleMode"
+  },
+  "isHidden": true
+}

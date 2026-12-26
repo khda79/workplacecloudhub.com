@@ -28,7 +28,7 @@
               },
               "queryRef": "Global Device Inventory.Enabled corporate Windows Secure Boot (%)",
               "nativeQueryRef": "Secure Boot (%)",
-              "displayName": "PC Secure Boot observed (%)"
+              "displayName": "Corporate PC Secure Boot (%)"
             }
           ]
         },
@@ -42,11 +42,12 @@
                       "Entity": "Security Control Evidence"
                     }
                   },
-                  "Property": "KPI Alert Details Secure Boot Healthy (%)"
+                  "Property": "KPI Alert Details Enabled corporate Windows Secure Boot (%)"
                 }
               },
-              "queryRef": "Security Control Evidence.KPI Alert Details Secure Boot Healthy (%)",
-              "nativeQueryRef": "KPI Alert Details Secure Boot Healthy (%)"
+              "queryRef": "Security Control Evidence.KPI Alert Details Enabled corporate Windows Secure Boot (%)",
+              "nativeQueryRef": "KPI Alert Details Enabled corporate Windows Secure Boot (%)",
+              "displayName": "Secure Boot · thresholds and population"
             }
           ]
         }
@@ -94,7 +95,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -121,7 +122,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -148,7 +149,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -300,7 +301,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -327,7 +328,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -354,7 +355,7 @@
                                       "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Secure Boot Healthy (%)"
+                                  "Property": "KPI Alert Level Enabled corporate Windows Secure Boot (%)"
                                 }
                               },
                               "Right": {
@@ -712,69 +713,5 @@
       ]
     }
   },
-  "parentGroupName": "7d3b44a8181361449965",
-  "filterConfig": {
-    "filters": [
-      {
-        "name": "87e960de66cdce94f39d",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "Security Control Evidence"
-              }
-            },
-            "Property": "Control Name"
-          }
-        },
-        "type": "Categorical",
-        "filter": {
-          "Version": 2,
-          "From": [
-            {
-              "Name": "ep",
-              "Entity": "Security Control Evidence",
-              "Type": 0
-            }
-          ],
-          "Where": [
-            {
-              "Condition": {
-                "Not": {
-                  "Expression": {
-                    "In": {
-                      "Expressions": [
-                        {
-                          "Column": {
-                            "Expression": {
-                              "SourceRef": {
-                                "Source": "ep"
-                              }
-                            },
-                            "Property": "Control Name"
-                          }
-                        }
-                      ],
-                      "Values": [
-                        [
-                          {
-                            "Literal": {
-                              "Value": "'Defender protection active'"
-                            }
-                          }
-                        ]
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          ]
-        },
-        "howCreated": "User",
-        "isHiddenInViewMode": true,
-        "isLockedInViewMode": true
-      }
-    ]
-  }
+  "parentGroupName": "7d3b44a8181361449965"
 }

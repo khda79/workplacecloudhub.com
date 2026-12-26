@@ -20,6 +20,8 @@
       - SchedulingMailbox added to system types filter
       - AssignedLicenses no longer fetched (column kept empty)
       - Graph HTTP code logging and NOC-style error summary
+      - Graph reads hit by a network or DNS failure are retried for about 3 minutes (30 extra minutes at most per run);
+        a user that still cannot be read is named in a warning and in the Errors CSV
       - -PermissionsOnly (with -IncludePerm) accelerates by collecting permissions only; other columns are left empty (NOT "N/A")
       - Parallel permission collection logs "Mailbox permissions progress" every 1,000 mailboxes or after 5 minutes
         with new work (processed/total, errors, rate, ETA, per-worker counts), so long runs are not reported as stalled
@@ -30,7 +32,7 @@
         expensive at scale ~9800 mailboxes). Without -IncludeLastUserActionTime, the column is intentionally empty
         even when -IncludeStats is active.
 .VERSION
-1.33
+1.34
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; ExchangeOnlineManagement; Microsoft.Graph.Authentication when Graph enrichment is used. SmartM365 mail/SharePoint upload uses Graph REST direct from SmartM365.Core.
@@ -286,7 +288,7 @@ function Publish-MailboxInventoryDiagnosticCsv {
     }
 }
 #region Init
-$ScriptVersion = "1.33"
+$ScriptVersion = "1.34"
 $script:StatsCompletenessDiagnosticPath = $null
 $script:StatsCompletenessIssueRows = @()
 $StatsCompletenessFailMinRows = [int](Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'StatsCompletenessFailMinRows' -DefaultValue 50)
@@ -411,29 +413,55 @@ function Add-PerfSeconds {
 }
 # -----------------------------------------------------------------------------
 # --- Resilient wrappers (Graph/EXO) -------------------------------------------
+# Extra waiting time allowed per run for network failures: a long outage must not add minutes to every mailbox.
+$script:GraphNetworkRetryBudgetSeconds = 1800
+$script:GraphSafeLastError = ''
+
+function Test-GraphNetworkFailure {
+    param([AllowNull()][System.Exception]$Exception)
+
+    $current = $Exception
+    while ($current) {
+        if ($current -is [System.Net.Sockets.SocketException]) { return $true }
+        if ($current.Message -match 'No such host is known|requested name is valid, but no data|name resolution|SSL connection could not be established|connection attempt failed|actively refused|forcibly closed|network is unreachable|HttpClient\.Timeout') { return $true }
+        $current = $current.InnerException
+    }
+    return $false
+}
+
 function Invoke-GraphSafe {
     param(
         [Parameter(Mandatory)][scriptblock]$ScriptBlock,
         [Parameter(Mandatory)][string]$Context,
         [int]$MaxRetries = 4,
-        [int]$BaseDelaySeconds = 2
+        [int]$BaseDelaySeconds = 2,
+        [int]$MaxNetworkRetries = 7
     )
 
-    for ($i = 0; $i -le $MaxRetries; $i++) {
+    # GraphSafeLastError stays empty when the call succeeds: callers use it to tell a failed read from an empty one.
+    $script:GraphSafeLastError = ''
+    for ($i = 0; $i -le [Math]::Max($MaxRetries, $MaxNetworkRetries); $i++) {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         try {
             $result = & $ScriptBlock
             $sw.Stop()
             Add-PerfSeconds -Key "Graph_SafeCalls_Seconds" -Seconds $sw.Elapsed.TotalSeconds
+            $script:GraphSafeLastError = ''
+            if ($i -gt 0) { WriteLog ("Graph call recovered in {0} after {1} failed attempt(s)." -f $Context,$i) "INFO" }
             return $result
         } catch {
             $sw.Stop()
             Add-PerfSeconds -Key "Graph_SafeCalls_Seconds" -Seconds $sw.Elapsed.TotalSeconds
             $msg = $_.Exception.Message
+            $script:GraphSafeLastError = [string]$msg
             Log-GraphHttpError -ExceptionObj $_.Exception -Context $Context
-            if ($i -ge $MaxRetries) { return $null }
             $isThrottle = ($msg -match '429|TooManyRequests|throttl|ResponseEnded|prematurely')
             $delay = if ($isThrottle) { [Math]::Min(120, (60 * ($i + 1))) } else { [Math]::Min(60, ($BaseDelaySeconds * [Math]::Pow(2, $i))) }
+            if ($i -ge $MaxRetries) {
+                if ($isThrottle -or $i -ge $MaxNetworkRetries -or -not (Test-GraphNetworkFailure -Exception $_.Exception)) { return $null }
+                if ($script:GraphNetworkRetryBudgetSeconds -lt $delay) { return $null }
+                $script:GraphNetworkRetryBudgetSeconds -= $delay
+            }
             if ($isThrottle) { WriteLog ("Graph throttle detected in {0} - back-off {1}s" -f $Context,$delay) "WARNING" }
             Start-Sleep -Seconds $delay
         }
@@ -1726,6 +1754,7 @@ return @{
     }
 
     $errors=@()
+    $graphUnreadUsers = [System.Collections.Generic.List[string]]::new()
     $resultsDetailed=@()
     $resultsArchiveOnly=@()
     $resultsPerm=@()
@@ -2316,6 +2345,14 @@ Connect-ExchangeOnline -AppId $AppId -CertificateThumbprint $Thumbprint -Organiz
                     } elseif ($mb.UserPrincipalName) {
                         $graphData = Get-GraphUserDetails -UserId $mb.UserPrincipalName -ResolveManager:$ResolveManager.IsPresent
                     }
+                    # A user that does not exist in Entra ID is a normal answer, not a failed read.
+                    if (-not $graphData -and $script:GraphSafeLastError -and $script:GraphSafeLastError -notmatch 'Request_ResourceNotFound|does not exist') {
+                        $graphUnreadUsers.Add([string]$mb.UserPrincipalName)
+                        $errors += [PSCustomObject]@{
+                            UserPrincipalName = $mb.UserPrincipalName
+                            Error             = "Graph user details could not be read; UserType, OfficeLocation and other Graph-only fields may be empty: $($script:GraphSafeLastError)"
+                        }
+                    }
                 } catch {
                     Add-ErrorBucket "Graph:Unknown"
                 }
@@ -2541,6 +2578,10 @@ Connect-ExchangeOnline -AppId $AppId -CertificateThumbprint $Thumbprint -Organiz
     } # end else (sequential loop)
 
     $swStageLoop.Stop(); Add-PerfSeconds -Key "Stage_MailboxLoop_Seconds" -Seconds $swStageLoop.Elapsed.TotalSeconds
+
+    if ($graphUnreadUsers.Count -gt 0) {
+        WriteLog ("Graph details could not be read for {0} mailbox user(s) after all retries; UserType, OfficeLocation and other Graph-only fields may be empty in the export. First users: {1}. Full list in the Errors CSV." -f $graphUnreadUsers.Count, (@($graphUnreadUsers | Select-Object -First 10) -join ', ')) "WARNING"
+    }
 
     #region Export
     if ($MaxRunExceeded) {
@@ -2831,8 +2872,8 @@ if($smartM365RunGuard.ExitCode -ne 0){exit $smartM365RunGuard.ExitCode}
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAAvCSki65yAqJu
-# ZoWuWB/xWZxAuiiXQcRKAOheNeIwlKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAR41uO/VoOALYo
+# WPBRtvSTwGGUPFz4u/m0jaIoqghr0KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -2965,31 +3006,31 @@ if($smartM365RunGuard.ExitCode -ne 0){exit $smartM365RunGuard.ExitCode}
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIF3aVBGHolCtxfTnQFZ7MsRSIf0VEE8XtfldV6bUSNP7MA0GCSqG
-# SIb3DQEBAQUABIIBgGCVax9IAoC1DSLqwXXTzq7VWhBwaAsW+04uzevUlk5cgZhT
-# 2J4ptRVGoDsH+JX9+CRuX2trX6WgJJ2xpQQBmIkSgtETqMkQW2JtQkR3ArWy9w3x
-# d7a6WAilTbDS0QafQpFJSFY7aPqLsk2frq5rfOdm0J8dA+lzIQi+SoQkW4vn9Z26
-# mXnp+G7T+4rNTnFJ9LwoMjwONEzQSWZ9QJWNxeKqZDwAV/GNssmCv+pxR8k3HT5X
-# QupjWluJZZRRl/LBlwghGa5OjiNph30fhwpycThT58AavP2ObG9GYD2vpJbrnU1x
-# /kVsiBSj36N5whoZrvF4IXT7ip0N7Ya72tAKED7S5tC/NErQ9064OJCL/Vl5dk9X
-# iHhp0SINaZ9Eyx+KxLPMbMJrLfHX38mmAlLhVn6nLmbPdl0aPKCexSslsEGBne+B
-# tgzsGyDnBkjLopKXJhjBwFOwgs8qMYxP/MtbneC904f6FCZTkVViG43q5WqGi636
-# c7bSnoiBxppPDA6HCaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIAwzrlXMybWZiAkHd+xse8bFtPejNTOk0BLIUN5gapn7MA0GCSqG
+# SIb3DQEBAQUABIIBgF+4tXpfrLdrRF/R3VZJ7gDMlsggGbMPJAnPDTWYz/O12QS2
+# vx5MZfI++xLtfN3ULBgq8BTIMVLoDS1jtE9HY/ozvY5Yq/BxfIJO4AlwgbJ+chO+
+# UHnVCnZzY5vWpPoEOh0Im81+VcjVwYK7Hn8yuPuciqm8xa00OAyJZfG5ugZjBtmy
+# 3J2GVB9wJ9v7P9kS8ChV2f8k4oHx798QbLpRuZb78b9Dits8qJuEK5fvH7FfhIFE
+# 1Kc6anS37nl8D8/X+Blg9UK1W9WVq4OaQqBa1iVCOND29CeMf0TBuLXMR537wz4S
+# SqZboiHO1hz6IXJtqBn/b1hrkpqxVNBVcTiY1GYV9SFEg7gbLQiPyw9FNbqTigB0
+# M9ByIBfQYLhOAucgeSlfhl4SgZzGY2f3dPYG6/Xl1knFxmqCi/NhPn28kAJzcVln
+# gcymNAuxzbLerIYbCebfS/jpZRQcRfH21LLkIksKOzFeIUUSPXm26hwJL/P19Qa+
+# rCnuBytgJ8pWsVlz4qGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjExMDExMzA1
-# MjZaMC8GCSqGSIb3DQEJBDEiBCAOaHGX0wQ/YyOsrAR4xZrPetCB3aZytHFa26tS
-# DSFzzTANBgkqhkiG9w0BAQEFAASCAgC2QRxK4W9Q9e+QCI9rzcjXNvibd6BFrccO
-# +2VxsZdmMwrbwU50YUthR7fGUW0Gc9UqZvFPV4wUOHcY/zu5PfnBg693qFS59lPQ
-# B7vMqX3kn/lcnxyrGJrO6hQ9hFiX0S8z78JqEWLL/WWQk/DVStz/p64MzSRUazBH
-# o+G96go+OEyyntASEdrPmxjxe8BIrO8e+uOLdu5QTNU6NmWPHOsOdSRA1unck8kh
-# Er/ZC2cCNe7QT5z73oNq1BTijhomIS0YY42DQYG9hNYRGroTp5fSSPqkcl5NBRvB
-# tsBA7jo4p9T+FVUiHg+5tlsFlUfXLDMSC8DaDoQ09aX+udFSiTVNM6aSuoBnMzCl
-# J0YmxPPiXCBZRj4ZrtnS0CrQrt5Vr12E+rRwgCkpD8jod+FsMtSB0BmKuXdtS4YH
-# 7BdYRreQOjFr8eWpG6F1TUH3IIi1cfNMb3W5sNrKb734bqul+hg7bG+5ADFRZLgB
-# x+Xygf4JFa4LFd2RgEHiKLaVhGgsxhFMHjm4z2xWJJB1N/huSp9bDvEUkFPq6qFG
-# sWsZ2QtT4o6K/rjMvzhkHZROGXuMP4HuuFMXOETcsg8n4mLVGWP+BFAmv9n2y6Vd
-# +eczHHxZZlujoZsxvaRfLT9W4+CSvRg2C/umwVrjlGPG/yrTFzho8gTyDqr1DJ4q
-# Gws3v+wfcg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxMDU2
+# MzlaMC8GCSqGSIb3DQEJBDEiBCDHRJxkzgOXttfOWOlx6XrUkehtaY+L01mySTnK
+# fuf2LTANBgkqhkiG9w0BAQEFAASCAgCcR3+UdvphmZP71M2HER1LQ66xaalX33cg
+# JmdHLuT7crFnOsSpfoAOXSQ9fFr8Y4uJCy7t9lALDdFHtnAwmPcvJTYy1YP+NryY
+# S+ukY82TgjfTsQBNqo7eV9EhgaTqQp+JQ/o3vD61llxDnkymz+ssqNwC26A41nRZ
+# Vd1Dvc6IkJ7LUMJsYooY6qlf8eXP7nn+a18iXSIPMYZnAuPjM3Mr0wShsKn3ZM6j
+# qR2UbYBslC3GDw6ltfM15uup4884wZVs0PGsaY9zsh0IYdxu7UKet1aF1OrvBAw4
+# p77unmDte0nSqyrLEkXMqkLen9IJwICWN+tHaU1JBnrSZdQoYxpMA7rNMOW/4AxL
+# y8t39iaVHMwqxqibdquedyGU/rzfRiX4pilwsdFvOon7S6ibspHdrk6DNAk5ua18
+# dpojaGzfB3dPYRugqOhwpaGZfNu+2CtcB5NrBcEHGDSz233N6RlkhESBFRlS0mgJ
+# qtlbhrxgZQ3Enq3efbLlWc03r8bRt8Cr7zW/vvCzpEZErbaGmwaLc5sp5MGqxyv5
+# 9SsuyJaVMG5K2iON+gSOWafJB93yQjjEq0zvMXwAXUefR/QE6xJFnnzStjQ6Cq+U
+# emXJw2vjj1RrVudN755pbPsUWOEPNzKUtRoLWVSOkFRSWIXVp0P9o7rEn10PxCBF
+# H07vRgsE3A==
 # SIG # End signature block

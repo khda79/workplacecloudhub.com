@@ -2,16 +2,6 @@
 table 'License Report Gaps'
 	lineageTag: 897d635b-1235-42f6-ab04-e21f019a4ddb
 
-	measure 'License Report User Mailboxes Without Suite' = IF([License Report Snapshot Consistent] = 1, CALCULATE(SUM('License Report Gaps'[Value]), 'License Report Gaps'[Section] = "UserMailboxes", 'License Report Gaps'[Metric] = "Total"))
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: 4838f9d1-54d6-4b7d-8f8c-6b24dc40723e
-
-	measure 'License Report Accounts Without Mailbox Or Suite' = IF([License Report Snapshot Consistent] = 1, CALCULATE(SUM('License Report Gaps'[Value]), 'License Report Gaps'[Section] = "NoUserMailbox", 'License Report Gaps'[Metric] = "Total"))
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: 354e2469-fbec-4a10-826e-1b76f31865c1
-
 	measure 'License Report Gap UserMailboxes Total' = IF([License Report Snapshot Consistent] = 1, CALCULATE(MAX('License Report Gaps'[Value]), 'License Report Gaps'[Section] = "UserMailboxes", 'License Report Gaps'[Metric] = "Total"))
 		formatString: #,0
 		displayFolder: Licensing | Mail parity

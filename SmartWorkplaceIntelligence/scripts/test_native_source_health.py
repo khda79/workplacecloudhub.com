@@ -20,7 +20,7 @@ PBIP = Path(__file__).resolve().parents[1] / 'pbip'
 DEFINITION = Path(os.environ.get('NATIVE_EVIDENCE_EXPRESSIONS') or (
     PBIP / 'SmartWorkplaceIntelligence.SemanticModel' / 'definition' / 'expressions.tmdl')).parent
 TABLE = DEFINITION / 'tables' / 'Native Source Health.tmdl'
-KPI = (PBIP / 'SmartWorkplaceIntelligence.Report' / 'definition' / 'pages' / '6665fb035f086688c22f' /
+KPI = (PBIP / 'SmartWorkplaceIntelligence.Report' / 'definition' / 'pages' / 'nativeevidence000000' /
        'visuals' / '995cc6913e44c6b9e887' / 'visual.json')
 STATES = {'OK', 'Warning', 'Failed', 'Unknown'}
 # Status -> expected state. Receipt-level and near-miss spellings must never become OK.

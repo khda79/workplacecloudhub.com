@@ -29,7 +29,7 @@
               "queryRef": "Mailbox License Selection.License Product",
               "nativeQueryRef": "Licences M365",
               "active": true,
-              "displayName": "Licences M365"
+              "displayName": "M365 Licenses"
             }
           ]
         }
@@ -62,7 +62,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Licences M365'"
+                  "Value": "'M365 Licenses'"
                 }
               }
             },

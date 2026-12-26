@@ -5,18 +5,6 @@ table 'Device Directory Summary'
 		formatString: #,0
 		lineageTag: e488964a-e8ca-4369-8d09-d064a43e66e4
 
-	measure 'Enabled AD Windows PCs Managed by Intune' = MAX ( 'Device Directory Summary'[Enabled AD Windows PCs Managed by Intune Value] )
-		formatString: #,0
-		lineageTag: f95f31c6-c726-42e2-b0fd-1da0c0b1fa9f
-
-	measure 'Enabled AD Windows PCs Unmanaged' = MAX ( 'Device Directory Summary'[Enabled AD Windows PCs Unmanaged Value] )
-		formatString: #,0
-		lineageTag: 2a585f2e-9598-4979-b239-98ebb7e4dbfc
-
-	measure 'Enabled AD PCs Managed by Intune (%)' = MAX ( 'Device Directory Summary'[Enabled AD PCs Managed by Intune Value] )
-		formatString: 0.0%
-		lineageTag: ec443078-336c-4131-9e67-0fb27078a92b
-
 	measure 'Disabled AD Computer Objects' = MAX ( 'Device Directory Summary'[Disabled AD Computer Objects Value] )
 		formatString: #,0
 		lineageTag: 83e01200-9c1e-456e-bbb6-595a77592995
@@ -25,45 +13,12 @@ table 'Device Directory Summary'
 		formatString: #,0
 		lineageTag: 759ca7b5-7c5f-4066-9275-9596e42d62fc
 
-	measure 'Enabled AD Windows 10 PCs' = MAX ( 'Device Directory Summary'[Enabled AD Windows 10 PCs Value] )
-		formatString: #,0
-		lineageTag: cd461c56-2d97-4c46-bc41-719b163a7ed0
-
-	measure 'Enabled AD Windows 10 PCs Without Intune' = MAX ( 'Device Directory Summary'[Enabled AD Windows 10 PCs Without Intune Value] )
-		formatString: #,0
-		lineageTag: eabed8c1-2662-47e3-920a-9b458ef9f6c9
-
-	measure 'AD Windows 10 Ambiguous Intune Matches' = MAX ( 'Device Directory Summary'[AD Windows 10 Ambiguous Intune Matches Value] )
-		formatString: #,0
-		lineageTag: 7e404c08-eb48-4edd-8edd-a08d8908ca2f
-
-	measure 'Intune Windows 10 Eligibility Undetermined' = MAX ( 'Device Directory Summary'[Intune Windows 10 Eligibility Undetermined Value] )
-		formatString: #,0
-		lineageTag: 8dfa6ee5-1a59-49df-9491-919a9d73de02
-
-	/// Windows 10 union records whose eligibility is Not assessed or Unknown, including AD-only. Excludes conflicting Already upgraded evidence. Intersects the shared Country Selection with migration task filters.
-	measure 'Windows 10 Eligibility Undetermined' =
-			VAR _countries = VALUES('Country Selection'[Country])
-			VAR _filtered = ISCROSSFILTERED('Country Selection'[Country])
-			RETURN
-			IF(_filtered,
-			    CALCULATE([Migration Windows 10 Eligibility Unknown],
-			        KEEPFILTERS(TREATAS(_countries, 'Windows Migration Evidence'[Country Name]))),
-			    [Migration Windows 10 Eligibility Unknown])
-		formatString: #,0
-		lineageTag: 1daf24fe-40b0-49b7-9862-9796af93abe6
-
 	column 'Snapshot Date'
 		dataType: dateTime
 		formatString: Short Date
 		lineageTag: 4f91e802-a540-4a0d-a801-aa02495665cd
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: 9e058c03-fdc3-4d80-80fa-fbe2ca4315e3
-			defaultHierarchy: LocalDateTable_cdbfe80e-2839-456b-be8f-cb16ce0d35a5.'Date Hierarchy'
 
 	column 'Enabled AD Windows PCs Value'
 		dataType: int64

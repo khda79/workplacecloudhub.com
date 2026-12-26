@@ -2,7 +2,8 @@
 table 'Security Control Evidence'
 	lineageTag: 06aa535a-bf95-4f60-895d-b44c449429ca
 
-	measure 'Security Controls' = COUNTROWS('Security Control Evidence')
+	/// Security controls that apply to the tenant. The Defender control counts only where Defender is the expected antivirus of the whole tenant.
+	measure 'Security Controls' = IF([Expected Antivirus Scope State] = "Defender", COUNTROWS('Security Control Evidence'), CALCULATE(COUNTROWS('Security Control Evidence'), KEEPFILTERS('Security Control Evidence'[Control Name] <> "Defender protection active")))
 		formatString: #,0
 		displayFolder: Security | Evidence
 		lineageTag: 26593e64-1906-47f9-841d-d1ff2baa23d3
@@ -30,21 +31,16 @@ table 'Security Control Evidence'
 		lineageTag: 8a8941af-3a18-41dd-bddb-703a5118c9ea
 
 	/// Affected count only when the filter context contains one metric unit. Returns blank across mixed units to prevent invalid aggregation.
-	measure 'Security Affected Entities' = IF(HASONEVALUE('Security Control Evidence'[Metric Unit]), SUM('Security Control Evidence'[Affected Entities]), BLANK())
+	measure 'Security Affected Entities' = IF([Expected Antivirus Scope State] = "Defender", IF(HASONEVALUE('Security Control Evidence'[Metric Unit]), SUM('Security Control Evidence'[Affected Entities]), BLANK()), CALCULATE(IF(HASONEVALUE('Security Control Evidence'[Metric Unit]), SUM('Security Control Evidence'[Affected Entities]), BLANK()), KEEPFILTERS('Security Control Evidence'[Control Name] <> "Defender protection active")))
 		formatString: #,0
 		displayFolder: Security | Attention
 		lineageTag: 28d4a9dd-646a-4cbd-be31-a072e1c32fb3
 
 	/// Unweighted average health rate across observed controls. This avoids combining device, user, policy, check, connector, and score volumes as if they shared one unit.
-	measure 'Observed Security Health (%)' = AVERAGEX(FILTER('Security Control Evidence', 'Security Control Evidence'[Evidence Status] = "Observed" && NOT ISBLANK('Security Control Evidence'[Health Rate])), 'Security Control Evidence'[Health Rate])
+	measure 'Observed Security Health (%)' = IF([Expected Antivirus Scope State] = "Defender", AVERAGEX(FILTER('Security Control Evidence', 'Security Control Evidence'[Evidence Status] = "Observed" && NOT ISBLANK('Security Control Evidence'[Health Rate])), 'Security Control Evidence'[Health Rate]), CALCULATE(AVERAGEX(FILTER('Security Control Evidence', 'Security Control Evidence'[Evidence Status] = "Observed" && NOT ISBLANK('Security Control Evidence'[Health Rate])), 'Security Control Evidence'[Health Rate]), KEEPFILTERS('Security Control Evidence'[Control Name] <> "Defender protection active")))
 		formatString: 0.0%
 		displayFolder: Security | Health
 		lineageTag: 82588725-6518-4a5f-8e50-26affb904bcb
-
-	measure 'Device Compliance Healthy (%)' = CALCULATE(MAX('Security Control Evidence'[Health Rate]), 'Security Control Evidence'[Control Name] = "Device compliance")
-		formatString: 0.0%
-		displayFolder: Security | Device
-		lineageTag: 199bdce8-f1f6-44b4-a879-53674831d736
 
 	measure 'Secure Boot Healthy (%)' = CALCULATE(MAX('Security Control Evidence'[Health Rate]), 'Security Control Evidence'[Control Name] = "Secure Boot")
 		formatString: 0.0%
@@ -73,14 +69,11 @@ table 'Security Control Evidence'
 		displayFolder: Security | Access
 		lineageTag: d6d2b185-50ca-4b7c-9b5f-15905e2d87de
 
-	/// Share of covered enabled workforce accounts with an MFA method registered in Entra. Conditional Access enforcement is a separate control.
-	measure 'Workforce MFA Registered (%)' = CALCULATE(MAX('Security Control Evidence'[Health Rate]), KEEPFILTERS('Security Control Evidence'[Control Name] = "MFA registered among workforce"))
-		formatString: 0.0%
-		displayFolder: Security | Identity
-		lineageTag: 4f55937c-7683-475b-8da2-277e681d61a9
-
-	/// Share of observed devices with malware protection and real-time protection enabled and no overdue signature update.
-	measure 'Defender Protection Active (%)' = CALCULATE(MAX('Security Control Evidence'[Health Rate]), KEEPFILTERS('Security Control Evidence'[Control Name] = "Defender protection active"))
+	/// Share of devices with malware protection and real-time protection enabled and no overdue signature update, only where Defender is the expected antivirus. Blank otherwise.
+	measure 'Defender Protection Active (%)' =
+			SWITCH([Expected Antivirus Scope State],
+			    "Defender", CALCULATE(MAX('Security Control Evidence'[Health Rate]), KEEPFILTERS('Security Control Evidence'[Control Name] = "Defender protection active")),
+			    "By device scope", CALCULATE(AVERAGEX('Endpoint Protection Evidence', IF('Endpoint Protection Evidence'[Evaluation State] = "Healthy", 1, 0)), KEEPFILTERS('Endpoint Protection Evidence'[Role] = "Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Expected Product] = "Microsoft Defender Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Expected Mode] = "Active"), KEEPFILTERS('Endpoint Protection Evidence'[Evaluation State] IN {"Healthy", "Gap"})))
 		formatString: 0.0%
 		displayFolder: Security | Endpoint
 		lineageTag: 80f6df16-59af-4aa4-8796-48879804ec52
@@ -97,20 +90,17 @@ table 'Security Control Evidence'
 		displayFolder: Security | Posture
 		lineageTag: 9fc80015-ae10-4c62-9e95-c3c3438b0340
 
-	/// Observed devices reported as noncompliant or in a grace-period state.
-	measure 'Noncompliant Devices (#)' = CALCULATE(MAX('Security Control Evidence'[Affected Entities]), KEEPFILTERS('Security Control Evidence'[Control Name] = "Device compliance"))
-		formatString: #,0
-		displayFolder: Security | Device
-		lineageTag: 9df21170-9367-44f9-9102-3270d27259db
-
-	/// Covered enabled workforce accounts without a registered MFA method.
-	measure 'Workforce Without MFA Registration (#)' = CALCULATE(MAX('Security Control Evidence'[Affected Entities]), KEEPFILTERS('Security Control Evidence'[Control Name] = "MFA registered among workforce"))
+	/// Enabled workforce accounts with MFA evidence and no registered method. Follows country, domain and user filters.
+	measure 'Workforce Without MFA Registration (#)' = IF([Workforce MFA Registration Covered] > 0, CALCULATE([Enabled Workforce Accounts], KEEPFILTERS('User Inventory Evidence'[MFA Registration State] = "Not registered")) + 0)
 		formatString: #,0
 		displayFolder: Security | Identity
 		lineageTag: c3440113-b8fe-4249-a6a7-3cf72f30c96e
 
-	/// Observed devices that do not meet the active Defender protection definition.
-	measure 'Devices Without Active Defender Protection (#)' = CALCULATE(MAX('Security Control Evidence'[Affected Entities]), KEEPFILTERS('Security Control Evidence'[Control Name] = "Defender protection active"))
+	/// Devices that do not meet the active Defender protection definition, only where Defender is the expected antivirus. Blank otherwise.
+	measure 'Devices Without Active Defender Protection (#)' =
+			SWITCH([Expected Antivirus Scope State],
+			    "Defender", CALCULATE(MAX('Security Control Evidence'[Affected Entities]), KEEPFILTERS('Security Control Evidence'[Control Name] = "Defender protection active")),
+			    "By device scope", CALCULATE(SUMX('Endpoint Protection Evidence', IF('Endpoint Protection Evidence'[Evaluation State] = "Gap", 1, 0)), KEEPFILTERS('Endpoint Protection Evidence'[Role] = "Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Expected Product] = "Microsoft Defender Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Expected Mode] = "Active"), KEEPFILTERS('Endpoint Protection Evidence'[Evaluation State] IN {"Healthy", "Gap"})))
 		formatString: #,0
 		displayFolder: Security | Endpoint
 		lineageTag: 5db3ded9-56e6-40ec-92d6-a1511a6a8515
@@ -158,51 +148,6 @@ table 'Security Control Evidence'
 		lineageTag: 0df40891-38e2-4186-8868-4c1b2d3b03c2
 
 	/// Red < 95%; amber < 98%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure. Status codes: 0 normal, 1 attention, 2 critical, 3 unknown.
-	measure 'KPI Alert Level Disk Encryption Healthy (%)' =
-			VAR _v = [Disk Encryption Healthy (%)]
-			RETURN SWITCH(TRUE(), ISBLANK(_v) || _v < 0 || _v > 1, 3, _v < 0.95, 2, _v < 0.98, 1, 0)
-		formatString: 0
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: c64d5676-e848-42d2-a45c-a35b5b12f0c2
-
-	/// User-visible threshold explanation for Disk Encryption Healthy (%)
-	measure 'KPI Alert Details Disk Encryption Healthy (%)' = VAR _s=[KPI Alert Level Disk Encryption Healthy (%)] RETURN SWITCH(_s,0,"Normal",1,"Attention",2,"Critical",3,"Unknown") & " | Red < 95%; amber < 98%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure."
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: db853f71-151e-46d8-a0ec-ff35c537fb1d
-
-	/// Red < 95%; amber < 98%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure. Status codes: 0 normal, 1 attention, 2 critical, 3 unknown.
-	measure 'KPI Alert Level Secure Boot Healthy (%)' =
-			VAR _v = [Secure Boot Healthy (%)]
-			RETURN SWITCH(TRUE(), ISBLANK(_v) || _v < 0 || _v > 1, 3, _v < 0.95, 2, _v < 0.98, 1, 0)
-		formatString: 0
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: 13ae9742-5fe5-44c0-8c19-0bb1b7094fc3
-
-	/// User-visible threshold explanation for Secure Boot Healthy (%)
-	measure 'KPI Alert Details Secure Boot Healthy (%)' = VAR _s=[KPI Alert Level Secure Boot Healthy (%)] RETURN SWITCH(_s,0,"Normal",1,"Attention",2,"Critical",3,"Unknown") & " | Red < 95%; amber < 98%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure."
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: a6f1dec4-1648-49a2-8346-cef2047c0505
-
-	/// Red < 90%; amber < 95%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure. Status codes: 0 normal, 1 attention, 2 critical, 3 unknown.
-	measure 'KPI Alert Level Device Compliance Healthy (%)' =
-			VAR _v = [Device Compliance Healthy (%)]
-			RETURN SWITCH(TRUE(), ISBLANK(_v) || _v < 0 || _v > 1, 3, _v < 0.9, 2, _v < 0.95, 1, 0)
-		formatString: 0
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: 8007fa5e-1fd8-4ace-a7c3-fb43805197af
-
-	/// User-visible threshold explanation for Device Compliance Healthy (%)
-	measure 'KPI Alert Details Device Compliance Healthy (%)' = VAR _s=[KPI Alert Level Device Compliance Healthy (%)] RETURN SWITCH(_s,0,"Normal",1,"Attention",2,"Critical",3,"Unknown") & " | Red < 90%; amber < 95%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure."
-		isHidden
-		displayFolder: Presentation | KPI alerts
-		lineageTag: 6c840735-8583-45f2-8fcf-0fa41e55d938
-
-	/// Red < 95%; amber < 98%; otherwise existing color. Blank or invalid rate is unknown. Source population remains that of the displayed measure. Status codes: 0 normal, 1 attention, 2 critical, 3 unknown.
 	measure 'KPI Alert Level Code Integrity Healthy (%)' =
 			VAR _v = [Code Integrity Healthy (%)]
 			RETURN SWITCH(TRUE(), ISBLANK(_v) || _v < 0 || _v > 1, 3, _v < 0.95, 2, _v < 0.98, 1, 0)
@@ -216,6 +161,92 @@ table 'Security Control Evidence'
 		isHidden
 		displayFolder: Presentation | KPI alerts
 		lineageTag: d6ee119f-4416-46aa-b4cc-d2908ae190ce
+
+	/// Expected antivirus of the tenant, read from its EndpointProtectionPolicy configuration: Defender, Other product, By device scope or Not configured. Never inferred from observed devices.
+	measure 'Expected Antivirus Scope State' =
+			VAR _av = FILTER(ALL('Endpoint Protection Policy'), 'Endpoint Protection Policy'[Role] = "Antivirus")
+			VAR _scopes = COUNTROWS(SUMMARIZE(ALL('Endpoint Protection Policy'), 'Endpoint Protection Policy'[Scope ID]))
+			VAR _defender = COUNTROWS(SUMMARIZE(FILTER(_av, 'Endpoint Protection Policy'[Expected Product] = "Microsoft Defender Antivirus" && 'Endpoint Protection Policy'[Expected Mode] = "Active"), 'Endpoint Protection Policy'[Scope ID]))
+			RETURN SWITCH(TRUE(), COUNTROWS(_av) = 0, "Not configured", COALESCE(_defender, 0) = 0, "Other product", _defender = _scopes, "Defender", "By device scope")
+		formatString: @
+		isHidden
+		displayFolder: Security | Endpoint
+		lineageTag: e4a892d1-d16d-5c20-86a0-3160b8efb5cb
+
+	/// Expected antivirus and its evidence. Defender: share of devices with active protection. Other products: Windows registration only, which does not prove protection. Not configured is neither healthy nor critical.
+	measure 'Expected Antivirus Display' =
+			VAR _state = [Expected Antivirus Scope State]
+			VAR _products = CONCATENATEX(DISTINCT(SELECTCOLUMNS(FILTER(ALL('Endpoint Protection Policy'), 'Endpoint Protection Policy'[Role] = "Antivirus" && 'Endpoint Protection Policy'[Expected Mode] <> "NotRequired"), "Product", 'Endpoint Protection Policy'[Expected Product])), [Product], " / ", [Product])
+			VAR _healthy = [Defender Protection Active (%)]
+			VAR _registered = [Endpoint Protection AV Detected Rate (%)]
+			VAR _health = IF(ISBLANK(_healthy), "Defender health unknown", FORMAT(_healthy, "0.0%") & " active")
+			RETURN SWITCH(_state,
+			    "Not configured", "Not configured",
+			    "Defender", "Defender · " & _health,
+			    "By device scope", _products & " · " & _health,
+			    IF(ISBLANK(_products), "Not required", _products & " · " & IF(ISBLANK(_registered), "registration unknown", FORMAT(_registered, "0.0%") & " registered")))
+		formatString: @
+		displayFolder: Security | Endpoint
+		lineageTag: 613c41cc-42aa-5159-b036-878ce5d9685d
+
+	/// Devices with usable Defender evidence where Defender is the expected antivirus. Blank when another product is expected or no expectation is configured.
+	measure 'Defender Covered Devices (#)' =
+			SWITCH([Expected Antivirus Scope State],
+			    "Defender", CALCULATE(MAX('Security Control Evidence'[Covered Entities]), KEEPFILTERS('Security Control Evidence'[Control Name] = "Defender protection active")),
+			    "By device scope", CALCULATE(COUNTROWS('Endpoint Protection Evidence'), KEEPFILTERS('Endpoint Protection Evidence'[Role] = "Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Expected Product] = "Microsoft Defender Antivirus"), KEEPFILTERS('Endpoint Protection Evidence'[Expected Mode] = "Active"), KEEPFILTERS('Endpoint Protection Evidence'[Evaluation State] IN {"Healthy", "Gap"})))
+		formatString: #,0
+		displayFolder: Security | Endpoint
+		lineageTag: ca17577c-017b-5210-9043-5318a593965f
+
+	/// Same thresholds as the disk encryption control, applied to the rate displayed on the card. Status codes: 0 normal, 1 attention, 2 critical, 3 unknown.
+	measure 'KPI Alert Level Enabled corporate PC encryption (%)' =
+			VAR _v = [Enabled corporate PC encryption (%)]
+			RETURN SWITCH(TRUE(), ISBLANK(_v) || _v < 0 || _v > 1, 3, _v < 0.95, 2, _v < 0.98, 1, 0)
+		formatString: 0
+		isHidden
+		displayFolder: Presentation | KPI alerts
+		lineageTag: dd4e8fa7-9fb8-5f6a-a9fa-08131c336bfd
+
+	/// Threshold and population explanation of the PC encryption card.
+	measure 'KPI Alert Details Enabled corporate PC encryption (%)' =
+			VAR _s = [KPI Alert Level Enabled corporate PC encryption (%)]
+			VAR _other = CALCULATE(MAX('Security Control Evidence'[Health Rate]), REMOVEFILTERS('Security Control Evidence'), 'Security Control Evidence'[Control Name] = "Disk encryption")
+			VAR _n = CALCULATE(MAX('Security Control Evidence'[Covered Entities]), REMOVEFILTERS('Security Control Evidence'), 'Security Control Evidence'[Control Name] = "Disk encryption")
+			RETURN SWITCH(_s, 0, "Normal", 1, "Attention", 2, "Critical", 3, "Unknown") & " | Red < 95%; amber < 98%. Population: enabled corporate PCs managed in Intune." & IF(NOT ISBLANK(_other), " Control view: " & FORMAT(_other, "0.0%") & " of " & FORMAT(_n, "#,0") & " devices with compliance-policy evidence.")
+		isHidden
+		displayFolder: Presentation | KPI alerts
+		lineageTag: d5e4465d-442f-5dfe-b9d4-eeb54f348170
+
+	/// Same thresholds as the Secure Boot control, applied to the rate displayed on the card. Status codes: 0 normal, 1 attention, 2 critical, 3 unknown.
+	measure 'KPI Alert Level Enabled corporate Windows Secure Boot (%)' =
+			VAR _v = [Enabled corporate Windows Secure Boot (%)]
+			RETURN SWITCH(TRUE(), ISBLANK(_v) || _v < 0 || _v > 1, 3, _v < 0.95, 2, _v < 0.98, 1, 0)
+		formatString: 0
+		isHidden
+		displayFolder: Presentation | KPI alerts
+		lineageTag: 6eaacba6-92b0-59d8-809d-12a686ad3501
+
+	/// Threshold and population explanation of the Secure Boot card.
+	measure 'KPI Alert Details Enabled corporate Windows Secure Boot (%)' =
+			VAR _s = [KPI Alert Level Enabled corporate Windows Secure Boot (%)]
+			VAR _other = CALCULATE(MAX('Security Control Evidence'[Health Rate]), REMOVEFILTERS('Security Control Evidence'), 'Security Control Evidence'[Control Name] = "Secure Boot")
+			VAR _n = CALCULATE(MAX('Security Control Evidence'[Covered Entities]), REMOVEFILTERS('Security Control Evidence'), 'Security Control Evidence'[Control Name] = "Secure Boot")
+			RETURN SWITCH(_s, 0, "Normal", 1, "Attention", 2, "Critical", 3, "Unknown") & " | Red < 95%; amber < 98%. Population: enabled corporate Windows PCs managed in Intune; an unknown state is not counted as enabled." & IF(NOT ISBLANK(_other), " Control view: " & FORMAT(_other, "0.0%") & " of " & FORMAT(_n, "#,0") & " devices with a known Secure Boot state.")
+		isHidden
+		displayFolder: Presentation | KPI alerts
+		lineageTag: f742218b-9e70-5df7-b393-db590cfa7384
+
+	/// Population behind the expected antivirus card. Shown as the subtitle of the device protection table.
+	measure 'Expected Antivirus Evidence Note' =
+			VAR _state = [Expected Antivirus Scope State]
+			VAR _covered = IF(_state = "Defender" || _state = "By device scope", [Defender Covered Devices (#)], [Endpoint Protection AV Comparable Devices])
+			VAR _scope = [Endpoint Protection AV Scope Devices]
+			RETURN IF(_state = "Not configured", "Expected antivirus: not set in the tenant configuration",
+			    "Expected antivirus: current evidence on " & FORMAT(COALESCE(_covered, 0), "#,0") & IF(_state <> "Defender" && NOT ISBLANK(_scope), " of " & FORMAT(_scope, "#,0")) & " devices" & IF(_state = "Other product", " · registration is not proof of protection"))
+		formatString: @
+		isHidden
+		displayFolder: Security | Endpoint
+		lineageTag: 800dc497-31cf-542c-b6a2-a3ba45513639
 
 	column 'Control Sort'
 		dataType: int64
@@ -326,11 +357,6 @@ table 'Security Control Evidence'
 		lineageTag: 548db468-a925-4b23-aa8b-e789afca0def
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: 81e59377-f0f1-4fa5-b2bf-d01399d45ce5
-			defaultHierarchy: LocalDateTable_7351d1a0-1eb4-4aea-9827-af128eb26629.'Date Hierarchy'
 
 		annotation SummarizationSetBy = Automatic
 

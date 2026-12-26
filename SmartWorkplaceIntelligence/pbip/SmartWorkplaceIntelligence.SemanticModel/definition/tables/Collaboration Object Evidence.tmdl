@@ -38,12 +38,6 @@ table 'Collaboration Object Evidence'
 		displayFolder: Content | Risk
 		lineageTag: 0468658b-c96f-4496-ab43-a0d82e5079d9
 
-	/// Share of current collaboration objects with a high or medium operational signal.
-	measure 'At-Risk Collaboration Object Rate (%)' = DIVIDE([At-Risk Collaboration Objects], [Collaboration Objects])
-		formatString: 0.0%
-		displayFolder: Content | Risk
-		lineageTag: c704b8d4-33b7-483e-852a-89fd27ed1339
-
 	/// Observed SharePoint and OneDrive storage only. Teams storage is hosted on SharePoint and is not added again. A Teams-only selection returns blank.
 	measure 'Collaboration Storage Used (GB)' = CALCULATE(SUM('Collaboration Object Evidence'[Storage Used GB]), KEEPFILTERS('Collaboration Object Evidence'[Service] <> "Teams"))
 		formatString: #,0.0
@@ -116,11 +110,6 @@ table 'Collaboration Object Evidence'
 		lineageTag: 8d3d3934-51f1-4aa4-99e2-6a19cab92f7f
 		summarizeBy: none
 		sourceColumn: Last Activity Date
-
-		variation Variation
-			isDefault
-			relationship: 696d3894-6d81-4fbc-980b-c7d794d16702
-			defaultHierarchy: LocalDateTable_3a66da98-0fbc-42b3-89df-31d1353178bb.'Date Hierarchy'
 
 	column 'Owner State'
 		dataType: string
@@ -206,11 +195,6 @@ table 'Collaboration Object Evidence'
 		summarizeBy: none
 		sourceColumn: Snapshot Date
 
-		variation Variation
-			isDefault
-			relationship: ca194499-edb9-4349-b904-eaaacbe755a4
-			defaultHierarchy: LocalDateTable_63d8f937-1415-4f4a-b264-72221c118188.'Date Hierarchy'
-
 	column 'Evidence Status'
 		dataType: string
 		lineageTag: 667cb9f0-dea9-443d-b130-ae9d7056b40b
@@ -259,3 +243,4 @@ table 'Collaboration Object Evidence'
 				    Typed)
 				in
 				    Readers[Finish](BusinessRows)
+

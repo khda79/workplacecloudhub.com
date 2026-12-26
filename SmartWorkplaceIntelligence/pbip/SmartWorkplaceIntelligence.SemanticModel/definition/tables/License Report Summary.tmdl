@@ -2,12 +2,6 @@
 table 'License Report Summary'
 	lineageTag: 54624a36-4980-4d5d-a998-3fbe66b7b61a
 
-	/// The snapshot that produced the displayed email and recovery workbook.
-	measure 'License Report Snapshot ID' = IF([License Report Snapshot Consistent] = 1, SELECTEDVALUE('License Report Summary'[Snapshot ID]))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: be28d81d-de4f-4b7f-b6ef-e11bc268c7df
-
 	/// 1 when the snapshot IDs and candidate row counts match the daily email; an empty candidate table is valid only when both counts are zero.
 	measure 'License Report Snapshot Consistent' =
 			VAR _summary = CALCULATE(SELECTEDVALUE('License Report Summary'[Snapshot ID]), REMOVEFILTERS('License Report Summary'))
@@ -50,74 +44,16 @@ table 'License Report Summary'
 		displayFolder: Licensing | Mail parity
 		lineageTag: 5dd25974-be2b-4f4b-8524-fd13b21de91b
 
-	measure 'License Report F1 Recovery Candidates' = CALCULATE([License Report Recovery Candidates], 'License Report Summary'[Product] = "Microsoft 365 F1")
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: eed4d524-55e0-4f34-8e84-f129f49cdb45
-
-	measure 'License Report F3 Recovery Candidates' = CALCULATE([License Report Recovery Candidates], 'License Report Summary'[Product] = "Microsoft 365 F3")
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: 2a51fb02-684c-4f3f-8c00-3211d7193b97
-
-	measure 'License Report E3 Recovery Candidates' = CALCULATE([License Report Recovery Candidates], 'License Report Summary'[Product] = "Microsoft 365 E3")
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: 412cf394-5428-4cdf-8ee5-64f49363d2dc
-
-	measure 'License Report E5 Recovery Candidates' = CALCULATE([License Report Recovery Candidates], 'License Report Summary'[Product] = "Microsoft 365 E5")
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: 3cead677-b0ac-429a-a3b1-b824dfa21fc6
-
 	/// Manual E3 to F3 review candidates, excluding E3 assignments already counted for recovery.
 	measure 'License Report E3 to F3 Review' = IF([License Report Snapshot Consistent]=1,IF([License Geographic Scope Active]=1,CALCULATE(COUNTROWS('License Report Candidates'),KEEPFILTERS('License Report Candidates'[Product]="Microsoft 365 E3"),KEEPFILTERS('License Report Candidates'[Candidate Type]="E3 to F3 review")),SUM('License Report Summary'[E3 to F3 Review Candidates])))
 		formatString: #,0
 		displayFolder: Licensing | Mail parity
 		lineageTag: 81cef6dd-5b61-4414-a4a4-49c351f35731
 
-	measure 'License Report F1 Used (%)' = CALCULATE([License Report Used (%)], 'License Report Summary'[Product] = "Microsoft 365 F1")
-		formatString: 0.0%
-		displayFolder: Licensing | Mail parity
-		lineageTag: ad374c99-22f5-4d9e-83c6-435567d78307
-
-	measure 'License Report F3 Used (%)' = CALCULATE([License Report Used (%)], 'License Report Summary'[Product] = "Microsoft 365 F3")
-		formatString: 0.0%
-		displayFolder: Licensing | Mail parity
-		lineageTag: 5ab0d983-fcf3-44a4-aa90-749cb9a7ee70
-
-	measure 'License Report E3 Used (%)' = CALCULATE([License Report Used (%)], 'License Report Summary'[Product] = "Microsoft 365 E3")
-		formatString: 0.0%
-		displayFolder: Licensing | Mail parity
-		lineageTag: a1baef00-1faf-45d3-8141-1a00744ff87b
-
-	measure 'License Report E5 Used (%)' = CALCULATE([License Report Used (%)], 'License Report Summary'[Product] = "Microsoft 365 E5")
-		formatString: 0.0%
-		displayFolder: Licensing | Mail parity
-		lineageTag: f3e45d40-8489-41c2-8b16-4365d308a914
-
-	measure 'License Report Copilot Used (%)' = CALCULATE([License Report Used (%)], 'License Report Summary'[Product] = "Microsoft 365 Copilot")
-		formatString: 0.0%
-		displayFolder: Licensing | Mail parity
-		lineageTag: cf17a59e-2879-4075-b22c-b92103b2eb20
-
 	measure 'License Report Dynamics 365 Used (%)' = CALCULATE([License Report Used (%)], 'License Report Summary'[Product] = "Dynamics 365")
 		formatString: 0.0%
 		displayFolder: Licensing | Mail parity
 		lineageTag: 641dac0f-b310-44ff-88dd-e1c822e08fdb
-
-	measure 'License Report Power BI Used (%)' = CALCULATE([License Report Used (%)], 'License Report Summary'[Product] = "Power BI")
-		formatString: 0.0%
-		displayFolder: Licensing | Mail parity
-		lineageTag: 2f795946-9760-41a7-a57f-412742d2d88a
-
-	measure 'License Report F3/F1 Recovery Candidates' =
-			VAR _f1 = [License Report F1 Recovery Candidates]
-			VAR _f3 = [License Report F3 Recovery Candidates]
-			RETURN IF(ISBLANK(_f1) || ISBLANK(_f3), BLANK(), _f1 + _f3)
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: 31918156-9dac-4ed4-adda-78b691f9a0bf
 
 	measure 'License Report Evidence Status' =
 			VAR _unknown = CALCULATE(COUNTROWS('License Report Summary'), 'License Report Summary'[Evidence Status] = "N/D")
@@ -137,46 +73,6 @@ table 'License Report Summary'
 		displayFolder: Licensing | Mail parity
 		lineageTag: 8e9dfa99-7972-4620-9798-fabda752d721
 
-	measure 'License Report F1 Utilization Label' =
-			VAR _enabled = CALCULATE(SUM('License Report Summary'[Enabled Units]), 'License Report Summary'[Product] = "Microsoft 365 F1")
-			VAR _used = [License Report F1 Used (%)]
-			RETURN IF([License Report Snapshot Consistent] <> 1, "N/D", IF(_enabled <= 0, "N/A", FORMAT(_used, "0.0%")))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 97b9d398-d6a5-4274-8907-f123798a815f
-
-	measure 'License Report F3 Utilization Label' =
-			VAR _enabled = CALCULATE(SUM('License Report Summary'[Enabled Units]), 'License Report Summary'[Product] = "Microsoft 365 F3")
-			VAR _used = [License Report F3 Used (%)]
-			RETURN IF([License Report Snapshot Consistent] <> 1, "N/D", IF(_enabled <= 0, "N/A", FORMAT(_used, "0.0%")))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 30410184-b1eb-41a0-a729-9f8b9739f58b
-
-	measure 'License Report E3 Utilization Label' =
-			VAR _enabled = CALCULATE(SUM('License Report Summary'[Enabled Units]), 'License Report Summary'[Product] = "Microsoft 365 E3")
-			VAR _used = [License Report E3 Used (%)]
-			RETURN IF([License Report Snapshot Consistent] <> 1, "N/D", IF(_enabled <= 0, "N/A", FORMAT(_used, "0.0%")))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 7e7ee33b-fc75-435f-9e58-d72c5de90e0f
-
-	measure 'License Report E5 Utilization Label' =
-			VAR _enabled = CALCULATE(SUM('License Report Summary'[Enabled Units]), 'License Report Summary'[Product] = "Microsoft 365 E5")
-			VAR _used = [License Report E5 Used (%)]
-			RETURN IF([License Report Snapshot Consistent] <> 1, "N/D", IF(_enabled <= 0, "N/A", FORMAT(_used, "0.0%")))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 1e25cfaf-b789-48d4-bbbe-506532e1b1bf
-
-	measure 'License Report Copilot Utilization Label' =
-			VAR _enabled = CALCULATE(SUM('License Report Summary'[Enabled Units]), 'License Report Summary'[Product] = "Microsoft 365 Copilot")
-			VAR _used = [License Report Copilot Used (%)]
-			RETURN IF([License Report Snapshot Consistent] <> 1, "N/D", IF(_enabled <= 0, "N/A", FORMAT(_used, "0.0%")))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 45a9803e-339b-4195-9328-130b546026e0
-
 	measure 'License Report Dynamics 365 Utilization Label' =
 			VAR _enabled = CALCULATE(SUM('License Report Summary'[Enabled Units]), 'License Report Summary'[Product] = "Dynamics 365")
 			VAR _used = [License Report Dynamics 365 Used (%)]
@@ -184,38 +80,6 @@ table 'License Report Summary'
 		formatString: @
 		displayFolder: Licensing | Mail parity
 		lineageTag: 3820496a-9578-4a0c-8ace-9476a2bbd297
-
-	measure 'License Report Power BI Utilization Label' =
-			VAR _enabled = CALCULATE(SUM('License Report Summary'[Enabled Units]), 'License Report Summary'[Product] = "Power BI")
-			VAR _used = [License Report Power BI Used (%)]
-			RETURN IF([License Report Snapshot Consistent] <> 1, "N/D", IF(_enabled <= 0, "N/A", FORMAT(_used, "0.0%")))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 27e22d88-04d0-446c-b43a-143c19561317
-
-	measure 'License Report E5 Recovery Label' =
-			VAR _count = [License Report E5 Recovery Candidates]
-			VAR _unknown = IF([License Geographic Scope Active]=1,BLANK(),CALCULATE(SUM('License Report Summary'[Recovery Unknown]), 'License Report Summary'[Product] = "Microsoft 365 E5"))
-			RETURN IF(ISBLANK(_count), "Unknown", FORMAT(_count, "#,0") & IF(_unknown > 0, " (Unknown: " & FORMAT(_unknown, "#,0") & ")", ""))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 265e0df2-e7a1-4ea2-96a5-b0ca937e396e
-
-	measure 'License Report E3 Recovery Label' =
-			VAR _count = [License Report E3 Recovery Candidates]
-			VAR _unknown = IF([License Geographic Scope Active]=1,BLANK(),CALCULATE(SUM('License Report Summary'[Recovery Unknown]), 'License Report Summary'[Product] = "Microsoft 365 E3"))
-			RETURN IF(ISBLANK(_count), "Unknown", FORMAT(_count, "#,0") & IF(_unknown > 0, " (Unknown: " & FORMAT(_unknown, "#,0") & ")", ""))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 57f24426-f0ba-4240-9714-198a73f65abd
-
-	measure 'License Report F3/F1 Recovery Label' =
-			VAR _count = [License Report F3/F1 Recovery Candidates]
-			VAR _unknown = IF([License Geographic Scope Active]=1,BLANK(),CALCULATE(SUM('License Report Summary'[Recovery Unknown]), 'License Report Summary'[Product] IN {"Microsoft 365 F1", "Microsoft 365 F3"}))
-			RETURN IF(ISBLANK(_count), "Unknown", FORMAT(_count, "#,0") & IF(_unknown > 0, " (Unknown: " & FORMAT(_unknown, "#,0") & ")", ""))
-		formatString: @
-		displayFolder: Licensing | Mail parity
-		lineageTag: 07b0b2fc-102e-45d4-9146-b189024b8e0c
 
 	/// All selected suite rows must have qualified assignment evidence; recovery qualification is independent.
 	measure 'License Report Assignment Qualified' =
@@ -239,12 +103,6 @@ table 'License Report Summary'
 		displayFolder: Assignment alerts
 		lineageTag: a142b7e8-8610-4cd0-8c52-4032c37502b3
 
-	/// Per-suite distinct users. Users appearing in several suites must not be summed into a global total.
-	measure 'License Report Awaiting Capacity Breakdown' = "F1 " & CALCULATE([License Report Awaiting Capacity Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 F1")) & " | " & "F3 " & CALCULATE([License Report Awaiting Capacity Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 F3")) & " | " & "E3 " & CALCULATE([License Report Awaiting Capacity Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 E3")) & " | " & "E5 " & CALCULATE([License Report Awaiting Capacity Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 E5"))
-		formatString: @
-		displayFolder: Assignment alerts
-		lineageTag: 964a1f0b-95c4-4b83-b217-8b0eae34c069
-
 	/// Distinct users in Licensing error across selected suites. A user may belong to both alert categories. Blank when evidence is unknown.
 	measure 'License Report Licensing Errors' = IF([License Report Assignment Qualified] = 1, COALESCE(CALCULATE(DISTINCTCOUNT('License Report Assignment Issues'[User ID]), KEEPFILTERS('License Report Assignment Issues'[Category] = "Licensing error")), 0), BLANK())
 		formatString: #,##0
@@ -256,12 +114,6 @@ table 'License Report Summary'
 		formatString: @
 		displayFolder: Assignment alerts
 		lineageTag: 7bc7c944-29f5-4054-8f8a-a823f7d76fc9
-
-	/// Per-suite distinct users. Users appearing in several suites must not be summed into a global total.
-	measure 'License Report Licensing Errors Breakdown' = "F1 " & CALCULATE([License Report Licensing Errors Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 F1")) & " | " & "F3 " & CALCULATE([License Report Licensing Errors Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 F3")) & " | " & "E3 " & CALCULATE([License Report Licensing Errors Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 E3")) & " | " & "E5 " & CALCULATE([License Report Licensing Errors Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 E5"))
-		formatString: @
-		displayFolder: Assignment alerts
-		lineageTag: a8e2c0e7-381a-43b7-b1d6-d3bd25c6a1a6
 
 	/// Qualification of assignment alert sources, independent of recovery qualification.
 	measure 'License Report Assignment Status' = IF([License Report Assignment Qualified] = 1, "Qualified", "Unknown")
@@ -353,14 +205,6 @@ table 'License Report Summary'
 		displayFolder: Licensing | Selection
 		lineageTag: 9585ec9d-cf44-4561-a6b5-d94e31d6c612
 
-	/// Per-suite selected distinct users. Excluded suites are a dash; suite counts may overlap.
-	measure 'License Selected Awaiting Capacity Breakdown' =
-			VAR _allowed = FILTER(ALL('License Report Summary'[Product]), CALCULATE([License Report Inventory Selection Included]) = 1)
-			RETURN "F1 " & IF(CONTAINS(_allowed, 'License Report Summary'[Product], "Microsoft 365 F1"), CALCULATE([License Report Awaiting Capacity Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 F1")), "—") & " | " & "F3 " & IF(CONTAINS(_allowed, 'License Report Summary'[Product], "Microsoft 365 F3"), CALCULATE([License Report Awaiting Capacity Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 F3")), "—") & " | " & "E3 " & IF(CONTAINS(_allowed, 'License Report Summary'[Product], "Microsoft 365 E3"), CALCULATE([License Report Awaiting Capacity Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 E3")), "—") & " | " & "E5 " & IF(CONTAINS(_allowed, 'License Report Summary'[Product], "Microsoft 365 E5"), CALCULATE([License Report Awaiting Capacity Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 E5")), "—")
-		formatString: @
-		displayFolder: Licensing | Selection
-		lineageTag: a41e3a74-6a4d-4644-babf-80959ec30d22
-
 	/// Distinct selected users across complete selected families, not the sum of suite counts.
 	measure 'License Selected Licensing Errors Label' =
 			VAR _allowed = FILTER(ALL('License Report Summary'[Product]), CALCULATE([License Report Inventory Selection Included]) = 1)
@@ -369,14 +213,6 @@ table 'License Report Summary'
 		formatString: @
 		displayFolder: Licensing | Selection
 		lineageTag: 4445130e-c215-4a53-a642-1b55da98073f
-
-	/// Per-suite selected distinct users. Excluded suites are a dash; suite counts may overlap.
-	measure 'License Selected Licensing Errors Breakdown' =
-			VAR _allowed = FILTER(ALL('License Report Summary'[Product]), CALCULATE([License Report Inventory Selection Included]) = 1)
-			RETURN "F1 " & IF(CONTAINS(_allowed, 'License Report Summary'[Product], "Microsoft 365 F1"), CALCULATE([License Report Licensing Errors Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 F1")), "—") & " | " & "F3 " & IF(CONTAINS(_allowed, 'License Report Summary'[Product], "Microsoft 365 F3"), CALCULATE([License Report Licensing Errors Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 F3")), "—") & " | " & "E3 " & IF(CONTAINS(_allowed, 'License Report Summary'[Product], "Microsoft 365 E3"), CALCULATE([License Report Licensing Errors Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 E3")), "—") & " | " & "E5 " & IF(CONTAINS(_allowed, 'License Report Summary'[Product], "Microsoft 365 E5"), CALCULATE([License Report Licensing Errors Label], KEEPFILTERS('License Report Summary'[Product] = "Microsoft 365 E5")), "—")
-		formatString: @
-		displayFolder: Licensing | Selection
-		lineageTag: 9ce7355e-6f6d-4123-90ed-893438ec7fa6
 
 	/// Visual guard for complete selected families; candidate/assignment rows retain their original grain.
 	measure 'License Candidate Selection Included' =
@@ -415,28 +251,6 @@ table 'License Report Summary'
 		formatString: @
 		displayFolder: Licensing | Overview display
 		lineageTag: fd7d6f80-bf67-4412-89e3-4ed23c192b62
-
-	/// Overview assigned units for the fixed Product context, only when the full family is selected and the published snapshot is consistent. Excluded or unavailable evidence stays BLANK, never zero.
-	measure 'License Overview Family Assigned Units' =
-			IF (
-			    [License Report Snapshot Consistent] = 1
-			        && [License Report Inventory Selection Included] = 1,
-			    [License Report Consumed Units]
-			)
-		formatString: #,0
-		displayFolder: Licensing | Overview display
-		lineageTag: a306eb42-336c-4d7a-a841-0b6e6185665f
-
-	/// Overview enabled units for the fixed Product context, only when the full family is selected and the published snapshot is consistent. Excluded or unavailable evidence stays BLANK, never zero.
-	measure 'License Overview Family Enabled Units' =
-			IF (
-			    [License Report Snapshot Consistent] = 1
-			        && [License Report Inventory Selection Included] = 1,
-			    [License Report Enabled Units]
-			)
-		formatString: #,0
-		displayFolder: Licensing | Overview display
-		lineageTag: 6309d494-5d7f-44cb-9c9c-58a34330f2c4
 
 	/// Overview available units for the fixed Product context, only when the full family is selected and the published snapshot is consistent. Excluded or unavailable evidence stays BLANK, never zero.
 	measure 'License Overview Family Available Units' =
@@ -492,12 +306,6 @@ table 'License Report Summary'
 		formatString: #,0
 		displayFolder: Licensing | Mail parity
 		lineageTag: 0027fd01-5b1a-4e58-af79-cc7cd59b47a4
-
-	/// Alert value is red only when the qualified distinct-user count is positive.
-	measure 'License Report Awaiting Capacity Color' = VAR _value = [License Report Awaiting Capacity] RETURN IF(NOT ISBLANK(_value) && _value > 0, "#B91C1C", "#183153")
-		formatString: @
-		displayFolder: Presentation
-		lineageTag: f483e72b-232b-4899-85be-ccd31456a049
 
 	/// Same complete-family selection and qualification as the selected label. Blank or unselected remains neutral.
 	measure 'License Selected Awaiting Capacity Color' =

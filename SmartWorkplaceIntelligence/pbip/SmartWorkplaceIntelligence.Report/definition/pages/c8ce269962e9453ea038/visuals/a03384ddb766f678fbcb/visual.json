@@ -65,6 +65,22 @@
             },
             {
               "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Intune Enrollment Failure Evidence"
+                    }
+                  },
+                  "Property": "Intune Enrollment Event Link"
+                }
+              },
+              "queryRef": "Intune Enrollment Failure Evidence.Intune Enrollment Event Link",
+              "nativeQueryRef": "Intune Enrollment Event Link",
+              "displayName": "Device link",
+              "active": true
+            },
+            {
+              "field": {
                 "Column": {
                   "Expression": {
                     "SourceRef": {
@@ -673,7 +689,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Reported enrollment failures · events, not distinct physical devices'"
+                  "Value": "'Reported enrollment failures · events not linked to a device ignore device filters'"
                 }
               }
             },

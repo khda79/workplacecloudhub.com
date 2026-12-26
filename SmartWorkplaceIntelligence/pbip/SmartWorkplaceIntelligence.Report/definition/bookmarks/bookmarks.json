@@ -63,8 +63,7 @@
         "29bed90270041f004e08",
         "b3c2e023c7e4f12e6103",
         "74526e637c30c29ed25d",
-        "35396a058c9adeeb0c90",
-        "8c122b28023f411f7dbe"
+        "35396a058c9adeeb0c90"
       ]
     },
     {
@@ -125,112 +124,6 @@
       ]
     },
     {
-      "name": "547b1fa496b3d3fa17ba",
-      "displayName": "Windows Lifecycle native facets",
-      "children": [
-        "7e7b486129a2916709fc",
-        "82e1a8e0f49ff0413ee3",
-        "555db07a0b233a5d4f6f"
-      ]
-    },
-    {
-      "name": "99e8e0a28199db1d55b9",
-      "displayName": "Mailbox Explorer native facets",
-      "children": [
-        "574a2eb914cfd99bca91",
-        "576d7ea65257c98adb3b",
-        "8abb7345df2657fbc13e"
-      ]
-    },
-    {
-      "name": "8afc41b363136936b092",
-      "displayName": "Service & Content Explorer native facets",
-      "children": [
-        "c66f21c998d211e743ba",
-        "670e591daabdf5ef2df3",
-        "e02a95d10847fb3f7801",
-        "fefdce2520804244979c"
-      ]
-    },
-    {
-      "name": "72730f6964645a116e46",
-      "displayName": "User Explorer native facets",
-      "children": [
-        "63d1fdae2f25ef9126c7",
-        "c7c6871cfba09907d8f4",
-        "be6ffdeca1ed333915d2",
-        "2fd81823ab8ffe3756eb",
-        "210815c144ff1a79e187"
-      ]
-    },
-    {
-      "name": "7f92559daf2e65165901",
-      "displayName": "Applications & Standardization native facets",
-      "children": [
-        "402bc69ea6beb0c64ffa"
-      ]
-    },
-    {
-      "name": "72edd64c132fd165ef95",
-      "displayName": "Data Trust native facets",
-      "children": [
-        "4831039e62b18fcc9a57",
-        "49fe633fd9abfbe2646f",
-        "4bf0fbf4c7103f47f326",
-        "96c0e7f04b88a6fc9b99",
-        "e9441429e76d27c00085"
-      ]
-    },
-    {
-      "name": "2f5ed3a05ace4eff91a8",
-      "displayName": "Device Explorer native facets",
-      "children": [
-        "0a79bc6c18063d0cf8d0",
-        "a0c1fb0a301ea0b36702",
-        "3d3549f3184b62fa8a8e",
-        "c142e181dbae3fcc2b66",
-        "6a47ba1d3e7696337249",
-        "cf91c4fa2c79ae2531cd",
-        "0549f3290c15689fdca6",
-        "02f2055f3301246f8e33",
-        "1fa8ee33b43386ff6b4b"
-      ]
-    },
-    {
-      "name": "10f67adb5070aae0443d",
-      "displayName": "Application Explorer native facets",
-      "children": [
-        "464211e362e2ea0fb407",
-        "d20b64279f7961b31097"
-      ]
-    },
-    {
-      "name": "de631a4dae083d24d73f",
-      "displayName": "Devices & Compliance native facets",
-      "children": [
-        "5b16b6fd174d0336026c",
-        "a96e13348d49db72e478",
-        "44aba87421fd44c799d4"
-      ]
-    },
-    {
-      "name": "21b08d32baffe573517b",
-      "displayName": "Endpoint Experience native facets",
-      "children": [
-        "23b89d80e250b24b40a8"
-      ]
-    },
-    {
-      "name": "a7dc365c51228a207131",
-      "displayName": "License Recovery & Evidence native facets",
-      "children": [
-        "f1476c31fa0bcad2bdd7",
-        "94415ee6b16ebded0324",
-        "7a06d4b8aaec3a7c7c67",
-        "2816652b91432c9e6f3c"
-      ]
-    },
-    {
       "name": "ccddd9737dbdcec48fa0",
       "displayName": "Collaboration Adoption Teams & SharePoint view",
       "children": [
@@ -259,24 +152,6 @@
       ]
     },
     {
-      "name": "9af91354ffcf6065cca1",
-      "displayName": "User Explorer additional details",
-      "children": [
-        "efd3e29f30c5e3e9b6f7",
-        "cd037deffde0b24ca6b2",
-        "a2ce21ff2f567c1d2ca9",
-        "7df139cdf0bb5c8c0c87",
-        "996f233b7f51822b22fb"
-      ]
-    },
-    {
-      "name": "e6dad91ef537f7bb401a",
-      "displayName": "Data Trust additional details",
-      "children": [
-        "59a6484db5b071cf6d52"
-      ]
-    },
-    {
       "name": "80d83479f6abbd1e246d",
       "displayName": "Directory & Mailbox Daily Trends views",
       "children": [
@@ -294,52 +169,24 @@
         "fd56d50a7c093d6c7531",
         "a79ec2fe6afd7834e2c8",
         "bd9270498203b0e3d7c3",
-        "be16ca8a9db610be27e6",
-        "15e9fb7ff0a121de6d12"
-      ]
-    },
-    {
-      "name": "8d730fd78776e33ec511",
-      "displayName": "Device Explorer (Mobile) views",
-      "children": [
-        "2d2f4b064a9ece2ce394",
         "48e42432f67a529f90bd",
         "0082799ad1607d59bc0f",
-        "3f58a94a67b73b4efc20",
-        "339528bbe42bac99a6a0"
+        "be16ca8a9db610be27e6",
+        "15e9fb7ff0a121de6d12"
       ]
     },
     {
       "name": "e0e76eb6ae0664cdcaad",
       "displayName": "Devices & Compliance (PC) views",
       "children": [
-        "f1741a70a5b3cf46cc62",
+        "29bdace156abace1ab4a",
         "9ad22eac22b6a0ea9fde",
         "58a34cbf10dc26fe918b",
         "edb421af32a16f709feb",
         "d7b6f3184b3c4ba88af0",
-        "29bdace156abace1ab4a",
         "b1556089e3b7e7f7cc5c",
         "f7f7e9bf32c757e28e39",
         "b34ba3aa05489af79182"
-      ]
-    },
-    {
-      "name": "852a7efebe91a14e20e6",
-      "displayName": "Device Explorer (PC) views",
-      "children": [
-        "e96fb05e4825711ea244",
-        "27395a3a0a31ee61ffa5",
-        "d85ddbfc9fa91337b41e",
-        "8ead3f41a2cd27b9ad05",
-        "6fdb61f0a6ef98bb96df",
-        "0c4c73a5764e33bf4271",
-        "de9646c80664ce6e4450",
-        "fb1400878210cc366c74",
-        "a937410d330d2deb8d3e",
-        "8f0e224f58d2d785d69e",
-        "4f01b30d49d11aa9a4af",
-        "b79414c268101bdbbacd"
       ]
     },
     {
@@ -373,7 +220,6 @@
       "children": [
         "ba8794ce1f5ebd3a5368",
         "dc4f924e6d797cb37087",
-        "1871b1aa8cfc7f2dbbcd",
         "b2bb7a346aab47433676",
         "90e3c0ebb71dee1ac579"
       ]
@@ -382,7 +228,6 @@
       "name": "2753ae6dc2bc8e57bacc",
       "displayName": "Application Explorer views",
       "children": [
-        "a8959365305e8ac3a60b",
         "a22cacbde8f7c2314116",
         "fa63da6a7355b615ea9c",
         "e12c73553b62059ee29d",
@@ -398,7 +243,6 @@
         "08731d2b63e595577d5d",
         "da72d0bd272ba7bef0aa",
         "dc08bea6bf71a899a804",
-        "b195f475f23ccb60c39d",
         "e8c4c6c3f58cf5d06d90"
       ]
     },
@@ -569,6 +413,136 @@
         "37b058fa1df4315669c7",
         "a868d930184aa11ef3f6",
         "b10e62f2a180187940a8"
+      ]
+    },
+    {
+      "name": "bcb409b0c4d1d049cc43",
+      "displayName": "Native evidence · Devices",
+      "children": [
+        "0a79bc6c18063d0cf8d0",
+        "a0c1fb0a301ea0b36702",
+        "3d3549f3184b62fa8a8e",
+        "c142e181dbae3fcc2b66",
+        "6a47ba1d3e7696337249",
+        "cf91c4fa2c79ae2531cd",
+        "0549f3290c15689fdca6",
+        "02f2055f3301246f8e33",
+        "5b16b6fd174d0336026c",
+        "a96e13348d49db72e478",
+        "44aba87421fd44c799d4"
+      ]
+    },
+    {
+      "name": "69bfdc2afdb8e4854731",
+      "displayName": "Native evidence · Windows & experience",
+      "children": [
+        "7e7b486129a2916709fc",
+        "82e1a8e0f49ff0413ee3",
+        "555db07a0b233a5d4f6f",
+        "23b89d80e250b24b40a8"
+      ]
+    },
+    {
+      "name": "d1925c644277e4f2af73",
+      "displayName": "Native evidence · Users & groups",
+      "children": [
+        "63d1fdae2f25ef9126c7",
+        "c7c6871cfba09907d8f4",
+        "be6ffdeca1ed333915d2",
+        "2fd81823ab8ffe3756eb",
+        "210815c144ff1a79e187",
+        "efd3e29f30c5e3e9b6f7",
+        "cd037deffde0b24ca6b2",
+        "a2ce21ff2f567c1d2ca9",
+        "7df139cdf0bb5c8c0c87",
+        "996f233b7f51822b22fb"
+      ]
+    },
+    {
+      "name": "a20bdf3a6d605afed81d",
+      "displayName": "Native evidence · Licensing",
+      "children": [
+        "f1476c31fa0bcad2bdd7",
+        "94415ee6b16ebded0324",
+        "7a06d4b8aaec3a7c7c67",
+        "2816652b91432c9e6f3c"
+      ]
+    },
+    {
+      "name": "3362126d5a86880d65a3",
+      "displayName": "Native evidence · Applications",
+      "children": [
+        "402bc69ea6beb0c64ffa",
+        "464211e362e2ea0fb407",
+        "d20b64279f7961b31097"
+      ]
+    },
+    {
+      "name": "29a46f6105e248daafa4",
+      "displayName": "Native evidence · Messaging",
+      "children": [
+        "574a2eb914cfd99bca91",
+        "576d7ea65257c98adb3b",
+        "8abb7345df2657fbc13e"
+      ]
+    },
+    {
+      "name": "566fef52caab8da39239",
+      "displayName": "Native evidence · Collaboration",
+      "children": [
+        "c66f21c998d211e743ba",
+        "670e591daabdf5ef2df3",
+        "e02a95d10847fb3f7801",
+        "fefdce2520804244979c"
+      ]
+    },
+    {
+      "name": "6fb578581d169cc737dd",
+      "displayName": "Native evidence · Data quality",
+      "children": [
+        "4831039e62b18fcc9a57",
+        "49fe633fd9abfbe2646f",
+        "4bf0fbf4c7103f47f326",
+        "59a6484db5b071cf6d52",
+        "96c0e7f04b88a6fc9b99",
+        "e9441429e76d27c00085"
+      ]
+    },
+    {
+      "name": "dd6dbec113703f0fbb9b",
+      "displayName": "Device Explorer · Inventory",
+      "children": [
+        "e96fb05e4825711ea244",
+        "3fae1949c96b8626f167",
+        "b79414c268101bdbbacd"
+      ]
+    },
+    {
+      "name": "d9569dbfdfc61af3b8fb",
+      "displayName": "Device Explorer · Health & signals",
+      "children": [
+        "0c4c73a5764e33bf4271",
+        "27395a3a0a31ee61ffa5",
+        "8ead3f41a2cd27b9ad05",
+        "6fdb61f0a6ef98bb96df"
+      ]
+    },
+    {
+      "name": "e43dae957b435afd1714",
+      "displayName": "Device Explorer · Lifecycle",
+      "children": [
+        "d85ddbfc9fa91337b41e",
+        "de9646c80664ce6e4450",
+        "1fa8ee33b43386ff6b4b"
+      ]
+    },
+    {
+      "name": "c4f0226f4648b39a8c2b",
+      "displayName": "Device Explorer · Management",
+      "children": [
+        "fb1400878210cc366c74",
+        "a937410d330d2deb8d3e",
+        "4f01b30d49d11aa9a4af"
       ]
     }
   ]

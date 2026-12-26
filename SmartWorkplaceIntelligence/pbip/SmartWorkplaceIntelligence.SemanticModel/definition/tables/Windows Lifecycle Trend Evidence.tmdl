@@ -20,23 +20,11 @@ table 'Windows Lifecycle Trend Evidence'
 		displayFolder: Windows Lifecycle | Trend
 		lineageTag: e1bf5dbf-a1f2-40b8-a061-be87077da5d4
 
-	/// Percentage-point change in Windows 11 adoption between the first and last observed weekly snapshots.
-	measure 'Windows 11 Adoption Period Change' = VAR _FirstObservedDate = MINX(ALLSELECTED('Windows Lifecycle Trend Evidence'[Snapshot Date]), 'Windows Lifecycle Trend Evidence'[Snapshot Date]) VAR _LastObservedDate = MAXX(ALLSELECTED('Windows Lifecycle Trend Evidence'[Snapshot Date]), 'Windows Lifecycle Trend Evidence'[Snapshot Date]) VAR _FirstObservedValue = CALCULATE([Trend Windows 11 Adoption], 'Windows Lifecycle Trend Evidence'[Snapshot Date] = _FirstObservedDate) VAR _LastObservedValue = CALCULATE([Trend Windows 11 Adoption], 'Windows Lifecycle Trend Evidence'[Snapshot Date] = _LastObservedDate) RETURN IF(ISBLANK(_FirstObservedValue) || ISBLANK(_LastObservedValue), "--", FORMAT((_LastObservedValue - _FirstObservedValue) * 100, "+0.0;-0.0;0.0") & " pp")
-		formatString: @
-		displayFolder: Windows Lifecycle | Trend
-		lineageTag: c24919a3-0826-401c-9bb0-a024d7705483
-
 	/// Managed devices in each observed Windows lifecycle inventory snapshot.
 	measure 'Trend Managed Devices' = MAX('Windows Lifecycle Trend Evidence'[Managed Devices])
 		formatString: #,0
 		displayFolder: Windows Lifecycle | Trend
 		lineageTag: f52d96d6-4c42-42bd-993a-636077c940d1
-
-	/// Change in managed device count between the first and last displayed Windows lifecycle snapshots.
-	measure 'Managed Devices Period Change' = VAR _FirstObservedDate = MINX(ALLSELECTED('Windows Lifecycle Trend Evidence'[Snapshot Date]), 'Windows Lifecycle Trend Evidence'[Snapshot Date]) VAR _LastObservedDate = MAXX(ALLSELECTED('Windows Lifecycle Trend Evidence'[Snapshot Date]), 'Windows Lifecycle Trend Evidence'[Snapshot Date]) VAR _FirstObservedValue = CALCULATE([Trend Managed Devices], 'Windows Lifecycle Trend Evidence'[Snapshot Date] = _FirstObservedDate) VAR _LastObservedValue = CALCULATE([Trend Managed Devices], 'Windows Lifecycle Trend Evidence'[Snapshot Date] = _LastObservedDate) RETURN IF(ISBLANK(_FirstObservedValue) || ISBLANK(_LastObservedValue), "--", FORMAT(_LastObservedValue - _FirstObservedValue, "+#,0;-#,0;0"))
-		formatString: @
-		displayFolder: Windows Lifecycle | Trend
-		lineageTag: bb553ab3-7dd9-4a18-b939-ff8a7a4dd095
 
 	/// Relative percentage change (last - first) / first between the first and last selected observed snapshots. Blank when either endpoint is missing or the first value is zero. Executive Overview uses this relative change; existing absolute-count and percentage-point measures are preserved.
 	measure 'Managed Devices Period Change (%)' =

@@ -10,17 +10,6 @@ table 'Device Deployment Risk'
 		formatString: #,0
 		lineageTag: 50927b80-779d-40b2-828d-aa13a28832ba
 
-	measure 'Intune Enrollment Unknown Evidence PCs' = COALESCE(CALCULATE(COUNTROWS('Device Deployment Risk'),KEEPFILTERS('Device Deployment Risk'[Enrollment Unknown Evidence]=TRUE())),0)
-		formatString: #,0
-		lineageTag: fc824b7b-6998-452e-9b14-321b9afca8a1
-
-	measure 'Windows 11 Unknown Evidence PCs' = COALESCE(CALCULATE(COUNTROWS('Device Deployment Risk'),KEEPFILTERS('Device Deployment Risk'[Windows 11 Unknown Evidence]=TRUE())),0)
-		formatString: #,0
-		lineageTag: f7c67d59-1435-498e-ab3e-1488460fec5d
-
-	measure 'Device Deployment Risk Scope' = "One current inventory key per KPI. Enrollment: enabled AD Windows PCs not already in Intune. Windows 11: Windows 10 upgrade route to existing target; no policy changes. Blocked / Review count as risk; missing, ambiguous or stale readiness is unknown, not healthy. LTSC feature upgrades need an alternate route; supported LTSC quality updates are separate. 20 GB free disk and 28-day readiness age are local assessment guardrails. Licensing, join state, patch level, services and per-device targeting are not certified."
-		lineageTag: c472292d-8747-49c8-8d04-5c1eed8aabe6
-
 	column 'Inventory Key'
 		dataType: string
 		isAvailableInMdx: false
@@ -280,3 +269,4 @@ table 'Device Deployment Risk'
 				    Output=if not BatchSafe then error "Device risk inputs require one common prepared batch" else if Table.RowCount(CheckedRaw)<0 then error "Invalid AD risk artifact" else Table.FromRecords(Rows,Fields,MissingField.UseNull),
 				    Typed=Table.TransformColumnTypes(Output,List.Transform(List.RemoveItems(Fields,{"Enrollment At Risk","Enrollment Unknown Evidence","Windows 11 At Risk","Windows 11 Unknown Evidence","Observed Build"}),each {_,type text})&List.Transform({"Enrollment At Risk","Enrollment Unknown Evidence","Windows 11 At Risk","Windows 11 Unknown Evidence"},each {_,type logical})&{{"Observed Build",Int64.Type}})
 				in Typed
+

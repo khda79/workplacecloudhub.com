@@ -2,12 +2,6 @@
 table 'Windows Migration AD Observations'
 	lineageTag: 0ff05662-201b-40ca-b17d-d98dcd463b9b
 
-	/// Observed local migration planning evidence. Missing evidence is not zero; see provenance and task views. Unloaded/empty source is blank, never a verified zero.
-	measure 'Observed AD Windows 10 Unlinked' = IF(COUNTROWS(ALL('Windows Migration AD Observations')) > 0, COALESCE(COUNTROWS('Windows Migration AD Observations'),0), BLANK())
-		formatString: #,0
-		displayFolder: Migration planning
-		lineageTag: 79f33844-574a-40ee-8652-12ffcda2001b
-
 	/// AD Object GUID from the frozen local evidence preparation; source and qualification are recorded in migration-provenance.json.
 	column 'AD Object GUID'
 		dataType: string

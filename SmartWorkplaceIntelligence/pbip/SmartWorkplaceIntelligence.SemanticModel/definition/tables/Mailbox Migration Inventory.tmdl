@@ -26,18 +26,6 @@ table 'Mailbox Migration Inventory'
 		displayFolder: Migration planning
 		lineageTag: cf77b00b-4ab9-423d-980e-22adca37ce40
 
-	/// Observed local migration planning evidence. Missing evidence is not zero; see provenance and task views.
-	measure 'Mailbox Migration Readiness' = "Unknown"
-		displayFolder: Migration planning
-		lineageTag: a743d8de-73d1-4656-be03-78a2fa1422ae
-
-	/// Observed local migration planning evidence. Missing evidence is not zero; see provenance and task views.
-	measure 'Mailbox Migration Source Date' =
-			VAR _text = [Local Mailbox Collection Tooltip]
-			RETURN LEFT(_text, FIND(UNICHAR(10), _text, 1, LEN(_text) + 1) - 1)
-		displayFolder: Migration planning
-		lineageTag: d1d8ba32-d974-4757-b873-0b868ee1cde6
-
 	/// Observed local migration planning evidence. Missing evidence is not zero; see provenance and task views. Unloaded/empty source is blank, never a verified zero.
 	measure 'Large Mailboxes For Review' = IF(COUNTROWS(ALL('Mailbox Migration Inventory')) > 0, COALESCE(COUNTROWS(FILTER('Mailbox Migration Inventory',NOT ISBLANK('Mailbox Migration Inventory'[Mailbox Size GB]) && 'Mailbox Migration Inventory'[Mailbox Size GB] >=45)),0), BLANK())
 		formatString: #,0
@@ -80,12 +68,6 @@ table 'Mailbox Migration Inventory'
 		formatString: #,0
 		displayFolder: Migration planning
 		lineageTag: 5914e17d-e152-44ab-b527-f833d13b6794
-
-	/// SharedMailbox subset of the provisional Exchange Online (EXO) migration candidates, with the same source qualification and retention rules.
-	measure 'Shared mailboxes to migrate to EXO' = CALCULATE([To migrate to EXO provisional], KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Type] = "SharedMailbox"))
-		formatString: #,0
-		displayFolder: Migration planning
-		lineageTag: 98fddba8-fe0a-429c-b242-424f6e1cd3cc
 
 	/// Provisional Exchange Online migration candidates other than UserMailbox and SharedMailbox. Uses the same eligibility rules as the total, including the Discovery mailbox exclusion.
 	measure 'Other mailboxes to migrate to EXO' = CALCULATE([To migrate to EXO provisional], KEEPFILTERS(NOT ('Mailbox Migration Inventory'[Mailbox Type] IN {"UserMailbox", "SharedMailbox"})))
@@ -165,44 +147,6 @@ table 'Mailbox Migration Inventory'
 		displayFolder: Migration planning\Size and licences
 		lineageTag: 67b9ec73-6e1f-4855-9e9c-cfc163ca07e2
 
-	/// Distinct native account x SKU assignments for the candidate cohort. Exact AD object GUID and same-batch native user key mapping; no SMTP/UPN match. Observed Microsoft 365 suite assignments, not licence requirements.
-	measure 'EXO candidate M365 assignments' =
-			VAR _products=VALUES('License User Assignments'[License Product])
-			VAR _cohort=FILTER('Mailbox Migration Inventory','Mailbox Migration Inventory'[Report EXO Candidate]="Candidate" && [Migration licence selection match]=1)
-			VAR _ad=SUMMARIZE(_cohort,'Mailbox Migration Inventory'[Object GUID],'Mailbox Migration Inventory'[Loaded Batch ID])
-			VAR _nativeUsers=CALCULATETABLE(SUMMARIZE('AD User Evidence','AD User Evidence'[TenantKey],'AD User Evidence'[TenantUserKey],'AD User Evidence'[Loaded Batch ID]),REMOVEFILTERS(),TREATAS(_ad,'AD User Evidence'[ObjectGUID],'AD User Evidence'[Loaded Batch ID]))
-			VAR _users=SELECTCOLUMNS(_nativeUsers,"__key",VAR _t=LOWER(TRIM('AD User Evidence'[TenantKey])) VAR _u=LOWER(TRIM('AD User Evidence'[TenantUserKey])) RETURN LEN(_t)&":"&_t&"|"&LEN(_u)&":"&_u,"__batch",'AD User Evidence'[Loaded Batch ID])
-			VAR _assignments=CALCULATE(DISTINCTCOUNT('License User Assignments'[Assignment Key]),REMOVEFILTERS(),TREATAS(_products,'License User Assignments'[License Product]),KEEPFILTERS('License User Assignments'[M365 Scope]="Yes"),KEEPFILTERS(TREATAS(_users,'License User Assignments'[User Key],'License User Assignments'[Loaded Batch ID])))
-			RETURN IF([Mailbox Exception Source Status]="Qualified",COALESCE(_assignments,0),BLANK())
-		formatString: #,0
-		isHidden
-		displayFolder: Migration planning\Size and licences
-		lineageTag: 7ea57a99-81e9-4536-9eeb-bd1788f79c16
-
-	/// Observed distinct M365 suite assignments on the accounts of this EXO-candidate type/size cohort; same-batch native identity only.
-	measure 'M365 F3 assigned to user mailboxes below 2 GB' = CALCULATE([EXO candidate M365 assignments],KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Type]="UserMailbox"),KEEPFILTERS(NOT ISBLANK('Mailbox Migration Inventory'[Mailbox Size GB])),KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Size GB]<2),KEEPFILTERS('License User Assignments'[License Product]="Microsoft 365 F3"))
-		formatString: #,0
-		displayFolder: Migration planning\Size and licences
-		lineageTag: 5aa4b486-726b-4305-a422-7d50883f4eae
-
-	/// Observed distinct M365 suite assignments on the accounts of this EXO-candidate type/size cohort; same-batch native identity only.
-	measure 'M365 E3 assigned to user mailboxes 2 to 100 GB' = CALCULATE([EXO candidate M365 assignments],KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Type]="UserMailbox"),KEEPFILTERS(NOT ISBLANK('Mailbox Migration Inventory'[Mailbox Size GB])),KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Size GB]>=2 && 'Mailbox Migration Inventory'[Mailbox Size GB]<=100),KEEPFILTERS('License User Assignments'[License Product]="Microsoft 365 E3"))
-		formatString: #,0
-		displayFolder: Migration planning\Size and licences
-		lineageTag: d17cc712-4ecf-419e-8dba-50a151923390
-
-	/// Observed distinct M365 suite assignments on the accounts of this EXO-candidate type/size cohort; same-batch native identity only.
-	measure 'M365 E5 assigned to user mailboxes 2 to 100 GB' = CALCULATE([EXO candidate M365 assignments],KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Type]="UserMailbox"),KEEPFILTERS(NOT ISBLANK('Mailbox Migration Inventory'[Mailbox Size GB])),KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Size GB]>=2 && 'Mailbox Migration Inventory'[Mailbox Size GB]<=100),KEEPFILTERS('License User Assignments'[License Product]="Microsoft 365 E5"))
-		formatString: #,0
-		displayFolder: Migration planning\Size and licences
-		lineageTag: 899978d0-79ee-4df0-9dd0-a55be8f638a2
-
-	/// Observed distinct M365 suite assignments on the accounts of this EXO-candidate type/size cohort; same-batch native identity only.
-	measure 'M365 assigned to shared mailboxes above 50 GB' = CALCULATE([EXO candidate M365 assignments],KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Type]="SharedMailbox"),KEEPFILTERS(NOT ISBLANK('Mailbox Migration Inventory'[Mailbox Size GB])),KEEPFILTERS('Mailbox Migration Inventory'[Mailbox Size GB]>50))
-		formatString: #,0
-		displayFolder: Migration planning\Size and licences
-		lineageTag: e944c3f6-b4e9-4993-a9d1-4e934b83fca7
-
 	/// Existing person scenario mapped by exact mailbox GUID and loaded batch; blank at mixed mailbox grain.
 	measure 'Licensing target' =
 			VAR _guid=SELECTEDVALUE('Mailbox Migration Inventory'[Mailbox GUID]) VAR _batch=SELECTEDVALUE('Mailbox Migration Inventory'[Loaded Batch ID])
@@ -240,7 +184,7 @@ table 'Mailbox Migration Inventory'
 			VAR _code=[Licensing Shared Plan 2 Coverage code]
 			RETURN IF(_p2,"EXO Plan 2 or equivalent",(VAR _target=[Licensing target] VAR _kind=SELECTEDVALUE('Mailbox Migration Inventory'[Mailbox Type]) VAR _size=SELECTEDVALUE('Mailbox Migration Inventory'[Mailbox Size GB])
 			VAR _retained=SELECTEDVALUE('Mailbox Migration Inventory'[Report EXO Candidate])="DONTMIGRATE"
-			RETURN IF(HASONEVALUE('Mailbox Migration Inventory'[Mailbox GUID]),SWITCH(TRUE(),_retained && _kind="UserMailbox","Exchange SE user CAL - estimate",_retained,"Exchange SE - accessor CAL review",_target="F3","M365 F3 - estimate",_target="E3","M365 E3 - estimate",_kind="SharedMailbox" && NOT ISBLANK(_size) && _size>50 && _size<=100,"EXO Plan 2 / E3 equivalent - review",_kind IN {"SharedMailbox","RoomMailbox","EquipmentMailbox"},"Dedicated licence / features review","To review"))))
+			RETURN IF(HASONEVALUE('Mailbox Migration Inventory'[Mailbox GUID]),SWITCH(TRUE(),_retained && _kind="UserMailbox","Exchange SE user CAL - estimate",_retained,"Exchange SE - accessor CAL review",_target="F3","M365 F3 - estimate",_target="E3","M365 E3 - estimate",_kind="SharedMailbox" && NOT ISBLANK(_size) && _size>50 && _size<=100,"EXO Plan 2 / E3 equivalent - review",_kind IN {"SharedMailbox","RoomMailbox","EquipmentMailbox"},"Dedicated license / features review","To review"))))
 		formatString: @
 		displayFolder: Migration licensing simplified
 		lineageTag: 5e061b0a-612e-4d6a-a9a9-890326d26d33
@@ -277,7 +221,7 @@ table 'Mailbox Migration Inventory'
 			_target="E3" && _covered>0,"Covered in the E3 scenario",
 			_target="E3","Allocate E3 or suitable equivalent",
 			_target="Assignment review","Repair assignment before purchasing",
-			"Review identity, mailbox features and licence target"))))
+			"Review identity, mailbox features and license target"))))
 		formatString: @
 		displayFolder: Migration licensing simplified
 		lineageTag: 219435e2-89c8-49b6-b83c-792d3858e6ce
@@ -684,3 +628,4 @@ table 'Mailbox Migration Inventory'
 				)
 				in
 				    Readers[Finish](BusinessRows)
+

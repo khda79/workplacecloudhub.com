@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "ee76f5c41dd85b7465a9",
   "position": {
-    "x": 32,
+    "x": 1689.78,
     "y": 352,
     "z": 90130,
     "height": 48,
-    "width": 197,
+    "width": 198.22,
     "tabOrder": 90130
   },
   "visual": {
@@ -45,7 +45,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Inventory'"
+                  "Value": "'Device inventory →'"
                 }
               }
             },
@@ -95,7 +95,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Inventory'"
+                  "Value": "'Device inventory →'"
                 }
               }
             },
@@ -148,7 +148,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Inventory'"
+                  "Value": "'Device inventory →'"
                 }
               }
             },
@@ -201,7 +201,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Inventory'"
+                  "Value": "'Device inventory →'"
                 }
               }
             },
@@ -254,7 +254,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Inventory'"
+                  "Value": "'Device inventory →'"
                 }
               }
             },
@@ -531,7 +531,7 @@
             "bookmark": {
               "expr": {
                 "Literal": {
-                  "Value": "'f1741a70a5b3cf46cc62'"
+                  "Value": "'e96fb05e4825711ea244'"
                 }
               }
             }
@@ -544,7 +544,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Inventory'"
+                  "Value": "'Device inventory →'"
                 }
               }
             }

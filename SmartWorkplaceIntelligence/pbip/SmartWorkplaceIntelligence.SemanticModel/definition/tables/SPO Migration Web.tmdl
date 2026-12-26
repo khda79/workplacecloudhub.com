@@ -18,24 +18,6 @@ table 'SPO Migration Web'
 		displayFolder: Migration\Reconciliation
 		lineageTag: 9c5dad39-7e53-4355-b17e-9a65254ec65a
 
-	/// Whole Webs Covered. Observed webs without a plan have no attributable business unit or phase, so that global counter preserves the technical context and source flow but ignores those two business filters.
-	measure 'SPO Whole Webs Covered' = CALCULATE([SPO Observed Webs], KEEPFILTERS('SPO Migration Web'[Coverage Kind]="Whole web coverage"))
-		formatString: #,##0
-		displayFolder: Migration\Reconciliation
-		lineageTag: 63c340bc-20ff-46bc-993a-26789faff4af
-
-	/// Partial Webs. Observed webs without a plan have no attributable business unit or phase, so that global counter preserves the technical context and source flow but ignores those two business filters.
-	measure 'SPO Partial Webs' = CALCULATE([SPO Observed Webs], KEEPFILTERS('SPO Migration Web'[Coverage Kind]="Partial content only"))
-		formatString: #,##0
-		displayFolder: Migration\Reconciliation
-		lineageTag: 8feb42a2-eb78-4725-a421-5fe7c6032161
-
-	/// Conflicting Webs. Observed webs without a plan have no attributable business unit or phase, so that global counter preserves the technical context and source flow but ignores those two business filters.
-	measure 'SPO Conflicting Webs' = CALCULATE([SPO Observed Webs], KEEPFILTERS('SPO Migration Web'[Coverage Kind]="Conflict"))
-		formatString: #,##0
-		displayFolder: Migration\Reconciliation
-		lineageTag: 590ae2e9-2812-4f79-99b5-2f22e3c438e0
-
 	/// On-prem Coverage Context. Operations use distinct source-type-qualified identities. Declared progress is separate from technical observation and validation.
 	measure 'SPO On-prem Coverage Context' = IF(SELECTEDVALUE('SPO Migration Source Type'[Source Type])="Shared folders", "Not applicable: no SMB inventory, volume or ACL evidence", "Observed webs; partial inventory cannot prove absence or deletion")
 		formatString: General
@@ -73,11 +55,6 @@ table 'SPO Migration Web'
 		lineageTag: 42855dbc-3987-4c20-b01f-efcc8e4c59a3
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: 2d06df6a-55a9-40a1-b80e-9f072dfdcea3
-			defaultHierarchy: LocalDateTable_c8aab280-bc3d-4589-b957-cec92f234126.'Date Hierarchy'
 
 		annotation UnderlyingDateTimeDataType = Date
 

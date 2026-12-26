@@ -5,9 +5,6 @@ table 'Daily Directory Trends'
 	measure 'AD User Accounts Scope Tooltip' = "All AD user account types, including service, shared and technical accounts. Executive Overview reports the qualified workforce population. These populations are not directly comparable."
 		lineageTag: 0c209587-e75e-4073-b725-fe482809b96b
 
-	measure 'AD Computer Accounts Scope Tooltip' = "Enabled computer accounts in Active Directory, including computers outside Intune management. Executive Overview reports managed Intune devices. These populations are not directly comparable."
-		lineageTag: 31b9de54-a813-4a9f-ae6d-8240f573addc
-
 	measure 'Total AD Users Daily' = VAR _days = SELECTEDVALUE('Daily Period'[Days], 0) VAR _latest = MIN(CALCULATE(MAX('Daily Directory Trends'[Date]), REMOVEFILTERS('Date')), MAXX(ALLSELECTED('Date'[Date]), 'Date'[Date])) VAR _date = MAX('Date'[Date]) VAR _domainSelected = ISFILTERED('Daily Domain'[Domain]) VAR _rows = CALCULATETABLE('Daily Directory Trends', KEEPFILTERS('Daily Directory Trends'[Source Name] = "AD Users"), KEEPFILTERS('Daily Directory Trends'[Metric Name] = "TotalUsers"), KEEPFILTERS('Daily Directory Trends'[Source Day Status] = "Complete"), FILTER(ALL('Daily Directory Trends'[Domain Key]), IF(_domainSelected, 'Daily Directory Trends'[Domain Key] <> "__all__", 'Daily Directory Trends'[Domain Key] = "__all__"))) RETURN IF(_days > 0 && _date < _latest - _days + 1, BLANK(), IF(COUNTROWS(FILTER(_rows, 'Daily Directory Trends'[Metric Status] = "Not measured")) > 0, BLANK(), SUMX(_rows, 'Daily Directory Trends'[Metric Value])))
 		formatString: #,0
 		displayFolder: Daily Trends
@@ -68,23 +65,6 @@ table 'Daily Directory Trends'
 		displayFolder: Daily Trends
 		lineageTag: 617de2f2-e6db-441d-b538-c3d131250385
 
-	measure 'Windows 10 Share Daily' = DIVIDE([Windows 10 Enabled Daily], [Enabled AD Computer Accounts Daily])
-		formatString: 0.0%
-		displayFolder: Daily Trends
-		lineageTag: b1856602-5f6d-46d1-9e2c-3de379bb0ff0
-
-	measure 'Windows 10 Chart Daily' = IF(SELECTEDVALUE('Daily View'[View], "Count") = "Share", [Windows 10 Share Daily], [Windows 10 Enabled Daily])
-		displayFolder: Daily Trends
-		lineageTag: 3df3869a-5dfc-4a47-9960-ce338d12f952
-
-		formatStringDefinition = IF(SELECTEDVALUE('Daily View'[View], "Count") = "Share", "0.0%", "#,0")
-
-	measure 'Windows 11 Chart Daily' = IF(SELECTEDVALUE('Daily View'[View], "Count") = "Share", [Windows 11 Share Daily], [Windows 11 Enabled Daily])
-		displayFolder: Daily Trends
-		lineageTag: 11332aec-8800-45d5-8e53-c2c552bc5846
-
-		formatStringDefinition = IF(SELECTEDVALUE('Daily View'[View], "Count") = "Share", "0.0%", "#,0")
-
 	measure 'Enabled Users Card' = VAR _first = MINX(FILTER(ALLSELECTED('Date'[Date]), NOT ISBLANK([Enabled Users Daily])), 'Date'[Date]) VAR _last = MAXX(FILTER(ALLSELECTED('Date'[Date]), NOT ISBLANK([Enabled Users Daily])), 'Date'[Date]) VAR _a = CALCULATE([Enabled Users Daily], 'Date'[Date] = _first) VAR _b = CALCULATE([Enabled Users Daily], 'Date'[Date] = _last) RETURN IF(ISBLANK(_b), "Not measured", FORMAT(_b, "#,0") & "  |  " & FORMAT(_b-_a, "+#,0;-#,0;0"))
 		formatString: @
 		displayFolder: Daily Trends
@@ -125,35 +105,10 @@ table 'Daily Directory Trends'
 		displayFolder: Daily Trends
 		lineageTag: 0ed3371f-f194-4f2e-a7bc-03bdc0c50bfb
 
-	measure 'AD Users Partial Days' = CALCULATE(DISTINCTCOUNT('Daily Directory Trends'[Date Key]), REMOVEFILTERS('Daily Domain'), 'Daily Directory Trends'[Source Name] = "AD Users", 'Daily Directory Trends'[Domain Key] = "__all__", 'Daily Directory Trends'[Source Day Status] = "Partial capture")
-		formatString: #,0
-		displayFolder: Daily Trends
-		lineageTag: d55cb0cc-248b-4a8f-b1c7-ee6d52af108d
-
-	measure 'AD Users Incomplete Days' = CALCULATE(DISTINCTCOUNT('Daily Directory Trends'[Date Key]), REMOVEFILTERS('Daily Domain'), 'Daily Directory Trends'[Source Name] = "AD Users", 'Daily Directory Trends'[Domain Key] = "__all__", 'Daily Directory Trends'[Metric Status] = "Not measured")
-		formatString: #,0
-		displayFolder: Daily Trends
-		lineageTag: b9096532-48a1-4c1d-8a59-fc264e25f3ec
-
-	measure 'AD Computers Partial Days' = CALCULATE(DISTINCTCOUNT('Daily Directory Trends'[Date Key]), REMOVEFILTERS('Daily Domain'), 'Daily Directory Trends'[Source Name] = "AD Computers", 'Daily Directory Trends'[Domain Key] = "__all__", 'Daily Directory Trends'[Source Day Status] = "Partial capture")
-		formatString: #,0
-		displayFolder: Daily Trends
-		lineageTag: 3a6b4e79-c9c5-408b-a7eb-365c2d8a074a
-
-	measure 'AD Computers Incomplete Days' = CALCULATE(DISTINCTCOUNT('Daily Directory Trends'[Date Key]), REMOVEFILTERS('Daily Domain'), 'Daily Directory Trends'[Source Name] = "AD Computers", 'Daily Directory Trends'[Domain Key] = "__all__", 'Daily Directory Trends'[Metric Status] = "Not measured")
-		formatString: #,0
-		displayFolder: Daily Trends
-		lineageTag: 9cae0542-22ac-4bcd-a90a-d53bf3ada825
-
 	measure 'Directory Quality Text' = "AD Users: core " & FORMAT([Last Qualified AD Users Day], "dd MMM yyyy") & ", full " & FORMAT([Last Fully Measured AD Users Day], "dd MMM yyyy") & UNICHAR(10) & "AD Computers: core " & FORMAT([Last Qualified AD Computers Day], "dd MMM yyyy") & ", full " & FORMAT([Last Fully Measured AD Computers Day], "dd MMM yyyy")
 		formatString: @
 		displayFolder: Daily Trends
 		lineageTag: 1c5aaab8-52e4-4069-be6a-6f586a0e6952
-
-	measure 'Windows 11 Overtakes Windows 10 Day' = MINX(FILTER(ALL('Date'[Date]), VAR _w11 = CALCULATE([Windows 11 Enabled Daily], REMOVEFILTERS('Daily Period')) VAR _w10 = CALCULATE([Windows 10 Enabled Daily], REMOVEFILTERS('Daily Period')) RETURN NOT ISBLANK(_w11) && NOT ISBLANK(_w10) && _w11 > _w10), 'Date'[Date])
-		formatString: yyyy-MM-dd
-		displayFolder: Daily Trends
-		lineageTag: 1ffe20ff-568c-422f-8ef1-79c94eef8792
 
 	measure 'Persistent Domain Events' = CALCULATE(DISTINCTCOUNT('Daily Directory Trends'[Date Key]), REMOVEFILTERS('Daily Domain'), REMOVEFILTERS('Daily Domain'), 'Daily Directory Trends'[Domain Key] = "__all__", 'Daily Directory Trends'[Quality Event] = "Domain absent (persistent)")
 		formatString: #,0
@@ -247,19 +202,6 @@ table 'Daily Directory Trends'
 		isHidden
 		displayFolder: Daily trends presentation
 		lineageTag: 95a5659d-5d98-4065-bedf-3538b669f15a
-
-	/// Latest qualified Windows 11 share with absolute change in enabled Windows 11 AD computer accounts over the selected qualified period. It is not a count of completed migrations.
-	measure 'Windows 11 Share and Count Change Card' =
-			VAR _dates = FILTER(ALLSELECTED('Date'[Date]), NOT ISBLANK([Windows 11 Share Daily]) && NOT ISBLANK([Windows 11 Enabled Daily]))
-			VAR _first = MINX(_dates, 'Date'[Date])
-			VAR _last = MAXX(_dates, 'Date'[Date])
-			VAR _a = CALCULATE([Windows 11 Enabled Daily], 'Date'[Date] = _first)
-			VAR _b = CALCULATE([Windows 11 Enabled Daily], 'Date'[Date] = _last)
-			VAR _share = CALCULATE([Windows 11 Share Daily], 'Date'[Date] = _last)
-			RETURN IF(ISBLANK(_b) || ISBLANK(_share), "Not measured", FORMAT(_share, "0.0%") & " | " & FORMAT(_b - _a, "+#,0;-#,0;0") & " accounts")
-		formatString: @
-		displayFolder: Daily Trends
-		lineageTag: 00c68cd6-4455-4584-bc02-d15958200e1b
 
 	/// Qualified immutable-batch daily evidence. Enabled and disabled states are included; missing observations are not zero.
 	measure 'All AD Computer Accounts Scope Tooltip' = "All Active Directory computer accounts, all operating systems, enabled and disabled. This is an account inventory, not the Intune managed-device population. Windows shares use all AD computer accounts as their denominator."

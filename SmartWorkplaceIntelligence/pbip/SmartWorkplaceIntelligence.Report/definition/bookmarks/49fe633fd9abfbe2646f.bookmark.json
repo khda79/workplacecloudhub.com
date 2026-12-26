@@ -1,288 +1,230 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/2.1.0/schema.json",
+  "displayName": "Quality Finding",
   "name": "49fe633fd9abfbe2646f",
-  "displayName": "Native · Quality Finding",
   "options": {
     "applyOnlyToTargetVisuals": true,
     "targetVisualNames": [
-      "13cb5e21867248327ce6",
-      "2bd6cb06cd7942b172d0",
-      "4ec6f077ef6009c9556c",
-      "9b4853c091b907880e7f",
-      "e075da7325deb38719b3",
-      "fc68b70c650b2f111db1",
+      "a68543fb2871e969466b",
+      "243c6809a00326b52308",
+      "6ea1fc425908c897e6ce",
+      "b1baf3ef2405ff3c4af8",
+      "149927b9c125a2eb872f",
+      "1b24ec47a8add9b3d1c4",
+      "38f6ba8733df15c162d7",
+      "b7beb695139d2a51aed4",
+      "45c8e559410c1058bcb8",
+      "d0e070fb61d7ebbe95bd",
+      "dcae98e7e22f9b248681",
+      "abf24b94ca9357f54901",
+      "257e6f05fdf464de4412",
+      "8d573bc4ebd0c64cf41f",
+      "31ceb7e8041d44d0bcd8",
+      "2ca17b0e16f397ba09bd",
+      "2126a4b3c4fb6811be92",
+      "fa97920737bd2e1c8531",
+      "3eddc2307a90af5dd252",
+      "4b6ded666457d0cb208b",
+      "720cd6910a97074eca9a",
+      "061d12ad31275555c4c6",
+      "9c336170ee0945cab2bf",
+      "300809b8dc20496e4669",
+      "907a2d686879f953b6e0",
+      "ec9f5a00cd7cbcb2ff2e",
+      "b2adfbb09196d33da6d2",
+      "35b6326dc1195c1e2709",
+      "71540081d7e024e59ebd",
+      "ab87863b17fcb4364cf6",
+      "4c36bebd2ccac55bb650",
+      "e11fbb34b4e2b18f67ad",
+      "1a0f34e34dc78b53952d",
+      "642d582e2c0a83676964",
+      "5b16b9433a9e31c23b55",
+      "295e5fe6ebd860a63e0a",
+      "90ee4da2ad044ee08d00",
+      "8231a9eb38e16b631c08",
+      "06e8e79be24fb907920f",
+      "fb4bac758b2a5747441b",
+      "02043332d0451484c4e1",
+      "e68d2d91aa9a731482da",
+      "fb347f49f7ecd2c8e0dc",
+      "251cf9340d2ff05fbd02",
+      "1509fa6c653aef6f2878",
+      "edc33c2bd8508a0363e3",
+      "21e720e86e6bc1c585f3",
       "e997634a69c2300168ba",
       "251230596dc4a4472e24",
       "0e9fb9f1589873a1eaee",
-      "00a6d4dc0889b06e7f1c",
-      "ba1804eb6c006fa575b3",
-      "291d06b5cc27286be869",
       "9b19c8692d08d5e85eb7",
-      "09e6d00ed86a9e3e29e0",
-      "0ba1fc1fd914d6dd94d1",
-      "ae2de23ed3857c83da7c",
-      "070ab0dfe52f4548b14d",
-      "c0692211d98829235a06",
-      "9a6b66c7df7250336885",
-      "9361f061c0ff082a59b7",
-      "c2de8a2fd765fd378933",
-      "ee5851deac7af28850ef",
-      "9526cc5f934038ae1bf0",
-      "253ea928e69bc7fc8c55",
-      "a76e4331eff7ffccfcaa",
-      "c374fadb1754592a6f1f",
-      "91a930ab38b75c182157",
-      "48b444925f9c4a233c8d",
-      "2da2944fba0080fd6859",
-      "fe83d7e53acd90658b31",
-      "e05313505ac237969c85",
-      "1bd01d8277fb8072cd17",
-      "bffcb0c3acd47217b976",
-      "ec1944f654318121516a",
-      "d84955081487d3cb0714",
-      "3d4beec615ef582ca088",
-      "526941ff157339c34d28",
-      "2500f91dc0dc9e9a1f98",
-      "8d053214a7b07b183396",
-      "010112b14e4eba09568b",
-      "69d9d2a43dc69e3be0f8",
-      "dd16b58bb856ca45d754",
-      "9ffad3f030d220be8706"
+      "00a6d4dc0889b06e7f1c",
+      "ba1804eb6c006fa575b3"
     ],
-    "suppressActiveSection": true,
     "suppressData": true
   },
   "explorationState": {
     "version": "1.0",
-    "activeSection": "6665fb035f086688c22f",
+    "activeSection": "nativeevidence000000",
     "sections": {
-      "6665fb035f086688c22f": {
-        "visualContainers": {
-          "09e6d00ed86a9e3e29e0": {
-            "singleVisual": {}
-          },
-          "0ba1fc1fd914d6dd94d1": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "ae2de23ed3857c83da7c": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "070ab0dfe52f4548b14d": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "c0692211d98829235a06": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "9a6b66c7df7250336885": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "9361f061c0ff082a59b7": {
-            "singleVisual": {}
-          },
-          "c2de8a2fd765fd378933": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "ee5851deac7af28850ef": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "9526cc5f934038ae1bf0": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "253ea928e69bc7fc8c55": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "a76e4331eff7ffccfcaa": {
-            "singleVisual": {}
-          },
-          "c374fadb1754592a6f1f": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "91a930ab38b75c182157": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "48b444925f9c4a233c8d": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "2da2944fba0080fd6859": {
-            "singleVisual": {}
-          },
-          "fe83d7e53acd90658b31": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "e05313505ac237969c85": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "1bd01d8277fb8072cd17": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "bffcb0c3acd47217b976": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "ec1944f654318121516a": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "d84955081487d3cb0714": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "3d4beec615ef582ca088": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "526941ff157339c34d28": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "2500f91dc0dc9e9a1f98": {
-            "singleVisual": {}
-          },
-          "8d053214a7b07b183396": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "010112b14e4eba09568b": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "69d9d2a43dc69e3be0f8": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "dd16b58bb856ca45d754": {
-            "singleVisual": {
-              "display": {
-                "mode": "hidden"
-              }
-            }
-          },
-          "9ffad3f030d220be8706": {
-            "singleVisual": {}
-          }
-        },
+      "nativeevidence000000": {
+        "visualContainers": {},
         "visualContainerGroups": {
-          "00a6d4dc0889b06e7f1c": {
+          "a68543fb2871e969466b": {
             "isHidden": true
           },
-          "0e9fb9f1589873a1eaee": {
+          "243c6809a00326b52308": {
             "isHidden": true
           },
-          "13cb5e21867248327ce6": {
+          "6ea1fc425908c897e6ce": {
             "isHidden": true
           },
-          "251230596dc4a4472e24": {
+          "b1baf3ef2405ff3c4af8": {
+            "isHidden": true
+          },
+          "149927b9c125a2eb872f": {
+            "isHidden": true
+          },
+          "1b24ec47a8add9b3d1c4": {
+            "isHidden": true
+          },
+          "38f6ba8733df15c162d7": {
+            "isHidden": true
+          },
+          "b7beb695139d2a51aed4": {
             "isHidden": false
           },
-          "291d06b5cc27286be869": {
+          "45c8e559410c1058bcb8": {
             "isHidden": true
           },
-          "2bd6cb06cd7942b172d0": {
+          "d0e070fb61d7ebbe95bd": {
             "isHidden": true
           },
-          "4ec6f077ef6009c9556c": {
+          "dcae98e7e22f9b248681": {
             "isHidden": true
           },
-          "9b4853c091b907880e7f": {
+          "abf24b94ca9357f54901": {
             "isHidden": true
           },
-          "ba1804eb6c006fa575b3": {
+          "257e6f05fdf464de4412": {
             "isHidden": true
           },
-          "e075da7325deb38719b3": {
+          "8d573bc4ebd0c64cf41f": {
+            "isHidden": true
+          },
+          "31ceb7e8041d44d0bcd8": {
+            "isHidden": true
+          },
+          "2ca17b0e16f397ba09bd": {
+            "isHidden": true
+          },
+          "2126a4b3c4fb6811be92": {
+            "isHidden": true
+          },
+          "fa97920737bd2e1c8531": {
+            "isHidden": true
+          },
+          "3eddc2307a90af5dd252": {
+            "isHidden": true
+          },
+          "4b6ded666457d0cb208b": {
+            "isHidden": true
+          },
+          "720cd6910a97074eca9a": {
+            "isHidden": true
+          },
+          "061d12ad31275555c4c6": {
+            "isHidden": true
+          },
+          "9c336170ee0945cab2bf": {
+            "isHidden": true
+          },
+          "300809b8dc20496e4669": {
+            "isHidden": true
+          },
+          "907a2d686879f953b6e0": {
+            "isHidden": true
+          },
+          "ec9f5a00cd7cbcb2ff2e": {
+            "isHidden": true
+          },
+          "b2adfbb09196d33da6d2": {
+            "isHidden": true
+          },
+          "35b6326dc1195c1e2709": {
+            "isHidden": true
+          },
+          "71540081d7e024e59ebd": {
+            "isHidden": true
+          },
+          "ab87863b17fcb4364cf6": {
+            "isHidden": true
+          },
+          "4c36bebd2ccac55bb650": {
+            "isHidden": true
+          },
+          "e11fbb34b4e2b18f67ad": {
+            "isHidden": true
+          },
+          "1a0f34e34dc78b53952d": {
+            "isHidden": true
+          },
+          "642d582e2c0a83676964": {
+            "isHidden": true
+          },
+          "5b16b9433a9e31c23b55": {
+            "isHidden": true
+          },
+          "295e5fe6ebd860a63e0a": {
+            "isHidden": true
+          },
+          "90ee4da2ad044ee08d00": {
+            "isHidden": true
+          },
+          "8231a9eb38e16b631c08": {
+            "isHidden": true
+          },
+          "06e8e79be24fb907920f": {
+            "isHidden": true
+          },
+          "fb4bac758b2a5747441b": {
+            "isHidden": true
+          },
+          "02043332d0451484c4e1": {
+            "isHidden": true
+          },
+          "e68d2d91aa9a731482da": {
+            "isHidden": true
+          },
+          "fb347f49f7ecd2c8e0dc": {
+            "isHidden": true
+          },
+          "251cf9340d2ff05fbd02": {
+            "isHidden": true
+          },
+          "1509fa6c653aef6f2878": {
+            "isHidden": true
+          },
+          "edc33c2bd8508a0363e3": {
+            "isHidden": true
+          },
+          "21e720e86e6bc1c585f3": {
             "isHidden": true
           },
           "e997634a69c2300168ba": {
             "isHidden": true
           },
-          "fc68b70c650b2f111db1": {
+          "251230596dc4a4472e24": {
+            "isHidden": false
+          },
+          "0e9fb9f1589873a1eaee": {
             "isHidden": true
           },
           "9b19c8692d08d5e85eb7": {
+            "isHidden": true
+          },
+          "00a6d4dc0889b06e7f1c": {
+            "isHidden": true
+          },
+          "ba1804eb6c006fa575b3": {
             "isHidden": true
           }
         }

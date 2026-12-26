@@ -2,16 +2,6 @@
 table 'License Report Candidates'
 	lineageTag: 3df217b3-0cf3-4102-a298-07053d2d1e7f
 
-	measure 'License Report Recovery Detail Rows' = IF([License Report Snapshot Consistent] = 1, COALESCE(CALCULATE(COUNTROWS('License Report Candidates'), 'License Report Candidates'[Candidate Type] = "Recovery"), 0))
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: 7ad0534c-1a70-4275-a9ac-958bac69e491
-
-	measure 'License Report Downgrade Detail Rows' = IF([License Report Snapshot Consistent] = 1, COALESCE(CALCULATE(COUNTROWS('License Report Candidates'), 'License Report Candidates'[Candidate Type] = "E3 to F3 review"), 0))
-		formatString: #,0
-		displayFolder: Licensing | Mail parity
-		lineageTag: 6019a7c9-b466-4b7d-b262-a0089cb469b1
-
 	/// SAM display resolved by qualified native identity, same tenant and loaded batch. Empty text when no qualified SAM; preserves unresolved source rows in table projections.
 	measure 'SAM · License Report Candidates' = VAR _display = (VAR _key=SELECTEDVALUE('License Report Candidates'[User ID]) VAR _tenant=SELECTEDVALUE('License Report Candidates'[Tenant Key]) VAR _batch=SELECTEDVALUE('License Report Candidates'[Loaded Batch ID]) RETURN IF(NOT ISBLANK(_key),LOOKUPVALUE('Native User Evidence'[SAM Account Name],'Native User Evidence'[SourceUserId],_key,'Native User Evidence'[TenantKey],_tenant,'Native User Evidence'[Loaded Batch ID],_batch))) RETURN IF(COUNTROWS('License Report Candidates') > 0, COALESCE(_display, ""))
 		displayFolder: Private identity display

@@ -269,7 +269,7 @@
               "queryRef": "Mailbox Migration Inventory.Report M365 Licences",
               "nativeQueryRef": "Report M365 Licences",
               "active": true,
-              "displayName": "M365 licences"
+              "displayName": "M365 licenses"
             },
             {
               "field": {
@@ -1654,7 +1654,7 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "4da80862b1374b79a291",
+        "name": "de25f42419b859662f68",
         "field": {
           "Column": {
             "Expression": {
@@ -1787,7 +1787,7 @@
             {
               "Condition": {
                 "Comparison": {
-                  "ComparisonKind": 2,
+                  "ComparisonKind": 1,
                   "Left": {
                     "Measure": {
                       "Expression": {

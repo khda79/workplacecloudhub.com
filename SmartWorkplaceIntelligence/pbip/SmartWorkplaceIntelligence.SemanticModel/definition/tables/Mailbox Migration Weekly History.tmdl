@@ -16,11 +16,6 @@ table 'Mailbox Migration Weekly History'
 		summarizeBy: none
 		sourceColumn: Snapshot Date
 
-		variation Variation
-			isDefault
-			relationship: ed027ab5-54c2-4030-ac03-e835e9ca972e
-			defaultHierarchy: LocalDateTable_e51866cf-71bd-4a60-84c1-b0e49716c831.'Date Hierarchy'
-
 		annotation UnderlyingDateTimeDataType = Date
 
 		annotation SummarizationSetBy = Automatic

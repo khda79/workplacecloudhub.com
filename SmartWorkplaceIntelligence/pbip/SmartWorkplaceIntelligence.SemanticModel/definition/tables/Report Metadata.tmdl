@@ -3,41 +3,11 @@ table 'Report Metadata'
 	isHidden
 	lineageTag: 96c75a83-a101-4521-83c4-4fc2b02b7d79
 
-	/// Text summary of active reporting-period and geography filters.
-	measure 'Active Filter Summary' = "Reporting period: " & COALESCE(SELECTEDVALUE('Date'[Reporting Period]), "All") & " · Country: " & COALESCE(SELECTEDVALUE('Country Selection'[Country]), "All")
-		formatString: @
-		displayFolder: Measures
-		lineageTag: 014cd9aa-8e27-4292-9607-547258ebf9d1
-
-	/// Current local beta product version.
-	measure 'Report Version' = SELECTEDVALUE('Report Metadata'[Product Version], "1.0.0-beta.1")
-		formatString: @
-		displayFolder: Measures
-		lineageTag: e196a172-7d71-4269-ba98-2d17908225e2
-
-	/// Disabled until a separately approved versioned composite-index definition exists.
-	measure 'Workplace Health Index' = BLANK()
-		formatString: 0.0
-		displayFolder: Measures
-		lineageTag: 05967176-9c28-41de-9904-6556a6861ec1
-
 	/// Device-page evidence and active-scope summary.
 	measure 'Device Evidence Ribbon Text' = "Private current device evidence · Windows history " & FORMAT(DISTINCTCOUNT('Windows Lifecycle Trend Evidence'[Snapshot Week]), "0") & " weeks · Endpoint history " & FORMAT(DISTINCTCOUNT('Endpoint Experience Trend Evidence'[Snapshot Week]), "0") & " weeks"
 		formatString: @
 		displayFolder: Measures
 		lineageTag: b4aa9299-265f-4200-b64a-53fb5aaf3e07
-
-	/// Security-page evidence and active-scope summary.
-	measure 'Security Evidence Ribbon Text' = "Prepared security evidence · qualification is not a health guarantee · " & [Active Filter Summary]
-		formatString: @
-		displayFolder: Measures
-		lineageTag: 1c3efa02-0071-4c48-b168-05c3ba7b4663
-
-	/// Service-page evidence and active-scope summary.
-	measure 'Service Evidence Ribbon Text' = "Prepared service evidence · observed scope only · " & [Active Filter Summary]
-		formatString: @
-		displayFolder: Measures
-		lineageTag: 0276a36d-a2d7-4476-bcc9-248dd818dd2e
 
 	/// Evidence ribbon for the real private workforce and identity evidence domain.
 	measure 'User Evidence Ribbon Text' = "Private current workforce evidence · Activity coverage " & FORMAT ( [Activity Evidence Coverage], "0.0%" ) & " · " & FORMAT ( DISTINCTCOUNT ( 'User Activity History Evidence'[Week Label] ), "0" ) & " observed weeks"
@@ -100,20 +70,6 @@ table 'Report Metadata'
 		isHidden
 		displayFolder: Report presentation
 		lineageTag: 6ee0e66c-51f7-4409-a5f3-05dee7e3bb42
-
-	/// Current Europe/Paris calendar date using UTC and European daylight-saving rules.
-	measure 'Dataset Today Paris' =
-			VAR _utc = UTCNOW()
-			VAR _year = YEAR(_utc)
-			VAR _march = DATE(_year,3,31)
-			VAR _october = DATE(_year,10,31)
-			VAR _start = _march - MOD(WEEKDAY(_march,2),7) + TIME(1,0,0)
-			VAR _end = _october - MOD(WEEKDAY(_october,2),7) + TIME(1,0,0)
-			RETURN INT(_utc + DIVIDE(IF(_utc >= _start && _utc < _end,2,1),24))
-		formatString: yyyy-MM-dd
-		isHidden
-		displayFolder: Report presentation
-		lineageTag: 01735abd-aad6-46db-942b-be4f790017c8
 
 	/// Loaded batch date (Europe/Paris) and ID, independent of page filters. Mixed lineage remains explicit.
 	measure 'Dataset Footer' =

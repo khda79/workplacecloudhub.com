@@ -12,12 +12,11 @@ annotation PBI_QueryOrder = ["Date","Report Metadata","Executive KPI Trends","De
 
 annotation PBI_ProTooling = ["MCP-PBIModeling","DevMode"]
 
-annotation __PBI_TimeIntelligenceEnabled = 1
+annotation __PBI_TimeIntelligenceEnabled = 0
 
 ref table Date
 ref table 'Report Metadata'
 ref table 'Executive KPI Trends'
-ref table DateTableTemplate_b24e4abb-ee4b-49b2-9882-957599ce3aa1
 ref table 'Device Inventory Evidence'
 ref table 'Device Operational Signals'
 ref table 'Device Risk Evidence Summary'
@@ -46,35 +45,8 @@ ref table 'Mailbox Evidence'
 ref table 'Security Control Evidence'
 ref table 'Enterprise Operational Signals'
 ref table 'Mailbox Exchange Version Catalog'
-ref table LocalDateTable_0b3d0881-ea5e-47e6-be43-df832464f67b
-ref table LocalDateTable_7ed3f920-2740-4f06-b5e4-1235160ee31a
-ref table LocalDateTable_64fabb92-bcfd-4bf8-bc58-fac647b4b957
-ref table LocalDateTable_7351d1a0-1eb4-4aea-9827-af128eb26629
-ref table LocalDateTable_09b9235b-b066-4958-97e2-848f2d2dddd1
-ref table LocalDateTable_34c9943b-b627-41a6-892f-38af610aa3ab
-ref table LocalDateTable_e444bea0-7cd3-4554-903e-4527328b5859
-ref table LocalDateTable_07dba14d-5771-4b27-9d12-29e8f8909a2e
-ref table LocalDateTable_907dcf50-c645-4908-abf0-a270c18cfb44
-ref table LocalDateTable_fff5b984-93b9-400c-b9b1-816638dc659b
-ref table LocalDateTable_092d7bca-578d-4359-9d57-7785e5c19297
-ref table LocalDateTable_3a66da98-0fbc-42b3-89df-31d1353178bb
-ref table LocalDateTable_63d8f937-1415-4f4a-b264-72221c118188
-ref table LocalDateTable_23ebdc86-a087-40cc-9e59-977a41aaba93
-ref table LocalDateTable_b62f6adb-63eb-4a4b-ad79-834b3e451455
-ref table LocalDateTable_36a66c53-7233-45f9-aae9-44d7dc6b9397
-ref table LocalDateTable_39fd069f-d4c0-4fbd-acf1-e67975dbf5d4
-ref table LocalDateTable_3bde06cb-1619-411f-a7f0-1e1435fac888
-ref table LocalDateTable_11d6eea0-46e2-4eb8-ba1b-53e58ca0be30
-ref table LocalDateTable_ac1cb02b-4ba7-4e8e-9125-ce7bdaddab0e
 ref table 'Device Directory Summary'
-ref table LocalDateTable_0cd5f2d1-5431-442e-98f7-a997ef72119f
-ref table LocalDateTable_e67025e1-0027-4578-ac67-8d29bff0dee2
-ref table LocalDateTable_992ffd8b-7f92-4f3a-bd88-9b41a35b51d2
 ref table 'Workforce License Review Selection'
-ref table LocalDateTable_a7bac2e8-dc96-494a-803b-01fa833a644d
-ref table LocalDateTable_9c75bf89-ef1c-44c2-a9c2-d4c0f8594ea3
-ref table LocalDateTable_5687bff7-bb24-402c-aec1-3a5d0ec7aa58
-ref table LocalDateTable_cdbfe80e-2839-456b-be8f-cb16ce0d35a5
 ref table 'Country Selection'
 ref table 'License Report Summary'
 ref table 'License Report Candidates'
@@ -168,8 +140,6 @@ ref table 'Daily View'
 ref table 'License Report Qualification'
 ref table 'License SKU Capacity'
 ref table 'License SKU Candidates'
-ref table LocalDateTable_391e0fd3-2e65-424c-9946-867c32d26a61
-ref table LocalDateTable_e51866cf-71bd-4a60-84c1-b0e49716c831
 ref table 'Mailbox Migration Exceptions'
 ref table 'Mailbox Migration Exception Summary'
 ref table 'SPO Migration Plan'
@@ -187,21 +157,6 @@ ref table 'SPO Migration Phase'
 ref table 'SPO Migration Project'
 ref table 'SPO Migration Operation'
 ref table 'SPO Migration Snapshot Date'
-ref table LocalDateTable_12cfc3be-73ac-46ad-83d3-b500fc834d3c
-ref table LocalDateTable_639f0ff7-b3b6-4a85-b662-3f9d23dd56f6
-ref table LocalDateTable_c8aab280-bc3d-4589-b957-cec92f234126
-ref table LocalDateTable_729976aa-a054-4d50-a79f-69df3e5654c0
-ref table LocalDateTable_d2e80d94-adc2-414c-8fa9-39bef439df3d
-ref table LocalDateTable_41b13c2b-fe1c-4d4e-abe2-c09e72f23525
-ref table LocalDateTable_a0cc9fe0-d3b1-4526-8fee-f1c3ed7fdc06
-ref table LocalDateTable_88fdfd00-17a7-4997-9c17-ce7ed1b56395
-ref table LocalDateTable_88b22d85-506f-48b8-a8ef-5d1d75dceb8a
-ref table LocalDateTable_734702e0-e7a1-4e0c-b4da-1ab6de316636
-ref table LocalDateTable_3c2bb49b-fdd0-41f3-a80d-34ce2f30e957
-ref table LocalDateTable_a5141330-a230-4c06-bddc-4c44597d9684
-ref table LocalDateTable_2a1736ef-f358-4c1d-a66f-352e2a360979
-ref table LocalDateTable_caef29d4-4061-4742-a804-43aaa04f73d2
-ref table LocalDateTable_6441f0c4-711f-4aec-ab37-50cfbb093e99
 ref table 'Loaded Batch Audit'
 ref table 'Exchange On-prem Infrastructure'
 ref table 'M365 License Selection'
@@ -252,6 +207,6 @@ ref table 'Device 360 Properties'
 ref table 'User 360 Mailbox Permissions'
 ref table 'Backup Coverage Inventory'
 ref table 'Backup Workload Status'
-ref table LocalDateTable_3601ad33-c3f4-424f-9a64-8e8cbfd97382
 
 ref cultureInfo en-US
+

@@ -2,18 +2,6 @@
 table 'OneDrive Activity Evidence'
 	lineageTag: cd384a82-2c77-46a5-a533-de0a91fa9ae1
 
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'OneDrive Activity User Rate' = IF(HASONEVALUE('OneDrive Activity Evidence'[Metric]) && SELECTEDVALUE('OneDrive Activity Evidence'[Evidence Status]) = "Observed", DIVIDE(SUM('OneDrive Activity Evidence'[Users]), MAX('OneDrive Activity Evidence'[Population Users])))
-		formatString: 0.0%
-		displayFolder: Collaboration | Usage signals
-		lineageTag: 497ef859-100a-4440-a2ba-336661e9bb72
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'OneDrive Activity Users' = IF(HASONEVALUE('OneDrive Activity Evidence'[Metric]) && SELECTEDVALUE('OneDrive Activity Evidence'[Evidence Status]) = "Observed", SUM('OneDrive Activity Evidence'[Users]))
-		formatString: #,0
-		displayFolder: Collaboration | Usage signals
-		lineageTag: b5796cc7-cbca-40c6-8ab5-97aacb653f89
-
 	column TenantKey
 		dataType: string
 		isHidden

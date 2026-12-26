@@ -33,16 +33,6 @@ table 'Mailbox Evidence'
 		displayFolder: Messaging | Delegation
 		lineageTag: c48bc21f-4392-4592-9a65-7d1aa3919249
 
-	measure 'Total Mailbox Size (TB)' = DIVIDE(SUM('Mailbox Exploration Inventory'[Mailbox Size GB]), 1024)
-		formatString: #,0.0
-		displayFolder: Messaging | Capacity
-		lineageTag: f01c409d-bba7-46ba-a2ca-d12ab5a85425
-
-	measure 'Total Archive Size (TB)' = DIVIDE(SUM('Mailbox Exploration Inventory'[Archive Size GB]), 1024)
-		formatString: #,0.0
-		displayFolder: Messaging | Capacity
-		lineageTag: 8b70969c-09af-439d-b7d5-3df825db58fe
-
 	measure 'Large Mailboxes Without Archive' = CALCULATE([Mailboxes], KEEPFILTERS('Mailbox Exploration Inventory'[Mailbox Size GB] >= 45), KEEPFILTERS('Mailbox Exploration Inventory'[Archive State] <> "Enabled"))
 		formatString: #,0
 		displayFolder: Messaging | Attention
@@ -137,12 +127,6 @@ table 'Mailbox Evidence'
 		formatString: 0.0%
 		displayFolder: Messaging | Estate
 		lineageTag: 4f26ff9d-f3ca-4424-bd69-10694a943be2
-
-	/// On-premises mailbox objects with no database in the prepared batch. Presence does not prove an operational mailbox.
-	measure 'On-premises objects without database' = COALESCE(CALCULATE(DISTINCTCOUNT('Mailbox Exploration Inventory'[Mailbox Identity]), KEEPFILTERS('Mailbox Exploration Inventory'[Hosting Location] = "On-premises"), KEEPFILTERS(FILTER(ALL('Mailbox Exploration Inventory'[Database]), ISBLANK('Mailbox Exploration Inventory'[Database]) || LEN(TRIM('Mailbox Exploration Inventory'[Database])) = 0))), 0)
-		formatString: #,0
-		displayFolder: Messaging | Evidence
-		lineageTag: 9b29dfac-31d8-49e3-828e-dd5ce1b759a7
 
 	column 'Mailbox Key'
 		dataType: string
@@ -271,11 +255,6 @@ table 'Mailbox Evidence'
 		summarizeBy: none
 		sourceColumn: Last Activity Date
 
-		variation Variation
-			isDefault
-			relationship: 4fac74b3-c3f1-403f-80da-f825f9c641c6
-			defaultHierarchy: LocalDateTable_64fabb92-bcfd-4bf8-bc58-fac647b4b957.'Date Hierarchy'
-
 		annotation SummarizationSetBy = Automatic
 
 	column 'Hosting State'
@@ -372,3 +351,4 @@ table 'Mailbox Evidence'
 				    Readers[Finish](BusinessRows)
 
 	annotation PBI_ResultType = Exception
+

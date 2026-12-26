@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.9.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "cln1detail",
   "position": {
     "x": 32,
     "y": 565,
-    "width": 1856,
-    "height": 300,
     "z": 1000,
+    "height": 300,
+    "width": 1856,
     "tabOrder": 1000
   },
   "visual": {
@@ -269,6 +269,23 @@
             }
           ]
         }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "User Cleanup Evidence"
+                  }
+                },
+                "Property": "Last Activity Date"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
       }
     },
     "objects": {

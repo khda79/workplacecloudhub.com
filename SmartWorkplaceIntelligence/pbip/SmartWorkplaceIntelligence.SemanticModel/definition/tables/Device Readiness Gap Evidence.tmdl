@@ -2,120 +2,6 @@
 table 'Device Readiness Gap Evidence'
 	lineageTag: 81a3406e-771d-43ed-83c0-59262cbca544
 
-	/// All source identities, including AD-only and unclassified joins.
-	measure 'Readiness Observed Devices' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(COUNTROWS('Device Readiness Gap Evidence'),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 5ff6aa4e-9f13-4461-869f-3079088e21c1
-
-	/// Comparator scope: distinct nonblank AD GUIDs.
-	measure 'Readiness ISSUE-032 Reference Devices (AD GUID)' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-032 State] = "Triggered"), KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID] <> BLANK())),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 3f489f35-cbc0-463b-955b-8fe72f5f4b96
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-032 All Devices' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-032 State] = "Triggered")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: d5fa8e07-6255-4cea-b304-75a556064958
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-032 Indeterminate' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-032 State] = "Indeterminate")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 6e7fca76-2af8-4038-9b90-1034a49ad88b
-
-	/// Comparator scope: distinct nonblank AD GUIDs.
-	measure 'Readiness ISSUE-018 Reference Devices (AD GUID)' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-018 State] = "Triggered"), KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID] <> BLANK())),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: c69762eb-5ea0-4cd3-8b33-238da3f35993
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-018 All Devices' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-018 State] = "Triggered")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 885f79ea-5c16-4481-9777-f0340650081e
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-018 Indeterminate' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-018 State] = "Indeterminate")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: c6058e46-dbef-4ef7-966b-3c971d585f41
-
-	/// Comparator scope: distinct nonblank AD GUIDs.
-	measure 'Readiness ISSUE-054 Reference Devices (AD GUID)' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-054 State] = "Triggered"), KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID] <> BLANK())),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 2f611e87-5785-4237-bd11-3ccd9c049226
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-054 All Devices' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-054 State] = "Triggered")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 1ae73098-3dcb-4a40-8d01-edc0b81b9d36
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-054 Indeterminate' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-054 State] = "Indeterminate")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: a836cfbc-2684-436e-b72d-fc5ef5139fee
-
-	/// Comparator scope: distinct nonblank AD GUIDs.
-	measure 'Readiness ISSUE-055 Reference Devices (AD GUID)' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-055 State] = "Triggered"), KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID] <> BLANK())),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 3701d710-b564-4ab9-8866-3f869552f83f
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-055 All Devices' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-055 State] = "Triggered")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: ff0e12a7-46de-4aa7-b278-506b40119a13
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-055 Indeterminate' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-055 State] = "Indeterminate")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: abffd9a4-1d27-4771-90ad-393ac57b1ac5
-
-	/// Comparator scope: distinct nonblank AD GUIDs.
-	measure 'Readiness ISSUE-070 Reference Devices (AD GUID)' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-070 State] = "Triggered"), KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID] <> BLANK())),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 63c27bc4-0671-43a3-b0bf-d234f7a4b97d
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-070 All Devices' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-070 State] = "Triggered")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: c3e73f96-7733-420d-aec6-29c4dfd17f6d
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-070 Indeterminate' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-070 State] = "Indeterminate")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: cbab0f94-92cb-4fa8-8dfd-250092f2ac6e
-
-	/// Comparator scope: distinct nonblank AD GUIDs.
-	measure 'Readiness ISSUE-070B Reference Devices (AD GUID)' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-070B State] = "Triggered"), KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID] <> BLANK())),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: 23802e90-16d2-412f-8db5-91ae4bd00eb2
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-070B All Devices' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-070B State] = "Triggered")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: d6f0f1b7-015c-4038-94a7-14811bf9d71c
-
-	/// Full preserved source-identity population. Conditions overlap and must not be added.
-	measure 'Readiness ISSUE-070B Indeterminate' = IF(CALCULATE(COUNTROWS('Readiness Source Status'), REMOVEFILTERS('Readiness Source Status'), 'Readiness Source Status'[Table Name] = "Device Readiness Gap Evidence", 'Readiness Source Status'[Source Available] = TRUE()) = 1,COALESCE(CALCULATE(COUNTROWS('Device Readiness Gap Evidence'), KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-070B State] = "Indeterminate")),0),BLANK())
-		formatString: #,0
-		displayFolder: Readiness | Validation
-		lineageTag: e129347d-39ca-45b9-a204-9b264b8efdd0
-
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Daily 032 Rows' =
 			VAR _pf=ISFILTERED('Primary User Selection')
@@ -132,23 +18,6 @@ table 'Device Readiness Gap Evidence'
 		formatString: #,##0
 		displayFolder: Remediation Backlog
 		lineageTag: eaf77a3b-d11c-5010-8215-552ee6fb2b00
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily 032 AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 032 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 032 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 01494793-3517-55f3-af98-269f7f0895a9
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Daily 018 Rows' =
@@ -168,57 +37,6 @@ table 'Device Readiness Gap Evidence'
 		lineageTag: 5377566d-5564-5fe8-8368-77a67ca76a6a
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily 018 AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 018 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 018 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 00bafad2-0431-5415-9b81-2f4f85dece90
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily 054 Rows' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 054 State]="Triggered"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 054 State]="Triggered"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 50adb492-d642-5d9e-a09b-a6655db5b02d
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily 054 AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 054 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 054 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 1557357c-b9d7-5962-8d1c-06c470f5a75f
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Daily 055 Rows' =
 			VAR _pf=ISFILTERED('Primary User Selection')
 			VAR _users=VALUES('Primary User Selection'[Primary user])
@@ -234,91 +52,6 @@ table 'Device Readiness Gap Evidence'
 		formatString: #,##0
 		displayFolder: Remediation Backlog
 		lineageTag: fc801a57-8b09-50ce-adbd-97649cc06e23
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily 055 AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 055 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 055 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 36282a7d-7214-513b-ac4b-1c1cd3399149
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily Firmware Rows' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily Firmware State]="Triggered"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily Firmware State]="Triggered"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: de1024c6-811e-5432-8b2c-303f739501be
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily Firmware AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily Firmware State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily Firmware State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 4be864ad-af7a-5bc8-983d-95bdc812b8db
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily Disabled Rows' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily Disabled State]="Triggered"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily Disabled State]="Triggered"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 76347de5-2630-542b-9775-c4996e4db08a
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily Disabled AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily Disabled State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Daily Disabled State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 85504d68-c679-5b8c-a346-b8d9b507dd5b
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Daily RAM Already upgraded' =
@@ -338,23 +71,6 @@ table 'Device Readiness Gap Evidence'
 		lineageTag: b439a350-6154-5af3-8be6-b802149a8864
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily RAM Excluding Already upgraded' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 018 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[Windows 11 Upgrade Eligibility]<>"Already upgraded"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 018 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[Windows 11 Upgrade Eligibility]<>"Already upgraded"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: fa859c65-866d-54d7-8104-d655f4109771
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Daily RAM Not assessed' =
 			VAR _pf=ISFILTERED('Primary User Selection')
 			VAR _users=VALUES('Primary User Selection'[Primary user])
@@ -370,40 +86,6 @@ table 'Device Readiness Gap Evidence'
 		formatString: #,##0
 		displayFolder: Remediation Backlog
 		lineageTag: 36561727-aa61-5c44-93af-62d179477893
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Daily RAM Unknown' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 018 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[Windows 11 Upgrade Eligibility]="Unknown"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Daily 018 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[Windows 11 Upgrade Eligibility]="Unknown"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 37b33b18-49de-57a9-8335-63590c9a2ba2
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration 032 Rows' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-032 State]="Triggered"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-032 State]="Triggered"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 5662cfee-3f85-5fff-87f5-1fe0bf47902a
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Migration 032 AD GUID' =
@@ -423,23 +105,6 @@ table 'Device Readiness Gap Evidence'
 		lineageTag: b1d8c658-4658-5052-b3b0-ddf2d1b4b6c7
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration 018 Rows' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-018 State]="Triggered"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-018 State]="Triggered"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: af052a85-fa00-5230-b176-fc36ffc12bc6
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Migration 018 AD GUID' =
 			VAR _pf=ISFILTERED('Primary User Selection')
 			VAR _users=VALUES('Primary User Selection'[Primary user])
@@ -455,108 +120,6 @@ table 'Device Readiness Gap Evidence'
 		formatString: #,##0
 		displayFolder: Remediation Backlog
 		lineageTag: 43a50f53-253b-5367-9550-881dd6b684d0
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration 054 Rows' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-054 State]="Triggered"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-054 State]="Triggered"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: c1b2390d-6329-54bd-9d3b-0b684713cbaf
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration 054 AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-054 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-054 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: a3403b58-4a38-5f46-9b19-729741823f6b
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration 055 Rows' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-055 State]="Triggered"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-055 State]="Triggered"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: a7841b0e-41fe-5826-ab9d-5c1529d92262
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration 055 AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-055 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-055 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 9bf53841-1873-587f-8c01-12544ac08241
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration Firmware Rows' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Migration Firmware State]="Triggered"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(COUNTROWS('Device Readiness Gap Evidence'),KEEPFILTERS('Device Readiness Gap Evidence'[Migration Firmware State]="Triggered"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 2db1e727-fe9c-58db-94fe-1cb38663a962
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration Firmware AD GUID' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Migration Firmware State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[Migration Firmware State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: 32d573cf-36bd-5f96-89ab-905eb0789ecf
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Migration RAM Already upgraded' =
@@ -608,23 +171,6 @@ table 'Device Readiness Gap Evidence'
 		formatString: #,##0
 		displayFolder: Remediation Backlog
 		lineageTag: 1088baf4-d868-534d-85ff-b3677f4beacf
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Migration RAM Unknown' =
-			VAR _pf=ISFILTERED('Primary User Selection')
-			VAR _users=VALUES('Primary User Selection'[Primary user])
-			VAR _pk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Primary user]),NOT _pf || 'Device Readiness Gap Evidence'[Backlog Primary user] IN _users)
-			VAR _cf=ISFILTERED('Country Selection')
-			VAR _df=ISFILTERED('Daily Domain')
-			VAR _countries=VALUES('Country Selection'[Source Country])
-			VAR _domains=VALUES('Daily Domain'[Domain])
-			VAR _ck=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog Country]),NOT _cf || 'Device Readiness Gap Evidence'[Backlog Country] IN _countries)
-			VAR _dk=FILTER(VALUES('Device Readiness Gap Evidence'[Backlog AD Domain]),NOT _df || 'Device Readiness Gap Evidence'[Backlog AD Domain] IN _domains)
-			VAR _missing=FILTER('Device Readiness Gap Evidence',(_cf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Country]) || 'Device Readiness Gap Evidence'[Backlog Country]="Unknown")) || (_df && (ISBLANK('Device Readiness Gap Evidence'[Backlog AD Domain]) || 'Device Readiness Gap Evidence'[Backlog AD Domain]="Unknown")) || (_pf && (ISBLANK('Device Readiness Gap Evidence'[Backlog Primary user]) || 'Device Readiness Gap Evidence'[Backlog Primary user]="Not resolved")))
-			RETURN IF(SELECTEDVALUE('Backlog Attribution Selection'[Mode],"In scope")="Unassigned evidence",CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-018 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()),KEEPFILTERS('Device Readiness Gap Evidence'[Windows 11 Upgrade Eligibility]="Unknown"))),0),BLANK())),KEEPFILTERS(_missing)),CALCULATE((IF(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1,COALESCE((CALCULATE(DISTINCTCOUNT('Device Readiness Gap Evidence'[AD Object GUID]),KEEPFILTERS('Device Readiness Gap Evidence'[ISSUE-018 State]="Triggered"),KEEPFILTERS('Device Readiness Gap Evidence'[AD Object GUID]<>BLANK()),KEEPFILTERS('Device Readiness Gap Evidence'[Windows 11 Upgrade Eligibility]="Unknown"))),0),BLANK())),KEEPFILTERS(TREATAS(_ck,'Device Readiness Gap Evidence'[Backlog Country])),KEEPFILTERS(TREATAS(_dk,'Device Readiness Gap Evidence'[Backlog AD Domain])),KEEPFILTERS(TREATAS(_pk,'Device Readiness Gap Evidence'[Backlog Primary user]))))
-		formatString: #,##0
-		displayFolder: Remediation Backlog
-		lineageTag: f543c090-fb98-5e42-a933-25b204bebc7f
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Device Unattributable Rows' =
@@ -770,28 +316,12 @@ table 'Device Readiness Gap Evidence'
 		lineageTag: 643d090c-b4be-50f8-889e-fc3c8ad6040b
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Reboot Basis Note' =
-			VAR _basis=SELECTEDVALUE('Device Readiness Gap Evidence'[Reboot Age Basis])
-			RETURN IF(CONTAINSSTRING(_basis,"+/-1"),"Prepared reboot age; +/-1 day according to source basis","Prepared reboot age; do not recalculate")
-		formatString: @
-		displayFolder: Remediation Backlog
-		lineageTag: 57cf9d87-91f5-5d65-9e46-2b9d281242fa
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog Device Coverage Text' =
 			IF(NOT(CALCULATE(COUNTROWS('Readiness Source Status'),REMOVEFILTERS('Readiness Source Status'),'Readiness Source Status'[Table Name]="Device Readiness Gap Evidence",'Readiness Source Status'[Source Available]=TRUE())=1),"Device evidence unavailable",
 			FORMAT([Backlog Device Unattributable Rows],"#,##0")&" rows not attributable to active scope - select Unassigned evidence. AD computer only: missing RAM/reboot/firmware telemetry remains Indeterminate; Entra uses its own evidence. Unknown/Error are Indeterminate in Daily operations.")
 		formatString: @
 		displayFolder: Remediation Backlog
 		lineageTag: 398beabf-10c8-5d3b-b817-634715b6205c
-
-	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
-	measure 'Backlog Reboot Overlap Text' =
-			VAR _daily=SELECTEDVALUE('Readiness Reading'[Reading],"Daily operations")="Daily operations"
-			RETURN IF(_daily,"Daily >=30 days is included in >=10 days. Never add thresholds or firmware conditions.","Migration >=10 and >=30 days overlap but their applicability differs. Never add conditions.")
-		formatString: @
-		displayFolder: Remediation Backlog
-		lineageTag: 5b8799be-d8c3-553a-95de-1014932d9beb
 
 	/// Scoped lot 1b evidence measure. Counts retain unavailable-source semantics and explicit attribution gaps.
 	measure 'Backlog PC Condition Count' =
@@ -1376,3 +906,4 @@ table 'Device Readiness Gap Evidence'
 				      #"Migration Firmware State"=K[OrState]([#"ISSUE-070 State"],[#"ISSUE-070B State"])],type record),
 				 Expanded=Table.ExpandRecordColumn(Added,"__context",{"Backlog Country","Backlog AD Domain","Country Match State","Domain Match State","Backlog Device Key","Migration Firmware State"})
 				in Table.RemoveColumns(Expanded, {"Azure AD Device ID"})
+

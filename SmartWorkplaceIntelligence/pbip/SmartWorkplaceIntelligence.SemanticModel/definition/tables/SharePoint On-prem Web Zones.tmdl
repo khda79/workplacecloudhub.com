@@ -2,11 +2,6 @@
 table 'SharePoint On-prem Web Zones'
 	lineageTag: e4b61944-969f-4549-bcd8-f0500aa6235b
 
-	/// Observed web application zone authentication configurations.
-	measure 'On-prem Authentication Zones' = COUNTROWS('SharePoint On-prem Web Zones')
-		formatString: #,##0
-		lineageTag: f11c7098-3507-4839-83e7-8939ce4cfdfd
-
 	column 'Tenant Key'
 		dataType: string
 		isHidden

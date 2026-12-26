@@ -8,12 +8,6 @@ table 'SPO Migration Source Summary'
 		displayFolder: Migration\Quality
 		lineageTag: 88638422-e955-4faf-a3af-b2f74c0074db
 
-	/// Source Age Hours. Operations use distinct source-type-qualified identities. Declared progress is separate from technical observation and validation.
-	measure 'SPO Source Age Hours' = MAX('SPO Migration Source Summary'[Age Hours])
-		formatString: 0.0
-		displayFolder: Migration\Quality
-		lineageTag: 12db985f-aea8-4845-be1b-6f80606991cb
-
 	/// Prepared, tenant-qualified migration evidence: TenantKey.
 	column TenantKey
 		dataType: string
@@ -45,11 +39,6 @@ table 'SPO Migration Source Summary'
 		lineageTag: 7ac06a7b-b289-4f90-a40e-255770e088cc
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: 1b886297-16e3-468a-ab89-405b13280c23
-			defaultHierarchy: LocalDateTable_2a1736ef-f358-4c1d-a66f-352e2a360979.'Date Hierarchy'
 
 		annotation UnderlyingDateTimeDataType = Date
 
@@ -123,11 +112,6 @@ table 'SPO Migration Source Summary'
 		lineageTag: 5bfb004c-2503-4819-98ba-4ded0515ab4e
 		summarizeBy: none
 		sourceColumn: Review Date
-
-		variation Variation
-			isDefault
-			relationship: 2e47bbca-d23f-4eec-9eeb-7bb21eb4da6d
-			defaultHierarchy: LocalDateTable_caef29d4-4061-4742-a804-43aaa04f73d2.'Date Hierarchy'
 
 		annotation UnderlyingDateTimeDataType = Date
 

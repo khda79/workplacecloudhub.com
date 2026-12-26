@@ -28,7 +28,7 @@
               },
               "queryRef": "Global Device Inventory.Enabled corporate PC encryption (%)",
               "nativeQueryRef": "Encrypted devices (%)",
-              "displayName": "PC encryption observed (%)"
+              "displayName": "Corporate PC encryption (%)"
             }
           ]
         },
@@ -81,15 +81,15 @@
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Device Inventory Evidence"
+                      "Entity": "Security Control Evidence"
                     }
                   },
-                  "Property": "KPI Alert Details Encrypted Recently Synced Intune Devices (%)"
+                  "Property": "KPI Alert Details Enabled corporate PC encryption (%)"
                 }
               },
-              "queryRef": "Device Inventory Evidence.KPI Alert Details Encrypted Recently Synced Intune Devices (%)",
-              "nativeQueryRef": "Encrypted Recently Synced Intune Devices (%) · thresholds",
-              "displayName": "Encrypted Recently Synced Intune Devices (%) · thresholds"
+              "queryRef": "Security Control Evidence.KPI Alert Details Enabled corporate PC encryption (%)",
+              "nativeQueryRef": "KPI Alert Details Enabled corporate PC encryption (%)",
+              "displayName": "PC encryption · thresholds and population"
             }
           ]
         }
@@ -134,10 +134,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Device Inventory Evidence"
+                                      "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Encrypted Recently Synced Intune Devices (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -161,10 +161,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Device Inventory Evidence"
+                                      "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Encrypted Recently Synced Intune Devices (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -188,10 +188,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Device Inventory Evidence"
+                                      "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Encrypted Recently Synced Intune Devices (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -437,10 +437,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Device Inventory Evidence"
+                                      "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Encrypted Recently Synced Intune Devices (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -464,10 +464,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Device Inventory Evidence"
+                                      "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Encrypted Recently Synced Intune Devices (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -491,10 +491,10 @@
                                 "Measure": {
                                   "Expression": {
                                     "SourceRef": {
-                                      "Entity": "Device Inventory Evidence"
+                                      "Entity": "Security Control Evidence"
                                     }
                                   },
-                                  "Property": "KPI Alert Level Encrypted Recently Synced Intune Devices (%)"
+                                  "Property": "KPI Alert Level Enabled corporate PC encryption (%)"
                                 }
                               },
                               "Right": {
@@ -555,7 +555,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Encrypted (Intune) (%)'"
+                  "Value": "'Corporate PC encryption (%)'"
                 }
               }
             },

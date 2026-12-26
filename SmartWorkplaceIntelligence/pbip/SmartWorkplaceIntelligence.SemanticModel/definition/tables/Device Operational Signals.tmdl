@@ -95,41 +95,6 @@ table 'Device Operational Signals'
 		formatString: #,##0
 		lineageTag: d8ae96fd-7f91-4c35-a4a7-eac35819a63e
 
-	/// Affected source devices as a share of covered source devices.
-	measure 'Affected Among Covered (%)' = DIVIDE([Affected Devices], [Covered Devices])
-		formatString: 0.0%
-		lineageTag: a834997a-f13c-4aa8-9928-ec84968437d4
-
-	/// Managed devices covered by the selected evidence source as a share of the current managed estate.
-	measure 'Source Coverage vs Managed Estate (%)' =
-			DIVIDE(
-			    [Managed Devices Covered],
-			    CALCULATE([Managed Devices], REMOVEFILTERS('Device Operational Signals'))
-			)
-		formatString: 0.0%
-		lineageTag: 21f0aac8-672c-492e-97ba-c9969ebed07a
-
-	/// Source finding count; for hardware ID conflicts this counts conflict groups rather than implicated device records.
-	measure 'Source Findings' =
-			VAR _signal = SELECTEDVALUE('Device Operational Signals'[Signal Sort])
-			VAR _findings =
-			    LOOKUPVALUE(
-			        'Device Risk Evidence Summary'[Source Findings],
-			        'Device Risk Evidence Summary'[Signal Sort], _signal
-			    )
-			RETURN IF(_signal <= 8, [Affected Devices], _findings)
-		formatString: #,##0
-		lineageTag: 56300f36-588f-4ca5-8f66-4301d56a430e
-
-	/// Share of covered managed devices affected by the current operational signal.
-	measure 'Managed Affected Among Covered (%)' =
-			DIVIDE(
-			    [Managed Devices Affected],
-			    [Managed Devices Covered]
-			)
-		formatString: 0.0%
-		lineageTag: f2723e89-a1a8-4584-bc9c-f05b10ca2c8a
-
 	/// Managed devices affected by the current operational signal; short display measure for page-level risk tables.
 	measure Affected = IF(SELECTEDVALUE('Device Operational Signals'[Signal Sort]) = 20, [Enabled AD Windows PCs Not Found in Intune], [Managed Devices Affected])
 		formatString: #,0

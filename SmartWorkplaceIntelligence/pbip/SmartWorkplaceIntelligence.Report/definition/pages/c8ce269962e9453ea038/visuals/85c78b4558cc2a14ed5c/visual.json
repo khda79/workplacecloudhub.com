@@ -12,6 +12,5 @@
   "visualGroup": {
     "displayName": "Device estate overview",
     "groupMode": "ScaleMode"
-  },
-  "isHidden": true
+  }
 }

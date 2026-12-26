@@ -32,22 +32,12 @@ table 'Workforce Trend Evidence'
 		displayFolder: Workforce | Trend
 		lineageTag: 0c757835-59fd-41cf-89da-45d35afa46b3
 
-	measure 'Trend Confirmed Human Users' = SUM ( 'Workforce Trend Evidence'[Confirmed Human Users] )
-		formatString: #,0
-		displayFolder: Workforce | Trend
-		lineageTag: e74d4d2d-6b3c-4152-a369-e4d55cdbef45
-
 	column 'Snapshot Date'
 		dataType: dateTime
 		formatString: Short Date
 		lineageTag: 96cc5d23-c4c4-48b9-8d4a-26e08d501ff1
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: dffe9089-38e6-4808-8d01-05543499391f
-			defaultHierarchy: LocalDateTable_e444bea0-7cd3-4554-903e-4527328b5859.'Date Hierarchy'
 
 	column 'Date Key'
 		dataType: int64

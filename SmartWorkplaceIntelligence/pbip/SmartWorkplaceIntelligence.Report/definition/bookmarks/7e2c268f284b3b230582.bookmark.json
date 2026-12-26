@@ -5,13 +5,10 @@
   "options": {
     "applyOnlyToTargetVisuals": true,
     "targetVisualNames": [
-      "02043332d0451484c4e1",
       "1e918a13d57e3b4d689b",
       "56fc29e1fc6aac59e488",
       "8855e6d6b9d6ed227bda",
       "99c5332ccc8744a3025d",
-      "e68d2d91aa9a731482da",
-      "fb347f49f7ecd2c8e0dc",
       "221c558e7d39a3771bc3",
       "2b71a3fbd0334bf514e5",
       "b6fca392407ad67f68f0",
@@ -52,9 +49,6 @@
           }
         },
         "visualContainerGroups": {
-          "02043332d0451484c4e1": {
-            "isHidden": true
-          },
           "1e918a13d57e3b4d689b": {
             "isHidden": true
           },
@@ -65,12 +59,6 @@
             "isHidden": false
           },
           "99c5332ccc8744a3025d": {
-            "isHidden": true
-          },
-          "e68d2d91aa9a731482da": {
-            "isHidden": true
-          },
-          "fb347f49f7ecd2c8e0dc": {
             "isHidden": true
           }
         }

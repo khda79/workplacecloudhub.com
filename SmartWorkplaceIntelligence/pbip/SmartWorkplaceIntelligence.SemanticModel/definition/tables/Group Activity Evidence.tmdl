@@ -9,18 +9,6 @@ table 'Group Activity Evidence'
 		lineageTag: 87bcac37-8152-4218-8774-b96ec8ce3d54
 
 	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'M365 Groups Without Owners' = CALCULATE([Qualified M365 Groups], 'Group Activity Evidence'[Owner State] = "No owner")
-		formatString: #,0
-		displayFolder: Collaboration | Usage signals
-		lineageTag: ce8a8c78-c372-4dc1-b302-1652e1e52c62
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'M365 Groups Inactive' = CALCULATE([Qualified M365 Groups], 'Group Activity Evidence'[Activity State] = "Inactive 180D+")
-		formatString: #,0
-		displayFolder: Collaboration | Usage signals
-		lineageTag: 1339989a-f9bd-4900-835a-0867186520a2
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
 	measure 'M365 Groups With External Members' = CALCULATE([Qualified M365 Groups], 'Group Activity Evidence'[External Access State] = "External members present")
 		formatString: #,0
 		displayFolder: Collaboration | Usage signals
@@ -31,12 +19,6 @@ table 'Group Activity Evidence'
 		formatString: #,0
 		displayFolder: Collaboration | Usage signals
 		lineageTag: 3ae4bcc7-0c6c-43f1-8b3c-8fe80c2a7f97
-
-	/// Prepared source evidence; missing or unqualified source remains blank.
-	measure 'M365 Groups Teams Enabled' = CALCULATE([Qualified M365 Groups], 'Group Activity Evidence'[Teams State] = "Teams-enabled")
-		formatString: #,0
-		displayFolder: Collaboration | Usage signals
-		lineageTag: 11a2ba48-8692-47fe-893c-ecf631a47fcd
 
 	measure 'Group source display status' =
 			VAR _rows = CALCULATETABLE('Data Trust Evidence', REMOVEFILTERS('Data Trust Evidence'), 'Data Trust Evidence'[File Name] = "M365_Groups_Activity.csv")

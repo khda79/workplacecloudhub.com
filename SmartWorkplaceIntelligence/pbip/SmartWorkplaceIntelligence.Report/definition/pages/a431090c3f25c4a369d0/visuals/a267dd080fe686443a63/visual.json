@@ -1,0 +1,17 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "a267dd080fe686443a63",
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": 130001,
+    "height": 1080,
+    "width": 1920,
+    "tabOrder": 130001
+  },
+  "visualGroup": {
+    "displayName": "Topic · Health & signals",
+    "groupMode": "ScaleMode"
+  },
+  "isHidden": true
+}

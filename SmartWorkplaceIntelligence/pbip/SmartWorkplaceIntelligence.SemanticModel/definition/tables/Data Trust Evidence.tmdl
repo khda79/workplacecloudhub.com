@@ -32,18 +32,6 @@ table 'Data Trust Evidence'
 		displayFolder: Data Trust | Risk
 		lineageTag: d268fbae-39aa-434d-b0d3-9a34be490280
 
-	/// Source snapshots no older than seven days.
-	measure 'Fresh Sources' = COALESCE(CALCULATE([Evidence Sources], KEEPFILTERS('Data Trust Evidence'[Freshness State] = "Fresh")), 0)
-		formatString: #,0
-		displayFolder: Data Trust | Freshness
-		lineageTag: ce7dcdb7-06bc-4b14-9181-444a43f3a441
-
-	/// Source snapshots eight to thirty days old.
-	measure 'Aging Sources' = COALESCE(CALCULATE([Evidence Sources], KEEPFILTERS('Data Trust Evidence'[Freshness State] = "Aging")), 0)
-		formatString: #,0
-		displayFolder: Data Trust | Freshness
-		lineageTag: fc865d46-1310-4254-a96c-2196def3ba51
-
 	/// Source snapshots older than thirty days.
 	measure 'Stale Sources' = COALESCE(CALCULATE([Evidence Sources], KEEPFILTERS('Data Trust Evidence'[Freshness State] = "Stale")), 0)
 		formatString: #,0
@@ -62,12 +50,6 @@ table 'Data Trust Evidence'
 		displayFolder: Data Trust | Quality
 		lineageTag: d34d0b08-ede7-42de-b311-0953a2c5e919
 
-	/// Required source files absent from DATA-LAST.
-	measure 'Missing Source Files' = COALESCE(CALCULATE([Evidence Sources], KEEPFILTERS('Data Trust Evidence'[File State] = "Missing")), 0)
-		formatString: #,0
-		displayFolder: Data Trust | Risk
-		lineageTag: de53cb14-3c62-4eed-9e2d-f2a1aef466a1
-
 	/// Required source files with headers but no expected data rows.
 	measure 'Unexpected Empty Sources' = COALESCE(CALCULATE([Evidence Sources], KEEPFILTERS('Data Trust Evidence'[File State] = "Unexpected empty")), 0)
 		formatString: #,0
@@ -79,12 +61,6 @@ table 'Data Trust Evidence'
 		formatString: #,0
 		displayFolder: Data Trust | Volume
 		lineageTag: b72ca03c-c013-4629-bcb1-54bb276514e4
-
-	/// Business domains represented by inventoried sources.
-	measure 'Evidence Domains' = DISTINCTCOUNT('Data Trust Evidence'[Evidence Domain])
-		formatString: #,0
-		displayFolder: Data Trust | Current
-		lineageTag: b59a219e-1bc8-4aee-acbf-84ee769d48a9
 
 	/// Prepared file/schema/freshness status only. License analytical qualification is independent and can remain Provisional or Unknown.
 	measure 'Data Trust Evidence Ribbon Text' = FORMAT([Evidence Sources], "0") & " files · " & FORMAT([Decision Ready Sources (%)], "0%") & " file-ready · " & FORMAT([Stale Sources], "0") & " stale · " & FORMAT([Blocked Sources], "0") & " blocked"
@@ -198,11 +174,6 @@ table 'Data Trust Evidence'
 		lineageTag: e2e2a111-216b-4f5e-86ff-c526b96289b1
 		summarizeBy: none
 		sourceColumn: Snapshot Date
-
-		variation Variation
-			isDefault
-			relationship: 2a9a07c1-3508-4ab9-a944-d1349047df9e
-			defaultHierarchy: LocalDateTable_ac1cb02b-4ba7-4e8e-9125-ce7bdaddab0e.'Date Hierarchy'
 
 		annotation SummarizationSetBy = Automatic
 

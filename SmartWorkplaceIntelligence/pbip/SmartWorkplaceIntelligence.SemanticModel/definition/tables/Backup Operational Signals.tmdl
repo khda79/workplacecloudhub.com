@@ -2,42 +2,6 @@
 table 'Backup Operational Signals'
 	lineageTag: babe9344-b9cb-4480-b6b6-4a8d0d522350
 
-	/// Affected mailbox, source, or missing-workload count for the selected backup signal.
-	measure 'Backup Signal Affected' = VAR _s = SELECTEDVALUE('Backup Operational Signals'[Signal Sort]) RETURN SWITCH(_s, 1, [Expected Mailboxes Not Protected], 2, [Protected Outside Expected Scope], 3, [Scope Members Without Mailbox], 4, [Disabled Scope Members], 5, [Protection Units With Errors], 6, [Stale Backup Sources], 7, 1, 8, 1)
-		formatString: #,0
-		displayFolder: Backup | Signals
-		lineageTag: fed4c64d-e34e-4246-bbf5-b92dd54c0a65
-
-	/// Relevant covered population for the selected backup signal; blank means the workload is not collected.
-	measure 'Backup Signal Covered' = VAR _s = SELECTEDVALUE('Backup Operational Signals'[Signal Sort]) RETURN SWITCH(_s, 1, [Expected Mailboxes], 2, [Protected Mailboxes], 3, [Expected Policy Scope Members], 4, [Expected Policy Scope Members], 5, [Protected Mailboxes], 6, 2, 7, BLANK(), 8, BLANK())
-		formatString: #,0
-		displayFolder: Backup | Signals
-		lineageTag: c636bd63-6d92-458f-a0c3-d5a9629da91c
-
-	/// Affected share of the covered backup population for the selected signal.
-	measure 'Backup Signal Affected (%)' = DIVIDE([Backup Signal Affected], [Backup Signal Covered])
-		formatString: 0.0%
-		displayFolder: Backup | Signals
-		lineageTag: efe17e2a-c5a1-4918-9d27-55f63b056a93
-
-	/// User-facing signal label that distinguishes unavailable eligible scope from missing protection-unit evidence.
-	measure 'Backup Signal Display' = VAR _signal = SELECTEDVALUE('Backup Operational Signals'[Signal]) RETURN SWITCH(_signal, "SharePoint backup evidence not collected", "SharePoint coverage scope unavailable", "OneDrive backup evidence not collected", "OneDrive coverage scope unavailable", _signal)
-		formatString: @
-		displayFolder: Backup | Signals
-		lineageTag: 716ea945-4aed-452f-b037-8b5088462342
-
-	/// User-facing risk category aligned with the available backup evidence.
-	measure 'Backup Risk Category Display' = VAR _signal = SELECTEDVALUE('Backup Operational Signals'[Signal]) RETURN SWITCH(_signal, "SharePoint backup evidence not collected", "Coverage assessment gap", "OneDrive backup evidence not collected", "Coverage assessment gap", SELECTEDVALUE('Backup Operational Signals'[Risk Category]))
-		formatString: @
-		displayFolder: Backup | Signals
-		lineageTag: 5e2078db-e1da-4c98-9320-afc55d7399ec
-
-	/// User-facing action aligned with observed protection units and unavailable eligible scope.
-	measure 'Backup Recommended Action Display' = VAR _signal = SELECTEDVALUE('Backup Operational Signals'[Signal]) RETURN SWITCH(_signal, "SharePoint backup evidence not collected", "Collect eligible SharePoint policy scope before assessing coverage; protection-unit inventory currently reports 0 protected sites.", "OneDrive backup evidence not collected", "Collect eligible OneDrive policy scope before assessing coverage; protection-unit inventory currently reports 0 protected accounts.", SELECTEDVALUE('Backup Operational Signals'[Recommended Action]))
-		formatString: @
-		displayFolder: Backup | Signals
-		lineageTag: f531fb7c-4b4c-46eb-a59c-1e25a822bf86
-
 	column 'Signal Sort'
 		dataType: int64
 		formatString: #,0

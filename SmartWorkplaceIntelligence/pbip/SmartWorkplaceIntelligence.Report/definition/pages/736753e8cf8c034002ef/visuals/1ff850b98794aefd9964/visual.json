@@ -336,7 +336,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Mailbox retention, service classification and licence estimate limitations.'"
+                  "Value": "'Mailbox retention, service classification and license estimate limitations.'"
                 }
               }
             }

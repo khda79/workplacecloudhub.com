@@ -52,11 +52,27 @@
                       "Entity": "User Inventory Evidence"
                     }
                   },
+                  "Property": "Workforce MFA Registration Rate (%)"
+                }
+              },
+              "queryRef": "User Inventory Evidence.Workforce MFA Registration Rate (%)",
+              "nativeQueryRef": "Workforce MFA Registration Rate (%)",
+              "displayName": "MFA registered (%)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "User Inventory Evidence"
+                    }
+                  },
                   "Property": "Workforce MFA Registration Coverage (%)"
                 }
               },
               "queryRef": "User Inventory Evidence.Workforce MFA Registration Coverage (%)",
-              "nativeQueryRef": "MFA evidence coverage"
+              "nativeQueryRef": "MFA evidence coverage",
+              "displayName": "MFA evidence coverage (%)"
             }
           ]
         }
@@ -591,69 +607,5 @@
       ]
     }
   },
-  "parentGroupName": "5c048ea3af19e711756c",
-  "filterConfig": {
-    "filters": [
-      {
-        "name": "Filtera011d629fa38e66e4591701f",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "Security Control Evidence"
-              }
-            },
-            "Property": "Control Name"
-          }
-        },
-        "type": "Categorical",
-        "filter": {
-          "Version": 2,
-          "From": [
-            {
-              "Name": "ep",
-              "Entity": "Security Control Evidence",
-              "Type": 0
-            }
-          ],
-          "Where": [
-            {
-              "Condition": {
-                "Not": {
-                  "Expression": {
-                    "In": {
-                      "Expressions": [
-                        {
-                          "Column": {
-                            "Expression": {
-                              "SourceRef": {
-                                "Source": "ep"
-                              }
-                            },
-                            "Property": "Control Name"
-                          }
-                        }
-                      ],
-                      "Values": [
-                        [
-                          {
-                            "Literal": {
-                              "Value": "'Defender protection active'"
-                            }
-                          }
-                        ]
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          ]
-        },
-        "howCreated": "User",
-        "isHiddenInViewMode": true,
-        "isLockedInViewMode": true
-      }
-    ]
-  }
+  "parentGroupName": "5c048ea3af19e711756c"
 }

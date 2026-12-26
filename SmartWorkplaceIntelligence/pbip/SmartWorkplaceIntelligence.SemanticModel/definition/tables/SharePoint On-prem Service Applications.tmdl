@@ -2,11 +2,6 @@
 table 'SharePoint On-prem Service Applications'
 	lineageTag: c2451ceb-8c33-4d23-908b-b8cdab769943
 
-	/// Observed service applications in the current Infrastructure CSV.
-	measure 'On-prem Service Applications' = COUNTROWS('SharePoint On-prem Service Applications')
-		formatString: #,##0
-		lineageTag: 208d7eb9-7c51-477f-95f0-c2172e286eef
-
 	column 'Tenant Key'
 		dataType: string
 		isHidden

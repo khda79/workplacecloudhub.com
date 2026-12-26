@@ -2,12 +2,6 @@
 table 'SharePoint Tenant Capacity'
 	lineageTag: a6468720-e36e-4f4d-9064-49ce4349092b
 
-	/// Tenant source storage, independent of page entity filters.
-	measure 'SPO Tenant Used (GB)' = MAX('SharePoint Tenant Capacity'[Storage Used GB])
-		formatString: #,0.0
-		displayFolder: Teams & SharePoint | Observed scope
-		lineageTag: 33098a92-c55c-48b6-bf31-34df5944fb5f
-
 	/// Only Get-PnPTenant.StorageQuota; blank when unauthorized or not measured.
 	measure 'SPO Tenant Capacity (GB)' = MAX('SharePoint Tenant Capacity'[Capacity GB])
 		formatString: #,0.0
