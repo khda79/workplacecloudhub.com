@@ -108,11 +108,13 @@ try {
 
             $assessment = New-IadAssessment -Collection $collection -RuleSet (Get-IadRuleSet)
             $decisions = New-IadDecisionSet -AssessmentId $assessment.assessmentId
+            $previousEncrypted = $false
             if ($PreviousAssessmentPath) {
                 $previous = Read-IadAssessment -Path $PreviousAssessmentPath -Protection (Get-CliProtection -Path $PreviousAssessmentPath)
+                $previousEncrypted = $previous.Encrypted
                 $decisions = Copy-IadDecision -Assessment $assessment -Previous $previous.Assessment -PreviousDecisionSet $previous.Decisions
             }
-            $protection = if ($collection.Encrypted -or $ArchivePassword -or $CertificateThumbprint) { Get-CliProtection -Path $CollectionPath } else { $null }
+            $protection = if ($collection.Encrypted -or $previousEncrypted -or $ArchivePassword -or $CertificateThumbprint) { Get-CliProtection -Path $CollectionPath } else { $null }
             $target = Join-Path $dataRoot ('Assessments\{0}{1}' -f $assessment.assessmentId, $(if ($null -ne $protection) { '.iadenc' } else { '' }))
             $saved = Save-IadAssessment -Assessment $assessment -DecisionSet $decisions -Path $target -Protection $protection
             foreach ($finding in $assessment.findings) { Write-IadLog ('{0}  {1}' -f $finding.ruleId, $finding.result) }

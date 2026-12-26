@@ -602,15 +602,25 @@ function Get-IadObjectPropertyOrDefault {
 function New-IadException {
     <#
     .SYNOPSIS
-        Exception that carries the exit code of the command line: 1 error, 2 incomplete, 4 collection
+        Exception that carries the exit code of the command line: 1 error, 2 incomplete, 3 sign-in, 4 collection
         or archive, 5 refused for safety.
     #>
-    param([Parameter(Mandatory = $true)][string]$Message, [ValidateSet(1, 2, 4, 5)][int]$ExitCode = 1)
+    param([Parameter(Mandatory = $true)][string]$Message, [ValidateSet(1, 2, 3, 4, 5)][int]$ExitCode = 1)
     $exception = [InvalidOperationException]::new($Message)
     $exception.Data['IadExitCode'] = $ExitCode
     return $exception
 }
 
+function Test-IadPlaintextAllowed {
+    <#
+    .SYNOPSIS
+        Only a tenant declared Test or Demo may be written without encryption. Anything else,
+        unknown or missing included, is handled like production.
+    #>
+    [OutputType([bool])]
+    param([AllowNull()]$Tenant)
+    return ((Get-IadPropertyText -InputObject $Tenant -Path 'environment') -cin 'Test', 'Demo')
+}
 function Get-IadTextSha256 {
     [OutputType([string])]
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Text)

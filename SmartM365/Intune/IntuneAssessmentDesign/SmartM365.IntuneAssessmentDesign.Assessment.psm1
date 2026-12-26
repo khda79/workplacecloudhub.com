@@ -61,7 +61,7 @@ function Save-IadAssessment {
         $files = [ordered]@{ 'assessment.json' = (ConvertTo-IadJson -InputObject $Assessment -Compress); 'decisions.json' = (ConvertTo-IadJson -InputObject $DecisionSet) }
         return (Protect-IadFileSet -Files $files -Protection $Protection -DestinationPath $Path -Metadata @{ kind = 'IadAssessment' }).Path
     }
-    if ((Get-IadPropertyText -InputObject $Assessment -Path 'collection.tenant.environment') -eq 'Production') { throw (New-IadException -ExitCode 5 -Message 'A production assessment is always encrypted: give a password or a certificate.') }
+    if (-not (Test-IadPlaintextAllowed -Tenant $Assessment.collection.tenant)) { throw (New-IadException -ExitCode 5 -Message 'A production assessment is always encrypted, and so is an assessment of an unknown environment: give a password or a certificate.') }
     $file = Join-Path $Path 'assessment.json'
     if (-not (Test-Path -LiteralPath $file)) { Save-IadJsonFile -Path $file -InputObject $Assessment }
     Save-IadJsonFile -Path (Join-Path $Path 'decisions.json') -InputObject $DecisionSet
@@ -82,6 +82,8 @@ function Read-IadAssessment {
             if ((Get-IadPropertyText -InputObject $part[0] -Path 'kind') -cne $part[1]) { throw (New-IadException -ExitCode 4 -Message 'This is not an assessment of this tool.') }
             if ((Get-IadPropertyText -InputObject $part[0] -Path 'schemaVersion') -ne [string]$part[2]) { throw (New-IadException -ExitCode 4 -Message 'The format of the assessment is not supported by this version of the tool.') }
         }
+        # The id is used in folder names.
+        if ([string]$assessment.assessmentId -cnotmatch '^A-\d{14}-[0-9a-f]{6}$') { throw (New-IadException -ExitCode 4 -Message 'The id of the assessment is not valid.') }
         if ($decisions.assessmentId -cne $assessment.assessmentId) { throw (New-IadException -ExitCode 4 -Message 'The decisions belong to another assessment.') }
         return [pscustomobject]@{ Assessment = $assessment; Decisions = $decisions; Encrypted = $encrypted; Path = $full }
     }

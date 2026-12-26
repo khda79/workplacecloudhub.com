@@ -14,12 +14,12 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 [CmdletBinding()]
-param([string[]]$Name = @('Engine', 'Collection', 'Documents', 'Safety', 'CommandLine'))
+param([string[]]$Name = @('Engine', 'Graph', 'Collection', 'Documents', 'Safety', 'CommandLine'))
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $Name = @($Name | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 foreach ($item in $Name) { if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "$item.Tests.ps1"))) { throw "Unknown test file: $item" } }
-$results = $Name | ForEach-Object -ThrottleLimit 5 -Parallel {
+$results = $Name | ForEach-Object -ThrottleLimit 6 -Parallel {
     $file = Join-Path $using:PSScriptRoot "$_.Tests.ps1"
     $code = "Import-Module Pester -MinimumVersion 5.0; `$c = New-PesterConfiguration; `$c.Run.Path = '$($file.Replace("'", "''"))'; `$c.Run.PassThru = `$true; `$c.Output.Verbosity = 'None'; `$r = Invoke-Pester -Configuration `$c; [ordered]@{ passed = `$r.PassedCount; failed = `$r.FailedCount + `$r.FailedBlocksCount + `$r.FailedContainersCount; skipped = `$r.SkippedCount; errors = @(`$r.Failed | ForEach-Object { `$_.ExpandedPath + ' : ' + (`$_.ErrorRecord | Out-String) }) + @(`$r.FailedContainers + `$r.FailedBlocks | Where-Object { `$_ } | ForEach-Object { `$_.ErrorRecord | Out-String }) } | ConvertTo-Json -Compress -Depth 4"
     $clock = [Diagnostics.Stopwatch]::StartNew()

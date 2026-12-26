@@ -34,6 +34,17 @@ Describe 'Command line, tool copied alone' {
         $git = Join-Path $TestDrive 'repo'; [void](New-Item (Join-Path $git '.git') -ItemType Directory -Force)
         (Invoke-App -Action Assess -CollectionPath $collection -OutputPath (Join-Path $git 'x')).Code | Should -Be 5
     }
+    It 'keeps the encryption of the previous assessment' {
+        $o = Join-Path $TestDrive 'enc'; $script = Join-Path $app 'SmartM365-IntuneAssessmentDesign.ps1'
+        $code = "`$p = ConvertTo-SecureString 'Fictitious-Password-1' -AsPlainText -Force; & '$script' -Action Assess -CollectionPath '$collection' -OutputPath '$o' -ArchivePassword `$p" # secret-scan:allow
+        [void](& (Join-Path $PSHOME 'pwsh.exe') -NoProfile -Command $code)
+        $first = (Get-ChildItem (Join-Path $o 'Assessments') -Filter *.iadenc).FullName
+        # The password is asked: without console, the run stops and writes nothing in clear.
+        (Invoke-App -Action Assess -CollectionPath $collection -OutputPath $o -PreviousAssessmentPath $first).Code | Should -Not -Be 0
+        @(Get-ChildItem (Join-Path $o 'Assessments') -Directory).Count | Should -Be 0
+        [void](& (Join-Path $PSHOME 'pwsh.exe') -NoProfile -Command ($code + " -PreviousAssessmentPath '$first'"))
+        @(Get-ChildItem (Join-Path $o 'Assessments') -Filter *.iadenc).Count | Should -Be 2
+    }
     It 'returns 1 with -FailOnPriority and an open recommendation' { (Invoke-App -Action Assess -CollectionPath $collection -OutputPath $out -FailOnPriority P1).Code | Should -Be 1 }
     It 'each log line starts with the date' { foreach ($line in Get-Content (Get-ChildItem (Join-Path $out 'Logs') -Filter *.log | Select-Object -First 1).FullName) { $line | Should -Match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ' } }
 }

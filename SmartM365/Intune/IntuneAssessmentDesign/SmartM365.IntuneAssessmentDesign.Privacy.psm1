@@ -30,6 +30,8 @@ $script:IadSecretPatterns = [ordered]@{
     BearerToken      = '(?i)bearer\s+[A-Za-z0-9._~+/-]{20,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
 }
 
+$script:IadSecretHint = [regex]::new('PRIVATE KEY|SecureString|pass|pwd|secret|key|psk|[/-]p|sig=|bearer|eyJ', 'IgnoreCase, CultureInvariant, Compiled')
+
 function Get-IadSecretIndicator {
     <#
     .SYNOPSIS
@@ -56,6 +58,8 @@ function Protect-IadText {
     [OutputType([string])]
     param([AllowNull()][AllowEmptyString()][string]$Text)
     if ([string]::IsNullOrEmpty($Text)) { return '' }
+    # Quick test first: every form holds one of these words.
+    if (-not $script:IadSecretHint.IsMatch($Text)) { return $Text }
     if ((Get-IadSecretIndicator -Text $Text).Count -gt 0) { return $script:IadMask }
     return $Text
 }
@@ -81,8 +85,8 @@ function ConvertTo-IadContentSummary {
 function Remove-IadSecretValue {
     <#
     .SYNOPSIS
-        Removes in place the values that Microsoft Graph marks as secret, and the properties that
-        always hold one, before anything is written.
+        Removes in place the values that Microsoft Graph marks as secret, the properties that always
+        hold one, and any text with a usual form of secret, before anything is written.
     #>
     param([AllowNull()]$InputObject)
     $stack = [Collections.Generic.Stack[object]]::new()
@@ -95,6 +99,8 @@ function Remove-IadSecretValue {
         foreach ($property in @($node.PSObject.Properties)) {
             $secret = $property.Name -match '(?i)^(?:token|enrollmentTokenValue|qrCodeContent|qrCodeImage|preSharedKey|sharedSecret|clientSecret|privateKey|pfxBlob\w*|password)$'
             if (($type -like '*SecretSettingValue' -and $property.Name -eq 'value') -or ($secret -and $property.Value -is [string])) { $property.Value = $script:IadMask; continue }
+            if ($property.Value -is [string]) { if ($property.Name -notmatch '(?i)^(?:id|@odata\.\w+|\w+Id)$') { $property.Value = Protect-IadText -Text $property.Value }; continue }
+            if ($property.Value -is [Collections.IList]) { for ($i = 0; $i -lt $property.Value.Count; $i++) { if ($property.Value[$i] -is [string]) { $property.Value[$i] = Protect-IadText -Text $property.Value[$i] } } }
             $stack.Push($property.Value)
         }
     }

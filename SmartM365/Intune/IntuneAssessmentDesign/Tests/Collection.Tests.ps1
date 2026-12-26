@@ -68,6 +68,11 @@ Describe 'Assessment file' {
         foreach ($p in $null, $protection) { $path = Join-Path $TestDrive ('a' + [bool]$p + $(if ($p) { '.iadenc' })); [void](Save-IadAssessment $assessment $set $path $p); (Read-IadAssessment $path $p).Assessment.recommendations.Count | Should -Be $assessment.recommendations.Count }
     }
     It 'refuses a production assessment in clear' { $copy = Copy-IadJsonValue $assessment; $copy.collection.tenant.environment = 'Production'; { Save-IadAssessment $copy $set (Join-Path $TestDrive 'prod') $null } | Should -Throw '*always encrypted*' }
+    It 'refuses a clear file when the environment is <_>' -ForEach 'production', 'Unknown', '' {
+        $copy = Copy-IadJsonValue $assessment; $copy.collection.tenant.environment = $_; { Save-IadAssessment $copy $set (Join-Path $TestDrive 'u') $null } | Should -Throw '*always encrypted*'
+        $s = Get-TestSource; $s.tenant.environment = $_; { New-IadCollection -Source $s -Path (Join-Path $TestDrive 'u2') } | Should -Throw '*always encrypted*'
+    }
+    It 'refuses an id that could change the folder' { $copy = Copy-IadJsonValue $assessment; $copy.assessmentId = '..\..\x'; $path = Join-Path $TestDrive 'id'; [void](Save-IadAssessment $copy (New-IadDecisionSet '..\..\x') $path $null); { Read-IadAssessment $path } | Should -Throw '*id of the assessment*' }
     It 'refuses the decisions of another assessment' { $path = Join-Path $TestDrive 'mix'; [void](Save-IadAssessment $assessment (New-IadDecisionSet 'A-other') $path $null); { Read-IadAssessment $path } | Should -Throw '*another assessment*' }
     It 'refuses a collection' { { Read-IadAssessment (New-Folder) } | Should -Throw }
 }

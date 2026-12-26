@@ -9,14 +9,26 @@ BeforeAll {
 }
 
 Describe 'Read only' {
-    It 'no script has network code, write code or a link to another tool' { $scripts.Count | Should -BeGreaterThan 14; @(Find-ForbiddenCode $scripts) | Should -BeNullOrEmpty }
+    It 'only the Graph module reads the network, with one GET; no write code, no link to another tool' { $scripts.Count | Should -BeGreaterThan 14; @(Find-ForbiddenCode $scripts) | Should -BeNullOrEmpty }
     It 'the check finds <Case>' -ForEach @(
         @{ Case = 'a POST'; Code = 'Invoke-RestMethod -Method POST -Uri $u' }, @{ Case = 'a Graph command'; Code = 'Invoke-MgGraphRequest -Method PATCH -Uri $u' }, @{ Case = 'a web client'; Code = '[Net.Http.HttpClient]::new()' }
         @{ Case = 'a COM web client'; Code = 'New-Object -ComObject MSXML2.XMLHTTP' }, @{ Case = 'a restore function'; Code = 'function Restore-IadItem { }' }, @{ Case = 'a write function'; Code = 'Update-IbrTargetItem -Id 1' }
+        @{ Case = 'a command name in a variable'; Code = '$c = "Invoke-RestMethod"; & $c -Uri $u' }
         @{ Case = 'a Graph address'; Code = '$u = "https://graph.microsoft.com/beta"' }, @{ Case = 'a link to the other tool'; Code = 'Import-Module ..\IntuneBackupRecovery\x.psm1' }
     ) {
         $copy = Join-Path $TestDrive 'copy.psm1'
         [IO.File]::WriteAllText($copy, [IO.File]::ReadAllText((Join-Path $root 'SmartM365.IntuneAssessmentDesign.Core.psm1')) + "`r`n" + $Code)
+        @(Find-ForbiddenCode $copy).Count | Should -BeGreaterThan 0
+    }
+    It 'the Graph module: the check finds <Case>' -ForEach @(
+        @{ Case = 'another method'; From = '-Method GET'; To = '-Method POST' }, @{ Case = 'a method in a variable'; From = '-Method GET'; To = '-Method $m' }
+        @{ Case = 'a body'; From = '-OutputType Json'; To = '-OutputType Json -Body $b' }, @{ Case = 'splatting'; From = '-OutputType Json'; To = '@more' }
+        @{ Case = 'a second request'; From = 'Set-StrictMode -Version Latest'; To = 'Invoke-MgGraphRequest -Method GET -Uri $u' }, @{ Case = 'another server'; From = "'graph.microsoft.com'"; To = "'https://graph.microsoft.us'" }
+    ) {
+        $copy = Join-Path $TestDrive 'SmartM365.IntuneAssessmentDesign.Graph.psm1'
+        $text = [IO.File]::ReadAllText((Join-Path $root 'SmartM365.IntuneAssessmentDesign.Graph.psm1'))
+        $text.Contains($From) | Should -BeTrue
+        [IO.File]::WriteAllText($copy, $text.Replace($From, $To))
         @(Find-ForbiddenCode $copy).Count | Should -BeGreaterThan 0
     }
     It 'the catalog holds read permissions only' { foreach ($p in (Get-IadCatalog).types.readPermission) { $p | Should -Match '\.Read\.All$' }; [IO.File]::ReadAllText((Join-Path $root 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')) | Should -Not -Match 'ReadWrite|PATCH|POST|DELETE' }
@@ -28,6 +40,14 @@ Describe 'Secrets' {
         $assessment = New-IadAssessment (Read-IadCollection $path) (Get-IadRuleSet); $set = New-IadDecisionSet $assessment.assessmentId
         $texts = @(Get-ChildItem $path -Recurse -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) + (ConvertTo-IadJson $assessment) + (ConvertTo-IadJson (New-IadDesignDocument $assessment $set Target fr -Draft)) + (ConvertTo-IadJson @(New-IadChangeWorkbook $assessment $set fr | Select-Object Name, Rows))
         foreach ($text in $texts) { $text | Should -Not -Match 'Fictitious-(Only|Secret)|scriptContent|Romance' }
+    }
+    It 'removes a secret from any text of an object, before it is written' {
+        $s = Get-TestSource; $o = (Get-TestType $s 'EndpointSecurityPolicy').objects[0]
+        $o.description = "password: 'Fictitious-Deep-1'" # secret-scan:allow
+        $o | Add-Member extra ([pscustomobject]@{ list = @('ok', 'Password=Fictitious-Deep-2;'); inner = [pscustomobject]@{ value = 'https://x/y?sig=abcdefghijklmnopFictitious-Deep-3' } }) # secret-scan:allow
+        $path = Join-Path $TestDrive 'deep'; [void](New-IadCollection -Source $s -Path $path)
+        foreach ($f in Get-ChildItem $path -Recurse -File) { [IO.File]::ReadAllText($f.FullName) | Should -Not -Match 'Fictitious-Deep' }
+        (Read-IadCollection $path).Incomplete | Should -BeFalse
     }
     It 'finds <Form>' -ForEach @(
         @{ Form = 'NamedSecret'; Text = '$clientSecret = "abcdef123"' }, @{ Form = 'PlainSecureText'; Text = "ConvertTo-SecureString 'abc' -AsPlainText -Force" }, @{ Form = 'PrivateKey'; Text = '-----BEGIN RSA PRIVATE KEY-----' } # secret-scan:allow

@@ -33,8 +33,8 @@ function New-IadCollection {
         [Parameter(Mandatory = $true)][string]$Path,
         [AllowNull()][psobject]$Protection
     )
-    if ((Get-IadPropertyText -InputObject $Source -Path 'tenant.environment') -eq 'Production' -and $null -eq $Protection) {
-        throw (New-IadException -ExitCode 5 -Message 'A production collection is always encrypted: give a password or a certificate.')
+    if ($null -eq $Protection -and -not (Test-IadPlaintextAllowed -Tenant $Source.tenant)) {
+        throw (New-IadException -ExitCode 5 -Message 'A production collection is always encrypted, and so is a collection of an unknown environment: give a password or a certificate.')
     }
     if (Test-Path -LiteralPath $Path) { throw (New-IadException -Message "The destination already exists: $Path") }
     $catalog = Get-IadCatalog
