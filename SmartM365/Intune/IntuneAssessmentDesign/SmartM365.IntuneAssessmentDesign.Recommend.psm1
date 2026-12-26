@@ -125,7 +125,7 @@ function Get-IadScore {
         if ($rule.origin -cne $Origin) { continue }
         # A whole rule that is accepted as an exception; an exception on one object does not change the score.
         $excepted = $null -ne (Get-IadException -DecisionSet $DecisionSet -RuleId $finding.ruleId)
-        [pscustomobject]@{ Domain = $finding.domain; Result = $finding.result; Weight = $weightOf[$finding.severity]; Excepted = $excepted; Manual = ((Get-IadPropertyText -InputObject $rule -Path 'condition.op') -ceq 'ask') }
+        [pscustomobject]@{ Domain = $finding.domain; Result = $finding.result; Weight = $weightOf[$finding.severity]; Excepted = $excepted; Manual = ((Get-IadPropertyText -InputObject $rule -Path 'condition.op') -ceq 'ask' -or ($finding.result -ceq 'ManualCheck' -and @($finding.reasons | ForEach-Object code) -ccontains 'ManualOnly')) }
     }
     foreach ($domain in @('') + @($lines | ForEach-Object Domain | Select-Object -Unique)) {
         $rows = @($lines | Where-Object { -not $domain -or $_.Domain -ceq $domain })

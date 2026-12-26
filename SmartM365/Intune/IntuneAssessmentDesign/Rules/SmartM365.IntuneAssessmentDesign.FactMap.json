@@ -1,5 +1,5 @@
 {
-  "factMapVersion": "1.0.0",
+  "factMapVersion": 6,
   "description": "Where each logical setting is found. Confirmed: the id and its values were read in the Intune definitions. A provisional fact is used on fictitious data only.",
   "facts": [
     {
@@ -2193,6 +2193,168 @@
         "CustomAttributeScript"
       ],
       "alsoPossibleIn": []
+    },
+    {
+      "id": "ca.compliantDevice.all",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Conditional Access requires a compliant device for everyone",
+        "fr": "Accès conditionnel : appareil conforme exigé pour tous"
+      },
+      "source": "https://learn.microsoft.com/en-us/graph/api/resources/conditionalaccesspolicy?view=graph-rest-1.0",
+      "typeKey": "ConditionalAccessPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "state",
+          "op": "in",
+          "value": [
+            "enabled"
+          ]
+        },
+        {
+          "path": "grantControls.builtInControls",
+          "op": "like",
+          "value": [
+            "*compliantDevice*"
+          ]
+        },
+        {
+          "path": "$caDeviceLimits",
+          "op": "in",
+          "value": [
+            "None"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ca.compliantDevice.limits",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Conditional Access policy that requires a compliant device: limits",
+        "fr": "Stratégie d'accès conditionnel exigeant un appareil conforme : limites"
+      },
+      "source": "https://learn.microsoft.com/en-us/graph/api/resources/conditionalaccesspolicy?view=graph-rest-1.0",
+      "typeKey": "ConditionalAccessPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "state",
+          "op": "in",
+          "value": [
+            "enabled"
+          ]
+        },
+        {
+          "path": "grantControls.builtInControls",
+          "op": "like",
+          "value": [
+            "*compliantDevice*"
+          ]
+        }
+      ],
+      "path": "$caDeviceLimits"
+    },
+    {
+      "id": "ca.protectedApp.all",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Conditional Access requires a protected app on iOS and Android",
+        "fr": "Accès conditionnel : application protégée exigée sur iOS et Android"
+      },
+      "source": "https://learn.microsoft.com/en-us/graph/api/resources/conditionalaccesspolicy?view=graph-rest-1.0",
+      "typeKey": "ConditionalAccessPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "state",
+          "op": "in",
+          "value": [
+            "enabled"
+          ]
+        },
+        {
+          "path": "grantControls.builtInControls",
+          "op": "like",
+          "value": [
+            "*compliantApplication*"
+          ]
+        },
+        {
+          "path": "$caAppLimits",
+          "op": "in",
+          "value": [
+            "None"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ca.protectedApp.limits",
+      "kind": "object",
+      "platform": "All",
+      "status": "Confirmed",
+      "label": {
+        "en": "Conditional Access policy that requires a protected app: limits",
+        "fr": "Stratégie d'accès conditionnel exigeant une application protégée : limites"
+      },
+      "source": "https://learn.microsoft.com/en-us/graph/api/resources/conditionalaccesspolicy?view=graph-rest-1.0",
+      "typeKey": "ConditionalAccessPolicy",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "state",
+          "op": "in",
+          "value": [
+            "enabled"
+          ]
+        },
+        {
+          "path": "grantControls.builtInControls",
+          "op": "like",
+          "value": [
+            "*compliantApplication*"
+          ]
+        }
+      ],
+      "path": "$caAppLimits"
+    },
+    {
+      "id": "mdm.scope",
+      "kind": "object",
+      "platform": "Windows",
+      "status": "Confirmed",
+      "label": {
+        "en": "MDM user scope of Microsoft Intune",
+        "fr": "Étendue MDM de Microsoft Intune"
+      },
+      "source": "https://learn.microsoft.com/en-us/graph/api/resources/mobilitymanagementpolicy?view=graph-rest-beta",
+      "typeKey": "MobilityScope",
+      "alsoPossibleIn": [],
+      "where": [
+        {
+          "path": "displayName",
+          "op": "in",
+          "value": [
+            "Microsoft Intune"
+          ]
+        },
+        {
+          "path": "$mobilityKind",
+          "op": "in",
+          "value": [
+            "MDM"
+          ]
+        }
+      ],
+      "path": "appliesTo"
     }
   ]
 }

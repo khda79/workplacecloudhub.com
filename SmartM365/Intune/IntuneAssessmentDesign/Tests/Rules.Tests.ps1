@@ -225,5 +225,39 @@ Describe 'Exceptions and score' {
         $row = @(Get-IadScore -Assessment $a -DecisionSet (New-IadDecisionSet $a.assessmentId) | Where-Object domain -EQ 'Enrollment')[0]
         $row.manual | Should -Be 1; $row.notEvaluatedPercent | Should -Be 0; $row.score | Should -Not -BeNullOrEmpty
     }
-    It 'the rules of the authors never change the Microsoft score' { (Get-Whole $set).rules | Should -Be 65; @(Get-IadScore -Assessment $assessment -DecisionSet $set -Origin Field)[0].rules | Should -Be 3 }
+    It 'the rules of the authors never change the Microsoft score' { (Get-Whole $set).rules | Should -Be 67; @(Get-IadScore -Assessment $assessment -DecisionSet $set -Origin Field)[0].rules | Should -Be 3 }
+}
+
+Describe 'Conditional Access rules' {
+    BeforeAll {
+        function New-AccessPolicy {
+            param([hashtable]$Change = @{}, [string[]]$Control = @('compliantDevice'), [string]$Operator = 'OR', [string]$State = 'enabled')
+            $conditions = @{ clientAppTypes = @('all'); userRiskLevels = @(); applications = @{ includeApplications = @('All') }; users = @{ includeUsers = @('All') }; platforms = $null; locations = $null; devices = $null }
+            foreach ($key in $Change.Keys) { $conditions[$key] = $Change[$key] }
+            return @{ state = $State; conditions = $conditions; grantControls = @{ operator = $Operator; builtInControls = $Control; customAuthenticationFactors = @(); termsOfUse = @(); authenticationStrength = $null } }
+        }
+        function Get-AccessOutcome { param([string]$Rule, [hashtable[]]$Policy, [bool]$Secure = $false) $s = Get-EmptySource; foreach ($p in $Policy) { Add-Thing $s 'ConditionalAccessPolicy' $p 'None' }; Add-Thing $s 'TenantSetting' @{ secureByDefault = $Secure } 'None'; Get-Outcome $s $Rule }
+        $mobile = @{ platforms = @{ includePlatforms = @('iOS', 'android'); excludePlatforms = @() }; applications = @{ includeApplications = @('Office365') } }
+    }
+    It 'IAD-CA-001: everyone, one control' { Get-AccessOutcome 'IAD-CA-001' (New-AccessPolicy) | Should -Be 'Compliant'; Get-AccessOutcome 'IAD-CA-001' (New-AccessPolicy -Control 'compliantDevice', 'domainJoinedDevice') | Should -Be 'Compliant'; Get-AccessOutcome 'IAD-CA-001' (New-AccessPolicy -Control 'compliantDevice', 'mfa' -Operator 'AND') | Should -Be 'Compliant' }
+    It 'IAD-CA-001: <Case> is never compliant' -ForEach @(
+        @{ Case = 'another control is enough'; Policy = { New-AccessPolicy -Control 'compliantDevice', 'mfa' } }
+        @{ Case = 'some users'; Policy = { New-AccessPolicy @{ users = @{ includeUsers = @(); includeGroups = @('x') } } } }
+        @{ Case = 'one resource'; Policy = { New-AccessPolicy @{ applications = @{ includeApplications = @('Office365') } } } }
+        @{ Case = 'one platform'; Policy = { New-AccessPolicy @{ platforms = @{ includePlatforms = @('windows') } } } }
+        @{ Case = 'a platform left out'; Policy = { New-AccessPolicy @{ platforms = @{ includePlatforms = @('all'); excludePlatforms = @('macOS') } } } }
+        @{ Case = 'trusted places left out'; Policy = { New-AccessPolicy @{ locations = @{ includeLocations = @('All'); excludeLocations = @('AllTrusted') } } } }
+        @{ Case = 'only at risk'; Policy = { New-AccessPolicy @{ signInRiskLevels = @('high') } } }
+        @{ Case = 'browser only'; Policy = { New-AccessPolicy @{ clientAppTypes = @('browser') } } }
+        @{ Case = 'a device filter'; Policy = { New-AccessPolicy @{ devices = @{ deviceFilter = @{ mode = 'exclude'; rule = 'x' } } } } }
+    ) { Get-AccessOutcome 'IAD-CA-001' (& $Policy) | Should -Be 'ManualCheck' }
+    It 'IAD-CA-001: no policy, report-only or off' { Get-AccessOutcome 'IAD-CA-001' @() | Should -Be 'NonCompliant'; Get-AccessOutcome 'IAD-CA-001' (New-AccessPolicy -State 'enabledForReportingButNotEnforced') | Should -Be 'NonCompliant'; Get-AccessOutcome 'IAD-CA-001' (New-AccessPolicy -State 'disabled') | Should -Be 'NonCompliant' }
+    It 'IAD-CA-002: both mobile platforms, Office 365 is enough' {
+        Get-AccessOutcome 'IAD-CA-002' (New-AccessPolicy $mobile -Control 'compliantApplication', 'approvedApplication') | Should -Be 'Compliant'
+        Get-AccessOutcome 'IAD-CA-002' (New-AccessPolicy $mobile -Control 'approvedApplication') | Should -Be 'NonCompliant'
+        Get-AccessOutcome 'IAD-CA-002' (New-AccessPolicy @{ platforms = @{ includePlatforms = @('iOS') } } -Control 'compliantApplication') | Should -Be 'ManualCheck'
+        Get-AccessOutcome 'IAD-CA-002' (New-AccessPolicy $mobile -Control 'compliantApplication', 'compliantDevice') | Should -Be 'ManualCheck'
+    }
+    It 'IAD-CMP-001: known when Conditional Access is read' { Get-AccessOutcome 'IAD-CMP-001' (New-AccessPolicy) | Should -Be 'NonCompliant'; Get-AccessOutcome 'IAD-CMP-001' (New-AccessPolicy) $true | Should -Be 'Compliant'; Get-AccessOutcome 'IAD-CMP-001' @() | Should -Be 'ManualCheck' }
+    It 'IAD-ENR-003: scope <Scope> is <Expected>' -ForEach @(@{ Scope = 'all'; Expected = 'Compliant' }, @{ Scope = 'selected'; Expected = 'Compliant' }, @{ Scope = 'none'; Expected = 'NonCompliant' }) { $s = Get-EmptySource; $s | Add-Member managedPlatforms ([pscustomobject]@{ Windows = 5 }) -Force; Add-Thing $s 'MobilityScope' @{ displayName = 'Microsoft Intune'; mobilityKind = 'MDM'; appliesTo = $Scope } 'None'; Get-Outcome $s 'IAD-ENR-003' | Should -Be $Expected }
 }

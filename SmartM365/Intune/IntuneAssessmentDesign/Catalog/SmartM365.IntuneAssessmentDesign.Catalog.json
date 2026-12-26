@@ -1,5 +1,5 @@
 {
- "catalogVersion": "0.3.0",
+ "catalogVersion": "0.4.0",
  "description": "Intune types read by Smart Intune Assessment & Design. Read only: this catalog holds no write permission, method or address.",
  "types": [
   {
@@ -1622,6 +1622,103 @@
     "accountName",
     "subscriptionIds",
     "skuId"
+   ]
+  },
+  {
+   "key": "ConditionalAccessPolicy",
+   "id": 57,
+   "chapter": "ConditionalAccess",
+   "displayName": {
+    "en": "Conditional Access policies (Entra)",
+    "fr": "Stratégies d'accès conditionnel (Entra)"
+   },
+   "endpoints": [
+    {
+     "path": "/identity/conditionalAccess/policies",
+     "api": "v1.0"
+    }
+   ],
+   "readPermissions": [
+    "Policy.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "option": "Entra",
+   "droppedProperties": [
+    "templateId",
+    "modifiedDateTime",
+    "partialEnablementStrategy",
+    "grantControls.authenticationStrength.allowedCombinations",
+    "grantControls.authenticationStrength.combinationConfigurations",
+    "grantControls.authenticationStrength.description",
+    "grantControls.authenticationStrength.createdDateTime",
+    "grantControls.authenticationStrength.modifiedDateTime"
+   ]
+  },
+  {
+   "key": "NamedLocation",
+   "id": 58,
+   "chapter": "ConditionalAccess",
+   "displayName": {
+    "en": "Named locations (Entra)",
+    "fr": "Emplacements nommés (Entra)"
+   },
+   "endpoints": [
+    {
+     "path": "/identity/conditionalAccess/namedLocations",
+     "api": "v1.0"
+    }
+   ],
+   "readPermissions": [
+    "Policy.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "option": "Entra",
+   "droppedProperties": [
+    "modifiedDateTime"
+   ]
+  },
+  {
+   "key": "MobilityScope",
+   "id": 59,
+   "chapter": "Enrollment",
+   "displayName": {
+    "en": "Automatic enrollment scope (Entra)",
+    "fr": "Étendue de l'inscription automatique (Entra)"
+   },
+   "endpoints": [
+    {
+     "path": "/policies/mobileDeviceManagementPolicies",
+     "expand": "includedGroups"
+    },
+    {
+     "path": "/policies/mobileAppManagementPolicies",
+     "expand": "includedGroups"
+    }
+   ],
+   "readPermissions": [
+    "Policy.Read.All"
+   ],
+   "format": "object",
+   "contentProperties": [],
+   "requiredLists": [],
+   "showAll": true,
+   "addition": true,
+   "option": "Entra",
+   "delegatedOnly": true,
+   "platform": "Windows",
+   "droppedProperties": [
+    "complianceUrl",
+    "discoveryUrl",
+    "termsOfUseUrl",
+    "isValid"
    ]
   }
  ]

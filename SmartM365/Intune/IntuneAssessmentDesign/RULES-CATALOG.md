@@ -1,6 +1,6 @@
 # Rules catalog
 
-Rules version 1.0.0: 68 rules. The texts are written for this tool; each rule links to its Microsoft page.
+Rules version 1.1.0: 70 rules. The texts are written for this tool; each rule links to its Microsoft page.
 Origin `Field`: advice of the authors, with its own score. `*`: the threshold is chosen by the authors, not by Microsoft.
 
 ## App protection and configuration
@@ -39,7 +39,7 @@ Origin `Field`: advice of the authors, with its own score. `*`: the threshold is
 
 | Rule | Title | Severity | Origin | Page | Page updated | Checked on |
 | --- | --- | --- | --- | --- | --- | --- |
-| IAD-CMP-001 1.0.0 | Devices without a compliance policy are marked not compliant | Critical | Microsoft | [overview](https://learn.microsoft.com/en-us/intune/device-security/compliance/overview) | 2026-12-16 | 2026-12-26 |
+| IAD-CMP-001 1.1.0 | Devices without a compliance policy are marked not compliant | Critical | Microsoft | [overview](https://learn.microsoft.com/en-us/intune/device-security/compliance/overview) | 2026-12-16 | 2026-12-26 |
 | IAD-CMP-002 1.0.0 | A compliance policy is assigned for each managed platform | High | Microsoft | [ref-zero-trust-tenant](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant) | 2026-07-01 | 2026-12-26 |
 | IAD-CMP-003 1.0.0 | Windows compliance requires the firewall, antivirus and antispyware | Medium | Microsoft | [zero-trust-identity-device-access-policies-common](https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common) | 2026-05-31 | 2026-12-26 |
 | IAD-CMP-004 1.0.0 | Windows compliance requires BitLocker, Secure Boot and code integrity | Medium | Microsoft | [zero-trust-identity-device-access-policies-common](https://learn.microsoft.com/en-us/security/zero-trust/zero-trust-identity-device-access-policies-common) | 2026-05-31 | 2026-12-26 |
@@ -48,6 +48,13 @@ Origin `Field`: advice of the authors, with its own score. `*`: the threshold is
 | IAD-CMP-007 1.0.0 | Android compliance requires the Play Integrity check | High | Microsoft | [android-fully-managed](https://learn.microsoft.com/en-us/intune/device-security/security-configurations/android-fully-managed) | 2026-07-01 | 2026-12-26 |
 | IAD-CMP-008 1.0.0 | Each compliance policy sets a minimum OS version | Medium | Microsoft | [manage-devices-with-intune-compliance-policies](https://learn.microsoft.com/en-us/security/zero-trust/manage-devices-with-intune-compliance-policies) | 2026-04-08 | 2026-12-26 |
 | IAD-CMP-009 1.0.0 | macOS compliance requires encryption | Medium | Microsoft | [ref-zero-trust-tenant](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant) | 2026-07-01 | 2026-12-26 |
+
+## Conditional Access
+
+| Rule | Title | Severity | Origin | Page | Page updated | Checked on |
+| --- | --- | --- | --- | --- | --- | --- |
+| IAD-CA-001 1.0.0 | Conditional Access blocks noncompliant devices | High | Microsoft | [ref-zero-trust-data](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data) | 2026-07-01 | 2026-12-26 |
+| IAD-CA-002 1.0.0 | Conditional Access blocks unprotected apps on iOS and Android | High | Microsoft | [ref-zero-trust-data](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data) | 2026-07-01 | 2026-12-26 |
 
 ## Device configuration
 
@@ -85,7 +92,7 @@ Origin `Field`: advice of the authors, with its own score. `*`: the threshold is
 | --- | --- | --- | --- | --- | --- | --- |
 | IAD-ENR-001 1.0.0 | Enrollment with Android device administrator is off | High | Microsoft | [manage-device-administrator](https://learn.microsoft.com/en-us/intune/device-enrollment/android/manage-device-administrator) | 2026-07-01 | 2026-12-26 |
 | IAD-ENR-002 1.0.0 | Users are told when a device is enrolled with their account | Medium | Microsoft | [ref-zero-trust-tenant](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant) | 2026-07-01 | 2026-12-26 |
-| IAD-ENR-003 1.0.0 | Windows devices enroll automatically | High | Microsoft | [ref-zero-trust-tenant](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant) | 2026-07-01 | 2026-12-26 |
+| IAD-ENR-003 1.1.0 | Windows devices enroll automatically | High | Microsoft | [ref-zero-trust-tenant](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant) | 2026-07-01 | 2026-12-26 |
 | IAD-ENR-004 1.0.0 | Users accept terms and conditions before enrollment | Low | Microsoft | [ref-zero-trust-tenant](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-tenant) | 2026-07-01 | 2026-12-26 |
 | IAD-ENR-005 1.0.0 | Autopilot shows the Enrollment Status Page | Medium | Microsoft | [setup-status-page](https://learn.microsoft.com/en-us/intune/device-enrollment/windows/setup-status-page) | 2026-11-12 | 2026-12-26 |
 | IAD-ENR-006 1.0.0 | Autopilot creates a standard user account | High | Microsoft | [profiles](https://learn.microsoft.com/en-us/autopilot/profiles) | 2026-11-12 | 2026-12-26 |
@@ -217,3 +224,8 @@ Names read in Microsoft Graph or in the Microsoft documentation.
 | `wifi.security` | object | DeviceConfiguration | `wiFiSecurityType` |
 | `macos.platformSso` | object | SettingsCatalogPolicy | - |
 | `scripts.secretIndicator` | secretIndicator | Remediation | - |
+| `ca.compliantDevice.all` | object | ConditionalAccessPolicy | - |
+| `ca.compliantDevice.limits` | object | ConditionalAccessPolicy | `$caDeviceLimits` |
+| `ca.protectedApp.all` | object | ConditionalAccessPolicy | - |
+| `ca.protectedApp.limits` | object | ConditionalAccessPolicy | `$caAppLimits` |
+| `mdm.scope` | object | MobilityScope | `appliesTo` |

@@ -345,11 +345,44 @@ function Get-IadSettingObservation {
     return , $found.ToArray()
 }
 
+function Get-IadAccessLimit {
+    <#
+    .SYNOPSIS
+        What a Conditional Access policy leaves out: users, resources, platforms, locations, risk,
+        clientApps, devices, otherControl (another control is enough). None when it covers everyone.
+        The accounts excluded are not a limit: Microsoft asks to exclude the emergency accounts.
+        Mobile: iOS and Android are enough, and so is Office 365.
+    #>
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)]$Policy, [Parameter(Mandatory = $true)][string[]]$Accepted, [switch]$Mobile)
+    $read = { param($path) @(Get-IadPathValue -InputObject $Policy -Path $path | ForEach-Object { $_.Value } | Where-Object { $_ }) }
+    $limits = @(
+        if ('All' -notin (& $read 'conditions.users.includeUsers[]')) { 'users' }
+        $apps = @(& $read 'conditions.applications.includeApplications[]')
+        if ('All' -notin $apps -and -not ($Mobile -and 'Office365' -in $apps) -or @(& $read 'conditions.applications.applicationFilter.rule').Count -gt 0) { 'resources' }
+        $included = @(& $read 'conditions.platforms.includePlatforms[]')
+        $excluded = @(& $read 'conditions.platforms.excludePlatforms[]')
+        $all = $included.Count -eq 0 -or 'all' -in $included
+        if ($Mobile) { if (-not ($all -or ('iOS' -in $included -and 'android' -in $included)) -or 'iOS' -in $excluded -or 'android' -in $excluded -or 'all' -in $excluded) { 'platforms' } }
+        elseif (-not $all -or $excluded.Count -gt 0) { 'platforms' }
+        $places = @(& $read 'conditions.locations.includeLocations[]')
+        if (($places.Count -gt 0 -and 'All' -notin $places) -or @(& $read 'conditions.locations.excludeLocations[]').Count -gt 0) { 'locations' }
+        if (@(foreach ($name in 'userRiskLevels', 'signInRiskLevels', 'servicePrincipalRiskLevels', 'insiderRiskLevels') { & $read "conditions.$name[]"; & $read "conditions.$name" }).Count -gt 0) { 'risk' }
+        $clients = @(& $read 'conditions.clientAppTypes[]')
+        if ($clients.Count -gt 0 -and 'all' -notin $clients -and -not ('browser' -in $clients -and 'mobileAppsAndDesktopClients' -in $clients)) { 'clientApps' }
+        if (@(& $read 'conditions.devices.deviceFilter.rule').Count -gt 0) { 'devices' }
+        $others = @(& $read 'grantControls.builtInControls[]' | Where-Object { $_ -notin $Accepted }).Count + @(& $read 'grantControls.customAuthenticationFactors[]').Count + @(& $read 'grantControls.termsOfUse[]').Count + @(& $read 'grantControls.authenticationStrength.displayName').Count
+        if ($others -gt 0 -and (Get-IadPropertyText -InputObject $Policy -Path 'grantControls.operator') -ne 'AND') { 'otherControl' }
+    )
+    if ($limits.Count -eq 0) { return 'None' }
+    return ($limits -join ', ')
+}
+
 function Get-IadFactValue {
     <#
     .SYNOPSIS
         Value read by an object fact. Exists is false when the property is not in the object at all.
-        $platform, $exposure, $ageDays and $deletedGroup are computed.
+        $platform, $exposure, $ageDays, $deletedGroup and the limits of an access policy are computed.
     #>
     param($Node, [string]$Path, [string]$Platform, $Assignment, [datetime]$Reference)
     switch -CaseSensitive ($Path) {
@@ -361,6 +394,9 @@ function Get-IadFactValue {
             if ($null -eq $date) { return [pscustomobject]@{ Text = ''; Exists = $false } }
             return [pscustomobject]@{ Text = [string][Math]::Floor(($Reference - $date).TotalDays); Exists = $true }
         }
+        '$caDeviceLimits' { return [pscustomobject]@{ Text = (Get-IadAccessLimit -Policy $Node -Accepted 'compliantDevice', 'domainJoinedDevice'); Exists = $true } }
+        '$caAppLimits' { return [pscustomobject]@{ Text = (Get-IadAccessLimit -Policy $Node -Accepted 'compliantApplication', 'approvedApplication' -Mobile); Exists = $true } }
+        '$mobilityKind' { return [pscustomobject]@{ Text = (Get-IadPropertyText -InputObject $Node -Path 'mobilityKind'); Exists = $true } }
         '$deletedGroup' { return [pscustomobject]@{ Text = (@($Assignment.Items | Where-Object { $_.groupId -and -not $_.groupName } | ForEach-Object groupId | Select-Object -Unique) -join ', '); Exists = $true } }
     }
     $values = @(Get-IadPathValue -InputObject $Node -Path $Path)

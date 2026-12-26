@@ -21,7 +21,10 @@ function Get-IadReadPath {
     .SYNOPSIS
         Closed list of the addresses that a collection may read.
     #>
-    $paths = @((Get-IadCatalog).types | ForEach-Object { $_.endpoints } | ForEach-Object { $_.path }) + '/deviceManagement/roleAssignments', '/deviceManagement/configurationSettings', '/deviceManagement/complianceSettings', '/deviceManagement/reusableSettings', '/deviceManagement/managedDeviceOverview', '/organization', '/groups'
+    param([string[]]$TypeKey)
+    $keys = Get-IadTypeSelection -TypeKey $TypeKey
+    # An address of the Entra option is refused unless the option was asked.
+    $paths = @((Get-IadCatalog).types | Where-Object { -not $_.option -or $_.key -in $keys } | ForEach-Object { $_.endpoints } | ForEach-Object { $_.path }) + '/deviceManagement/roleAssignments', '/deviceManagement/configurationSettings', '/deviceManagement/complianceSettings', '/deviceManagement/reusableSettings', '/deviceManagement/managedDeviceOverview', '/organization', '/groups'
     return , [string[]]@($paths | Select-Object -Unique)
 }
 
@@ -31,7 +34,8 @@ function Get-IadReadPermission {
         Read permissions used by the chosen types.
     #>
     param([string[]]$TypeKey)
-    $types = (Get-IadCatalog).types | Where-Object { -not $TypeKey -or $_.key -in $TypeKey }
+    $keys = Get-IadTypeSelection -TypeKey $TypeKey
+    $types = (Get-IadCatalog).types | Where-Object { $_.key -in $keys }
     return , [string[]]@(@($types | ForEach-Object { $_.readPermissions }) + 'DeviceManagementManagedDevices.Read.All', 'Group.Read.All', 'Organization.Read.All' | Sort-Object -Unique)
 }
 
@@ -122,6 +126,29 @@ function Read-IadObject {
     return $object
 }
 
+function ConvertTo-IadEntraObject {
+    # Accounts are counted, never named: the id of a person is not needed.
+    param([Parameter(Mandatory = $true)]$Object, [Parameter(Mandatory = $true)][string]$Path)
+    if ($Path -like '/policies/mobile*') {
+        $Object | Add-Member -NotePropertyName mobilityKind -NotePropertyValue $(if ($Path -like '*DeviceManagement*') { 'MDM' } else { 'MAM' }) -Force
+        # One application has both scopes: the kind makes the id unique.
+        $Object.id = '{0}-{1}' -f $Object.mobilityKind, $Object.id
+        $Object | Add-Member -NotePropertyName includedGroups -NotePropertyValue @(@(Get-IadObjectPropertyOrDefault -Object $Object -Name 'includedGroups' -Default @()) | ForEach-Object { Get-IadPropertyText -InputObject $_ -Path 'displayName' }) -Force
+        return $Object
+    }
+    $users = @(Get-IadPathValue -InputObject $Object -Path 'conditions.users' | ForEach-Object { $_.Value })
+    foreach ($node in $users) {
+        foreach ($side in 'include', 'exclude') {
+            $values = @(Get-IadObjectPropertyOrDefault -Object $node -Name ($side + 'Users') -Default @())
+            $accounts = @($values | Where-Object { $_ -match '^[0-9a-fA-F-]{36}$' })
+            if ($accounts.Count -eq 0) { continue }
+            $node.($side + 'Users') = @($values | Where-Object { $_ -notin $accounts })
+            $node | Add-Member -NotePropertyName ($side + 'UserAccounts') -NotePropertyValue $accounts.Count -Force
+        }
+    }
+    return $Object
+}
+
 function Get-IadReadFailure {
     # State and reason of a failed read. The reason never holds a value.
     param([Parameter(Mandatory = $true)][Management.Automation.ErrorRecord]$ErrorRecord)
@@ -142,6 +169,7 @@ function Read-IadType {
         $api = Get-IadObjectPropertyOrDefault -Object $endpoint -Name 'api' -Default 'beta'
         $singleton = Get-IadObjectPropertyOrDefault -Object $endpoint -Name 'singleton' -Default $null
         $odataType = Get-IadObjectPropertyOrDefault -Object $endpoint -Name 'odataType' -Default ''
+        $expand = Get-IadObjectPropertyOrDefault -Object $endpoint -Name 'expand' -Default ''
         try {
             if ($null -ne $singleton) {
                 $object = Invoke-IadGraphGet -Path $path -Api $api
@@ -151,7 +179,7 @@ function Read-IadType {
                 continue
             }
             # Several types share one list: it is read once. A refusal is kept too.
-            if (-not $ListCache.ContainsKey($path)) { try { $ListCache[$path] = Get-IadGraphCollection -Path $path -Api $api } catch { $ListCache[$path] = $_ } }
+            if (-not $ListCache.ContainsKey($path)) { try { $ListCache[$path] = Get-IadGraphCollection -Path ($path + $(if ($expand) { "?`$expand=$expand" })) -Api $api } catch { $ListCache[$path] = $_ } }
             if ($ListCache[$path] -is [Management.Automation.ErrorRecord]) { $failures.Add((Get-IadReadFailure -ErrorRecord $ListCache[$path])); continue }
         }
         catch {
@@ -165,6 +193,7 @@ function Read-IadType {
                 $object = Read-IadObject -Type $Type -Listed $listed -Path $path -Api $api -Labels $Labels
                 # Graph leaves out the type of an object read under the address of this type.
                 if ($odataType -and -not (Get-IadPropertyText -InputObject $object -Path '@odata.type')) { $object | Add-Member -NotePropertyName '@odata.type' -NotePropertyValue $odataType -Force }
+                if ($Type.option) { $object = ConvertTo-IadEntraObject -Object $object -Path $path }
                 $objects.Add($object)
             }
             catch {
@@ -185,7 +214,7 @@ function Get-IadGroupId {
     param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$TypeResult)
     $ids = foreach ($type in $TypeResult) {
         foreach ($object in $type.objects) {
-            foreach ($path in 'assignments[].target.groupId', 'roleAssignments[].members[]', 'roleAssignments[].resourceScopes[]') { foreach ($node in @(Get-IadPathValue -InputObject $object -Path $path)) { [string]$node.Value } }
+            foreach ($path in 'assignments[].target.groupId', 'roleAssignments[].members[]', 'roleAssignments[].resourceScopes[]', 'conditions.users.includeGroups[]', 'conditions.users.excludeGroups[]') { foreach ($node in @(Get-IadPathValue -InputObject $object -Path $path)) { [string]$node.Value } }
         }
     }
     return , [string[]]@($ids | Where-Object { $_ -match '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$' -and $_ -ne [guid]::Empty } | Sort-Object -Unique)
@@ -227,15 +256,16 @@ function Read-IadTenantSource {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][psobject]$TenantProfile, [string[]]$TypeKey, [AllowNull()][scriptblock]$Progress)
     $catalog = Get-IadCatalog
-    foreach ($key in $TypeKey) { if ($key -notin $catalog.types.key) { throw (New-IadException -Message "Unknown type '$key': see -Action ListTypes.") } }
-    Set-IadGraphReadPath -Path (Get-IadReadPath)
+    $keys = Get-IadTypeSelection -TypeKey $TypeKey
+    Set-IadGraphReadPath -Path (Get-IadReadPath -TypeKey $TypeKey)
     $labels = @{}; $lists = @{}; $rank = 0
-    $wanted = @($catalog.types | Where-Object { -not $TypeKey -or $_.key -in $TypeKey })
+    $wanted = @($catalog.types | Where-Object { $_.key -in $keys })
     $results = foreach ($type in $catalog.types) {
         if ($type.key -notin $wanted.key) { [pscustomobject]@{ key = $type.key; state = 'NotRequested'; reason = ''; objects = @() }; continue }
         $rank++
         if ($Progress) { & $Progress $type $rank $wanted.Count }
-        $result = Read-IadType -Type $type -ListCache $lists -Labels $labels
+        # Microsoft Graph refuses these addresses to an application: no request is sent.
+        $result = if ($type.delegatedOnly -and (Get-IadPropertyText -InputObject $TenantProfile -Path 'AuthMode') -ne 'Delegated') { [pscustomobject]@{ key = $type.key; state = 'NotSupported'; reason = 'only with a delegated sign-in'; objects = @() } } else { Read-IadType -Type $type -ListCache $lists -Labels $labels }
         Write-IadLog -Level $(if ($result.state -in 'Read', 'Empty') { 'INFO' } else { 'WARN' }) -Message ('[{0}/{1}] {2}: {3}, {4} object(s){5}' -f $rank, $wanted.Count, $type.key, $result.state, $result.objects.Count, $(if ($result.reason) { ", $($result.reason)" }))
         $result
     }

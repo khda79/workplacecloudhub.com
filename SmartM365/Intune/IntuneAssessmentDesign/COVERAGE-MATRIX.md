@@ -1,6 +1,6 @@
 # Coverage matrix
 
-Catalog 0.3.0. Endpoints are in the beta version of Microsoft Graph unless noted: several Intune objects are complete only there, and Microsoft can change it without notice. Only read permissions are used. Without a permission, the type is reported as refused and the rules that need it give "Not evaluated".
+Catalog 0.4.0. Endpoints are in the beta version of Microsoft Graph unless noted: several Intune objects are complete only there, and Microsoft can change it without notice. Only read permissions are used. Without a permission, the type is reported as refused and the rules that need it give "Not evaluated".
 
 ## Configuration objects
 
@@ -70,6 +70,16 @@ Assignments are read with each object that has them.
 | 55 | Windows Autopilot synchronization | `/deviceManagement/windowsAutopilotSettings` | `DeviceManagementServiceConfig.Read.All` |
 | 56 | Licenses | `/subscribedSkus` (v1.0) | `Organization.Read.All` |
 
+## Entra option
+
+Off by default; asked with `-IncludeEntra`, or by the name of a type.
+
+| Id | Type | Endpoint | Permission |
+| --- | --- | --- | --- |
+| 57 | Conditional Access policies | `/identity/conditionalAccess/policies` (v1.0) | `Policy.Read.All` |
+| 58 | Named locations | `/identity/conditionalAccess/namedLocations` (v1.0) | `Policy.Read.All` |
+| 59 | Automatic enrollment scope | `/policies/mobileDeviceManagementPolicies`, `/policies/mobileAppManagementPolicies` | `Policy.Read.All`, delegated only |
+
 Also read: `/organization` (name), `/groups/{id}` (name and membership rule of the groups used), `/deviceManagement/managedDeviceOverview` (number of devices for each platform).
 
 ## Limits
@@ -78,7 +88,7 @@ Also read: `/organization` (name), `/groups/{id}` (name and membership rule of t
 - **Imported ADMX files**: their content is never returned by Graph.
 - **Autopilot device preparation**: the device group is not readable with GET.
 - **Enrollment status page and enrollment restrictions**: Intune can record an excluded group as an included one. Check these assignments in the admin center.
-- **MDM and MAM user scope**, **LAPS switch in Entra**: to check by hand.
+- **LAPS switch in Entra**: to check by hand. **MDM and MAM user scope**: by hand too, except with the Entra option and a delegated sign-in.
 - **Conflicts**: certain only when two objects have a common target. Group members are not read.
 - **Apps**: packages are not read. Microsoft built-in apps are left out.
 
@@ -86,4 +96,4 @@ Also read: `/organization` (name), `/groups/{id}` (name and membership rule of t
 
 - Script contents, profile files and certificates: only size, SHA-256 and signs of secrets.
 - Secret values, tokens, QR codes, values of OMA-URI settings and of app configurations.
-- Devices, users and group members.
+- Devices, users and group members. The accounts named in a Conditional Access policy are only counted.

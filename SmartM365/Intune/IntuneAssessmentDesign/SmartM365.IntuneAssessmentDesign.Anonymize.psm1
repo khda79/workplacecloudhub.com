@@ -21,7 +21,7 @@ Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.Catalog
 
 # A property whose value can name the organization, even when it is one word.
 $script:SensitiveProperty = '(?i)ssid|network|url|uris?$|server|host|address|domain|mail|identifier|name|path|publisher|contact|phone|organi[sz]ation|title|text|subject|message|template|prefix|namespace|command|key|value|token|statement|site|realm|user(?!Type)|proxy|contents?$'
-$script:PublicValue = '^(True|False|[Ee]nabled|[Dd]isabled|notConfigured|userDefined|none|-?\d+([.,]\d+)*( ?(%|h|MB|GB))?|\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?|P(\d+[YMWD])*(T(\d+[HMS])+)?|[a-z]{2}-[A-Za-z]{2}|(#?microsoft\.graph\.)?(com\.(microsoft|apple)\.)[\w.]+|#microsoft\.graph\.\w+|Microsoft( Corporation)?|Windows 1[01], version \w+|\[masked\]|)$'
+$script:PublicValue = '^(True|False|[Ee]nabled|[Dd]isabled|notConfigured|userDefined|none|-?\d+([.,]\d+)*( ?(%|h|MB|GB))?|\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?|P(\d+[YMWD])*(T(\d+[HMS])+)?|[a-z]{2}-[A-Za-z]{2}|(#?microsoft\.graph\.)?(com\.(microsoft|apple)\.)[\w.]+|#microsoft\.graph\.\w+|Microsoft( Corporation)?|Windows 1[01], version \w+|\[masked\]|All|None|AllTrusted|Office365|MicrosoftAdminPortals|GuestsOrExternalUsers|AND|OR|MDM|MAM|)$'
 $script:CommonWord = 'demo', 'test', 'group', 'groupe', 'company', 'corp', 'limited', 'france', 'intune', 'microsoft', 'tenant', 'windows', 'production', 'default'
 
 function Get-IadAlias {
@@ -97,7 +97,7 @@ function New-IadAnonymousCopy {
     $tenantAlias = Get-IadAlias -State $state -Kind 'Tenant' -Value $tenant
     $objects = @{}
     # Fixed names, the same in every tenant: licenses and settings that exist once.
-    $fixed = [Collections.Generic.HashSet[string]]::new([string[]](@('Default') + @((Get-IadCatalog).types | ForEach-Object { $_.endpoints } | ForEach-Object { Get-IadPropertyText -InputObject $_ -Path 'singleton.displayName' } | Where-Object { $_ })))
+    $fixed = [Collections.Generic.HashSet[string]]::new([string[]](@('Default', 'Microsoft Intune') + @((Get-IadCatalog).types | ForEach-Object { $_.endpoints } | ForEach-Object { Get-IadPropertyText -InputObject $_ -Path 'singleton.displayName' } | Where-Object { $_ })))
     foreach ($document in @($copy.configuration)) {
         $public = -not $document.name -or $fixed.Contains($document.name) -or $document.typeKey -ceq 'License'
         $alias = if ($public) { $document.name } else { Get-IadAlias -State $state -Kind $document.typeKey -Value $document.name -Id $document.id }

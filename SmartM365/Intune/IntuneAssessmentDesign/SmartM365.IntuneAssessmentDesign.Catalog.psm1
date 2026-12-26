@@ -21,11 +21,24 @@ function Get-IadCatalog {
     param()
     if ($null -eq $script:IadCatalog) {
         $catalog = Read-IadJsonFile -Path (Join-Path $PSScriptRoot 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')
-        $default = [ordered]@{ partition = $null; itemRead = $false; itemExpand = ''; itemSelect = ''; children = @(); assignments = ''; excludeWhen = @(); platform = ''; maskedProperties = @(); droppedProperties = @(); absentStatus = @(); showAll = $false; addition = $false }
+        $default = [ordered]@{ partition = $null; itemRead = $false; itemExpand = ''; itemSelect = ''; children = @(); assignments = ''; excludeWhen = @(); platform = ''; maskedProperties = @(); droppedProperties = @(); absentStatus = @(); showAll = $false; addition = $false; option = ''; delegatedOnly = $false }
         foreach ($type in $catalog.types) { foreach ($name in $default.Keys) { if ($null -eq $type.PSObject.Properties[$name]) { $type | Add-Member -NotePropertyName $name -NotePropertyValue $default[$name] } } }
         $script:IadCatalog = $catalog
     }
     return $script:IadCatalog
+}
+
+function Get-IadTypeSelection {
+    <#
+    .SYNOPSIS
+        Keys of the types to read. The types of the Entra option are read only when they are named,
+        or with IncludeEntra.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][AllowNull()][string[]]$TypeKey, [switch]$IncludeEntra)
+    $types = (Get-IadCatalog).types
+    foreach ($key in $TypeKey) { if ($key -notin $types.key) { throw (New-IadException -Message "Unknown type '$key': see -Action ListTypes.") } }
+    return , [string[]]@($types | Where-Object { if ($_.option) { $_.key -in $TypeKey -or $IncludeEntra } else { -not $TypeKey -or $_.key -in $TypeKey } } | ForEach-Object key)
 }
 
 function Get-IadRuleSet {
@@ -53,6 +66,7 @@ function Get-IadRuleSet {
 function Get-IadConditionLeaf {
     param([Parameter(Mandatory = $true)]$Condition)
     foreach ($name in 'all', 'any') { if ($Condition.PSObject.Properties[$name]) { foreach ($child in @($Condition.$name)) { Get-IadConditionLeaf -Condition $child }; return } }
+    if ($Condition.PSObject.Properties['ifPresent']) { foreach ($name in 'then', 'else') { Get-IadConditionLeaf -Condition $Condition.$name }; return }
     $Condition
 }
 
@@ -91,7 +105,7 @@ function Test-IadRuleSet {
         foreach ($other in @($rule.remediation.dependsOn)) { if ($other -cnotin @($Rules.rules.id)) { "Rule ${id}: depends on an unknown rule '$other'" } }
         if ($rule.origin -ceq 'Microsoft' -and -not ([string]$rule.source.url).StartsWith('https://learn.microsoft.com/')) { "Rule ${id}: no Microsoft source" }
         foreach ($date in 'pageUpdated', 'checkedOn') { if ([string]$rule.source.$date -notmatch '^\d{4}-\d{2}-\d{2}$') { "Rule ${id}: source.$date is not a date" } }
-        foreach ($type in @($rule.requires.data)) { if ($type -notin $readTypes) { "Rule ${id}: type '$type' is not read" } }
+        foreach ($type in @($rule.requires.data) + @(Get-IadObjectPropertyOrDefault $rule.requires 'optional' @())) { if ($type -notin $readTypes) { "Rule ${id}: type '$type' is not read" } }
         if ((Get-IadPropertyText -InputObject $rule -Path 'thresholdOrigin') -cnotin '', 'Field') { "Rule ${id}: unknown thresholdOrigin" }
         if ($null -ne $rule.appliesWhen) {
             foreach ($name in $rule.appliesWhen.PSObject.Properties.Name) { if ($name -cnotin 'platformPresent', 'typePresent', 'objectPresent', 'otherwise') { "Rule ${id}: unknown appliesWhen '$name'" } }
@@ -107,6 +121,8 @@ function Test-IadRuleSet {
         foreach ($path in 'title', 'rationale', 'remediation.action', 'remediation.target', 'remediation.risk', 'remediation.pilot', 'remediation.rollback', 'remediation.steps') {
             foreach ($language in 'en', 'fr') { if (-not (Get-IadPropertyText -InputObject $rule -Path "$path.$language")) { "Rule ${id}: $path.$language is empty" } }
         }
+        $needed = Get-IadPropertyText -InputObject $rule.condition -Path 'ifPresent'
+        if ($needed -and -not ($facts.ContainsKey($needed) -and $facts[$needed].kind -ceq 'object')) { "Rule ${id}: unknown fact '$needed'" }
         foreach ($leaf in @(Get-IadConditionLeaf -Condition $rule.condition)) {
             $op = Get-IadPropertyText -InputObject $leaf -Path 'op'
             $factId = Get-IadPropertyText -InputObject $leaf -Path 'fact'
@@ -117,7 +133,7 @@ function Test-IadRuleSet {
             $expected = switch -CaseSensitive ($op) { 'equals' { 'setting' } 'in' { 'setting' } 'existsForEach' { 'policyPerPlatform' } 'none' { 'secretIndicator' } 'exists' { 'object' } 'absent' { 'object' } 'every' { 'object' } default { '' } }
             if (-not $expected) { "Rule ${id}: unknown operator '$op'"; continue }
             if ($fact.kind -cne $expected) { "Rule ${id}: operator '$op' cannot be used on fact '$factId'" }
-            if ($fact.typeKey -notin @($rule.requires.data)) { "Rule ${id}: requires.data must name '$($fact.typeKey)'" }
+            if ($fact.typeKey -notin @($rule.requires.data) + @(Get-IadObjectPropertyOrDefault $rule.requires 'optional' @())) { "Rule ${id}: requires.data must name '$($fact.typeKey)'" }
             if ($expected -eq 'setting') {
                 $known = @($fact.values.PSObject.Properties.Value)
                 foreach ($value in @(Get-IadObjectPropertyOrDefault -Object $leaf -Name 'value' -Default '')) { if ($value -cnotin $known) { "Rule ${id}: value '$value' does not exist for fact '$factId'" } }
@@ -141,4 +157,4 @@ function Get-IadLabelSet {
     return $labels
 }
 
-Export-ModuleMember -Function 'Get-IadCatalog', 'Get-IadRuleSet', 'Test-IadRuleSet', 'Get-IadLabelSet'
+Export-ModuleMember -Function 'Get-IadCatalog', 'Get-IadTypeSelection', 'Get-IadRuleSet', 'Test-IadRuleSet', 'Get-IadLabelSet'

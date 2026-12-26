@@ -1,5 +1,5 @@
 {
-  "ruleSetVersion": "1.0.0",
+  "ruleSetVersion": "1.1.0",
   "description": "Assessment rules. The texts are written for this tool and each rule names the Microsoft page it comes from. A rule holds no code: only the closed operators of the engine.",
   "rules": [
     {
@@ -490,7 +490,7 @@
     },
     {
       "id": "IAD-CMP-001",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "Active",
       "domain": "Compliance",
       "platforms": [
@@ -510,17 +510,31 @@
       "requires": {
         "data": [
           "TenantSetting"
+        ],
+        "optional": [
+          "ConditionalAccessPolicy"
         ]
       },
       "appliesWhen": null,
       "condition": {
-        "fact": "tenant.secureByDefault",
-        "op": "every",
-        "value": [
-          "True"
-        ],
-        "onFail": "ManualCheck",
-        "assignedTo": "None"
+        "ifPresent": "ca.compliantDevice.limits",
+        "then": {
+          "fact": "tenant.secureByDefault",
+          "op": "every",
+          "value": [
+            "True"
+          ],
+          "assignedTo": "None"
+        },
+        "else": {
+          "fact": "tenant.secureByDefault",
+          "op": "every",
+          "value": [
+            "True"
+          ],
+          "onFail": "ManualCheck",
+          "assignedTo": "None"
+        }
       },
       "manualCheck": {
         "en": "Check in Microsoft Entra whether a Conditional Access policy requires compliant devices.",
@@ -2013,7 +2027,7 @@
     },
     {
       "id": "IAD-ENR-003",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "Active",
       "domain": "Enrollment",
       "platforms": [
@@ -2031,13 +2045,28 @@
         "checkedOn": "2026-12-26"
       },
       "requires": {
-        "data": []
+        "data": [],
+        "optional": [
+          "MobilityScope"
+        ]
       },
       "appliesWhen": {
         "platformPresent": "Windows"
       },
       "condition": {
-        "op": "ask"
+        "ifPresent": "mdm.scope",
+        "then": {
+          "fact": "mdm.scope",
+          "op": "every",
+          "value": [
+            "all",
+            "selected"
+          ],
+          "assignedTo": "None"
+        },
+        "else": {
+          "op": "ask"
+        }
       },
       "manualCheck": {
         "en": "Read the MDM user scope: Devices > Enrollment > Windows > Automatic Enrollment.",
@@ -5395,6 +5424,201 @@
         "effort": "S",
         "userImpact": "Low",
         "dependsOn": []
+      }
+    },
+    {
+      "id": "IAD-CA-001",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "ConditionalAccess",
+      "platforms": [
+        "All"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Conditional Access blocks noncompliant devices",
+        "fr": "L'accès conditionnel bloque les appareils non conformes"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "ConditionalAccessPolicy"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "any": [
+          {
+            "fact": "ca.compliantDevice.all",
+            "op": "exists",
+            "assignedTo": "None"
+          },
+          {
+            "fact": "ca.compliantDevice.limits",
+            "op": "every",
+            "value": [
+              "None"
+            ],
+            "onFail": "ManualCheck",
+            "assignedTo": "None"
+          }
+        ]
+      },
+      "manualCheck": {
+        "en": "Check that the policies found cover, together, every user, resource and platform.",
+        "fr": "Vérifier que les stratégies trouvées couvrent ensemble tous les utilisateurs, ressources et plateformes."
+      },
+      "rationale": {
+        "en": "Compliance policies only describe a device. Without Conditional Access, a noncompliant device keeps its access to company data.",
+        "fr": "Les stratégies de conformité ne font que décrire un appareil. Sans accès conditionnel, un appareil non conforme garde son accès aux données."
+      },
+      "remediation": {
+        "action": {
+          "en": "Require a compliant device with Conditional Access",
+          "fr": "Exiger un appareil conforme avec l'accès conditionnel"
+        },
+        "target": {
+          "en": "Compliant device required for all users and resources",
+          "fr": "Appareil conforme exigé pour tous les utilisateurs et ressources"
+        },
+        "portalPath": "Microsoft Entra admin center > Conditional Access > Policies",
+        "steps": {
+          "en": [
+            "Check that a compliance policy is assigned on each platform.",
+            "Create a policy for all users and all resources, with the control for compliant devices.",
+            "Exclude the emergency accounts and the service accounts.",
+            "Start in report-only mode and read the sign-in logs.",
+            "Turn the policy on."
+          ],
+          "fr": [
+            "Vérifier qu'une stratégie de conformité est affectée sur chaque plateforme.",
+            "Créer une stratégie pour tous les utilisateurs et toutes les ressources, avec le contrôle des appareils conformes.",
+            "Exclure les comptes d'urgence et les comptes de service.",
+            "Commencer en mode rapport seul et lire les journaux de connexion.",
+            "Activer la stratégie."
+          ]
+        },
+        "risk": {
+          "en": "Users of a noncompliant or unmanaged device lose their access. A mistake can lock out the administrators.",
+          "fr": "Les utilisateurs d'un appareil non conforme ou non géré perdent leur accès. Une erreur peut bloquer les administrateurs."
+        },
+        "pilot": {
+          "en": "Report-only mode, then a group of volunteer users (field choice).",
+          "fr": "Mode rapport seul, puis un groupe d'utilisateurs volontaires (choix terrain)."
+        },
+        "rollback": {
+          "en": "Set the policy to report-only or off.",
+          "fr": "Passer la stratégie en rapport seul ou la désactiver."
+        },
+        "effort": "M",
+        "userImpact": "High",
+        "dependsOn": [
+          "IAD-CMP-001",
+          "IAD-CMP-002"
+        ]
+      }
+    },
+    {
+      "id": "IAD-CA-002",
+      "version": "1.0.0",
+      "status": "Active",
+      "domain": "ConditionalAccess",
+      "platforms": [
+        "iOS/iPadOS",
+        "Android"
+      ],
+      "severity": "High",
+      "origin": "Microsoft",
+      "title": {
+        "en": "Conditional Access blocks unprotected apps on iOS and Android",
+        "fr": "L'accès conditionnel bloque les applications non protégées sur iOS et Android"
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-data",
+        "pageUpdated": "2026-07-01",
+        "checkedOn": "2026-12-26"
+      },
+      "requires": {
+        "data": [
+          "ConditionalAccessPolicy"
+        ]
+      },
+      "appliesWhen": null,
+      "condition": {
+        "any": [
+          {
+            "fact": "ca.protectedApp.all",
+            "op": "exists",
+            "assignedTo": "None"
+          },
+          {
+            "fact": "ca.protectedApp.limits",
+            "op": "every",
+            "value": [
+              "None"
+            ],
+            "onFail": "ManualCheck",
+            "assignedTo": "None"
+          }
+        ]
+      },
+      "manualCheck": {
+        "en": "Check that the policies found cover, together, every user on iOS and Android.",
+        "fr": "Vérifier que les stratégies trouvées couvrent ensemble tous les utilisateurs sur iOS et Android."
+      },
+      "rationale": {
+        "en": "An app protection policy protects only the apps that apply it. Without Conditional Access, another app can open company data.",
+        "fr": "Une stratégie de protection ne protège que les applications qui l'appliquent. Sans accès conditionnel, une autre application peut ouvrir les données de l'entreprise."
+      },
+      "remediation": {
+        "action": {
+          "en": "Require an app protection policy with Conditional Access",
+          "fr": "Exiger une stratégie de protection d'applications avec l'accès conditionnel"
+        },
+        "target": {
+          "en": "App protection policy required on iOS and Android",
+          "fr": "Stratégie de protection exigée sur iOS et Android"
+        },
+        "portalPath": "Microsoft Entra admin center > Conditional Access > Policies",
+        "steps": {
+          "en": [
+            "Check that an app protection policy is assigned on iOS and on Android.",
+            "Create a policy for all users on iOS and Android, with the control for app protection policies.",
+            "Do not rely on the control for approved client apps alone: Microsoft is retiring it.",
+            "Exclude the emergency accounts.",
+            "Start in report-only mode, then turn the policy on."
+          ],
+          "fr": [
+            "Vérifier qu'une stratégie de protection est affectée sur iOS et sur Android.",
+            "Créer une stratégie pour tous les utilisateurs sur iOS et Android, avec le contrôle des stratégies de protection.",
+            "Ne pas utiliser seul le contrôle des applications clientes approuvées : Microsoft le retire.",
+            "Exclure les comptes d'urgence.",
+            "Commencer en mode rapport seul, puis activer la stratégie."
+          ]
+        },
+        "risk": {
+          "en": "Mail and file apps that do not support app protection stop working.",
+          "fr": "Les applications de messagerie et de fichiers sans protection d'applications cessent de fonctionner."
+        },
+        "pilot": {
+          "en": "Report-only mode, then a group of volunteer users (field choice).",
+          "fr": "Mode rapport seul, puis un groupe d'utilisateurs volontaires (choix terrain)."
+        },
+        "rollback": {
+          "en": "Set the policy to report-only or off.",
+          "fr": "Passer la stratégie en rapport seul ou la désactiver."
+        },
+        "effort": "M",
+        "userImpact": "Medium",
+        "dependsOn": [
+          "IAD-MAM-001",
+          "IAD-MAM-002"
+        ]
       }
     }
   ]

@@ -47,6 +47,8 @@ param(
     [string]$Tenant = 'test',
     # Collect: types to read, all by default. With pwsh -File, write them with commas.
     [string[]]$Type,
+    # Collect: also reads Conditional Access and the automatic enrollment scope. Needs Policy.Read.All.
+    [switch]$IncludeEntra,
     # ImportProfiles: file to copy the profiles from, and names of the profiles (all by default).
     [string]$Path,
     [string[]]$ProfileName,
@@ -132,7 +134,7 @@ try {
             $protection = Get-CliProtection
             Assert-IadProfileProtection -TenantProfile $tenantProfile -Protection $protection
             $types = @($Type | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-            $result = Invoke-IadTenantCollection -TenantProfile $tenantProfile -TypeKey $types -Protection $protection -DataRoot $dataRoot
+            $result = Invoke-IadTenantCollection -TenantProfile $tenantProfile -TypeKey (Get-IadTypeSelection -TypeKey $types -IncludeEntra:$IncludeEntra) -Protection $protection -DataRoot $dataRoot
             if ($result.NotRead -gt 0) { $exitCode = 2 }
         }
         { $_ -in 'Verify', 'Assess' } {

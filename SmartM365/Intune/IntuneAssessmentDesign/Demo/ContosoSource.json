@@ -1827,6 +1827,151 @@
      "appliesTo": "User"
     }
    ]
+  },
+  {
+   "key": "ConditionalAccessPolicy",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000701",
+     "displayName": "CA-Require-Compliant",
+     "state": "enabled",
+     "conditions": {
+      "userRiskLevels": [],
+      "signInRiskLevels": [],
+      "clientAppTypes": [
+       "all"
+      ],
+      "servicePrincipalRiskLevels": [],
+      "platforms": null,
+      "locations": null,
+      "devices": null,
+      "applications": {
+       "includeApplications": [
+        "Office365"
+       ],
+       "excludeApplications": [],
+       "includeUserActions": []
+      },
+      "users": {
+       "includeUsers": [
+        "All"
+       ],
+       "excludeUsers": [],
+       "excludeUserAccounts": 2,
+       "includeGroups": [],
+       "excludeGroups": [
+        "00000000-0000-4000-8000-000000000102"
+       ],
+       "includeRoles": [],
+       "excludeRoles": []
+      }
+     },
+     "grantControls": {
+      "operator": "OR",
+      "builtInControls": [
+       "compliantDevice"
+      ],
+      "customAuthenticationFactors": [],
+      "termsOfUse": [],
+      "authenticationStrength": null
+     },
+     "sessionControls": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000703",
+     "displayName": "CA-MFA-Outside",
+     "state": "enabledForReportingButNotEnforced",
+     "conditions": {
+      "userRiskLevels": [],
+      "signInRiskLevels": [],
+      "clientAppTypes": [
+       "all"
+      ],
+      "servicePrincipalRiskLevels": [],
+      "platforms": null,
+      "locations": {
+       "includeLocations": [
+        "All"
+       ],
+       "excludeLocations": [
+        "00000000-0000-4000-8000-000000000790"
+       ]
+      },
+      "devices": null,
+      "applications": {
+       "includeApplications": [
+        "All"
+       ],
+       "excludeApplications": [],
+       "includeUserActions": []
+      },
+      "users": {
+       "includeUsers": [
+        "All"
+       ],
+       "excludeUsers": [],
+       "excludeUserAccounts": 2,
+       "includeGroups": [],
+       "excludeGroups": [],
+       "includeRoles": [],
+       "excludeRoles": []
+      }
+     },
+     "grantControls": {
+      "operator": "OR",
+      "builtInControls": [
+       "mfa"
+      ],
+      "customAuthenticationFactors": [],
+      "termsOfUse": [],
+      "authenticationStrength": null
+     },
+     "sessionControls": null
+    }
+   ]
+  },
+  {
+   "key": "NamedLocation",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000790",
+     "@odata.type": "#microsoft.graph.ipNamedLocation",
+     "displayName": "Siège Paris",
+     "isTrusted": true,
+     "ipRanges": [
+      {
+       "@odata.type": "#microsoft.graph.iPv4CidrRange",
+       "cidrAddress": "198.51.100.0/24"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "MobilityScope",
+   "state": "Read",
+   "objects": [
+    {
+     "id": "MDM-00000000-0000-4000-8000-000000000791",
+     "displayName": "Microsoft Intune",
+     "description": null,
+     "appliesTo": "selected",
+     "mobilityKind": "MDM",
+     "includedGroups": [
+      "GRP-USR-Bureautique"
+     ]
+    },
+    {
+     "id": "MAM-00000000-0000-4000-8000-000000000791",
+     "displayName": "Microsoft Intune",
+     "description": null,
+     "appliesTo": "none",
+     "mobilityKind": "MAM",
+     "includedGroups": []
+    }
+   ]
   }
  ],
  "labels": {

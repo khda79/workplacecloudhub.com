@@ -18,7 +18,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessm
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Facts.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Recommend.psm1') -Scope Local
 
-$script:IadChapters = 'Architecture', 'Governance', 'Enrollment', 'Compliance', 'Configuration', 'EndpointSecurity', 'Updates', 'Apps', 'AppProtection', 'Scripts'
+$script:IadChapters = 'Architecture', 'Governance', 'Enrollment', 'Compliance', 'Configuration', 'EndpointSecurity', 'Updates', 'Apps', 'AppProtection', 'Scripts', 'ConditionalAccess'
 
 function Format-IadLabel {
     [OutputType([string])]
@@ -242,10 +242,14 @@ function New-IadDesignDocument {
     $accepted = @($recommendations | Where-Object { (Get-IadDecisionState -Recommendation $_ -DecisionSet $DecisionSet) -eq 'Accepted' })
     if ($isTarget) { Add-IadRoadmap -State $state -Labels $labels -Language $Language -Assessment $Assessment -DecisionSet $DecisionSet -Accepted $accepted }
 
+    # The types of the Entra option that were not asked are named once, not in every chapter.
+    $skipped = @((Get-IadCatalog).types | Where-Object { $type = $_; $type.option -and @($Assessment.coverage | Where-Object { $_.typeKey -ceq $type.key -and $_.state -cnotin 'NotRequested', 'NotInSource', 'Missing' }).Count -eq 0 })
     foreach ($chapter in $script:IadChapters) {
+        if (@((Get-IadCatalog).types | Where-Object { $_.chapter -ceq $chapter -and $_.key -notin @($skipped | ForEach-Object key) }).Count -eq 0) { continue }
         Add-IadHeading $state 1 $labels["chapter.$chapter"]
         $empty = [Collections.Generic.List[string]]::new()
         foreach ($type in @((Get-IadCatalog).types | Where-Object chapter -EQ $chapter)) {
+            if ($type.key -in @($skipped | ForEach-Object key)) { continue }
             $row = $Assessment.coverage | Where-Object typeKey -EQ $type.key
             $items = @(if ($byType.ContainsKey($type.key)) { $byType[$type.key] | Sort-Object name })
             if ($items.Count -eq 0 -and $row.state -in 'Read', 'Empty' -and $row.damaged -eq 0) { $empty.Add($type.displayName.$Language); continue }
@@ -270,6 +274,7 @@ function New-IadDesignDocument {
     }
 
     Add-IadLimit -State $state -Labels $labels -Language $Language -Assessment $Assessment
+    if ($skipped.Count -gt 0) { Add-IadText $state (Format-IadLabel $labels 'optionNotRead' (@($skipped | ForEach-Object { $_.displayName.$Language }) -join ', ')) }
     $start = $state.Blocks.Count
     Add-IadHeading $state 1 $labels.appendices
     Add-IadHeading $state 2 $labels.assignmentMatrix

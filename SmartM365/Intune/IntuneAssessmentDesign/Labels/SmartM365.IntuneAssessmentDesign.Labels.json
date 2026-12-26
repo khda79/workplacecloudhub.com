@@ -1060,6 +1060,14 @@
     "appendixApart": {
       "en": "The appendices are in a separate file, delivered with this document.",
       "fr": "Les annexes sont dans un fichier séparé, remis avec ce document."
+    },
+    "chapter.ConditionalAccess": {
+      "en": "Conditional Access",
+      "fr": "Accès conditionnel"
+    },
+    "optionNotRead": {
+      "en": "Entra option not used: the following types were not read: {0}.",
+      "fr": "Option Entra non utilisée : les types suivants n'ont pas été lus : {0}."
     }
   }
 }

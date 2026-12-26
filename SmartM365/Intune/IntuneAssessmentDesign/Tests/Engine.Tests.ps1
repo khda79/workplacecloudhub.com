@@ -15,7 +15,7 @@ BeforeAll {
 }
 
 Describe 'Rules and catalog files' {
-    It 'are valid' { { Get-IadRuleSet } | Should -Not -Throw; (Get-IadRuleSet).Rules.Count | Should -Be 68 }
+    It 'are valid' { { Get-IadRuleSet } | Should -Not -Throw; (Get-IadRuleSet).Rules.Count | Should -Be 70 }
     It 'refuse <Case>' -ForEach @(
         @{ Case = 'an unknown operator'; Change = { param($r) $r.rules[1].condition.op = 'script' } }
         @{ Case = 'an unknown fact'; Change = { param($r) $r.rules[1].condition.fact = 'x' } }

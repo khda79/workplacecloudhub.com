@@ -8,7 +8,8 @@ It reads the tenant once with Microsoft Graph (GET requests only), writes a coll
 
 - Reads 41 kinds of Intune objects and 15 connectors and tenant states: see [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md).
 - Shows conflicts and duplicates between assigned objects.
-- Applies 68 rules. Each one names the Microsoft page it comes from: see [RULES-CATALOG.md](RULES-CATALOG.md).
+- Can also read Conditional Access and the automatic enrollment scope of Microsoft Entra: see [The Entra option](#the-entra-option).
+- Applies 70 rules. Each one names the Microsoft page it comes from: see [RULES-CATALOG.md](RULES-CATALOG.md).
 - Gives each recommendation a priority from P1 to P4, and shows how it was calculated.
 - Records your decisions: accepted, rejected or deferred. Nothing is applied. You can change a priority, with a reason; the calculated one stays visible.
 - Records accepted exceptions to a rule, with a reason and an end date.
@@ -51,6 +52,19 @@ pwsh -File $app -Action Collect -Tenant prod -CertificateThumbprint <certificate
 - Only `*.Read.All` permissions are requested: `DeviceManagementConfiguration`, `DeviceManagementApps`, `DeviceManagementServiceConfig`, `DeviceManagementScripts`, `DeviceManagementRBAC`, `DeviceManagementManagedDevices`, `Group` and `Organization`. Without one of them, the related types are reported as refused.
 - **Read only is guaranteed by the code of this tool, not by the rights of the account.** When the signed-in identity can change the tenant, a warning is shown and logged.
 - Each run writes the list of its requests in the `Logs` folder: method, address and status, never a value.
+
+### The Entra option
+
+Off by default. With it, the tool also reads the Conditional Access policies, the named locations and the MDM and MAM user scopes. Without it, no address of this kind is accepted, and the related rules give "Not evaluated" or "Check by hand".
+
+```powershell
+pwsh -File $app -Action Collect -Tenant test -IncludeEntra
+```
+
+- It needs one more permission, `Policy.Read.All`, for the application or the signed-in user. An administrator must grant it. Without it, these types are "Access denied" and the rest is read.
+- Microsoft Graph gives the MDM and MAM user scopes with a delegated sign-in only. With a certificate, nothing is sent and the scope must be checked by hand.
+- User accounts named in a policy are counted, never stored. Roles and applications are shown by their id.
+- A policy in report-only mode does not count as a protection. When a policy covers only a part of the users, resources or platforms, the result is "Check by hand": several policies can cover everything together.
 
 ## Try it with fictitious data
 
@@ -110,7 +124,7 @@ Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `List
 ## Limits of this version
 
 - Microsoft Graph beta can change without notice.
-- Conditional Access, LAPS in Microsoft Entra, automatic enrollment and the members of the Entra roles are not read: these points must be checked by hand.
+- LAPS in Microsoft Entra and the members of the Entra roles are not read: these points must be checked by hand. So are Conditional Access and automatic enrollment without the Entra option.
 - The members of the groups are not read: a setting assigned to groups only is "Partial", even when these groups hold every device.
 - Setting names marked `*` in the documents are built from the technical name.
 - Anonymizing a tenant of 5,000 objects takes about one minute.

@@ -395,9 +395,9 @@ function Invoke-IadGuiCollect {
         Assert-IadProfileProtection -TenantProfile $tenantProfile -Protection $protection
     }
     catch { Set-IadGuiErrorText -Name CollectError -Text $_.Exception.Message; return }
-    if ($keys.Count -eq $script:State.Types.Rows.Count) { $keys = [string[]]@() }
+    $entra = @((Get-IadCatalog).types | Where-Object { $_.option -and $_.key -in $keys }).Count -gt 0
     $production = $tenantProfile.Environment -ne 'Test'
-    $text = "Read the tenant of the profile '{0}' ({1})?`n`n{2}. Only GET requests are sent: nothing is changed.`n{3}" -f $tenantProfile.Name, $tenantProfile.Environment, $(if ($keys.Count -eq 0) { 'All types' } else { "$($keys.Count) types" }), $(if ($tenantProfile.AuthMode -eq 'Certificate') { 'The sign-in uses the certificate of the profile.' } else { 'A Microsoft sign-in window will open.' })
+    $text = "Read the tenant of the profile '{0}' ({1})?`n`n{2}. Only GET requests are sent: nothing is changed.`n{3}" -f $tenantProfile.Name, $tenantProfile.Environment, $("$($keys.Count) types" + $(if ($entra) { ', with the Entra option (permission Policy.Read.All)' })), $(if ($tenantProfile.AuthMode -eq 'Certificate') { 'The sign-in uses the certificate of the profile.' } else { 'A Microsoft sign-in window will open.' })
     if ((Show-IadGuiMessage -Text $text -Icon $(if ($production) { 'Warning' } else { 'Question' }) -Buttons YesNo) -ne 'Yes') { return }
     if ($tenantProfile.AuthMode -ne 'Certificate') {
         $script:Ui.SignInText.Text = "Sign in to the tenant of the profile '{0}' in the window that opens. Read permissions only are requested: {1}" -f $tenantProfile.Name, ((Get-IadReadPermission -TypeKey $keys) -join ', ')
@@ -721,7 +721,7 @@ function Initialize-IadGuiWindow {
 
     $types = [Data.DataTable]::new()
     [void]$types.Columns.Add('Selected', [bool]); [void]$types.Columns.Add('Type', [string]); [void]$types.Columns.Add('Key', [string])
-    foreach ($type in (Get-IadCatalog).types) { [void]$types.Rows.Add($true, $type.displayName.en, $type.key) }
+    foreach ($type in (Get-IadCatalog).types) { [void]$types.Rows.Add((-not $type.option), $type.displayName.en, $type.key) }
     $script:State.Types = $types
     $u.TypesGrid.ItemsSource = $types.DefaultView
     $u.TypesGrid.CanUserAddRows = $false; $u.TypesGrid.CanUserDeleteRows = $false

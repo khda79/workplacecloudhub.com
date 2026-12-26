@@ -1772,6 +1772,258 @@
   "displayName": {
    "en": "Name",
    "fr": "Nom"
+  },
+  "conditions": {
+   "en": "Conditions",
+   "fr": "Conditions"
+  },
+  "users": {
+   "en": "Users",
+   "fr": "Utilisateurs"
+  },
+  "includeUsers": {
+   "en": "Users included",
+   "fr": "Utilisateurs inclus"
+  },
+  "excludeUsers": {
+   "en": "Users excluded",
+   "fr": "Utilisateurs exclus"
+  },
+  "includeUserAccounts": {
+   "en": "User accounts included (number)",
+   "fr": "Comptes inclus (nombre)"
+  },
+  "excludeUserAccounts": {
+   "en": "User accounts excluded (number)",
+   "fr": "Comptes exclus (nombre)"
+  },
+  "includeGroups": {
+   "en": "Groups included",
+   "fr": "Groupes inclus"
+  },
+  "excludeGroups": {
+   "en": "Groups excluded",
+   "fr": "Groupes exclus"
+  },
+  "includeRoles": {
+   "en": "Roles included",
+   "fr": "Rôles inclus"
+  },
+  "excludeRoles": {
+   "en": "Roles excluded",
+   "fr": "Rôles exclus"
+  },
+  "includeGuestsOrExternalUsers": {
+   "en": "Guests or external users included",
+   "fr": "Invités ou utilisateurs externes inclus"
+  },
+  "excludeGuestsOrExternalUsers": {
+   "en": "Guests or external users excluded",
+   "fr": "Invités ou utilisateurs externes exclus"
+  },
+  "guestOrExternalUserTypes": {
+   "en": "Types of external users",
+   "fr": "Types d'utilisateurs externes"
+  },
+  "externalTenants": {
+   "en": "External tenants",
+   "fr": "Tenants externes"
+  },
+  "membershipKind": {
+   "en": "Membership",
+   "fr": "Appartenance"
+  },
+  "applications": {
+   "en": "Resources",
+   "fr": "Ressources"
+  },
+  "includeApplications": {
+   "en": "Resources included",
+   "fr": "Ressources incluses"
+  },
+  "excludeApplications": {
+   "en": "Resources excluded",
+   "fr": "Ressources exclues"
+  },
+  "includeUserActions": {
+   "en": "User actions",
+   "fr": "Actions utilisateur"
+  },
+  "includeAuthenticationContextClassReferences": {
+   "en": "Authentication contexts",
+   "fr": "Contextes d'authentification"
+  },
+  "applicationFilter": {
+   "en": "Resource filter",
+   "fr": "Filtre de ressources"
+  },
+  "platforms": {
+   "en": "Platforms",
+   "fr": "Plateformes"
+  },
+  "includePlatforms": {
+   "en": "Platforms included",
+   "fr": "Plateformes incluses"
+  },
+  "excludePlatforms": {
+   "en": "Platforms excluded",
+   "fr": "Plateformes exclues"
+  },
+  "locations": {
+   "en": "Locations",
+   "fr": "Emplacements"
+  },
+  "includeLocations": {
+   "en": "Locations included",
+   "fr": "Emplacements inclus"
+  },
+  "excludeLocations": {
+   "en": "Locations excluded",
+   "fr": "Emplacements exclus"
+  },
+  "devices": {
+   "en": "Devices",
+   "fr": "Appareils"
+  },
+  "deviceFilter": {
+   "en": "Device filter",
+   "fr": "Filtre d'appareils"
+  },
+  "mode": {
+   "en": "Mode",
+   "fr": "Mode"
+  },
+  "clientAppTypes": {
+   "en": "Client apps",
+   "fr": "Applications clientes"
+  },
+  "userRiskLevels": {
+   "en": "User risk",
+   "fr": "Risque utilisateur"
+  },
+  "signInRiskLevels": {
+   "en": "Sign-in risk",
+   "fr": "Risque de connexion"
+  },
+  "servicePrincipalRiskLevels": {
+   "en": "Service principal risk",
+   "fr": "Risque du principal de service"
+  },
+  "insiderRiskLevels": {
+   "en": "Insider risk",
+   "fr": "Risque interne"
+  },
+  "grantControls": {
+   "en": "Access control",
+   "fr": "Contrôle d'accès"
+  },
+  "builtInControls": {
+   "en": "Controls required",
+   "fr": "Contrôles exigés"
+  },
+  "customAuthenticationFactors": {
+   "en": "Custom factors",
+   "fr": "Facteurs personnalisés"
+  },
+  "termsOfUse": {
+   "en": "Terms of use",
+   "fr": "Conditions d'utilisation"
+  },
+  "authenticationStrength": {
+   "en": "Authentication strength",
+   "fr": "Force d'authentification"
+  },
+  "policyType": {
+   "en": "Policy type",
+   "fr": "Type de stratégie"
+  },
+  "requirementsSatisfied": {
+   "en": "Requirements satisfied",
+   "fr": "Exigences satisfaites"
+  },
+  "sessionControls": {
+   "en": "Session",
+   "fr": "Session"
+  },
+  "disableResilienceDefaults": {
+   "en": "Resilience defaults disabled",
+   "fr": "Résilience par défaut désactivée"
+  },
+  "applicationEnforcedRestrictions": {
+   "en": "Restrictions enforced by the app",
+   "fr": "Restrictions appliquées par l'application"
+  },
+  "isEnabled": {
+   "en": "Enabled",
+   "fr": "Activé"
+  },
+  "cloudAppSecurity": {
+   "en": "Defender for Cloud Apps",
+   "fr": "Defender for Cloud Apps"
+  },
+  "cloudAppSecurityType": {
+   "en": "Session control",
+   "fr": "Contrôle de session"
+  },
+  "persistentBrowser": {
+   "en": "Persistent browser session",
+   "fr": "Session de navigateur persistante"
+  },
+  "signInFrequency": {
+   "en": "Sign-in frequency",
+   "fr": "Fréquence de connexion"
+  },
+  "authenticationType": {
+   "en": "Authentication type",
+   "fr": "Type d'authentification"
+  },
+  "frequencyInterval": {
+   "en": "Interval",
+   "fr": "Intervalle"
+  },
+  "isTrusted": {
+   "en": "Trusted",
+   "fr": "Approuvé"
+  },
+  "ipRanges": {
+   "en": "IP ranges",
+   "fr": "Plages IP"
+  },
+  "cidrAddress": {
+   "en": "Address range",
+   "fr": "Plage d'adresses"
+  },
+  "countriesAndRegions": {
+   "en": "Countries and regions",
+   "fr": "Pays et régions"
+  },
+  "includeUnknownCountriesAndRegions": {
+   "en": "Unknown countries included",
+   "fr": "Pays inconnus inclus"
+  },
+  "countryLookupMethod": {
+   "en": "Country lookup",
+   "fr": "Détermination du pays"
+  },
+  "includedGroups": {
+   "en": "Groups included",
+   "fr": "Groupes inclus"
+  },
+  "mobilityKind": {
+   "en": "Scope",
+   "fr": "Étendue"
+  },
+  "clientApplications": {
+   "en": "Workload identities",
+   "fr": "Identités de charge de travail"
+  },
+  "authenticationFlows": {
+   "en": "Authentication flows",
+   "fr": "Flux d'authentification"
+  },
+  "transferMethods": {
+   "en": "Transfer methods",
+   "fr": "Méthodes de transfert"
   }
  }
 }

@@ -199,6 +199,11 @@ function Invoke-IadCondition {
     param([Parameter(Mandatory = $true)]$Condition, [Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)]$Rule)
     if ($Condition.PSObject.Properties['all']) { return (Join-IadLeaf -Leaves @(foreach ($child in @($Condition.all)) { Invoke-IadCondition -Condition $child -Context $Context -Rule $Rule })) }
     if ($Condition.PSObject.Properties['any']) { return (Select-IadLeaf -Leaves @(foreach ($child in @($Condition.any)) { Invoke-IadCondition -Condition $child -Context $Context -Rule $Rule })) }
+    if ($Condition.PSObject.Properties['ifPresent']) {
+        # Data that is not always read, such as the Entra option: with it, the answer is known.
+        $present = @($Context.Observations[$Condition.ifPresent]).Count -gt 0
+        return (Invoke-IadCondition -Condition $(if ($present) { $Condition.then } else { $Condition.else }) -Context $Context -Rule $Rule)
+    }
     if ($Condition.op -ceq 'ask') { return (New-IadLeaf -Result ManualCheck -Reason 'ManualOnly' -Arguments $Rule.manualCheck) }
     if ($Condition.op -ceq 'noConflict') { return (Test-IadNoConflict -Context $Context) }
     $fact = $Context.Facts | Where-Object id -CEQ $Condition.fact
