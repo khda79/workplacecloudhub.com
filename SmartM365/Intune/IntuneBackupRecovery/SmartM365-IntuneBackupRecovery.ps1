@@ -14,6 +14,10 @@
                       archive chunk, manifest, SHA256, schema version).
       Compare         Compares a backup with another backup (-CompareWith) or with the live
                       tenant (read only) and writes compare.json and compare.html.
+      ExportRegister  Writes the restore register of the tenant to -RegisterPath (.ibrreg, always with
+                      a password): what the restores of this computer created. No Graph connection.
+      ImportRegister  Reads such a file on another computer, so that its restores do not create the
+                      same objects again. Refused for another tenant. No Graph connection.
       ListTypes       Lists the catalog types with their target and validated support levels.
       ValidateCatalog Validates the catalog and the adapters without connecting to Graph.
       Plan            Builds a restore plan and a mapping file for the target tenant (read only).
@@ -80,6 +84,9 @@
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Compare -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc'
 
 .EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action ExportRegister -Tenant test -RegisterPath 'D:\Transfer'
+
+.EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Verify -BackupPath 'D:\Backups\<tenant>\20261218-100000'
 
 .EXAMPLE
@@ -99,7 +106,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Backup', 'Verify', 'ListTypes', 'ValidateCatalog', 'Plan', 'Restore', 'Rollback', 'Compare')][string]$Action = 'Backup',
+    [ValidateSet('Backup', 'Verify', 'ListTypes', 'ValidateCatalog', 'Plan', 'Restore', 'Rollback', 'Compare', 'ExportRegister', 'ImportRegister')][string]$Action = 'Backup',
     [string]$Tenant = 'test',
     [string[]]$Type = @(),
     [string[]]$Domain = @(),
@@ -113,6 +120,8 @@ param(
     [string]$RunRoot = '',
     [string]$RunFolder = '',
     [string]$ResumeRunFolder = '',
+    # ExportRegister: file (.ibrreg) or folder to write; ImportRegister: file to read.
+    [string]$RegisterPath = '',
     [string]$ConfirmTenant = '',
     [string]$ConfirmProductionTenant = '',
     # Restore and Rollback: TERMS-OF-USE.md was read and is accepted for this run.
@@ -155,6 +164,7 @@ try {
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Protection.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
+    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Register.psm1') -Force
 
     . (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Terms.ps1')
     # New runs are sealed, and the seal of a run is checked before its resume or its rollback.
@@ -163,6 +173,21 @@ try {
     function Read-IbrCliPassword([string]$Prompt) {
         try { return (Read-Host -Prompt $Prompt -AsSecureString) }
         catch { throw (New-IbrProtectionException -Message 'An archive password is needed but cannot be asked in a non-interactive run: pass -ArchivePassword or use certificate encryption.' -Reason NoKey) }
+    }
+
+    # New password, typed twice. Compared without any plain-text copy, the second copy is disposed at once;
+    # only the protection keeps the password.
+    function New-IbrCliPasswordProtection {
+        if ($null -ne $ArchivePassword) { return (New-IbrPasswordProtection -Password $ArchivePassword) }
+        $first = Read-IbrCliPassword -Prompt 'Archive password (12 characters or more)'
+        $second = Read-IbrCliPassword -Prompt 'Archive password again'
+        try {
+            if ($first.Length -eq 0) { throw 'Type the archive password twice.' }
+            if (-not (Test-IbrSecureStringEqual -First $first -Second $second)) { throw 'The two passwords are different.' }
+        }
+        catch { $first.Dispose(); throw }
+        finally { $second.Dispose() }
+        return (New-IbrPasswordProtection -Password $first)
     }
 
     # Key to open an existing archive: certificate archives find their certificate in the store.
@@ -185,20 +210,9 @@ try {
                 return (New-IbrCertificateProtection -Thumbprint $thumbprint)
             }
             'Password' {
-                if ($null -ne $ArchivePassword) { return (New-IbrPasswordProtection -Password $ArchivePassword) }
                 # An unattended run (scheduled task, redirected input) cannot answer a prompt.
-                if ($TenantProfile.AuthMode -eq 'Certificate' -and (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected)) { throw 'Unattended (certificate) backups cannot ask for a password: use Backup.Encryption=Certificate.' }
-                $first = Read-IbrCliPassword -Prompt 'Archive password (12 characters or more)'
-                $second = Read-IbrCliPassword -Prompt 'Archive password again'
-                # Same rule as the window: compared without any plain-text copy, the second
-                # copy is disposed at once; only the protection keeps the password.
-                try {
-                    if ($first.Length -eq 0) { throw 'Type the archive password twice.' }
-                    if (-not (Test-IbrSecureStringEqual -First $first -Second $second)) { throw 'The two passwords are different.' }
-                }
-                catch { $first.Dispose(); throw }
-                finally { $second.Dispose() }
-                return (New-IbrPasswordProtection -Password $first)
+                if ($null -eq $ArchivePassword -and $TenantProfile.AuthMode -eq 'Certificate' -and (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected)) { throw 'Unattended (certificate) backups cannot ask for a password: use Backup.Encryption=Certificate.' }
+                return (New-IbrCliPasswordProtection)
             }
             default { throw "Configuration error: Backup.Encryption must be None, Password or Certificate (found '$kind')." }
         }
@@ -263,6 +277,31 @@ try {
             $registryProvider = { param($ConnectedTenantId) Get-IbrRegistryExpectedObject -RunRoot ([string]$registryRuns) -TenantId $ConnectedTenantId }.GetNewClosure()
             $job = Invoke-IbrBackupJob -Config $config -TenantProfile $tenantProfile -Catalog $catalog -Types $types -BackupRoot $root -Protection $protection -IncludeSecrets:$includeSecretValues -UseDeviceCode:$UseDeviceCode -RegistryProvider $registryProvider -IntuneServiceRelease $IntuneServiceRelease
             $exitCode = $job.ExitCode
+        }
+        { $_ -in @('ExportRegister', 'ImportRegister') } {
+            if (-not $RegisterPath) { throw "-RegisterPath is required for -Action $Action." }
+            $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+            $registerFile = Resolve-IbrPath -Path $RegisterPath -BaseDirectory (Get-Location).Path
+            # The runs are kept by tenant id: a profile with a domain needs -ConfirmTenant.
+            $isId = $tenantProfile.TenantId -match '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+            if ($isId -and $ConfirmTenant -and $ConfirmTenant -ne $tenantProfile.TenantId) { throw ('-ConfirmTenant {0} is not the tenant of the profile {1}.' -f $ConfirmTenant, $tenantProfile.Name) }
+            if (-not $isId -and -not $ConfirmTenant) { throw ("The tenant profile '{0}' gives a domain: also give -ConfirmTenant with the tenant id." -f $tenantProfile.Name) }
+            $registerTenant = if ($isId) { [string]$tenantProfile.TenantId } else { $ConfirmTenant }
+            $runs = if ($RunRoot) { Resolve-IbrPath -Path $RunRoot -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string]$config.Paths.RunRoot) -BaseDirectory $appRoot }
+            if (-not $runs) { throw 'Configuration error: Paths.RunRoot is empty.' }
+            foreach ($place in @($runs, $registerFile)) { if (Test-IbrPathInside -Path $place -Parent $appRoot) { throw "'$place' is inside the application folder. Choose a folder outside it." } }
+            if ($Action -eq 'ExportRegister') {
+                if (Test-Path -LiteralPath $registerFile -PathType Container) { $registerFile = Join-Path $registerFile ('restore-register-{0}-{1}.ibrreg' -f $registerTenant, [datetime]::UtcNow.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture)) }
+                if ($ValidateOnly) { Write-IbrLog 'ValidateOnly: configuration, tenant profile and catalog are valid. Nothing was written.'; break }
+                $register = Export-IbrRestoreRegister -RunRoot $runs -TenantId $registerTenant -Path $registerFile -Protection (New-IbrCliPasswordProtection) -Confirm:$false
+            }
+            else {
+                if (-not (Test-Path -LiteralPath $registerFile -PathType Leaf)) { throw "Register file not found: $registerFile" }
+                if ($ValidateOnly) { Write-IbrLog 'ValidateOnly: configuration, tenant profile and catalog are valid. Nothing was imported.'; break }
+                $password = if ($null -ne $ArchivePassword) { $ArchivePassword } else { Read-IbrCliPassword -Prompt ('Password of ' + (Split-Path -Path $registerFile -Leaf)) }
+                $register = Import-IbrRestoreRegister -Path $registerFile -RunRoot $runs -TenantId $registerTenant -Catalog $catalog -Protection ([pscustomobject]@{ Kind = 'Password'; Password = $password; Iterations = 0 }) -Confirm:$false
+            }
+            Write-IbrLog ('Restore register of tenant {0} {1}: {2} run(s), {3} object(s) created, {4} creation(s) to check. File: {5}' -f $registerTenant, $(if ($Action -eq 'ExportRegister') { 'exported' } else { 'imported' }), $register.Runs, $register.Objects, $register.Problems, $register.Path) -Level $(if ($register.Problems -gt 0) { 'WARN' } else { 'INFO' })
         }
         'Compare' {
             if (-not $BackupPath) { throw '-BackupPath is required for -Action Compare.' }

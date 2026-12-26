@@ -112,6 +112,15 @@ Describe 'Seal of a run' {
         @($script:Sent | Where-Object { $_ -ne 'GET' }).Count | Should -Be 0
     }
 
+    It 'refuses a state file changed between the check of the seal and its use' {
+        $run = New-TestRun
+        $entry = @(Read-IbrRestoreJournal -RunFolder $run.RunFolder | Where-Object { $_.operation -eq 'ASSIGN' -and $_.status -eq 'Succeeded' })[0]
+        $writerSeal = Open-IbrRunSeal -RunFolder $run.RunFolder
+        Read-IbrRollbackSnapshot -RunFolder $run.RunFolder -Entry $entry -Seal $writerSeal | Should -Not -BeNullOrEmpty
+        Add-Content -LiteralPath (Join-Path $run.RunFolder $entry.snapshotFile) -Value ' '
+        { Read-IbrRollbackSnapshot -RunFolder $run.RunFolder -Entry $entry -Seal $writerSeal } | Should -Throw '*changed after the check of the seal*'
+    }
+
     It 'refuses the seal of another run' {
         $first = New-TestRun; $second = New-TestRun
         Copy-Item -LiteralPath (Join-Path $first.RunFolder 'seal.json') -Destination $second.RunFolder -Force

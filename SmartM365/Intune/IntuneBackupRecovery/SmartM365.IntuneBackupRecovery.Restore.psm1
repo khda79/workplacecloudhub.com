@@ -817,7 +817,7 @@ function Read-IbrRollbackSnapshot {
         Graph address. Anything else stops, before a request.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$RunFolder, [Parameter(Mandatory = $true)][psobject]$Entry)
+    param([Parameter(Mandatory = $true)][string]$RunFolder, [Parameter(Mandatory = $true)][psobject]$Entry, [AllowNull()][psobject]$Seal = $null)
     $relative = [string](Get-IbrObjectPropertyOrDefault $Entry 'snapshotFile' '')
     $refuse = { param($Why) throw ("The state file '{0}' of the operation seq {1} is refused: {2} Nothing is written back from it." -f $relative, $Entry.seq, $Why) }
     if ($relative -cnotmatch ('^' + [regex]::Escape($script:IbrSnapshotFolder) + '/(?<name>[^/\\:*?"<>|\x00-\x1F]+\.json)$')) { & $refuse 'it is not a file of the snapshot folder of the run.' }
@@ -832,7 +832,10 @@ function Read-IbrRollbackSnapshot {
         # LinkType is empty for a normal file, cloud placeholders (OneDrive) included.
         if ($found.LinkType) { & $refuse ('it is reached through a link ({0}).' -f $found.LinkType) }
     }
-    $snapshot = Read-IbrJsonFile -Path $path
+    # Read once: with a seal, the content that is used is the content that is checked, however long the confirmations took.
+    $bytes = [IO.File]::ReadAllBytes($path)
+    if ($null -ne $Seal -and [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -cne [string]$Seal.Files[$relative]) { & $refuse 'it changed after the check of the seal.' }
+    $snapshot = ConvertFrom-IbrJson -Json ([Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xFEFF))
     foreach ($field in @('typeKey', 'targetId', 'endpoint')) {
         if ([string](Get-IbrObjectPropertyOrDefault $snapshot $field '') -cne [string](Get-IbrObjectPropertyOrDefault $Entry $field '')) { & $refuse ('its {0} is not the one of the operation.' -f $field) }
     }
@@ -2591,7 +2594,7 @@ function Invoke-IbrRestoreRollback {
         $snapshot = $null; $realName = ''
         try {
             $planItem = Assert-IbrRollbackOperation -Entry $entry -Journal $journal -Plan $plan -RunId $runId -Type $type
-            if ($operation -ne 'CREATE') { $snapshot = Read-IbrRollbackSnapshot -RunFolder $folder -Entry $entry }
+            if ($operation -ne 'CREATE') { $snapshot = Read-IbrRollbackSnapshot -RunFolder $folder -Entry $entry -Seal $writer.Seal }
             else {
                 $real = Get-IbrTargetObjectState -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId)
                 if ($null -ne $real) {

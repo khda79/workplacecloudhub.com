@@ -270,6 +270,48 @@ function Resolve-IbrGroupEntry {
     }
 }
 
+function Get-IbrImportedRegisterFolder {
+    param([Parameter(Mandatory = $true)][string]$RunRoot, [Parameter(Mandatory = $true)][string]$TargetTenantId)
+    return (Join-Path (Join-Path $RunRoot (Get-IbrSafeFileName -Name $TargetTenantId -MaxLength 120)) 'registers')
+}
+
+function Read-IbrImportedRegister {
+    <#
+    .SYNOPSIS
+        Runs of the registers imported by this Windows account for a target tenant. The registers imported
+        by another account are left out, with a warning. One that changed after its import stops the
+        restore plan; with -ProblemSink (backup) it is reported there.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$RunRoot, [Parameter(Mandatory = $true)][string]$TargetTenantId, [AllowNull()][Collections.Generic.List[object]]$ProblemSink = $null)
+    $folder = Get-IbrImportedRegisterFolder -RunRoot $RunRoot -TargetTenantId $TargetTenantId
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) { return }
+    foreach ($file in @(Get-ChildItem -LiteralPath $folder -Filter '*.json' -File | Sort-Object Name)) {
+        $state = 'Altered'
+        $register = $null
+        try {
+            $stored = Read-IbrJsonFile -Path $file.FullName
+            $id = [string](Get-IbrPropertyText $stored 'registerId')
+            $keyId = [string](Get-IbrPropertyText $stored 'keyId')
+            $text = [string](Get-IbrPropertyText $stored 'register')
+            # The name carries the key: changing the key inside the file does not make it the register of somebody else.
+            if ($file.Name -ceq ('{0}.{1}.json' -f $id, $keyId)) {
+                $state = Test-IbrSealedText -Name ('register|{0}|{1}' -f $TargetTenantId.ToLowerInvariant(), $id) -Text $text -KeyId $keyId -Seal ([string](Get-IbrPropertyText $stored 'seal'))
+                if ($state -eq 'Valid') { $register = ConvertFrom-IbrJson -Json $text }
+            }
+        }
+        catch { $state = 'Altered' }
+        if ($state -eq 'OtherKey') { Write-IbrLog ('Imported register {0} not used: it was imported by another Windows account. Import the register again with this account.' -f $file.Name) -Level WARN; continue }
+        if ($state -ne 'Valid') {
+            $message = 'the imported register {0} is damaged or changed after its import: delete this file and import the register again' -f $file.FullName
+            if ($null -eq $ProblemSink) { throw ('Restore plan stopped: {0}. Nothing was written.' -f $message) }
+            $ProblemSink.Add([pscustomobject]@{ RunId = ''; Kind = 'Untrusted'; Key = ''; Message = $message })
+            continue
+        }
+        foreach ($run in @($register.runs)) { $run }
+    }
+}
+
 function Read-IbrJournalCreateEvidence {
     <#
     .SYNOPSIS
@@ -277,7 +319,8 @@ function Read-IbrJournalCreateEvidence {
         'TypeKey|SourceId', what they prove about the creations: Succeeded (target id, rollback
         state), Unknown (a CREATE started without a recorded outcome) and Untrusted (a run whose
         journal or plan is damaged or incoherent). Copy runs and runs of another source tenant
-        are ignored. Journals are only read, never changed.
+        are ignored. Journals are only read, never changed. The imported registers are read too: for a
+        run known twice, the latest state is used, and a local run that is not trusted stays so.
     #>
     [CmdletBinding()]
     param(
@@ -287,7 +330,9 @@ function Read-IbrJournalCreateEvidence {
         # Also read Copy runs (the backup needs every object a restore created; the restore match does not).
         [switch]$IncludeCopy,
         # Receives one entry per problem (RunId, Kind Untrusted or Unknown, Message).
-        [AllowNull()][Collections.Generic.List[object]]$ProblemSink = $null
+        [AllowNull()][Collections.Generic.List[object]]$ProblemSink = $null,
+        # Receives the runs with what they prove, for the portable register.
+        [AllowNull()][Collections.Generic.List[object]]$RecordSink = $null
     )
     $evidence = @{}
     $get = {
@@ -295,17 +340,18 @@ function Read-IbrJournalCreateEvidence {
         if (-not $evidence.ContainsKey($Key)) { $evidence[$Key] = [pscustomobject]@{ Succeeded = [Collections.Generic.List[object]]::new(); Unknown = [Collections.Generic.List[string]]::new(); Untrusted = [Collections.Generic.List[string]]::new() } }
         return $evidence[$Key]
     }
-    $addUnknown = {
-        param([string]$Key, [string]$RunId, [string]$Message)
-        (& $get $Key).Unknown.Add($Message)
-        if ($null -ne $ProblemSink) { $ProblemSink.Add([pscustomobject]@{ RunId = $RunId; Kind = 'Unknown'; Key = $Key; Message = $Message }) }
+    $newItem = {
+        param([string]$Key, [string]$State, [string]$Message)
+        [pscustomobject][ordered]@{ key = $Key; state = $State; message = $Message; seq = 0; targetId = ''; displayName = ''; rollback = ''; createdUtc = ''; copySuffix = ''; endpoint = '' }
     }
+    $records = [Collections.Generic.List[object]]::new()
     $tenantFolder = Join-Path $RunRoot (Get-IbrSafeFileName -Name $TargetTenantId -MaxLength 120)
     if (-not $RunRoot -or -not (Test-Path -LiteralPath $tenantFolder -PathType Container)) { return $evidence }
     foreach ($folder in @(Get-ChildItem -LiteralPath $tenantFolder -Directory | Sort-Object Name)) {
         $journalPath = Join-Path $folder.FullName 'journal.jsonl'
         if (-not (Test-Path -LiteralPath $journalPath -PathType Leaf)) { continue }
         $runId = $folder.Name
+        $items = [Collections.Generic.List[object]]::new()
         $problems = [Collections.Generic.List[string]]::new()
         $plan = $null
         $planPath = Join-Path $folder.FullName 'plan.json'
@@ -347,13 +393,19 @@ function Read-IbrJournalCreateEvidence {
             if ($operation -eq 'ROLLBACK_CREATE' -and (Get-IbrPropertyText $referenced 'targetId') -ne (Get-IbrPropertyText $entry 'targetId')) { $problems.Add(('journal seq {0}: the rollback names another object than the creation seq {1}' -f (Get-IbrPropertyText $entry 'seq'), $refSeq)) }
             if ($operation -eq 'CREATE' -and (Get-IbrPropertyText $entry 'status') -eq 'Succeeded' -and -not (Get-IbrPropertyText $entry 'targetId')) { $problems.Add(('journal seq {0}: a creation that succeeded has no target id' -f (Get-IbrPropertyText $entry 'seq'))) }
         }
+        $stateUtc = ''
+        foreach ($entry in $entries) { $time = [string](Get-IbrPropertyText $entry 'timeUtc'); if ([string]::CompareOrdinal($time, $stateUtc) -gt 0) { $stateUtc = $time } }
+        $records.Add([pscustomobject][ordered]@{
+                runId = $runId; sourceTenantId = [string]$(if ($null -ne $plan) { Get-IbrPropertyText $plan 'sourceTenantId' }); copy = [bool]($null -ne $plan -and [string](Get-IbrPropertyText $plan 'mode') -eq 'Copy')
+                stateUtc = $stateUtc; items = $items
+            })
         if ($problems.Count -gt 0) {
             $reason = ('restore run {0} cannot be trusted: {1}' -f $runId, ($problems -join '; '))
             $keys = [Collections.Generic.HashSet[string]]::new()
             if ($null -ne $plan) { foreach ($item in @($plan.items)) { if ([string]$item.action -eq 'Create') { [void]$keys.Add([string]$item.key) } } }
             foreach ($entry in $entries) { if ((Get-IbrPropertyText $entry 'operation') -eq 'CREATE') { [void]$keys.Add(('{0}|{1}' -f (Get-IbrPropertyText $entry 'typeKey'), (Get-IbrPropertyText $entry 'sourceId'))) } }
-            foreach ($key in $keys) { (& $get $key).Untrusted.Add($reason) }
-            if ($null -ne $ProblemSink) { $ProblemSink.Add([pscustomobject]@{ RunId = $runId; Kind = 'Untrusted'; Key = ''; Message = $reason }) }
+            foreach ($key in $keys) { $items.Add((& $newItem $key 'Untrusted' $reason)) }
+            if (-not $keys.Count -and $null -ne $ProblemSink) { $ProblemSink.Add([pscustomobject]@{ RunId = $runId; Kind = 'Untrusted'; Key = ''; Message = $reason }) }
             Write-IbrLog ('Journal matching: ' + $reason) -Level WARN
             continue
         }
@@ -369,20 +421,57 @@ function Read-IbrJournalCreateEvidence {
             # A reconciliation, made after a check outside the tool, decides; otherwise the outcome the run recorded.
             $outcome = @($linked | Where-Object { (Get-IbrPropertyText $_ 'operation') -eq 'RECONCILE_CREATE' }) | Select-Object -Last 1
             if ($null -eq $outcome) { $outcome = @($linked | Where-Object { (Get-IbrPropertyText $_ 'operation') -eq 'CREATE' }) | Select-Object -Last 1 }
-            if ($null -eq $outcome) { & $addUnknown $key $runId (('restore run {0}: the creation seq {1} was sent but its outcome is not recorded; reconcile it first' -f $runId, $startSeq)); continue }
+            if ($null -eq $outcome) { $items.Add((& $newItem $key 'Unknown' (('restore run {0}: the creation seq {1} was sent but its outcome is not recorded; reconcile it first' -f $runId, $startSeq)))); continue }
             $status = [string](Get-IbrPropertyText $outcome 'status')
             if ($status -eq 'NotCreated') { continue }
             if ($status -eq 'Failed') {
                 $result = [string](Get-IbrPropertyText $outcome 'createResult')
                 if ($result -eq 'NotCreated' -or (-not $result -and [string](Get-IbrPropertyText $outcome 'message') -match ' refused: ')) { continue }
-                & $addUnknown $key $runId (('restore run {0}: the creation seq {1} failed without proof that nothing was created (HTTP {2}); reconcile it first' -f $runId, $startSeq, $(if (Get-IbrPropertyText $outcome 'httpStatus') { Get-IbrPropertyText $outcome 'httpStatus' } else { 'status unknown' })))
+                $items.Add((& $newItem $key 'Unknown' (('restore run {0}: the creation seq {1} failed without proof that nothing was created (HTTP {2}); reconcile it first' -f $runId, $startSeq, $(if (Get-IbrPropertyText $outcome 'httpStatus') { Get-IbrPropertyText $outcome 'httpStatus' } else { 'status unknown' })))))
                 continue
             }
-            if ($status -notin @('Succeeded', 'Created')) { & $addUnknown $key $runId (('restore run {0}: the creation seq {1} has the unexpected outcome {2}' -f $runId, $startSeq, $status)); continue }
+            if ($status -notin @('Succeeded', 'Created')) { $items.Add((& $newItem $key 'Unknown' (('restore run {0}: the creation seq {1} has the unexpected outcome {2}' -f $runId, $startSeq, $status)))); continue }
             $createSeq = [string](Get-IbrPropertyText $outcome 'seq')
             $rollbacks = @($entries | Where-Object { (Get-IbrPropertyText $_ 'operation') -eq 'ROLLBACK_CREATE' -and (Get-IbrPropertyText $_ 'refSeq') -eq $createSeq })
             $rollback = if (@($rollbacks | Where-Object { (Get-IbrPropertyText $_ 'status') -eq 'Succeeded' }).Count) { 'Deleted' } elseif (@($rollbacks | Where-Object { (Get-IbrPropertyText $_ 'status') -eq 'Failed' }).Count) { 'Failed' } elseif ($rollbacks.Count) { 'Unknown' } else { 'None' }
-            (& $get $key).Succeeded.Add([pscustomobject]@{ RunId = $runId; Seq = [int]$createSeq; TargetId = [string](Get-IbrPropertyText $outcome 'targetId'); DisplayName = [string](Get-IbrPropertyText $outcome 'displayName'); Rollback = $rollback; CreatedUtc = [string](Get-IbrPropertyText $outcome 'timeUtc'); CopySuffix = $copySuffix; Endpoint = [string](Get-IbrPropertyText $outcome 'endpoint') })
+            $created = & $newItem $key 'Created' ''
+            $created.seq = [int]$createSeq; $created.targetId = [string](Get-IbrPropertyText $outcome 'targetId'); $created.displayName = [string](Get-IbrPropertyText $outcome 'displayName'); $created.rollback = $rollback
+            $created.createdUtc = [string](Get-IbrPropertyText $outcome 'timeUtc'); $created.copySuffix = $copySuffix; $created.endpoint = [string](Get-IbrPropertyText $outcome 'endpoint')
+            $items.Add($created)
+        }
+    }
+    # Imported registers: what the restores of another computer did in the same tenant.
+    $imported = @{}
+    foreach ($run in @(Read-IbrImportedRegister -RunRoot $RunRoot -TargetTenantId $TargetTenantId -ProblemSink $ProblemSink)) {
+        if ($run.copy -and -not $IncludeCopy) { continue }
+        if ($SourceTenantId -and $run.sourceTenantId -and $run.sourceTenantId -ne $SourceTenantId) { continue }
+        $known = $imported[[string]$run.runId]
+        if ($null -eq $known -or [string]::CompareOrdinal([string]$run.stateUtc, [string]$known.stateUtc) -gt 0) { $imported[[string]$run.runId] = $run }
+    }
+    $fromRegister = [Collections.Generic.HashSet[object]]::new([Collections.Generic.ReferenceEqualityComparer]::Instance)
+    foreach ($runId in @($imported.Keys | Sort-Object)) {
+        $local = @($records | Where-Object { $_.runId -eq $runId }) | Select-Object -First 1
+        if ($null -ne $local -and @($local.items | Where-Object state -eq 'Untrusted').Count -eq 0) {
+            if ([string]::CompareOrdinal([string]$imported[$runId].stateUtc, [string]$local.stateUtc) -le 0) { continue }
+            [void]$records.Remove($local)
+        }
+        $records.Add($imported[$runId])
+        [void]$fromRegister.Add($imported[$runId])
+    }
+    foreach ($run in $records) {
+        if ($null -ne $RecordSink) { $RecordSink.Add($run) }
+        $told = [Collections.Generic.HashSet[string]]::new()
+        foreach ($item in $run.items) {
+            $entry = & $get ([string]$item.key)
+            if ($item.state -eq 'Created') {
+                $entry.Succeeded.Add([pscustomobject]@{ RunId = $run.runId; Seq = [int]$item.seq; TargetId = [string]$item.targetId; DisplayName = [string]$item.displayName; Rollback = [string]$item.rollback; CreatedUtc = [string]$item.createdUtc; CopySuffix = [string]$item.copySuffix; Endpoint = [string]$item.endpoint })
+                continue
+            }
+            $message = [string]$item.message + $(if ($fromRegister.Contains($run)) { ' (imported register: settle it on the computer of that run, then export and import a new register)' })
+            $entry.([string]$item.state).Add($message)
+            if ($null -eq $ProblemSink) { continue }
+            if ($item.state -eq 'Unknown') { $ProblemSink.Add([pscustomobject]@{ RunId = $run.runId; Kind = 'Unknown'; Key = [string]$item.key; Message = $message }) }
+            elseif ($told.Add($message)) { $ProblemSink.Add([pscustomobject]@{ RunId = $run.runId; Kind = 'Untrusted'; Key = ''; Message = $message }) }
         }
     }
     return $evidence
@@ -815,7 +904,7 @@ function Import-IbrMappingFile {
 
 Export-ModuleMember -Function @(
     'Get-IbrMatchValue', 'Test-IbrExactName', 'Get-IbrTargetInventory', 'Find-IbrInventoryMatch', 'Resolve-IbrGroupEntry',
-    'New-IbrReferenceMap', 'Read-IbrJournalCreateEvidence', 'Get-IbrRegistryExpectedObject', 'Resolve-IbrObjectIdEntry', 'Resolve-IbrJournalEntry', 'Test-IbrListedObject', 'Confirm-IbrMapEntry', 'Get-IbrMapEntry', 'Resolve-IbrMappedId', 'Set-IbrCreatedInRun',
+    'New-IbrReferenceMap', 'Read-IbrJournalCreateEvidence', 'Get-IbrImportedRegisterFolder', 'Get-IbrRegistryExpectedObject', 'Resolve-IbrObjectIdEntry', 'Resolve-IbrJournalEntry', 'Test-IbrListedObject', 'Confirm-IbrMapEntry', 'Get-IbrMapEntry', 'Resolve-IbrMappedId', 'Set-IbrCreatedInRun',
     'Export-IbrReferenceMap', 'Import-IbrMappingFile'
 )
 

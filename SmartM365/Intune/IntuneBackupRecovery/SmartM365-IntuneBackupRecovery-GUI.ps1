@@ -61,7 +61,7 @@ $script:ModuleFiles = @(
     'SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'SmartM365.IntuneBackupRecovery.Seal.psm1',
     'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1',
     'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1',
-    'SmartM365.IntuneBackupRecovery.Compare.psm1'
+    'SmartM365.IntuneBackupRecovery.Compare.psm1', 'SmartM365.IntuneBackupRecovery.Register.psm1'
 )
 
 if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) {
@@ -390,7 +390,7 @@ function Set-IbrGuiBusy {
     $u.OperationProgress.IsIndeterminate = $Busy
     $u.OperationProgress.Visibility = $(if ($Busy) { 'Visible' } else { 'Hidden' })
     if ($Busy) { Set-IbrGuiStatus ($Title + '...') }
-    foreach ($name in @('ConnectButton', 'DisconnectButton', 'StartBackupButton', 'LoadBackupButton', 'VerifyBackupButton', 'CompareBackupButton', 'BuildPlanButton', 'RunRestoreButton', 'PreviewRollbackButton', 'RollbackButton', 'PreviewResumeButton', 'ResumeRunButton', 'TenantCombo')) {
+    foreach ($name in @('ConnectButton', 'DisconnectButton', 'StartBackupButton', 'LoadBackupButton', 'VerifyBackupButton', 'CompareBackupButton', 'BuildPlanButton', 'RunRestoreButton', 'PreviewRollbackButton', 'RollbackButton', 'PreviewResumeButton', 'ResumeRunButton', 'ExportRegisterButton', 'ImportRegisterButton', 'TenantCombo')) {
         $u[$name].IsEnabled = -not $Busy
     }
     if (-not $Busy) { Update-IbrGuiCommandState }
@@ -431,6 +431,8 @@ function Update-IbrGuiCommandState {
     $u.RunRestoreButton.IsEnabled = $writes -and $null -ne $script:State.Plan -and (([int]$script:State.Plan.summary.Create + [int]$script:State.Plan.summary.Update + [int]$script:State.Plan.summary.Assign) -gt 0)
     $u.PreviewRollbackButton.IsEnabled = $connected -and $null -ne $u.RunsGrid.SelectedItem -and $null -ne $script:State.RollbackCheck -and $script:State.RollbackCheck.Valid
     $u.RollbackButton.IsEnabled = $writes -and $null -ne $u.RunsGrid.SelectedItem -and (Test-IbrGuiRollbackPreviewCurrent)
+    $u.ExportRegisterButton.IsEnabled = $connected
+    $u.ImportRegisterButton.IsEnabled = $connected
     $u.PreviewResumeButton.IsEnabled = $writes -and $null -ne $u.RunsGrid.SelectedItem
     $u.ResumeRunButton.IsEnabled = $writes -and (Test-IbrGuiResumePreviewCurrent)
     $isTest = $null -ne $script:State.Profile -and $script:State.Profile.Environment -eq 'Test'
@@ -1161,6 +1163,70 @@ function Update-IbrGuiRunList {
     $script:Ui.RunsGrid.ItemsSource = ConvertTo-IbrGuiItems $script:State.Runs
     $script:Ui.RunsCountText.Text = '{0} restore run(s) in {1}' -f $script:State.Runs.Count, $root
     $script:Ui.RollbackGrid.ItemsSource = $null
+}
+
+function Read-IbrGuiPassword {
+    # Password asked in a dialog, or $null when it is canceled.
+    param([Parameter(Mandatory = $true)][string]$Label)
+    if ($SmokeTest) { return $script:State.SmokePassword }
+    $dialog = New-IbrGuiPasswordWindow -FileName $Label -Owner $script:Ui.Window
+    $box = $dialog.FindName('PasswordInput')
+    if (-not $dialog.ShowDialog()) { return $null }
+    return $box.SecurePassword.Copy()
+}
+
+function Invoke-IbrGuiRegisterExport {
+    <#
+    .SYNOPSIS
+        Writes the restore register of the connected tenant to a new file, with a password typed twice.
+    #>
+    param([string]$Path = '')
+    if ($null -eq $script:State.Connection) { [void](Show-IbrGuiMessage -Text 'Connect to the tenant of the register first.' -Icon Warning); return }
+    $tenantId = [string]$script:State.Connection.TenantId
+    if (-not $Path) { $Path = Select-IbrGuiFile -Title 'Export the restore register' -Filter 'Restore register (*.ibrreg)|*.ibrreg' -Save -FileName ('restore-register-{0}-{1}.ibrreg' -f $tenantId, (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+    if (-not $Path) { return }
+    $first = Read-IbrGuiPassword -Label 'the new register (12 characters or more)'
+    if ($null -eq $first) { return }
+    $second = Read-IbrGuiPassword -Label 'the new register, a second time'
+    if ($null -eq $second) { return }
+    if (-not (Test-IbrSecureStringEqual -First $first -Second $second)) { throw 'The two passwords are different.' }
+    [void](Start-IbrGuiJob -Title 'Export register' -Arguments @((Get-IbrGuiRoot -Name RunRoot), $tenantId, $Path, (New-IbrPasswordProtection -Password $first)) -Script {
+            param($RunRoot, $TenantId, $Path, $Protection)
+            return (Export-IbrRestoreRegister -RunRoot $RunRoot -TenantId $TenantId -Path $Path -Protection $Protection -Confirm:$false)
+        } -OnSuccess { param($Result) Show-IbrGuiRegisterResult -Result $Result -Done exported })
+}
+
+function Invoke-IbrGuiRegisterImport {
+    <#
+    .SYNOPSIS
+        Imports a restore register for the connected tenant. A plan built before is dropped: it did not know
+        the objects of the register.
+    #>
+    param([string]$Path = '')
+    if ($null -eq $script:State.Connection) { [void](Show-IbrGuiMessage -Text 'Connect to the tenant of the register first.' -Icon Warning); return }
+    if (-not $Path) { $Path = Select-IbrGuiFile -Title 'Import a restore register' -Filter 'Restore register (*.ibrreg)|*.ibrreg' }
+    if (-not $Path) { return }
+    $password = Read-IbrGuiPassword -Label (Split-Path -Path $Path -Leaf)
+    if ($null -eq $password) { return }
+    [void](Start-IbrGuiJob -Title 'Import register' -Arguments @($Path, (Get-IbrGuiRoot -Name RunRoot), [string]$script:State.Connection.TenantId, ([pscustomobject]@{ Kind = 'Password'; Password = $password; Iterations = 0 })) -Script {
+            param($Path, $RunRoot, $TenantId, $Protection)
+            return (Import-IbrRestoreRegister -Path $Path -RunRoot $RunRoot -TenantId $TenantId -Catalog $IbrGuiWorker.Catalog -Protection $Protection -Confirm:$false)
+        } -OnSuccess {
+            param($Result)
+            $dropped = $null -ne $script:State.Plan
+            $script:State.Plan = $null
+            Clear-IbrGuiResumePreview
+            Update-IbrGuiCommandState
+            Show-IbrGuiRegisterResult -Result $Result -Done imported -Note $(if ($dropped) { ' Build the restore plan again.' } else { '' })
+        })
+}
+
+function Show-IbrGuiRegisterResult {
+    param([Parameter(Mandatory = $true)]$Result, [Parameter(Mandatory = $true)][string]$Done, [string]$Note = '')
+    $script:State['LastRegister'] = $Result
+    $text = 'Restore register {0}: {1} run(s), {2} object(s) created, {3} creation(s) to check.{4}' -f $Done, $Result.Runs, $Result.Objects, $Result.Problems, $Note
+    Write-IbrLog ('{0} File: {1}' -f $text, $Result.Path)
+    if (-not $SmokeTest) { [void](Show-IbrGuiMessage -Text ("{0}`n`n{1}" -f $text, $Result.Path) -Icon $(if ($Result.Problems -gt 0) { 'Warning' } else { 'Information' })) }
 }
 
 function Show-IbrGuiRunSeal {
@@ -2022,6 +2088,8 @@ $script:Xaml = @'
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                     <Button x:Name="RefreshRunsButton" Content="Refresh"/>
+                                    <Button x:Name="ExportRegisterButton" Content="Export register..." ToolTip="Writes what the restores of this computer created in the connected tenant to a file with a password, for another computer. Writes nothing to the tenant."/>
+                                    <Button x:Name="ImportRegisterButton" Content="Import register..." ToolTip="Reads the register of another computer for the connected tenant, so that the restores made here do not create the same objects again. Writes nothing to the tenant."/>
                                     <Button x:Name="OpenRunReportButton" Content="Open report"/>
                                     <Button x:Name="PreviewResumeButton" Content="Preview resume" ToolTip="Reads only: shows what a resume of this run would still write."/>
                                     <Button x:Name="ResumeRunButton" Content="Resume" Margin="0"/>
@@ -2203,6 +2271,8 @@ function Register-IbrGuiEventHandler {
     $u.RefreshRunsButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Runs' -ScriptBlock { Update-IbrGuiRunList } })
     $u.RunsGrid.Add_SelectionChanged({ Invoke-IbrGuiGuarded -Context 'Run' -ScriptBlock { Show-IbrGuiRunDetail } })
     $u.OpenRunReportButton.Add_Click({ $run = $script:Ui.RunsGrid.SelectedItem; if ($run) { Open-IbrGuiPath (Join-Path $run.Folder 'report.html') } })
+    $u.ExportRegisterButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Export register' -ScriptBlock { Invoke-IbrGuiRegisterExport } })
+    $u.ImportRegisterButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Import register' -ScriptBlock { Invoke-IbrGuiRegisterImport } })
     $u.PreviewResumeButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Resume preview' -ScriptBlock { Invoke-IbrGuiResumePreview } })
     $u.ResumeRunButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Resume' -ScriptBlock { Invoke-IbrGuiResume } })
     $u.PreviewRollbackButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Rollback dry run' -ScriptBlock { Invoke-IbrGuiRollbackPreview } })
@@ -2279,6 +2349,9 @@ function Initialize-IbrGuiSmokeTest {
         $steps.Add(@{ Name = 'Dry run of the rollback'; Check = { $null -ne $script:State.LastRun -and [int]$script:State.LastRun.Report.counts.Failed -eq 0 -and [int]$script:State.LastRun.Report.validation.Failed -eq 0 }; Run = { $script:Ui.MainTabs.SelectedIndex = 3; Update-IbrGuiRunList; $script:Ui.RunsGrid.SelectedIndex = 0; Show-IbrGuiRunDetail; if ($script:Ui.RollbackButton.IsEnabled) { throw 'The rollback is available before its dry run.' }; if (@($script:RollbackTable.Rows | Where-Object { [int]$_['CoveredBy'] -gt 0 -and ([bool]$_['Selected'] -or [bool]$_['Selectable']) }).Count -gt 0) { throw 'A change undone by a ticked deletion can still be ticked.' }; Invoke-IbrGuiRollbackPreview } })
         $steps.Add(@{ Name = 'Roll back the restore'; Check = { (Test-IbrGuiRollbackPreviewCurrent) -and $script:Ui.RollbackButton.IsEnabled -and @($script:State.RollbackPreview.Writes).Count -gt 0 }; Run = { $script:Ui.RollbackConfirmTenantBox.Text = $script:State.Connection.TenantId; $script:Ui.RollbackTermsCheck.IsChecked = $true; Invoke-IbrGuiRollback }; Capture = '06-runs-rollback' })
         $steps.Add(@{ Name = 'Check the rollback'; Check = { @($script:RollbackTable.Rows | Where-Object { [string]$_['State'] -eq '' }).Count -eq 0 -and [string]$script:State.LastRollback.Status -eq 'Completed' -and $script:Ui.RunSealText.Text -like 'Seal valid*' -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -eq 'Verified' }).Count -gt 0 -and @($script:RollbackTable.Rows | Where-Object { [string]$_['Result'] -like 'RolledBack*' -and [string]$_['Verification'] -ne 'Verified' }).Count -eq 0 }; Run = { Write-IbrLog '[Smoke test] Every operation of the restore was rolled back.' } })
+        $steps.Add(@{ Name = 'Export the restore register'; Run = { Invoke-IbrGuiRegisterExport -Path (Join-Path $script:State.DemoRoot 'register.ibrreg') } })
+        $steps.Add(@{ Name = 'Import the restore register'; Check = { $null -ne $script:State['LastRegister'] -and [int]$script:State['LastRegister'].Objects -gt 0 }; Run = { $exported = [string]$script:State['LastRegister'].Path; $script:State['LastRegister'] = $null; Invoke-IbrGuiRegisterImport -Path $exported } })
+        $steps.Add(@{ Name = 'Check the restore register'; Check = { $null -ne $script:State['LastRegister'] -and [int]$script:State['LastRegister'].Objects -gt 0 -and [string]$script:State['LastRegister'].Path -like '*\registers\*' }; Run = { Write-IbrLog '[Smoke test] The restore register was exported and imported.' } })
     }
     $script:State.Smoke = @{ Steps = $steps; Index = 0; Started = [datetime]::UtcNow; Done = $false; Failed = $false; Close = $null; PendingCapture = '' }
 }

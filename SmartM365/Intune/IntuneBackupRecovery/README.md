@@ -115,7 +115,7 @@ Each window runs in its own process: closing the home window never stops a backu
 | **Backup** | Choose the types (Target and Validated support levels shown), the folder, the encryption and Include secrets; start the backup |
 | **Backups** | List, verify, open and explore backups; select one backup and **Compare** with the connected tenant, or two backups to compare them |
 | **Restore** | Options, plan (with the reason of every skipped or blocked object), mapping (save a mapping file to pin choices), target tenant confirmation, terms of use, restore, result and report |
-| **Runs** | Restore runs, report, resume, rollback of the selected operations |
+| **Runs** | Restore runs, report, resume, rollback of the selected operations, export and import of the restore register |
 
 ### Backup viewer
 
@@ -162,6 +162,13 @@ pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Rollback -Ten
 ```
 
 A run made before 1.0.0, by another Windows account or on another computer has no seal that can be checked: after checking its folder, add `-AcceptUnsealedRun` to resume it or roll it back.
+
+Restores made from two computers: export the restore register on the first one and import it on the second one before the next restore, so that the same objects are not created twice. The password is asked; no connection is made.
+
+```powershell
+pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action ExportRegister -Tenant test -RegisterPath <folder>
+pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action ImportRegister -Tenant test -RegisterPath <file.ibrreg>
+```
 
 `-ValidateOnly` checks the configuration, the profile, the certificates and the inputs without connecting. A password archive asks for its password (or takes `-ArchivePassword` as a `SecureString` from a script); a certificate archive finds its certificate in the store.
 

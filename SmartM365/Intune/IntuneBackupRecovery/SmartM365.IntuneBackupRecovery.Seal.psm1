@@ -261,6 +261,28 @@ function Test-IbrRunSealEnabled { return [bool]$script:IbrSealKeyPath }
 
 #endregion
 
+#region Text kept with the runs (imported register)
+
+function Protect-IbrSealedText {
+    # Seal of a text for this Windows account. Name says what the text is: it cannot take the place of another.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Name, [Parameter(Mandatory = $true)][string]$Text)
+    if (-not $script:IbrSealKeyPath) { throw 'The seal is not turned on: nothing was kept.' }
+    $key = Get-IbrSealKey -Create
+    return [pscustomobject]@{ KeyId = $key.Id; Seal = (Get-IbrSealHash -Key $key -Text ("IBR-TEXT`n{0}`n{1}" -f $Name, $Text)) }
+}
+
+function Test-IbrSealedText {
+    # Valid, Altered, or OtherKey (sealed by another account, or the seal is off).
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Name, [AllowEmptyString()][string]$Text, [AllowEmptyString()][string]$KeyId, [AllowEmptyString()][string]$Seal)
+    $key = Get-IbrSealKey
+    if ($null -eq $key -or $key.Id -cne $KeyId) { return 'OtherKey' }
+    return $(if ((Get-IbrSealHash -Key $key -Text ("IBR-TEXT`n{0}`n{1}" -f $Name, $Text)) -ceq $Seal) { 'Valid' } else { 'Altered' })
+}
+
+#endregion
+
 #region Writing
 
 function Open-IbrRunSeal {
@@ -341,5 +363,5 @@ function Remove-IbrSealedFile {
 
 Export-ModuleMember -Function @(
     'Initialize-IbrRunSeal', 'Test-IbrRunSealEnabled', 'Test-IbrRunSeal', 'Assert-IbrRunSeal', 'Approve-IbrUnsealedRun', 'Open-IbrRunSeal', 'Save-IbrRunSeal',
-    'Protect-IbrSealedLine', 'Add-IbrSealedFile', 'Remove-IbrSealedFile'
+    'Protect-IbrSealedLine', 'Add-IbrSealedFile', 'Remove-IbrSealedFile', 'Protect-IbrSealedText', 'Test-IbrSealedText'
 )

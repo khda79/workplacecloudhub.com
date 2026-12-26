@@ -22,6 +22,7 @@ Backups made with 0.3.0 and 0.4.0 open in 1.0.0: the backup schema is still 3.
 - **Compare two backups**, offline, from the home window or the viewer: objects added, removed and changed, the two values side by side, the assignments, and a report without any value. Secret values are never shown.
 - **Terms of use**: shown the first time **Backup and restore** is opened, then accepted before each restore, resume and rollback, in addition to the existing confirmations. **Change for scripts**: `Restore` and `Rollback` now need `-AcceptTermsOfUse` on the command line. See [TERMS-OF-USE.md](TERMS-OF-USE.md).
 - **Seal of the runs**: the plan, the journal and the state files of each new run are sealed with a key protected by Windows. A run that changed after the tool wrote it is never resumed nor rolled back. **Change for scripts**: a run without a seal that can be checked (made before 1.0.0, by another Windows account or on another computer) needs `-AcceptUnsealedRun`.
+- **Portable restore register**: carries to another computer what the restores created in a tenant, so that they are not created twice. One file for one tenant, always with a password, without any setting value (**Runs** tab, or `-Action ExportRegister` and `ImportRegister`).
 - **Intune roles and policy sets in the viewer**: permissions grouped by resource, members, scope groups and scope tags with their names; one line for each item of a policy set.
 - **Comparison**, corrected: two objects that differed only by a saved secret value were `Same`. They are now `Changed`; the value is not shown. Comparing two large backups of different tenants is also much faster.
 - **New read permission**: `DeviceManagementManagedDevices.Read.All`, for device categories and device cleanup rules. An application that signs in with a certificate needs it too; without it these types can fail with HTTP 403 and the backup is then `Incomplete`. The window asks for it at the next sign-in. To restore device categories, the write permission is `DeviceManagementManagedDevices.ReadWrite.All`.
@@ -73,6 +74,7 @@ Backups made with 0.3.0 and 0.4.0 open in 1.0.0: the backup schema is still 3.
 - Win32 app content (`.intunewin`) is not restored.
 - Secrets Graph never returns (Wi-Fi keys, certificate passwords, Settings Catalog secret settings) cannot be backed up.
 - The seal of a run does not stop a program that runs as the same Windows user, and it cannot be checked by another Windows account or on another computer: a run whose seal was removed shows there as unsealed, not as changed. Protect the run folder like the backups.
+- The restore register is a picture at the time of its export, not a synchronization, and it cannot resume nor roll back a run.
 - Groups are never created in the target.
 - Notification message templates (type 15): Intune does not keep the description. A restore or a rollback never deletes a translation: a language present in the target only stays and the validation says `Failed`; delete it by hand. Branding options render with the company portal branding of the target.
 - Autopilot profiles (type 22): `managementServiceAppId` is sent on creation only (Intune refuses it in an update). A name or a description with a hyphen is blocked in the plan. Turning `preprovisioningAllowed` on by an update is refused by Intune. The rollback of a creation removes the assignments made by the restore, checks that they are gone, then deletes the profile, because Intune refuses to delete an assigned profile. If the profile holds any other assignment, or if the run was made before this version, nothing is written and the profile is kept: remove the assignments by hand, then run the rollback again. Not tested on a real tenant: a device that receives the profile, several profiles in one run, resume after an interruption (tested offline; the same restore code was interrupted and resumed on a real tenant with other types).
@@ -95,7 +97,7 @@ Backups made with 0.3.0 and 0.4.0 open in 1.0.0: the backup schema is still 3.
 
 ## Not in this version
 
-A portable restore register, and the mapping of the references inside setting values (types 4, 13 and 16).
+The mapping of the references inside setting values (types 4, 13 and 16).
 
 The restore of Intune roles and of the other types saved only.
 

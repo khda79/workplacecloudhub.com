@@ -44,6 +44,7 @@ IntuneBackupRecovery/
   SmartM365.IntuneBackupRecovery.Compare.psm1   comparison of two backups (or a backup and the tenant), reports
   SmartM365.IntuneBackupRecovery.Seal.psm1      seal of the restore runs: key, journal chain, check before a resume or a rollback
   SmartM365.IntuneBackupRecovery.Mapping.psm1   target inventory, match keys, group resolution, mapping file
+  SmartM365.IntuneBackupRecovery.Register.psm1  portable restore register: export, checks and import
   SmartM365.IntuneBackupRecovery.Restore.psm1   source loading, plan, dependency order, execution, journal, resume, rollback, report
   SmartM365.IntuneBackupRecovery.Validate.psm1  comparison, post-restore validation status, assignment comparison
   Adapters/
@@ -392,13 +393,23 @@ Rollback is itself journaled. It is never started automatically after a failure.
 | Valid | Nothing changed since the tool wrote it | Allowed, with every other check |
 | Altered | Plan, journal, mapping, report or state file changed, or the seal of a run sealed here removed or replaced | Refused before a request, dry run included; no switch allows it. The run is not used either to match the objects of a next restore |
 | Unsealed | Run of an earlier version, or continued without its key | Command line: `-AcceptUnsealedRun`. Window: said under the run and in the last question |
-| OtherKey | Made by another Windows account or on another computer | As Unsealed. Continuing it there ends its seal: its owner can still check what was sealed before |
+| OtherKey | Made by another Windows account or on another computer | As Unsealed. Continuing it there ends its seal: its owner can still check what was sealed before; what was added then is not proved, and is used only after the same acceptance |
 
 The engine itself refuses to write to an Unsealed or OtherKey run until the entry point records the acceptance (`Approve-IbrUnsealedRun`), so a tool cannot skip it. The runs sealed by an account are listed next to its key (`run-seal.key.runs`, an HMAC of each run id).
 
 An older run is never sealed afterwards: that would approve what it holds. The entry points turn the seal on (`Initialize-IbrRunSeal`); the engine then checks it in the resume and rollback previews and again before the first write. When Windows refuses to make the key, the restore goes on without a seal and logs a warning.
 
 Limits: a program running as the same Windows user can use the same key; on another computer or account, or when the run folder and the ids inside it are renamed, removing every trace of the seal gives an unsealed run, not an altered one, which is why it has to be accepted; a complete older copy of a run folder is still valid.
+
+### Portable restore register
+
+The journals of a computer say what its restores created. `Register.psm1` carries this to another computer or Windows account, so that a restore made there does not create the same objects again.
+
+- Export: one `.ibrreg` file for one target tenant, from the runs of the run root (Copy runs included) and the registers already imported. For each creation: type, source id, target id, name, date, outcome, rollback state. No setting value, no assignment, no secret. A run that is damaged or altered is exported as not trusted.
+- The file is an archive of `Protection.psm1`, always with a password: AES-256-GCM authenticates it, so it cannot be changed without the password. A certificate is refused, because its public key is enough to write a false file. The Windows seal key is not used in the file: it would not open on another computer.
+- Import, without a connection: password and authentication, tenant id, schema, then every field is checked (type and Graph address of the catalog, ids, dates, states) and rebuilt; anything else is dropped. The result is kept in `<run root>/<tenant>/registers`, sealed for the Windows account. The one imported by another account is left out with a warning; one that changed after its import stops the plan and makes the next backup Incomplete, until its file is deleted and the register imported again.
+- Use: `Read-IbrJournalCreateEvidence` reads the runs of the journals and of the imported registers. For a run known twice, the latest state is used; a local run that is not trusted stays so. The rules of the journal match do not change: the object is read again by its id and must have the same type and match key, and a creation without outcome is never sent again.
+- Limits: it is a picture at the time of the export, not a synchronization. It helps when the list of Intune does not show an object yet, or when the outcome of a creation is unknown; an object renamed since is not matched. It cannot resume nor roll back a run, which needs the run folder.
 
 ## 10. Post-restore validation
 
@@ -496,12 +507,12 @@ Run the offline tests with `pwsh -NoProfile -File .\Tests\SmartM365-IntuneBackup
 
 ### Static analysis
 
-PSScriptAnalyzer (severity Warning and Error) reports no error (1.25.0, 111 files, 448 warnings, 2026-12-25). The remaining warnings are accepted:
+PSScriptAnalyzer (severity Warning and Error) reports no error (1.25.0, 113 files, 453 warnings, 2026-12-26). The remaining warnings are accepted:
 
 | Rule | Count | Where | Why it is accepted |
 | --- | --- | --- | --- |
-| PSReviewUnusedParameter | 133 | adapter hooks, fake Graph transports, test helpers and test cases | The parameters are part of a fixed contract: every hook receives `Item` or `Object`, `Type` and `Context`, and every transport receives `Method`, `Uri` and `Body`, whether it uses them or not. |
-| PSUseShouldProcessForStateChangingFunctions | 229 with the windows (next row), the tools and the tests | `New-*` helpers that only build in-memory objects (`New-IbrExportItem`, `New-IbrTypeResult`, `New-IbrGraphRequestException`, `New-IbrAuthException`, `New-IbrProtectionException`, `New-IbrPasswordProtection`, `New-IbrCertificateProtection`, `New-IbrArchiveKey`, `New-IbrChildWriteBody`, `New-IbrMapEntry`, `New-IbrReferenceMap`, `New-IbrPlanItem`, `New-IbrRestorePlan`, `New-IbrRunId`, `New-IbrJournalWriter`, test helpers); in-memory setters and cleaners (`Set-IbrMapResult`, `Set-IbrPlanBlocked`, `Set-IbrPathValue`, `Remove-IbrPathProperty`, `Remove-IbrWriteLinkProperty`, `Remove-IbrMissingSecretProperty`); module settings (`Set-IbrLogSink`, `Set-IbrLogPath`, `Set-IbrGraphSettings`, `Set-IbrGraphTransport`); `Update-IbrBackupSchema` (in-memory migration); `Remove-IbrPlainFile` and `Remove-IbrPlainFolder` (wipe the temporary plaintext copies the tool itself created); `Start-IbrSleep` | None of them changes a tenant or a user file. `-WhatIf` would have no meaning. Functions that write to a tenant or a file (`Invoke-IbrRestorePlan`, `Invoke-IbrRestoreRollback`, `Remove-IbrTargetObject`, `Save-IbrJsonFile`, `Export-IbrReferenceMap`) support ShouldProcess. |
+| PSReviewUnusedParameter | 134 | adapter hooks, fake Graph transports, test helpers and test cases | The parameters are part of a fixed contract: every hook receives `Item` or `Object`, `Type` and `Context`, and every transport receives `Method`, `Uri` and `Body`, whether it uses them or not. |
+| PSUseShouldProcessForStateChangingFunctions | 233 with the windows (next row), the tools and the tests | `New-*` helpers that only build in-memory objects (`New-IbrExportItem`, `New-IbrTypeResult`, `New-IbrGraphRequestException`, `New-IbrAuthException`, `New-IbrProtectionException`, `New-IbrPasswordProtection`, `New-IbrCertificateProtection`, `New-IbrArchiveKey`, `New-IbrChildWriteBody`, `New-IbrMapEntry`, `New-IbrReferenceMap`, `New-IbrPlanItem`, `New-IbrRestorePlan`, `New-IbrRunId`, `New-IbrJournalWriter`, test helpers); in-memory setters and cleaners (`Set-IbrMapResult`, `Set-IbrPlanBlocked`, `Set-IbrPathValue`, `Remove-IbrPathProperty`, `Remove-IbrWriteLinkProperty`, `Remove-IbrMissingSecretProperty`); module settings (`Set-IbrLogSink`, `Set-IbrLogPath`, `Set-IbrGraphSettings`, `Set-IbrGraphTransport`); `Update-IbrBackupSchema` (in-memory migration); `Remove-IbrPlainFile` and `Remove-IbrPlainFolder` (wipe the temporary plaintext copies the tool itself created); `Start-IbrSleep` | None of them changes a tenant or a user file. `-WhatIf` would have no meaning. Functions that write to a tenant or a file (`Invoke-IbrRestorePlan`, `Invoke-IbrRestoreRollback`, `Remove-IbrTargetObject`, `Save-IbrJsonFile`, `Export-IbrReferenceMap`) support ShouldProcess. |
 | PSUseShouldProcessForStateChangingFunctions (windows) | 60 + 2 | helpers of the three windows that only change window state or build one (`Set-IbrGuiStatus`, `Set-IbrGuiBusy`, `Set-IbrGuiPlan`, `Update-IbrGui*`, `Start-IbrGuiJob`, `Stop-IbrGuiWorker`, `Start-IbrGui`, `New-IbrGui*Window`, `Set-IbrViewer*`, `Update-IbrViewer*`, `Set-IbrHomeStatus`...), and 2 in the shared splash screen | They change controls or the background runspace, never a tenant or a file. Tenant writes go through the engine functions, which support ShouldProcess, after the confirmations of the window. |
 | PSAvoidUsingWriteHost | 22 | console tools of `Tools` and the test runner | Their output is for the person at the console; the engine does not use it. |
 | PSAvoidGlobalVars, PSUseDeclaredVarsMoreThanAssignments | 18 + 24 | tests only | State shared with a stub during a test, or variables set in a Pester block and read in another one. |
