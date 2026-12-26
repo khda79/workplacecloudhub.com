@@ -574,6 +574,45 @@ function Initialize-IbrFakeWritableGraph {
     }
 }
 
+function New-TestProtection([string]$Text = 'Correct-Horse-Battery-42') {  # secret-scan:allow
+    $secure = [Security.SecureString]::new(); foreach ($character in $Text.ToCharArray()) { $secure.AppendChar($character) }
+    New-IbrPasswordProtection -Password $secure -Iterations 100000
+}
+
+function New-TestIntuneWin {
+    # A package as the Content Prep Tool writes it: content = HMAC | IV | AES-256-CBC data.
+    param([string]$Path, [int]$Size = 50000, [string]$Change = '', [string]$SetupFile = 'setup.exe')
+    $random = [Security.Cryptography.RandomNumberGenerator]
+    $plain = $random::GetBytes($Size)
+    # The content of a real package is a zip file.
+    if ($Change -ne 'NotZip') { [BitConverter]::GetBytes([uint32]0x04034B50).CopyTo($plain, 0) }
+    $aes = [Security.Cryptography.Aes]::Create()
+    $macKey = $random::GetBytes(32)
+    $cipher = $aes.EncryptCbc($plain, $aes.IV, [Security.Cryptography.PaddingMode]::PKCS7)
+    $mac = [Security.Cryptography.HMACSHA256]::HashData($macKey, [byte[]]($aes.IV + $cipher))
+    $digest = [Security.Cryptography.SHA256]::HashData($plain)
+    $key = $aes.Key
+    if ($Change -eq 'Digest') { $digest = $random::GetBytes(32) }
+    if ($Change -eq 'Key') { $key = $random::GetBytes(32) }
+    if ($Change -eq 'Size') { $Size++ }
+    if ($Change -eq 'Data') { $cipher[1000] = $cipher[1000] -bxor 1 }
+    $contentMac = if ($Change -eq 'Prefix') { $random::GetBytes(32) } else { $mac }
+    $content = [byte[]]($contentMac + $aes.IV + $cipher)
+    $base64 = { param($Bytes) [Convert]::ToBase64String($Bytes) }
+    $doctype = if ($Change -eq 'Dtd') { '<!DOCTYPE ApplicationInfo [<!ENTITY x "y">]>' } else { '' }
+    $xml = $doctype + '<ApplicationInfo xmlns:xsd="http://www.w3.org/2001/XMLSchema" ToolVersion="1.8.6.0"><Name>Contoso tool</Name><UnencryptedContentSize>' + $Size + '</UnencryptedContentSize><FileName>IntunePackage.intunewin</FileName><SetupFile>' + $SetupFile + '</SetupFile><EncryptionInfo><EncryptionKey>' + (& $base64 $key) + '</EncryptionKey><MacKey>' + (& $base64 $macKey) + '</MacKey><InitializationVector>' + (& $base64 $aes.IV) + '</InitializationVector><Mac>' + (& $base64 $mac) + '</Mac><ProfileIdentifier>ProfileVersion1</ProfileIdentifier><FileDigest>' + (& $base64 $digest) + '</FileDigest><FileDigestAlgorithm>SHA256</FileDigestAlgorithm></EncryptionInfo></ApplicationInfo>'
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($entry in @(@('IntuneWinPackage/Contents/IntunePackage.intunewin', $content), @('IntuneWinPackage/Metadata/Detection.xml', [Text.Encoding]::UTF8.GetBytes($xml)))) {
+            $stream = $zip.CreateEntry($entry[0], [IO.Compression.CompressionLevel]::NoCompression).Open()
+            try { $stream.Write([byte[]]$entry[1], 0, $entry[1].Length) } finally { $stream.Dispose() }
+        }
+    }
+    finally { $zip.Dispose() }
+    return [pscustomobject]@{ Path = $Path; Content = $content; PackageId = [Convert]::ToHexString($mac).ToLowerInvariant(); Key = (& $base64 $key) }
+}
+
 function Get-IbrFakeStoredItem {
     param([string]$CollectionPath, [string]$Api = 'beta')
     $key = '{0} {1}' -f $Api, $CollectionPath

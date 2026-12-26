@@ -16,7 +16,12 @@
       backup (AES-256-GCM). The package id is the HMAC of the content, in hexadecimal.
     - A package that the password or the certificate of the backup cannot open is saved again under
       another name (<package id>-2.ibrpkg): a backup never depends on an older password.
-    - Nothing is written to Intune, and nothing is ever removed from the library.
+    - A package of the library is declared saved only after it was read completely: authentication,
+      SHA-256, HMAC, decryption with its key, and a real zip file inside.
+    - Restore (Publish-IbrAppContent): the encrypted content of the package is sent to Azure in blocks,
+      then committed with the key of the package, for an app that the restore has just created. The
+      package is never written in clear text to the disk.
+    - A backup writes nothing to Intune, and nothing is ever removed from the library.
     - The address of the content in Intune is never written to a log, a message or a backup.
 
 .VERSION
@@ -36,8 +41,13 @@ $script:IbrWin32AppType = '#microsoft.graph.win32LobApp'
 $script:IbrContentPrefixLength = 48
 # Servers of the Azure storage where Intune keeps the content of the apps (public and national clouds).
 $script:IbrContentHostPattern = '^[a-z0-9-]+(\.[a-z0-9-]+)?\.blob\.(core\.windows\.net|core\.usgovcloudapi\.net|core\.chinacloudapi\.cn|storage\.azure\.net)$'
-# Test hook: replaces the only request that does not go to Microsoft Graph.
+# Test hooks: replace the only requests that do not go to Microsoft Graph.
 $script:IbrContentTransport = $null
+$script:IbrUploadTransport = $null
+# Blocks of the upload, and waits for Intune (30 minutes for each step).
+$script:IbrUploadBlockSize = 8388608
+$script:IbrPollSeconds = 5
+$script:IbrPollCount = 360
 
 #region .intunewin files
 
@@ -54,9 +64,10 @@ function Open-IbrIntuneWin {
     .SYNOPSIS
         Opens a .intunewin file: its Detection.xml and its encrypted content. The file cannot be
         changed by another program until Close-IbrIntuneWin. The result holds the key: internal use.
+        Stream: an open file instead of a path; it is closed with the package, or when this fails.
     #>
-    param([Parameter(Mandatory = $true)][string]$Path)
-    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    param([Parameter(Mandatory = $true, ParameterSetName = 'Path')][string]$Path, [Parameter(Mandatory = $true, ParameterSetName = 'Stream')][IO.Stream]$Stream)
+    if ($PSCmdlet.ParameterSetName -eq 'Path') { $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read) }
     $archive = $null
     try {
         try { $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true) }
@@ -97,6 +108,7 @@ function Open-IbrIntuneWin {
         return [pscustomobject]@{
             Stream = $stream; Archive = $archive; Content = $content[0]; Values = $values
             FileName = $fileName; SetupFile = (Get-IbrXmlChildText $root 'SetupFile'); Size = $size
+            Profile = $(if (Get-IbrXmlChildText $encryption 'ProfileIdentifier') { Get-IbrXmlChildText $encryption 'ProfileIdentifier' } else { 'ProfileVersion1' })
         }
     }
     catch {
@@ -153,7 +165,8 @@ function Assert-IbrIntuneWinContent {
     <#
     .SYNOPSIS
         Reads the whole content of an open package and throws when it could not be installed: HMAC of
-        the encrypted content, decryption with the key of the package, size and SHA-256 of the result.
+        the encrypted content, decryption with the key of the package, size and SHA-256 of the result,
+        and a zip file inside: the key and the digest of Detection.xml alone would only prove each other.
         Nothing is written.
     #>
     param([Parameter(Mandatory = $true)][psobject]$Package)
@@ -175,16 +188,22 @@ function Assert-IbrIntuneWinContent {
         $buffer = [byte[]]::new(1048576)
         $plain = [byte[]]::new(1048576 + 16)
         $size = [int64]0
+        $isZip = $false
         while ($remaining -gt 0) {
             $count = [int][Math]::Min([int64]$buffer.Length, $remaining)
             if ((Read-IbrBlock -Stream $content -Buffer $buffer -Count $count) -ne $count) { throw 'the content of the package is damaged (too short).' }
             $remaining -= $count
             $hmac.AppendData($buffer, 0, $count)
-            if ($remaining -gt 0) { $written = $decryptor.TransformBlock($buffer, 0, $count, $plain, 0); $digest.AppendData($plain, 0, $written) }
+            if ($remaining -gt 0) {
+                $written = $decryptor.TransformBlock($buffer, 0, $count, $plain, 0)
+                $digest.AppendData($plain, 0, $written)
+                if ($size -eq 0) { $isZip = $written -ge 4 -and [BitConverter]::ToUInt32($plain, 0) -eq 0x04034B50 }
+            }
             else {
                 try { $last = $decryptor.TransformFinalBlock($buffer, 0, $count) } catch { throw 'the content of the package cannot be decrypted with its key.' }
                 $written = $last.Length
                 $digest.AppendData($last)
+                if ($size -eq 0) { $isZip = $written -ge 4 -and [BitConverter]::ToUInt32($last, 0) -eq 0x04034B50 }
                 [Security.Cryptography.CryptographicOperations]::ZeroMemory($last)
             }
             $size += $written
@@ -193,6 +212,7 @@ function Assert-IbrIntuneWinContent {
         if ([Convert]::ToHexString($hmac.GetHashAndReset()) -cne [Convert]::ToHexString($values.Mac)) { throw 'the content of the package is damaged (HMAC).' }
         if ([Convert]::ToHexString($digest.GetHashAndReset()) -cne [Convert]::ToHexString($values.FileDigest)) { throw 'the content of the package is not the one of its Detection.xml (digest).' }
         if ($size -ne $Package.Size) { throw 'the content of the package is not the one of its Detection.xml (size).' }
+        if (-not $isZip) { throw 'the content of the package cannot be decrypted with its key (no zip file inside).' }
     }
     finally { $content.Dispose(); $decryptor.Dispose(); $aes.Dispose(); $hmac.Dispose(); $digest.Dispose() }
 }
@@ -227,12 +247,23 @@ function Get-IbrPackageSourceIndex {
 function Set-IbrContentTransport {
     <#
     .SYNOPSIS
-        Replaces the read of the first bytes of the published content (offline tests). The address is
-        checked before. $null restores the real request.
+        Replaces the requests to the Azure storage (offline tests): the read of the first bytes of the
+        published content, and the upload (Uri, Bytes; returns the HTTP status). The address is checked
+        before. $null restores the real requests.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
-    param([AllowNull()][scriptblock]$Transport)
-    if ($PSCmdlet.ShouldProcess('Content requests', 'Set the transport')) { $script:IbrContentTransport = $Transport }
+    param([AllowNull()][scriptblock]$Transport, [AllowNull()][scriptblock]$UploadTransport)
+    if ($PSCmdlet.ShouldProcess('Content requests', 'Set the transport')) { $script:IbrContentTransport = $Transport; $script:IbrUploadTransport = $UploadTransport }
+}
+
+function Resolve-IbrContentAddress {
+    # Address of a content given by Intune: https and the Azure storage servers only. The message never shows it.
+    param([AllowEmptyString()][string]$Uri)
+    $parsed = $null
+    if (-not [Uri]::TryCreate($Uri, [UriKind]::Absolute, [ref]$parsed) -or $parsed.Scheme -cne 'https' -or -not $parsed.IsDefaultPort -or $parsed.UserInfo -or $parsed.Host -cnotmatch $script:IbrContentHostPattern) {
+        throw 'the address of the content given by Intune is not a known Azure storage address; nothing was sent.'
+    }
+    return $parsed
 }
 
 function Read-IbrContentPrefix {
@@ -243,10 +274,7 @@ function Read-IbrContentPrefix {
         token is never sent. An error never shows the address, which can give access to the content.
     #>
     param([Parameter(Mandatory = $true)][string]$Uri)
-    $parsed = $null
-    if (-not [Uri]::TryCreate($Uri, [UriKind]::Absolute, [ref]$parsed) -or $parsed.Scheme -cne 'https' -or -not $parsed.IsDefaultPort -or $parsed.UserInfo -or $parsed.Host -cnotmatch $script:IbrContentHostPattern) {
-        throw 'the address of the content given by Intune is not a known Azure storage address; nothing was sent.'
-    }
+    $parsed = Resolve-IbrContentAddress -Uri $Uri
     if ($null -ne $script:IbrContentTransport) { $bytes = [byte[]](& $script:IbrContentTransport $Uri $script:IbrContentPrefixLength) }
     else {
         $handler = [Net.Http.HttpClientHandler]::new()
@@ -303,13 +331,10 @@ function Get-IbrPublishedContent {
     if ($files.Count -ne 1) { throw ('Intune gives {0} published files for this app, one is expected.' -f $files.Count) }
     $fileId = Get-IbrPropertyText $files[0] 'id'
     if ($fileId -notmatch '^[A-Za-z0-9-]+$') { throw 'the id of the content file is not usable.' }
-    # Only the read of one file returns the address of the content.
-    $file = Invoke-IbrGraphRequest -Method GET -Uri "$root/$fileId" -Step "Content file $id"
-    $address = Get-IbrPropertyText $file 'azureStorageUri'
-    if (-not $address) { throw 'Intune does not give the address of the content.' }
+    $file = Read-IbrContentFile -Uri "$root/$fileId" -Step "Content file $id"
     return [pscustomobject][ordered]@{
-        ContentVersion = $version; FileName = (Get-IbrPropertyText $file 'name'); SizeEncrypted = [int64]('0' + (Get-IbrPropertyText $file 'sizeEncrypted'))
-        ContentPrefix = (Read-IbrContentPrefix -Uri $address)
+        ContentVersion = $version; FileName = $file.Name; SizeEncrypted = $file.SizeEncrypted
+        ContentPrefix = $file.ContentPrefix
     }
 }
 
@@ -333,17 +358,75 @@ function Get-IbrStoredPackageFile {
     return @(Get-ChildItem -LiteralPath $Folder -File -Filter ($PackageId + '*' + $script:IbrPackageExtension) | Where-Object { $_.Name -match ('^' + $PackageId + '(-\d+)?\.ibrpkg$') } | Sort-Object { $_.Name.Length }, Name)
 }
 
+function Open-IbrStoredPackage {
+    <#
+    .SYNOPSIS
+        Opens a package of the library after a complete check: every chunk authenticated, SHA-256 of the
+        .intunewin file (the one of the backup when Sha256 is given), package id, and the content itself
+        (Assert-IbrIntuneWinContent). Same result as Open-IbrIntuneWin, with Sha256. No plaintext is
+        written. The caller closes it with Close-IbrIntuneWin.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$PackageId, [AllowNull()][psobject]$Protection, [AllowEmptyString()][string]$Sha256 = '')
+    $file = Open-IbrProtectedFile -Path $Path -Protection $Protection
+    $package = $null
+    $checked = $false
+    try {
+        $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.Stream]$file.Stream))
+        if ($Sha256 -and $actual -ne $Sha256) { throw 'The file is not the package of the backup (SHA-256).' }
+        $file.Stream.Position = 0
+        $package = Open-IbrIntuneWin -Stream $file.Stream
+        if ([Convert]::ToHexString($package.Values.Mac).ToLowerInvariant() -cne $PackageId) { throw 'The file holds another package.' }
+        Assert-IbrIntuneWinContent -Package $package
+        $package | Add-Member -NotePropertyName Sha256 -NotePropertyValue $actual
+        $checked = $true
+        return $package
+    }
+    finally { if (-not $checked) { Close-IbrIntuneWin -Package $package; $file.Stream.Dispose() } }
+}
+
+function Open-IbrBackupPackage {
+    <#
+    .SYNOPSIS
+        Opens the package that a backup says it saved for an app (one entry of packages.json), after the
+        complete check of Open-IbrStoredPackage. Throws when no file of the library is this package.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$Entry, [Parameter(Mandatory = $true)][string]$StoreRoot, [Parameter(Mandatory = $true)][string]$TenantId, [AllowNull()][psobject]$Protection)
+    $packageId = Get-IbrPropertyText $Entry 'packageId'
+    $sha256 = Get-IbrPropertyText $Entry 'sha256'
+    if ((Get-IbrPropertyText $Entry 'status') -ne 'Saved' -or $sha256 -notmatch '^[0-9A-Fa-f]{64}$') { throw 'The backup has no saved package for this app.' }
+    $problem = 'The package is not in the library.'
+    foreach ($file in @(Get-IbrStoredPackageFile -Folder (Get-IbrPackageFolder -StoreRoot $StoreRoot -TenantId $TenantId) -PackageId $packageId)) {
+        try {
+            $package = Open-IbrStoredPackage -Path $file.FullName -PackageId $packageId -Protection $Protection -Sha256 $sha256
+            $package | Add-Member -NotePropertyName Path -NotePropertyValue $file.FullName
+            return $package
+        }
+        catch { $problem = $_.Exception.Message }
+    }
+    throw $problem
+}
+
 function Find-IbrStoredPackage {
     <#
     .SYNOPSIS
-        First file of the library that holds the package and that the protection opens (quick check:
-        key and length), or nothing.
+        First file of the library that holds the package and that the protection opens, or nothing. The
+        file is read completely (Open-IbrStoredPackage): its readable header alone proves nothing.
     #>
     param([Parameter(Mandatory = $true)][string]$Folder, [Parameter(Mandatory = $true)][string]$PackageId, [AllowNull()][psobject]$Protection)
     foreach ($file in @(Get-IbrStoredPackageFile -Folder $Folder -PackageId $PackageId)) {
         $check = Test-IbrProtectedFile -Path $file.FullName -Protection $Protection -Quick
-        if ($check.Valid -and (Get-IbrPropertyText $check.Metadata 'packageId') -ceq $PackageId) { return [pscustomobject]@{ Path = $file.FullName; Metadata = $check.Metadata } }
-        if ($check.Reason -notin @('WrongKey', 'NoKey')) { Write-IbrLog ('Package library: {0} is damaged and is not used: {1}' -f $file.FullName, $check.Error) -Level WARN }
+        $problem = $check.Error
+        if ($check.Valid) {
+            $package = $null
+            try {
+                $package = Open-IbrStoredPackage -Path $file.FullName -PackageId $PackageId -Protection $Protection
+                return [pscustomobject]@{ Path = $file.FullName; Sha256 = $package.Sha256 }
+            }
+            catch { $problem = $_.Exception.Message }
+            finally { Close-IbrIntuneWin -Package $package }
+        }
+        if ($check.Reason -notin @('WrongKey', 'NoKey')) { Write-IbrLog ('Package library: {0} is damaged and is not used: {1}' -f $file.FullName, $problem) -Level WARN }
     }
     return $null
 }
@@ -368,7 +451,7 @@ function Save-IbrPackage {
         # The header can be read without the key: nothing secret in it. It is authenticated with the content.
         $metadata = [ordered]@{ kind = 'IntunePackage'; packageId = $Info.PackageId; sha256 = $sha256; appId = $AppId; setupFile = $Info.SetupFile; savedUtc = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) }
         Protect-IbrFile -InputStream $package.Stream -Protection $Protection -DestinationPath $path -Metadata $metadata -Confirm:$false
-        return [pscustomobject]@{ Path = $path; Metadata = [pscustomobject]$metadata }
+        return [pscustomobject]@{ Path = $path; Sha256 = $sha256 }
     }
     finally { Close-IbrIntuneWin -Package $package }
 }
@@ -469,7 +552,7 @@ function Save-IbrAppPackage {
         if ($null -ne $stored) {
             $entry.status = 'Saved'
             $entry.packageFile = Split-Path -Path $stored.Path -Leaf
-            $entry.sha256 = Get-IbrPropertyText $stored.Metadata 'sha256'
+            $entry.sha256 = $stored.Sha256
             continue
         }
         if ($entry.status) { continue }
@@ -486,7 +569,7 @@ function Test-IbrPackageLibrary {
     <#
     .SYNOPSIS
         Checks that every package a backup says it saved is still in the library: each file is read and
-        authenticated completely and compared with the SHA-256 of the backup. No plaintext is written.
+        checked completely (Open-IbrStoredPackage) and compared with the SHA-256 of the backup.
         Returns one line per package: PackageId, Apps, Valid, Path and Error.
     #>
     [CmdletBinding()]
@@ -496,27 +579,222 @@ function Test-IbrPackageLibrary {
         [Parameter(Mandatory = $true)][string]$TenantId,
         [AllowNull()][psobject]$Protection
     )
-    $folder = Get-IbrPackageFolder -StoreRoot $StoreRoot -TenantId $TenantId
     foreach ($group in @($Entry | Where-Object { (Get-IbrPropertyText $_ 'status') -eq 'Saved' } | Group-Object { Get-IbrPropertyText $_ 'packageId' })) {
         $line = [pscustomobject][ordered]@{ PackageId = $group.Name; Apps = @($group.Group | ForEach-Object { Get-IbrPropertyText $_ 'displayName' }); Valid = $false; Path = ''; Error = 'The package is not in the library.' }
-        $expected = Get-IbrPropertyText $group.Group[0] 'sha256'
+        $package = $null
         try {
-            foreach ($file in @(Get-IbrStoredPackageFile -Folder $folder -PackageId $group.Name)) {
-                $check = Test-IbrProtectedFile -Path $file.FullName -Protection $Protection
-                if (-not $check.Valid) { $line.Error = $check.Error; continue }
-                if (-not $expected -or $check.Sha256 -ne $expected) { $line.Error = 'The file is not the package of the backup (SHA-256).'; continue }
-                $line.Valid = $true; $line.Path = $file.FullName; $line.Error = ''
-                break
-            }
+            $package = Open-IbrBackupPackage -Entry $group.Group[0] -StoreRoot $StoreRoot -TenantId $TenantId -Protection $Protection
+            $line.Valid = $true; $line.Path = $package.Path; $line.Error = ''
         }
         catch { $line.Error = $_.Exception.Message }
+        finally { Close-IbrIntuneWin -Package $package }
         $line
     }
 }
 
 #endregion
 
+#region Upload
+
+function Read-IbrContentFile {
+    # One content file of an app, with the first bytes of its content (GET only). Only this read returns the address.
+    param([Parameter(Mandatory = $true)][string]$Uri, [Parameter(Mandatory = $true)][string]$Step)
+    $file = Invoke-IbrGraphRequest -Method GET -Uri $Uri -Step $Step
+    $address = Get-IbrPropertyText $file 'azureStorageUri'
+    if (-not $address) { throw 'Intune does not give the address of the content.' }
+    return [pscustomobject]@{ Name = (Get-IbrPropertyText $file 'name'); SizeEncrypted = [int64]('0' + (Get-IbrPropertyText $file 'sizeEncrypted')); ContentPrefix = (Read-IbrContentPrefix -Uri $address) }
+}
+
+function Wait-IbrPoll {
+    # Wait between two reads; no wait in the offline tests (SleepMultiplier 0).
+    param([double]$Seconds = $script:IbrPollSeconds)
+    $milliseconds = [int]($Seconds * 1000 * [double](Get-IbrGraphSettings).SleepMultiplier)
+    if ($milliseconds -gt 0) { Start-Sleep -Milliseconds $milliseconds }
+}
+
+function Wait-IbrContentFileState {
+    # Reads a content file until Intune gives the wanted state. The messages never show the address of the content.
+    param([Parameter(Mandatory = $true)][string]$Uri, [Parameter(Mandatory = $true)][string]$Success, [Parameter(Mandatory = $true)][string]$Step)
+    $state = ''
+    for ($read = 1; $read -le $script:IbrPollCount; $read++) {
+        $file = Invoke-IbrGraphRequest -Method GET -Uri $Uri -Step $Step
+        $state = Get-IbrPropertyText $file 'uploadState'
+        if ($state -eq $Success) { return $file }
+        if ($state -match '(Failed|TimedOut)$' -or $state -eq 'error') { throw ('Intune answered {0} ({1}).' -f $state, $Step) }
+        Wait-IbrPoll
+    }
+    throw ('Intune did not answer {0} in time ({1}); last state: {2}.' -f $Success, $Step, $state)
+}
+
+function Send-IbrBlobRequest {
+    <#
+    .SYNOPSIS
+        Sends one PUT to the Azure storage of Intune (a block or the list of blocks) and returns its HTTP
+        status. Network errors and busy answers are sent again: a block has its own name, so sending it
+        twice changes nothing. The sign-in token is never sent; no message shows the address.
+    #>
+    param([AllowNull()][Net.Http.HttpClient]$Client, [Parameter(Mandatory = $true)][string]$Address, [Parameter(Mandatory = $true)][string]$Query, [Parameter(Mandatory = $true)][byte[]]$Bytes, [Parameter(Mandatory = $true)][string]$Label)
+    [void](Resolve-IbrContentAddress -Uri $Address)
+    $uri = $Address + $(if ($Address.Contains('?')) { '&' } else { '?' }) + $Query
+    for ($attempt = 1; ; $attempt++) {
+        $status = 0
+        $problem = ''
+        try {
+            if ($null -ne $script:IbrUploadTransport) { $status = [int](& $script:IbrUploadTransport $uri $Bytes) }
+            else {
+                $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Put, [Uri]$uri)
+                $response = $null
+                try {
+                    $request.Headers.Add('x-ms-version', '2020-10-02')
+                    $request.Content = [Net.Http.ByteArrayContent]::new($Bytes)
+                    $response = $Client.Send($request, [Net.Http.HttpCompletionOption]::ResponseHeadersRead)
+                    $status = [int]$response.StatusCode
+                }
+                finally { if ($null -ne $response) { $response.Dispose() }; $request.Dispose() }
+            }
+            if (($status -ge 200 -and $status -lt 300) -or $status -eq 403) { return $status }
+            $problem = "HTTP $status"
+        }
+        catch { $problem = $_.Exception.GetBaseException().GetType().Name }
+        if (($status -ne 0 -and $status -notin 408, 429 -and $status -lt 500) -or $attempt -ge 6) { throw ('the package could not be sent to the Azure storage of Intune ({0}, {1}).' -f $Label, $problem) }
+        Write-IbrLog ('Package upload: {0}: {1}, attempt {2} of 6.' -f $Label, $problem, $attempt) -Level WARN
+        Wait-IbrPoll -Seconds ([Math]::Min(60, 5 * $attempt))
+    }
+}
+
+function Send-IbrPackageContent {
+    # Sends the encrypted content of an open package in blocks, then the list of the blocks.
+    param([Parameter(Mandatory = $true)][psobject]$Package, [Parameter(Mandatory = $true)][string]$Address, [Parameter(Mandatory = $true)][string]$FileUri, [Parameter(Mandatory = $true)][string]$Label, [AllowNull()][scriptblock]$Progress)
+    $state = @{ Address = $Address }
+    $handler = [Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    $client = [Net.Http.HttpClient]::new($handler)
+    $client.Timeout = [TimeSpan]::FromMinutes(15)
+    $send = {
+        param([string]$Query, [byte[]]$Bytes, [string]$Part)
+        for ($renewal = 0; ; $renewal++) {
+            if ((Send-IbrBlobRequest -Client $client -Address $state.Address -Query $Query -Bytes $Bytes -Label $Part) -ne 403) { return }
+            if ($renewal -ge 2) { throw ('the Azure storage of Intune refuses the package ({0}, HTTP 403).' -f $Part) }
+            # The address is only valid for some minutes: Intune gives a new one and the upload goes on.
+            Write-IbrLog ('Package upload: {0}: address no longer valid, a new one is asked to Intune.' -f $Part)
+            [void](Invoke-IbrGraphRequest -Method POST -Uri "$FileUri/renewUpload" -Body ([pscustomobject]@{}) -Step 'Renew upload')
+            $state.Address = Get-IbrPropertyText (Wait-IbrContentFileState -Uri $FileUri -Success 'azureStorageUriRenewalSuccess' -Step 'Renew upload') 'azureStorageUri'
+        }
+    }
+    $total = [int64]$Package.Content.Length
+    $count = [int][Math]::Ceiling([decimal]$total / $script:IbrUploadBlockSize)
+    $list = [Text.StringBuilder]::new('<?xml version="1.0" encoding="utf-8"?><BlockList>')
+    $content = $Package.Content.Open()
+    try {
+        $sent = [int64]0
+        $shown = 0
+        for ($index = 0; $index -lt $count; $index++) {
+            $block = [byte[]]::new([int][Math]::Min([int64]$script:IbrUploadBlockSize, $total - $sent))
+            if ((Read-IbrBlock -Stream $content -Buffer $block -Count $block.Length) -ne $block.Length) { throw 'the content of the package is damaged (too short).' }
+            $blockId = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(('block-{0:D8}' -f $index)))
+            & $send ('comp=block&blockid=' + [Uri]::EscapeDataString($blockId)) $block ('block {0} of {1}' -f ($index + 1), $count)
+            [void]$list.Append("<Latest>$blockId</Latest>")
+            $sent += $block.Length
+            if ($null -ne $Progress) { & $Progress $sent $total }
+            $percent = [int][Math]::Floor([decimal]$sent * 10 / $total) * 10
+            if ($percent -gt $shown -and $count -gt 1) { $shown = $percent; Write-IbrLog ('Package upload: {0}: {1} % of {2:N0} bytes.' -f $Label, $percent, $total) }
+        }
+        [void]$list.Append('</BlockList>')
+        & $send 'comp=blocklist' ([Text.Encoding]::UTF8.GetBytes($list.ToString())) 'list of blocks'
+    }
+    finally { $content.Dispose(); $client.Dispose(); $handler.Dispose() }
+}
+
+function Get-IbrPackagePrefix {
+    param([Parameter(Mandatory = $true)][psobject]$Package)
+    return [Convert]::ToHexString($Package.Values.Mac) + [Convert]::ToHexString($Package.Values.InitializationVector)
+}
+
+function Publish-IbrAppContent {
+    <#
+    .SYNOPSIS
+        Sends an open package (Open-IbrBackupPackage) to a Win32 app that a restore created, and publishes
+        it: content version, file, upload in blocks, commit with the key of the package, version of the
+        app, then a read that proves that Intune delivers this package. Returns ContentVersion, Verified
+        and Reused.
+        Resume: the content sent before the interruption is used when Intune holds it completely;
+        otherwise the package is sent again in a new content version. An app that already delivers
+        another content is never changed.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$AppId, [Parameter(Mandatory = $true)][psobject]$Package,
+        [string]$Label = '', [switch]$Resume, [AllowNull()][scriptblock]$Progress
+    )
+    if ($AppId -notmatch '^[A-Za-z0-9-]+$') { throw 'the app id is not usable.' }
+    if (-not $PSCmdlet.ShouldProcess($AppId, 'Publish the app package')) { return }
+    $app = "/deviceAppManagement/mobileApps/$AppId"
+    $versions = "$app/microsoft.graph.win32LobApp/contentVersions"
+    $prefix = Get-IbrPackagePrefix -Package $Package
+    $size = [int64]$Package.Content.Length
+    # Without -Resume the app was created a moment ago by this run: nothing to read yet.
+    $current = if ($Resume) { Invoke-IbrGraphRequest -Method GET -Uri $app -Step "Read app $AppId" } else { [pscustomobject]@{ '@odata.type' = $script:IbrWin32AppType } }
+    if ((Get-IbrPropertyText $current '@odata.type') -ne $script:IbrWin32AppType) { throw 'the app is not a Win32 app: its content is not changed.' }
+    $versionId = ''
+    $reused = $false
+    $published = Get-IbrPropertyText $current 'committedContentVersion'
+    if ($published -and $published -ne '0') {
+        if ((Get-IbrPublishedContent -App $current).ContentPrefix -cne $prefix) { throw 'the app already delivers another content: it is not changed.' }
+        $versionId = $published
+        $reused = $true
+    }
+    elseif ($Resume) {
+        foreach ($version in @(Get-IbrGraphCollection -Uri $versions -Step "Content versions $AppId")) {
+            $candidate = Get-IbrPropertyText $version 'id'
+            if ($candidate -notmatch '^[A-Za-z0-9-]+$') { continue }
+            $files = @(Get-IbrGraphCollection -Uri "$versions/$candidate/files" -Step "Content files $AppId" | Where-Object { (Get-IbrPropertyText $_ 'isDependency') -ne 'True' })
+            if ($files.Count -ne 1 -or (Get-IbrPropertyText $files[0] 'isCommitted') -ne 'True' -or (Get-IbrPropertyText $files[0] 'id') -notmatch '^[A-Za-z0-9-]+$') { continue }
+            try { $same = (Read-IbrContentFile -Uri ('{0}/{1}/files/{2}' -f $versions, $candidate, $files[0].id) -Step "Content file $AppId").ContentPrefix -ceq $prefix } catch { $same = $false }
+            if ($same) { $versionId = $candidate; $reused = $true; Write-IbrLog ('Package upload: {0}: the content sent before the interruption is complete, it is used.' -f $Label); break }
+        }
+    }
+    if (-not $versionId) {
+        $versionId = Get-IbrPropertyText (Invoke-IbrGraphRequest -Method POST -Uri $versions -Body ([pscustomobject]@{}) -Step "Content version $AppId") 'id'
+        if ($versionId -notmatch '^[A-Za-z0-9-]+$') { throw 'Intune returned no usable content version.' }
+        $body = [pscustomobject][ordered]@{ '@odata.type' = '#microsoft.graph.mobileAppContentFile'; name = $Package.FileName; size = [int64]$Package.Size; sizeEncrypted = $size; manifest = $null; isDependency = $false }
+        $fileId = Get-IbrPropertyText (Invoke-IbrGraphRequest -Method POST -Uri "$versions/$versionId/files" -Body $body -Step "Content file $AppId") 'id'
+        if ($fileId -notmatch '^[A-Za-z0-9-]+$') { throw 'Intune returned no usable content file.' }
+        $fileUri = "$versions/$versionId/files/$fileId"
+        $address = Get-IbrPropertyText (Wait-IbrContentFileState -Uri $fileUri -Success 'azureStorageUriRequestSuccess' -Step 'Upload address') 'azureStorageUri'
+        Write-IbrLog ('Package upload: {0}: {1:N0} bytes to send.' -f $Label, $size)
+        Send-IbrPackageContent -Package $Package -Address $address -FileUri $fileUri -Label $Label -Progress $Progress
+        $text = { param($Name) [Convert]::ToBase64String($Package.Values[$Name]) }
+        $commit = [pscustomobject]@{ fileEncryptionInfo = [pscustomobject][ordered]@{
+                '@odata.type' = '#microsoft.graph.fileEncryptionInfo'; encryptionKey = (& $text 'EncryptionKey'); macKey = (& $text 'MacKey'); initializationVector = (& $text 'InitializationVector')
+                mac = (& $text 'Mac'); profileIdentifier = $Package.Profile; fileDigest = (& $text 'FileDigest'); fileDigestAlgorithm = 'SHA256'
+            }
+        }
+        [void](Invoke-IbrGraphRequest -Method POST -Uri "$fileUri/commit" -Body $commit -Step "Commit content $AppId")
+        [void](Wait-IbrContentFileState -Uri $fileUri -Success 'commitFileSuccess' -Step 'Commit content')
+    }
+    if ($published -ne $versionId) {
+        [void](Invoke-IbrGraphRequest -Method PATCH -Uri $app -Body ([pscustomobject][ordered]@{ '@odata.type' = $script:IbrWin32AppType; committedContentVersion = $versionId }) -Step "Publish content $AppId")
+    }
+    # Intune refuses the assignments of an app that is not published yet.
+    for ($read = 1; ; $read++) {
+        $current = Invoke-IbrGraphRequest -Method GET -Uri $app -Step "Read app $AppId"
+        if ((Get-IbrPropertyText $current 'publishingState') -eq 'published' -and (Get-IbrPropertyText $current 'committedContentVersion') -eq $versionId) { break }
+        if ($read -ge $script:IbrPollCount) { throw ('Intune did not publish the app in time; last state: {0}.' -f (Get-IbrPropertyText $current 'publishingState')) }
+        Wait-IbrPoll
+    }
+    $verified = $false
+    try { $delivered = (Get-IbrPublishedContent -App $current).ContentPrefix; $verified = $true }
+    catch { Write-IbrLog ('Package upload: {0}: the published content could not be read again: {1}' -f $Label, $_.Exception.Message) -Level WARN }
+    if ($verified -and $delivered -cne $prefix) { throw 'the content that Intune delivers is not the package that was sent.' }
+    Write-IbrLog ('Package upload: {0}: published, content version {1}.' -f $Label, $versionId)
+    return [pscustomobject]@{ ContentVersion = $versionId; Verified = $verified; Reused = $reused }
+}
+
+#endregion
+
 Export-ModuleMember -Function @(
     'Read-IbrIntuneWinInfo', 'Get-IbrPackageSourceIndex', 'Set-IbrContentTransport', 'Get-IbrPublishedContent',
-    'Get-IbrPackageFolder', 'Save-IbrAppPackage', 'Test-IbrPackageLibrary'
+    'Get-IbrPackageFolder', 'Save-IbrAppPackage', 'Test-IbrPackageLibrary',
+    'Open-IbrBackupPackage', 'Close-IbrIntuneWin', 'Publish-IbrAppContent'
 )

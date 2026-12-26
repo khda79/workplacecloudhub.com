@@ -536,6 +536,120 @@ function Test-IbrProtectedFile {
     return $result
 }
 
+class IbrArchiveStream : IO.Stream {
+    # Plaintext of an archive, read only and seekable: one chunk at a time is authenticated, then kept in
+    # memory. No plaintext file, whatever the size.
+    hidden [IO.Stream]$Source
+    hidden [Security.Cryptography.AesGcm]$Aes
+    hidden [byte[]]$NoncePrefix
+    hidden [byte[]]$HeaderHash
+    hidden [int]$ChunkSize
+    hidden [int64]$Start
+    hidden [int64]$Size
+    hidden [int64]$At = 0
+    hidden [int64]$Loaded = -1
+    hidden [byte[]]$Plain = [byte[]]::new(0)
+
+    IbrArchiveStream([IO.Stream]$source, [Security.Cryptography.AesGcm]$aes, [byte[]]$noncePrefix, [byte[]]$headerHash, [int]$chunkSize, [int64]$start, [int64]$size) {
+        $this.Source = $source; $this.Aes = $aes; $this.NoncePrefix = $noncePrefix; $this.HeaderHash = $headerHash
+        $this.ChunkSize = $chunkSize; $this.Start = $start; $this.Size = $size
+    }
+    [bool] get_CanRead() { return $true }
+    [bool] get_CanSeek() { return $true }
+    [bool] get_CanWrite() { return $false }
+    [int64] get_Length() { return $this.Size }
+    [int64] get_Position() { return $this.At }
+    [void] set_Position([int64]$value) { [void]$this.Seek($value, [IO.SeekOrigin]::Begin) }
+    [int64] Seek([int64]$offset, [IO.SeekOrigin]$origin) {
+        $wanted = $offset
+        if ($origin -eq [IO.SeekOrigin]::Current) { $wanted += $this.At } elseif ($origin -eq [IO.SeekOrigin]::End) { $wanted += $this.Size }
+        if ($wanted -lt 0) { throw [IO.IOException]::new('Position before the start of the file.') }
+        $this.At = $wanted
+        return $wanted
+    }
+    hidden [void] Load([int64]$index) {
+        if ($index -eq $this.Loaded) { return }
+        [Security.Cryptography.CryptographicOperations]::ZeroMemory($this.Plain)
+        $this.Loaded = -1
+        $this.Plain = Read-IbrArchiveChunk -Stream $this.Source -Aes $this.Aes -NoncePrefix $this.NoncePrefix -HeaderHash $this.HeaderHash -ChunkSize $this.ChunkSize -Start $this.Start -Size $this.Size -Index $index
+        $this.Loaded = $index
+    }
+    [int] Read([byte[]]$buffer, [int]$offset, [int]$count) {
+        $done = 0
+        while ($done -lt $count -and $this.At -lt $this.Size) {
+            $index = [int64][Math]::Floor([decimal]$this.At / $this.ChunkSize)
+            $this.Load($index)
+            $from = [int]($this.At - $index * $this.ChunkSize)
+            $copied = [Math]::Min($count - $done, $this.Plain.Length - $from)
+            [Array]::Copy($this.Plain, $from, $buffer, $offset + $done, $copied)
+            $done += $copied
+            $this.At += $copied
+        }
+        return $done
+    }
+    [void] Flush() { }
+    [void] SetLength([int64]$value) { throw [NotSupportedException]::new() }
+    [void] Write([byte[]]$buffer, [int]$offset, [int]$count) { throw [NotSupportedException]::new() }
+    [void] Dispose([bool]$disposing) {
+        if ($disposing -and $null -ne $this.Source) {
+            [Security.Cryptography.CryptographicOperations]::ZeroMemory($this.Plain)
+            $this.Aes.Dispose()
+            $this.Source.Dispose()
+            $this.Source = $null
+        }
+    }
+}
+
+function Read-IbrArchiveChunk {
+    # One authenticated chunk of a file of Protect-IbrFile, whose chunks all have the same size but the last one.
+    param([IO.Stream]$Stream, [Security.Cryptography.AesGcm]$Aes, [byte[]]$NoncePrefix, [byte[]]$HeaderHash, [int]$ChunkSize, [int64]$Start, [int64]$Size, [int64]$Index)
+    $expected = [int][Math]::Min([int64]$ChunkSize, $Size - $Index * $ChunkSize)
+    $Stream.Position = $Start + $Index * ([int64]$ChunkSize + 20)
+    $length = [BitConverter]::ToUInt32((Read-IbrStreamBlock -Stream $Stream -Count 4), 0)
+    if ($length -ne $expected) { throw (New-IbrProtectionException -Message 'The archive is damaged (chunk length).' -Reason Corrupted) }
+    $cipher = Read-IbrStreamBlock -Stream $Stream -Count $expected
+    $tag = Read-IbrStreamBlock -Stream $Stream -Count 16
+    $plain = [byte[]]::new($expected)
+    try { $Aes.Decrypt((Get-IbrChunkNonce -Prefix $NoncePrefix -Counter ([uint32]$Index)), $cipher, $tag, $plain, (Get-IbrChunkData -HeaderHash $HeaderHash -Counter ([uint64]$Index) -Final ($Stream.Position -ge $Stream.Length))) }
+    catch { throw (New-IbrProtectionException -Message ("The archive is damaged or was changed: chunk {0} fails authentication." -f $Index) -Reason Corrupted) }
+    return , $plain
+}
+
+function Open-IbrProtectedFile {
+    <#
+    .SYNOPSIS
+        Opens a file of Protect-IbrFile as a read-only stream of its plaintext, without writing any
+        plaintext. The file cannot be changed while the stream is open. The caller closes the stream.
+        Returns Stream and Metadata; the metadata are authenticated with the first chunk read.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection)
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    $material = $null
+    $opened = $false
+    try {
+        $block = Read-IbrArchiveHeaderBlock -Stream $stream
+        $header = $block.Header
+        $start = $stream.Position
+        $chunkSize = [int]$header.chunkSize
+        $noncePrefix = [Convert]::FromBase64String([string]$header.noncePrefix)
+        if ($chunkSize -lt 1024 -or $chunkSize -gt 67108864 -or $noncePrefix.Length -ne 8) { throw (New-IbrProtectionException -Message 'The archive header is damaged.' -Reason Corrupted) }
+        if ($null -eq $header.metadata.PSObject.Properties['plainLength']) { throw (New-IbrProtectionException -Message 'This archive does not hold a single file.' -Reason Unsupported) }
+        $size = [int64]$header.metadata.plainLength
+        $chunks = [Math]::Max([int64]1, [int64][Math]::Ceiling([decimal]$size / $chunkSize))
+        if ($size -lt 0 -or $stream.Length -ne $start + $size + 20 * $chunks) { throw (New-IbrProtectionException -Message 'The file is truncated or has a wrong length.' -Reason Corrupted) }
+        $material = Open-IbrArchiveKey -ProtectionHeader $header.protection -Protection $Protection
+        $aes = [Security.Cryptography.AesGcm]::new([ArraySegment[byte]]::new($material, 0, 32).ToArray(), 16)
+        $plain = [IbrArchiveStream]::new($stream, $aes, $noncePrefix, $block.Hash, $chunkSize, $start, $size)
+        $opened = $true
+        return [pscustomobject]@{ Stream = $plain; Metadata = $header.metadata }
+    }
+    finally {
+        if ($null -ne $material) { [Security.Cryptography.CryptographicOperations]::ZeroMemory($material) }
+        if (-not $opened) { $stream.Dispose() }
+    }
+}
+
 function Expand-IbrEncryptedBackup {
     <#
     .SYNOPSIS
@@ -650,7 +764,7 @@ function Remove-IbrPlainFolder {
 
 Export-ModuleMember -Function @(
     'New-IbrProtectionException', 'New-IbrPasswordProtection', 'Test-IbrSecureStringEqual', 'New-IbrCertificateProtection', 'Find-IbrCertificate', 'Read-IbrArchiveHeader', 'Test-IbrArchivePath',
-    'Protect-IbrBackupFolder', 'Protect-IbrFile', 'Test-IbrProtectedFile', 'Test-IbrEncryptedBackup', 'Expand-IbrEncryptedBackup', 'Open-IbrArchiveContent', 'Remove-IbrPlainFolder', 'Remove-IbrPlainFile'
+    'Protect-IbrBackupFolder', 'Protect-IbrFile', 'Test-IbrProtectedFile', 'Open-IbrProtectedFile', 'Test-IbrEncryptedBackup', 'Expand-IbrEncryptedBackup', 'Open-IbrArchiveContent', 'Remove-IbrPlainFolder', 'Remove-IbrPlainFile'
 )
 
 # SIG # Begin signature block

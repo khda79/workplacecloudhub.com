@@ -298,15 +298,27 @@ chunk = plaintext length (uint32) | ciphertext | GCM tag (16 bytes)
 
 ### Package library (Include packages)
 
-Off by default; command line only for now (`-IncludePackages`), and the restore does not use the library yet.
+Off by default; command line only for now (`-IncludePackages`). The restore part is tested offline only, not yet on a real tenant.
 
 - Microsoft Graph returns the content of a Win32 app **encrypted**, without its key. The key is only in the `.intunewin` file that was published, so the user gives a folder with these files (`-PackageSource` or `Backup.PackageSource`).
 - **Proof**: the encrypted content starts with its HMAC-SHA256 (32 bytes) and its initialization vector (16 bytes). `Packages.psm1` reads these 48 bytes from the Azure storage address that Graph gives and compares them with the ones of each file. A file name is never a proof. Only GET requests; https and the Azure storage servers only, no redirection, the sign-in token is never sent there, and the address is never logged.
-- **Check before a copy**: HMAC of the whole content, decryption with the key of the package, size and SHA-256 of the result. A damaged file is refused.
-- **Library**: `<PackageStore>/<TenantId>/<package id>.ibrpkg` (`Paths.PackageStore`), one encrypted file per package, same format as a backup archive. A package is saved once. When the password or the certificate of the backup does not open the stored file, the package is saved again under another name. A `.intunewin` file holds its own key, so the packages need an encrypted backup.
+- **Check before a copy**: HMAC of the whole content, decryption with the key of the package, size and SHA-256 of the result, and a zip file inside. A damaged file is refused.
+- **Library**: `<PackageStore>/<TenantId>/<package id>.ibrpkg` (`Paths.PackageStore`), one encrypted file per package, same format as a backup archive. A package is saved once: a stored file is reused only after it was read completely (every chunk authenticated, SHA-256, package id, content). Its readable header is never trusted alone. When the password or the certificate of the backup does not open the stored file, the package is saved again under another name. A `.intunewin` file holds its own key, so the packages need an encrypted backup.
 - `packages.json` gives one status per app: `Saved`, `Missing`, `Outdated` (only an older package is in the library), `Damaged`, `NotSaved`, `NotChecked`, `NoContent`, `NotSupported` (not a Win32 app). A package that is not saved makes the backup `CompletedWithWarnings`, never `Incomplete`: the configuration of the app is saved. Without Include packages the backup is the same as before; the backup schema does not change.
-- `-Action VerifyPackages -BackupPath <backup>` reads and authenticates every package that the backup says it saved.
+- `-Action VerifyPackages -BackupPath <backup>` makes the same complete check of every package that the backup says it saved.
 - Nothing is ever removed from the library, and the backup retention does not touch it.
+
+**Restore** (`-Action Plan` or `Restore` with `-IncludePackages`):
+
+- `Enable-IbrPackageRestore` opens the creation object by object, in memory: a Win32 app (`win32LobApp`) whose package is `Saved` in `packages.json`. The catalog does not change and still refuses the creation of an app with content; without the option the restore is the same as before.
+- **Dry run**: the package is read and checked completely. The app is `Blocked` when its package is missing, damaged or different (SHA-256 of the backup), when the password does not open it, or when the app uses an install script kept in Intune (not in the backup). The preview gives the size to send and every write.
+- **An existing app is never changed**: only its assignments are applied, as before.
+- **Validation mode only** (`-AllowUnvalidatedTypes`, Environment=Test) until a real tenant proved the creation (`$script:IbrPackageCreateLevel`).
+- **Order**: check of the package again (nothing is created when it fails), creation, content version, upload in blocks of 8 MiB, commit with the key of the package, publication, read of the first 48 bytes that Intune delivers, then categories, assignments and relationships. The journal has a `CONTENT` operation.
+- The `.intunewin` file is never written in clear text: `Open-IbrProtectedFile` decrypts it in memory, one chunk at a time.
+- The upload goes only to the Azure storage servers, without the sign-in token and without redirection. A refused address (HTTP 403) is renewed; a busy answer or a network cut sends the block again. No key and no address in the log, the journal, the plan or the report.
+- **Resume**: a content that Intune already holds completely is used; otherwise the package is sent again from its start, in a new content version of the same app. An app that delivers another content is never changed. Only the command line can resume such a run for now.
+- **Rollback**: deletes the app that the run created, and its content with it.
 
 ### Include secrets
 

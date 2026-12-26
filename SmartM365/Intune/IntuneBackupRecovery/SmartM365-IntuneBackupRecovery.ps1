@@ -105,6 +105,10 @@
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Plan -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -Mode MissingOnly
 
 .EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Plan -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc' -Type AppWithContent -IncludePackages -AllowUnvalidatedTypes
+    Also plans the creation of the missing Win32 apps, each with its package of the library.
+
+.EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -ConfirmTenant <target tenant id> -AcceptTermsOfUse -AllowUnvalidatedTypes
 
 .EXAMPLE
@@ -146,7 +150,8 @@ param(
     [ValidateSet('', 'None', 'Password', 'Certificate')][string]$Encryption = '',
     [string]$EncryptionCertificateThumbprint = '',
     [switch]$IncludeSecrets,
-    # Backup: keeps the .intunewin files of the Win32 apps. '' for a folder = the configuration value.
+    # Backup: keeps the .intunewin files of the Win32 apps. Plan and Restore: creates the missing Win32 apps with
+    # the packages kept by the backup. '' for a folder = the configuration value.
     [switch]$IncludePackages,
     [string]$PackageSource = '',
     [string]$PackageStore = '',
@@ -422,6 +427,9 @@ try {
                 elseif (-not $DryRun -and -not $AcceptUnsealedRun) { throw ('The run {0} has no seal that can be checked: {1} Check that nobody changed its folder, then give -AcceptUnsealedRun. Nothing was written.' -f $runSeal.RunId, $runSeal.Message) }
                 elseif (-not $DryRun) { Approve-IbrUnsealedRun -RunFolder $usedRunFolder }
             }
+            if ($PackageSource) { throw '-PackageSource applies to -Action Backup only: a restore uses the package library (-PackageStore).' }
+            if ($Action -eq 'Rollback' -and ($IncludePackages -or $PackageStore)) { throw '-IncludePackages and -PackageStore do not apply to -Action Rollback.' }
+            if ($PackageStore -and -not $IncludePackages -and -not $ResumeRunFolder) { throw ('-PackageStore needs -IncludePackages for -Action {0}.' -f $Action) }
             $resumePlan = $null
             if ($Action -eq 'Restore' -and $ResumeRunFolder) {
                 $resumePlan = Read-IbrJsonFile -Path (Join-Path $ResumeRunFolder 'plan.json')
@@ -431,7 +439,13 @@ try {
             }
             if ($Action -ne 'Rollback') {
                 if (-not $BackupPath) { throw "-BackupPath is required for -Action $Action." }
-                $source = Open-IbrBackupSource -Path $BackupPath -Catalog $catalog -Protection (Get-IbrCliReadProtection -Path $BackupPath)
+                $readProtection = Get-IbrCliReadProtection -Path $BackupPath
+                $source = Open-IbrBackupSource -Path $BackupPath -Catalog $catalog -Protection $readProtection
+                # A resume of a plan with packages needs them again.
+                if ($IncludePackages -or ($null -ne $resumePlan -and @($resumePlan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0)) {
+                    $store = Get-IbrCliPackageStore
+                    Write-IbrLog ('Package library={0}; Win32 apps with a saved package: {1}' -f $store, (Enable-IbrPackageRestore -Source $source -StoreRoot $store -Protection $readProtection))
+                }
                 $selected = @(Select-IbrCatalogType -Catalog $catalog -Key $Type -Domain $Domain)
                 $restoreTypes = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) })
                 $referencedKinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)

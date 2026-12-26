@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Mobile apps adapter. Apps with content and store-synced apps are flagged (never created incomplete); restore links categories after the app is written and rebuilds relationships once every app exists.
+    Mobile apps adapter. Apps with content and store-synced apps are flagged (never created incomplete: a Win32 app only with its package, sent by the restore engine); restore links categories after the app is written and rebuilds relationships once every app exists.
 
 .VERSION
     0.2.0
@@ -20,6 +20,12 @@ function ConvertTo-IbrAppRelationship {
     return [pscustomobject]$entry
 }
 
+function Test-IbrAppCategoryWrite {
+    # Types whose apps a restore can create: their categories are written after the app.
+    param([Parameter(Mandatory = $true)][psobject]$Type)
+    return ([string]$Type.key -eq 'AppWithoutContent' -or ([string]$Type.key -eq 'AppWithContent' -and 'Create' -in @($Type.restore.allowedActions)))
+}
+
 Register-IbrAdapter -Name 'Apps' -Hooks @{
     AfterItemRead = {
         param($Item, $Type, $Context)
@@ -30,13 +36,13 @@ Register-IbrAdapter -Name 'Apps' -Hooks @{
     }
     PlanCheck     = {
         param($Envelope, $Type, $Context)
-        if (@($Envelope.ibr.flags) -contains 'ContentNotExportable') {
+        if (@($Envelope.ibr.flags) -contains 'ContentNotExportable' -and -not $Context['Package']) {
             [pscustomobject]@{ kind = 'Limitation'; message = 'The app content (package) is not in the backup: only assignments can be applied to an app that already exists in the target.' }
         }
     }
     PreviewWrites = {
         param($Object, $Root, $TargetId, $Type, $Context)
-        if ([string]$Type.key -ne 'AppWithoutContent') { return }
+        if (-not (Test-IbrAppCategoryWrite -Type $Type)) { return }
         $wanted = @(Get-IbrPathValue -InputObject $Object -Path 'categories[].id' | ForEach-Object { [string]$_.Value } | Where-Object { $_ })
         $existing = @()
         if ($Context.Operation -eq 'Update') {
@@ -46,7 +52,7 @@ Register-IbrAdapter -Name 'Apps' -Hooks @{
     }
     AfterWrite    = {
         param($Body, $Envelope, $Type, $Context)
-        if ([string]$Type.key -ne 'AppWithoutContent') { return }
+        if (-not (Test-IbrAppCategoryWrite -Type $Type)) { return }
         $source = if ($Context.ContainsKey('Object') -and $null -ne $Context.Object) { $Context.Object } else { $Envelope.object }
         $wanted = @(Get-IbrPathValue -InputObject $source -Path 'categories[].id' | ForEach-Object { [string]$_.Value } | Where-Object { $_ })
         if ($wanted.Count -eq 0) { return }
