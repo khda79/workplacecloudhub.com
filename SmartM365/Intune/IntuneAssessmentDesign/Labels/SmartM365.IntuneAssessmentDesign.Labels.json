@@ -992,6 +992,74 @@
     "xl.score": {
       "en": "Score",
       "fr": "Score"
+    },
+    "anonymized": {
+      "en": "ANONYMIZED: read it before you share it",
+      "fr": "ANONYMISÉ : à relire avant tout partage"
+    },
+    "detailLevel": {
+      "en": "Level of detail",
+      "fr": "Niveau de détail"
+    },
+    "detail.Summary": {
+      "en": "Summary: one line for each object",
+      "fr": "Synthèse : une ligne par objet"
+    },
+    "detail.Standard": {
+      "en": "Standard: configured settings",
+      "fr": "Standard : réglages configurés"
+    },
+    "detail.Full": {
+      "en": "Full: with ids and technical names",
+      "fr": "Complet : avec identifiants et noms techniques"
+    },
+    "revision": {
+      "en": "Revision",
+      "fr": "Révision"
+    },
+    "date": {
+      "en": "Date",
+      "fr": "Date"
+    },
+    "revisionText": {
+      "en": "Change",
+      "fr": "Modification"
+    },
+    "firstRevision": {
+      "en": "First version, written by the tool from the collection",
+      "fr": "Première version, générée par l'outil à partir de la collecte"
+    },
+    "technicalName": {
+      "en": "Technical name",
+      "fr": "Nom technique"
+    },
+    "groups": {
+      "en": "Groups used",
+      "fr": "Groupes utilisés"
+    },
+    "filters": {
+      "en": "Filters used",
+      "fr": "Filtres utilisés"
+    },
+    "groupDynamic": {
+      "en": "Dynamic",
+      "fr": "Dynamique"
+    },
+    "groupAssigned": {
+      "en": "Assigned",
+      "fr": "Affecté"
+    },
+    "usedIncluded": {
+      "en": "Included",
+      "fr": "Inclus"
+    },
+    "usedExcluded": {
+      "en": "Excluded",
+      "fr": "Exclu"
+    },
+    "appendixApart": {
+      "en": "The appendices are in a separate file, delivered with this document.",
+      "fr": "Les annexes sont dans un fichier séparé, remis avec ce document."
     }
   }
 }

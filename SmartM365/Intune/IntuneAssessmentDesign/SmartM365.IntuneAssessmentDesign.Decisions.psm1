@@ -16,7 +16,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessm
 
 function New-IadDecisionSet {
     param([Parameter(Mandatory = $true)][string]$AssessmentId)
-    return [pscustomobject]@{ schemaVersion = (Get-IadToolInfo).DecisionSchemaVersion; kind = 'IadDecisions'; assessmentId = $AssessmentId; decisions = @(); exceptions = @(); priorities = @() }
+    return [pscustomobject]@{ schemaVersion = (Get-IadToolInfo).DecisionSchemaVersion; kind = 'IadDecisions'; assessmentId = $AssessmentId; decisions = @(); exceptions = @(); priorities = @(); aliases = @() }
 }
 
 function Set-IadDecision {
@@ -63,6 +63,7 @@ function Copy-IadDecision {
     $known = @($Assessment.recommendations | ForEach-Object { $_.recommendationId })
     $set.decisions = @($PreviousDecisionSet.decisions | Where-Object { $_.recommendationId -cin $known })
     $set.exceptions = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'exceptions' @())
+    $set.aliases = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'aliases' @())
     $set.priorities = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'priorities' @() | Where-Object { $_.recommendationId -cin $known })
     return $set
 }

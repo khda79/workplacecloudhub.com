@@ -426,6 +426,14 @@ $script:IadGuiWindowXaml = @'
                                     <TextBlock x:Name="TargetText" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="22,2,0,8"/>
                                     <TextBlock Text="Language" Style="{StaticResource FieldLabel}"/>
                                     <ComboBox x:Name="LanguageCombo" Width="180" HorizontalAlignment="Left" AutomationProperties.Name="Language of the documents"/>
+                                    <TextBlock Text="Level of detail (Word)" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
+                                    <ComboBox x:Name="DetailCombo" Width="330" HorizontalAlignment="Left" AutomationProperties.Name="Level of detail"/>
+                                    <CheckBox x:Name="AnonymizeCheck" Content="Anonymize: replace the names by aliases" Margin="0,12,0,2"/>
+                                    <StackPanel x:Name="AnonymizePanel" Margin="22,2,0,0" Visibility="Collapsed">
+                                        <TextBlock Text="Other words to replace, with commas (brand, site, project)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox x:Name="TermBox" AutomationProperties.Name="Other words to replace"/>
+                                        <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap" Text="Read the documents before you share them: a name typed in a free text can stay."/>
+                                    </StackPanel>
                                     <Border Background="{StaticResource Iad.WarningSoft}" BorderBrush="{StaticResource Iad.WarningText}" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,14,0,0">
                                         <TextBlock x:Name="DocumentWarning" TextWrapping="Wrap" Foreground="{StaticResource Iad.WarningText}"/>
                                     </Border>
@@ -435,18 +443,34 @@ $script:IadGuiWindowXaml = @'
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="Files written" Style="{StaticResource SectionTitle}"/>
+                          <TabControl x:Name="DocumentTabs">
+                           <TabItem Header="Files written">
+                            <DockPanel>
                             <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                                 <Button x:Name="OpenDocumentButton" Content="Open"/>
                                 <Button x:Name="OpenDocumentFolderButton" Content="Open folder" Margin="0"/>
                             </WrapPanel>
-                            <DataGrid x:Name="DocumentsGrid" IsReadOnly="True" AutomationProperties.Name="Files written">
+                            <DataGrid x:Name="DocumentsGrid" IsReadOnly="True" AutomationProperties.Name="Files written" Margin="0,6,0,0">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="File" Binding="{Binding Name}" Width="*" MinWidth="220"/>
                                     <DataGridTextColumn Header="Size" Binding="{Binding Size}" SortMemberPath="Length" Width="80"/>
                                     <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="125"/>
                                 </DataGrid.Columns>
                             </DataGrid>
+                            </DockPanel>
+                           </TabItem>
+                           <TabItem Header="Aliases">
+                            <DockPanel>
+                                <TextBlock x:Name="AliasesText" DockPanel.Dock="Bottom" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <DataGrid x:Name="AliasesGrid" IsReadOnly="True" AutomationProperties.Name="Aliases" Margin="0,6,0,0">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Alias in the documents" Binding="{Binding Alias}" Width="230"/>
+                                        <DataGridTextColumn Header="Real value" Binding="{Binding Value}" Width="*" MinWidth="200"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                           </TabItem>
+                          </TabControl>
                         </DockPanel>
                     </Border>
                 </Grid>

@@ -20,6 +20,7 @@ Microsoft Graph (GET) > Collection > Facts > Rules > Findings > Recommendations 
 | `Decisions` | Decisions and their history |
 | `Assessment` | Runs the rules; saves and opens an assessment |
 | `Document` | Content of the documents, without any file format |
+| `Anonymize` | Copy of an assessment with aliases in place of the names; search for names that stay |
 | `Workflow` | The steps that the window and the command line share: read a tenant, assess, write the documents |
 | `Gui.Data`, `Gui.Window`, `Gui.Theme`, `Gui.SignIn`, `Gui.Smoke` | The window: lines shown, layout, style, place of the sign-in window, automatic test |
 | `Ooxml`, `Docx`, `Xlsx` | Word and Excel files, written with .NET only |
@@ -65,6 +66,10 @@ The same setting in several assigned objects. Certain when they share a target, 
 ## Collection format
 
 `manifest.json` (state of every type, SHA-256 of every file), `groups.json`, `labels.json` (published names of the settings used), `items/<type>/<object>.json`. The hashes find damage; they do not prove who wrote the collection. An encrypted archive is authenticated.
+
+## Anonymization
+
+The documents are built from an anonymous copy, so no writer of documents handles real names. The rule is to refuse by default: a value is kept only when it is known to be public (yes or no, number, version, date, published option of a setting, name of a Graph option in a property that holds no text). The aliases are saved in the decisions of the assessment, encrypted with it. After the documents are built and before they are written, their text is searched for every real name; the ones found are listed in the log.
 
 ## Read only
 

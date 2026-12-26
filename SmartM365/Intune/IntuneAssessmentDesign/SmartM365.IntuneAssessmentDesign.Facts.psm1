@@ -104,8 +104,9 @@ function Get-IadPolicySetting {
 
 function New-IadRow {
     # A setting shown in the documents. Path: property names of an object without published label.
-    param([string]$Label = '', [AllowEmptyString()][string]$Value, [string[]]$Path = @(), [bool]$Resolved = $false, [string]$FactId = '', [string]$Key = '', [bool]$Single = $false)
-    return [pscustomobject]@{ factId = $FactId; label = $Label; path = $Path; resolved = $Resolved; value = $Value; key = $Key; single = $Single }
+    param([string]$Label = '', [AllowEmptyString()][string]$Value, [string[]]$Path = @(), [bool]$Resolved = $false, [string]$FactId = '', [string]$Key = '', [bool]$Single = $false, [bool]$Choice = $false)
+    # choice: the value is an option published by Microsoft, not a text of the organization.
+    return [pscustomobject]@{ factId = $FactId; label = $Label; path = $Path; resolved = $Resolved; value = $Value; key = $Key; single = $Single; choice = $Choice }
 }
 
 function Get-IadCatalogRow {
@@ -114,15 +115,16 @@ function Get-IadCatalogRow {
         $id = $setting.DefinitionId
         $definition = $Labels[$id]
         $options = Get-IadObjectPropertyOrDefault -Object $definition -Name 'options' -Default $null
+        $choice = $true
         $shown = foreach ($value in $setting.Values) {
             if ($null -ne $options -and $options.PSObject.Properties[$value]) { [string]$options.$value }
             elseif ($id -and $value.StartsWith($id + '_', [StringComparison]::OrdinalIgnoreCase)) { $value.Substring($id.Length + 1) }
-            else { $value }
+            else { $choice = $false; $value }
         }
         $name = Get-IadPropertyText -InputObject $definition -Path 'name'
         $label = if ($name) { $name } else { ConvertTo-IadReadableName -Name ($id -split '_' | Select-Object -Last 1) }
         if ($setting.Group) { $label = '[{0}] {1}' -f $setting.Group, $label }
-        New-IadRow -Label $label -Value ($shown -join '; ') -Resolved ([bool]$name) -Key "catalog|$id" -Single (-not $setting.Repeated)
+        New-IadRow -Label $label -Value ($shown -join '; ') -Resolved ([bool]$name) -Key "catalog|$id" -Single (-not $setting.Repeated) -Choice $choice
     }
 }
 
@@ -143,7 +145,7 @@ function Get-IadAdmxRow {
         $state = if ((Get-IadPropertyText -InputObject $entry -Path 'enabled') -eq 'True') { 'Enabled' } else { 'Disabled' }
         $scope = Get-IadPropertyText -InputObject $entry -Path 'definition.classType'
         $label = if ($name) { $name } else { Get-IadPropertyText -InputObject $entry -Path 'id' }
-        New-IadRow -Label $label -Value $state -Resolved ([bool]$name) -Key "admx|$scope|$label" -Single $true
+        New-IadRow -Label $label -Value $state -Resolved ([bool]$name) -Key "admx|$scope|$label" -Single $true -Choice $true
         foreach ($part in @(Get-IadObjectPropertyOrDefault -Object $entry -Name 'presentationValues' -Default @())) {
             $text = @(foreach ($name in 'value', 'values') { foreach ($value in @(Get-IadObjectPropertyOrDefault -Object $part -Name $name -Default @())) { if ($value -is [string] -or $value -is [ValueType]) { [string]$value } else { @((Get-IadPropertyText -InputObject $value -Path 'name'), (Get-IadPropertyText -InputObject $value -Path 'value')).Where({ $_ }) -join ' = ' } } }) -join '; '
             $partLabel = (Get-IadPropertyText -InputObject $part -Path 'presentation.label').Trim().TrimEnd(':').Trim()

@@ -125,6 +125,13 @@ function Initialize-IadGuiSmokeTest {
         }
         {
             Assert-IadGuiSmoke (@($script:Ui.DocumentsGrid.ItemsSource).Count -eq 3) 'three documents are written'
+            Assert-IadGuiSmoke (@($script:Ui.AliasesGrid.ItemsSource).Count -eq 0) 'no alias before an anonymized document'
+            $script:Ui.AnonymizeCheck.IsChecked = $true; $script:Ui.AnonymizeCheck.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent)); $script:Ui.TermBox.Text = 'Paris'
+            $script:Ui.DetailCombo.SelectedIndex = 0; Invoke-IadGuiSmokeClick ExportButton
+        }
+        {
+            Assert-IadGuiSmoke (@($script:Ui.DocumentsGrid.ItemsSource | Where-Object Name -Like 'Tenant-001-*-anonymized.*').Count -eq 3) 'three anonymized documents are written'
+            Assert-IadGuiSmoke (@($script:Ui.AliasesGrid.ItemsSource | Where-Object Value -CEQ 'WIN-SEC-BitLocker').Count -eq 1) 'the aliases are shown'
             Save-IadGuiCapture '6-Documents'
             # The same collection, with the decisions of the assessment on screen.
             $script:State.SmokePath = $script:State.Opened.Path

@@ -42,7 +42,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'ImportProfiles', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Export', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
+    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'ImportProfiles', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Export', 'ListAliases', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
     # Collect: tenant profile of the configuration file. A production profile must always be written.
     [string]$Tenant = 'test',
     # Collect: types to read, all by default. With pwsh -File, write them with commas.
@@ -72,6 +72,11 @@ param(
     [string[]]$Document = @('AsIs', 'Changes'),
     [ValidateSet('en', 'fr')][string]$Language = 'en',
     [switch]$Draft,
+    # Export: Summary (one line for each object), Standard, Full (with ids and technical names).
+    [ValidateSet('Summary', 'Standard', 'Full')][string]$Detail = 'Standard',
+    # Export: replaces the names by aliases; AnonymizeTerm adds words to replace, with commas.
+    [switch]$Anonymize,
+    [string]$AnonymizeTerm = '',
     [Security.SecureString]$ArchivePassword,
     [string]$CertificateThumbprint,
     [ValidateSet('P1', 'P2', 'P3', 'P4')][string]$FailOnPriority
@@ -181,8 +186,14 @@ try {
             Assert-CliValue -Name AssessmentPath -Value $AssessmentPath
             $kinds = @($Document | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
             foreach ($kind in $kinds) { if ($kind -notin 'AsIs', 'Target', 'Changes') { throw (New-IadException -Message "Unknown document '$kind': use AsIs, Target or Changes.") } }
+            $protection = Get-CliProtection -Path $AssessmentPath
+            $opened = Read-IadAssessment -Path $AssessmentPath -Protection $protection
+            [void](Export-IadDocument -Opened $opened -Kind $kinds -Language $Language -Draft:$Draft -DataRoot $dataRoot -Detail $Detail -Anonymize:$Anonymize -Term @($AnonymizeTerm -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -Protection $protection)
+        }
+        'ListAliases' {
+            Assert-CliValue -Name AssessmentPath -Value $AssessmentPath
             $opened = Read-IadAssessment -Path $AssessmentPath -Protection (Get-CliProtection -Path $AssessmentPath)
-            [void](Export-IadDocument -Opened $opened -Kind $kinds -Language $Language -Draft:$Draft -DataRoot $dataRoot)
+            @(Get-IadObjectPropertyOrDefault $opened.Decisions 'aliases' @()) | ForEach-Object { [pscustomobject]@{ Alias = $_.alias; Value = $_.value } } | Format-Table -AutoSize -Wrap | Out-String -Width 200 | Write-Output
         }
     }
 }

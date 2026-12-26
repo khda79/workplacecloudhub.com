@@ -11,7 +11,7 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 Set-StrictMode -Version Latest
-foreach ($name in 'Core', 'Catalog', 'Graph', 'Tenant', 'Collect', 'Decisions', 'Assessment', 'Document', 'Docx', 'Xlsx') {
+foreach ($name in 'Core', 'Catalog', 'Graph', 'Tenant', 'Collect', 'Decisions', 'Assessment', 'Anonymize', 'Document', 'Docx', 'Xlsx') {
     Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneAssessmentDesign.$name.psm1") -Scope Local
 }
 
@@ -78,25 +78,70 @@ function Export-IadDocument {
     .SYNOPSIS
         Writes the Word and Excel documents of an opened assessment. Returns the files. Everything is
         built before the first file is written: a refusal leaves no partial result.
+    .PARAMETER Anonymize
+        Replaces the names by aliases. The list of aliases is saved with the decisions of the
+        assessment (Protection is needed when it is encrypted), never in a document.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]$Opened, [Parameter(Mandatory = $true)][ValidateSet('AsIs', 'Target', 'Changes')][string[]]$Kind,
-        [Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language, [switch]$Draft, [Parameter(Mandatory = $true)][string]$DataRoot
+        [Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language, [switch]$Draft, [Parameter(Mandatory = $true)][string]$DataRoot,
+        [ValidateSet('Summary', 'Standard', 'Full')][string]$Detail = 'Standard', [int]$AppendixLimit = 1000,
+        [switch]$Anonymize, [AllowEmptyCollection()][string[]]$Term = @(), [AllowNull()][psobject]$Protection
     )
+    $assessment = $Opened.Assessment
+    $decisions = $Opened.Decisions
+    if ($Anonymize) {
+        $anonymous = New-IadAnonymousCopy -Assessment $assessment -DecisionSet $decisions -Term $Term
+        $assessment = $anonymous.Assessment
+        $decisions = $anonymous.Decisions
+    }
     $models = [ordered]@{}
     foreach ($item in $Kind) {
-        $models[$item] = if ($item -eq 'Changes') { New-IadChangeWorkbook -Assessment $Opened.Assessment -DecisionSet $Opened.Decisions -Language $Language } else { New-IadDesignDocument -Assessment $Opened.Assessment -DecisionSet $Opened.Decisions -Kind $item -Language $Language -Draft:$Draft }
+        $models[$item] = if ($item -eq 'Changes') { New-IadChangeWorkbook -Assessment $assessment -DecisionSet $decisions -Language $Language } else { New-IadDesignDocument -Assessment $assessment -DecisionSet $decisions -Kind $item -Language $Language -Draft:$Draft -Detail $Detail -AppendixLimit $AppendixLimit }
+    }
+    $remaining = @()
+    if ($Anonymize) {
+        $remaining = Find-IadRemainingName -Alias $anonymous.Aliases -Text (Get-IadModelText -Model @($models.Values | ForEach-Object { $_ }))
+        if ($anonymous.Changed) {
+            $stored = Copy-IadJsonValue -Value $Opened.Decisions
+            $stored | Add-Member -NotePropertyName aliases -NotePropertyValue $anonymous.Aliases -Force
+            [void](Save-IadAssessment -Assessment $Opened.Assessment -DecisionSet $stored -Path $Opened.Path -Protection $(if ($Opened.Encrypted) { $Protection } else { $null }))
+            $Opened.Decisions = $stored
+        }
+        Write-IadLog ('{0} aliases, kept with the assessment only.' -f $anonymous.Aliases.Count)
+        if ($remaining.Count -gt 0) { Write-IadLog -Level WARN ('Names that can still be in the documents: {0}' -f ($remaining -join ', ')) }
+        Write-IadLog -Level WARN 'Read the documents before you share them: a name typed in a free text can stay.'
     }
     Write-IadLog -Level WARN 'The documents are not encrypted. They describe the configuration of a tenant: check where you keep them and who receives them.'
     $folder = Join-Path $DataRoot ('Documents\' + $Opened.Assessment.assessmentId)
     $files = foreach ($item in $models.Keys) {
-        $file = Join-Path $folder ('{0}-{1}-{2}{3}.{4}' -f (Get-IadSafeFileName -Name $Opened.Assessment.collection.tenant.displayName), $item, $Language, $(if ($Draft -and $item -eq 'Target') { '-draft' } else { '' }), $(if ($item -eq 'Changes') { 'xlsx' } else { 'docx' }))
-        if ($item -eq 'Changes') { Save-IadExcelFile -Sheets $models[$item] -Title 'Intune' -Path $file } else { Save-IadWordFile -Document $models[$item] -Path $file }
-        Write-IadLog "Document written: $file"
-        $file
+        $name = Join-Path $folder ('{0}-{1}-{2}{3}{4}' -f (Get-IadSafeFileName -Name $assessment.collection.tenant.displayName), $item, $Language, $(if ($Detail -cne 'Standard' -and $item -ne 'Changes') { '-' + $Detail.ToLowerInvariant() } else { '' }), $(if ($Draft -and $item -eq 'Target') { '-draft' } else { '' }))
+        if ($Anonymize) { $name += '-anonymized' }
+        if ($item -eq 'Changes') { Save-IadExcelFile -Sheets $models[$item] -Title 'Intune' -Path "$name.xlsx"; "$name.xlsx"; continue }
+        Save-IadWordFile -Document $models[$item] -Path "$name.docx"
+        "$name.docx"
+        if ($null -ne $models[$item].Appendix) { Save-IadWordFile -Document $models[$item].Appendix -Path "$name-appendices.docx"; "$name-appendices.docx" }
     }
+    foreach ($file in $files) { Write-IadLog "Document written: $file" }
     return , [string[]]@($files)
 }
 
-Export-ModuleMember -Function 'Get-IadDataRoot', 'Assert-IadProfileProtection', 'Invoke-IadTenantCollection', 'Invoke-IadCollectionAssessment', 'Export-IadDocument'
+function Get-IadModelText {
+    # Every text of the documents, before they are written.
+    param([Parameter(Mandatory = $true)][object[]]$Model)
+    $text = [Text.StringBuilder]::new()
+    foreach ($part in $Model) {
+        if ($null -ne $part.PSObject.Properties['Blocks']) {
+            foreach ($document in @($part, $part.Appendix)) {
+                if ($null -eq $document) { continue }
+                [void]$text.AppendLine($document.Title).AppendLine($document.Header)
+                foreach ($block in $document.Blocks) { if ($block.Kind -ceq 'Table') { foreach ($row in $block.Rows) { foreach ($cell in $row) { [void]$text.AppendLine([string]$cell) } } } else { [void]$text.AppendLine($block.Text) } }
+            }
+        }
+        else { foreach ($row in @($part.Rows)) { foreach ($cell in $row) { [void]$text.AppendLine([string]$cell) } } }
+    }
+    return $text.ToString()
+}
+
+Export-ModuleMember -Function 'Get-IadDataRoot', 'Assert-IadProfileProtection', 'Invoke-IadTenantCollection', 'Invoke-IadCollectionAssessment', 'Export-IadDocument', 'Get-IadModelText'

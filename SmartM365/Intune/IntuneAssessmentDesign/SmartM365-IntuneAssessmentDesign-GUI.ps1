@@ -682,6 +682,9 @@ function Update-IadGuiDocumentList {
     $files = @(if (Test-Path -LiteralPath $folder) { Get-ChildItem -LiteralPath $folder -File | Sort-Object Name })
     Set-IadGuiItem -Grid $script:Ui.DocumentsGrid -Items @($files | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Length = $_.Length; Size = '{0:n0} KB' -f [Math]::Ceiling($_.Length / 1KB); Date = $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm'); Path = $_.FullName } })
     if ($files.Count -gt 0) { $script:Ui.DocumentsGrid.SelectedIndex = 0 }
+    $aliases = @(Get-IadObjectPropertyOrDefault $script:State.Opened.Decisions 'aliases' @())
+    Set-IadGuiItem -Grid $script:Ui.AliasesGrid -Items @($aliases | ForEach-Object { [pscustomobject]@{ Alias = $_.alias; Value = $_.value } })
+    $script:Ui.AliasesText.Text = $(if ($aliases.Count -gt 0) { 'This list is saved with the assessment, never in a document. Do not share it.' } else { 'No alias yet: they are made when anonymized documents are written.' })
 }
 
 function Invoke-IadGuiExport {
@@ -691,9 +694,9 @@ function Invoke-IadGuiExport {
     $problem = if ('Target' -in $kinds -and -not $draft -and $open -gt 0) { "$open recommendation(s) P1 or P2 have no decision. Decide, or choose Draft." } else { '' }
     Set-IadGuiErrorText -Name ExportError -Text $problem
     if ($problem) { return }
-    Start-IadGuiJob -Title 'Write the documents' -Arguments @($script:State.Opened, $kinds, @('en', 'fr')[$script:Ui.LanguageCombo.SelectedIndex], $draft, $script:State.DataRoot) -Script {
-        param($Opened, $Kind, $Language, $Draft, $DataRoot)
-        return , (Export-IadDocument -Opened $Opened -Kind $Kind -Language $Language -Draft:$Draft -DataRoot $DataRoot)
+    Start-IadGuiJob -Title 'Write the documents' -Arguments @($script:State.Opened, $kinds, @('en', 'fr')[$script:Ui.LanguageCombo.SelectedIndex], $draft, $script:State.DataRoot, @('Summary', 'Standard', 'Full')[$script:Ui.DetailCombo.SelectedIndex], [bool]$script:Ui.AnonymizeCheck.IsChecked, [string[]]@($script:Ui.TermBox.Text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }), $script:State.Protection) -Script {
+        param($Opened, $Kind, $Language, $Draft, $DataRoot, $Detail, $Anonymize, $Term, $Protection)
+        return , (Export-IadDocument -Opened $Opened -Kind $Kind -Language $Language -Draft:$Draft -DataRoot $DataRoot -Detail $Detail -Anonymize:$Anonymize -Term $Term -Protection $Protection)
     } -OnSuccess { Update-IadGuiDocumentList }
 }
 
@@ -734,7 +737,9 @@ function Initialize-IadGuiWindow {
     Set-IadGuiCombo -Name DecisionCombo -Items ([string[]](@('All') + @($script:IadGuiDecisions.Values)))
     Set-IadGuiCombo -Name NewPriorityCombo -Items 'As calculated', 'P1', 'P2', 'P3', 'P4'
     Set-IadGuiCombo -Name LanguageCombo -Items 'English', 'French'
-    foreach ($name in 'MainTabs', 'FindingTabs', 'RecommendationTabs') { $u[$name].SelectedIndex = 0 }
+    Set-IadGuiCombo -Name DetailCombo -Items 'Summary: one line for each object', 'Standard: the settings', 'Full: with ids and technical names'
+    $u.DetailCombo.SelectedIndex = 1
+    foreach ($name in 'MainTabs', 'FindingTabs', 'RecommendationTabs', 'DocumentTabs') { $u[$name].SelectedIndex = 0 }
     $script:State.Filling = $false
     $u.AuthorBox.Text = $env:USERNAME
     $u.ScoreNote.Text = $script:Labels.scoreNote
@@ -814,6 +819,7 @@ function Register-IadGuiEvent {
     foreach ($name in 'PriorityCombo', 'KindCombo', 'DecisionCombo') { $u[$name].Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Filter' -ScriptBlock { Update-IadGuiRecommendationList } } }) }
     foreach ($name in 'ItemsGrid', 'ExceptionsGrid', 'DocumentsGrid') { $u[$name].Add_SelectionChanged({ Update-IadGuiCommand }) }
     foreach ($name in 'AsIsCheck', 'TargetCheck', 'ChangesCheck') { $u[$name].Add_Click({ Update-IadGuiCommand }) }
+    $u.AnonymizeCheck.Add_Click({ $script:Ui.AnonymizePanel.Visibility = $(if ($script:Ui.AnonymizeCheck.IsChecked) { 'Visible' } else { 'Collapsed' }) })
     $u.ConfigurationTree.Add_SelectedItemChanged({ Invoke-IadGuiGuarded -Context 'Menu' -ScriptBlock { Update-IadGuiObjectList } })
     $u.ObjectsGrid.Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Object' -ScriptBlock { Show-IadGuiObject } } })
     $u.FindingsGrid.Add_SelectionChanged({ if (-not $script:State.Filling) { Invoke-IadGuiGuarded -Context 'Finding' -ScriptBlock { Show-IadGuiFinding } } })

@@ -13,7 +13,7 @@ It reads the tenant once with Microsoft Graph (GET requests only), writes a coll
 - Records your decisions: accepted, rejected or deferred. Nothing is applied. You can change a priority, with a reason; the calculated one stays visible.
 - Records accepted exceptions to a rule, with a reason and an end date.
 - Gives a score for each area, always with the part that could not be evaluated and the number of points to check by hand. Above 30 %, there is no score.
-- Writes the as-is LLD and the target LLD (Word), and the list of changes (Excel), in English or French.
+- Writes the as-is LLD and the target LLD (Word), and the list of changes (Excel), in English or French, with three levels of detail and optional anonymization.
 
 Data that was not read never gives "Compliant".
 
@@ -32,7 +32,7 @@ Start `Start-SmartM365-IntuneAssessmentDesign-GUI.cmd`. To try it without a tena
 | Configuration | Objects, settings and assignments |
 | Findings | Result of each rule with its evidence and source, score, exceptions |
 | Recommendations | Accept, reject or defer one or several lines; change a priority |
-| Documents | Write the Word and Excel files |
+| Documents | Write the Word and Excel files; see the aliases of the anonymized documents |
 
 The window and the command line use the same functions and give the same result. Ctrl+F goes to the search field, F5 refreshes the list of files.
 
@@ -64,6 +64,19 @@ pwsh -File $app -Action Export -AssessmentPath <assessment> -Document AsIs,Targe
 
 `Assess` shows the path of the assessment and the id of each recommendation. The target LLD needs a decision for each P1 and P2 recommendation; `-Draft` writes a draft without them.
 
+`-Detail` changes the Word files: `Summary` (one line for each object), `Standard` (the settings) or `Full` (also ids and technical names). When the appendices are longer than 1000 lines, they go to a second Word file.
+
+### Anonymized documents
+
+```powershell
+pwsh -File $app -Action Export -AssessmentPath <assessment> -Document AsIs,Target,Changes -Anonymize -AnonymizeTerm 'Brand,Site'
+pwsh -File $app -Action ListAliases -AssessmentPath <assessment>
+```
+
+The names of the tenant, groups, objects and persons, the addresses, the ids and the texts typed by an administrator are replaced by aliases such as `Group-001`. A value stays only when it is clearly an option of Microsoft, a number, a version or a date; descriptions are removed. An alias is the same in every export of an assessment. The list of aliases is saved with the assessment, never in a document: do not share it.
+
+**A person must read the documents before they are shared.** A name typed in a reason, or a brand that is also a common word, can stay: add these words with `-AnonymizeTerm`. Identical names share one alias.
+
 To accept a deviation until a date, for a whole rule or for one recommendation:
 
 ```powershell
@@ -75,7 +88,7 @@ The finding stays visible. After its end date, the exception no longer counts.
 
 To change a priority: `-Action SetPriority -AssessmentPath <assessment> -RecommendationId <id> -Priority P3 -Reason '...'`. `Calculated` gives the first value back.
 
-Other actions: `Verify` (checks a collection), `ListTypes`, `ListRules`, `ValidateRules`. With `-PreviousAssessmentPath`, `Assess` keeps the earlier decisions; a decision whose evidence has changed becomes "To review".
+Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `ListRules`, `ValidateRules`. With `-PreviousAssessmentPath`, `Assess` keeps the earlier decisions; a decision whose evidence has changed becomes "To review".
 
 | Exit code | Meaning |
 | --- | --- |
@@ -100,7 +113,7 @@ Other actions: `Verify` (checks a collection), `ListTypes`, `ListRules`, `Valida
 - Conditional Access, LAPS in Microsoft Entra, automatic enrollment and the members of the Entra roles are not read: these points must be checked by hand.
 - The members of the groups are not read: a setting assigned to groups only is "Partial", even when these groups hold every device.
 - Setting names marked `*` in the documents are built from the technical name.
-- No anonymization yet.
+- Anonymizing a tenant of 5,000 objects takes about one minute.
 
 ## License
 

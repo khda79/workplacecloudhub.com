@@ -177,13 +177,18 @@ function Assert-IadTargetReady {
 function New-IadDesignDocument {
     <#
     .SYNOPSIS
-        Builds the as-is or the target document. The as-is document holds no finding.
+        Builds the as-is or the target document. The as-is document holds no finding. The property
+        Appendix holds a second document when the appendices are large.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet,
         [Parameter(Mandatory = $true)][ValidateSet('AsIs', 'Target')][string]$Kind,
-        [Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language, [switch]$Draft
+        [Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language, [switch]$Draft,
+        # Summary: one line for each object. Standard: the settings. Full: also ids and technical names.
+        [ValidateSet('Summary', 'Standard', 'Full')][string]$Detail = 'Standard',
+        # Above this number of lines, the appendices become a second document.
+        [int]$AppendixLimit = 1000
     )
     $labels = Get-IadLabelSet -Language $Language
     $Assessment = Copy-IadRankedAssessment -Assessment $Assessment -DecisionSet $DecisionSet
@@ -200,7 +205,7 @@ function New-IadDesignDocument {
     }
     $title = if ($isTarget) { $labels.targetTitle } else { $labels.asIsTitle }
     $tenant = [string]$Assessment.collection.tenant.displayName
-    $marks = @(if ($isTarget -and $Draft) { $labels.draft }; if ($Assessment.collection.fictitious) { $labels.fictitious })
+    $marks = @(if ($isTarget -and $Draft) { $labels.draft }; if ([bool](Get-IadObjectPropertyOrDefault $Assessment 'anonymized' $false)) { $labels.anonymized }; if ($Assessment.collection.fictitious) { $labels.fictitious })
 
     $state.Blocks.Add([pscustomobject]@{ Kind = 'Text'; Style = 'Title'; Text = $title })
     Add-IadText $state $labels.subject 'Subtitle'
@@ -211,9 +216,11 @@ function New-IadDesignDocument {
         , @($labels.collectionDate, (Get-IadDateText $Assessment.collection.createdAt))
         , @($labels.documentDate, (Get-Date -Format 'yyyy-MM-dd'))
         , @($labels.versionLabel, [string]$Assessment.toolVersion)
-        , @($labels.author, $labels.todo)
+        , @($labels.detailLevel, $labels["detail.$Detail"])
         , @($labels.reviewer, $labels.todo)
         , @($labels.distribution, $labels.todo))
+    Add-IadTable $state @($labels.revision, $labels.date, $labels.author, $labels.revisionText) @(2, 2, 3, 5) @(
+        , @('1', (Get-Date -Format 'yyyy-MM-dd'), $labels.todo, $labels.firstRevision))
     Add-IadText $state $labels.warranty 'Note'
     $state.Blocks.Add([pscustomobject]@{ Kind = 'Contents'; Text = $labels.contents; Note = $labels.contentsNote })
 
@@ -245,7 +252,14 @@ function New-IadDesignDocument {
             Add-IadHeading $state 2 $type.displayName.$Language
             if ($row.state -notin 'Read', 'Empty') { Add-IadText $state (Format-IadLabel $labels $(if ($items.Count -gt 0) { 'typePartial' } else { 'typeUnavailable' }) $labels['state.' + $row.state]) }
             elseif ($items.Count -eq 0) { Add-IadText $state $labels.nothingRead }
-            foreach ($document in $items) { Add-IadObject -State $state -Labels $labels -Document $document -TypeName $type.displayName.$Language }
+            if ($Detail -ceq 'Summary') {
+                if ($items.Count -gt 0) {
+                    Add-IadTable $state @($labels.object, $labels.platform, $labels.assignment) @(4, 2, 5) @(foreach ($document in $items) { , @($document.name, $(if ($document.platform) { $document.platform } else { '-' }), $(if ($document.assignable) { Get-IadAssignmentText -Labels $labels -Document $document } else { '-' })) })
+                    if ($type.assignments) { Add-IadText $state ($labels.designIntent + $labels.todo) }
+                }
+                continue
+            }
+            foreach ($document in $items) { Add-IadObject -State $state -Labels $labels -Document $document -TypeName $type.displayName.$Language -Full:($Detail -ceq 'Full') }
         }
         if ($empty.Count -gt 0) { Add-IadText $state (Format-IadLabel $labels 'emptyTypes' ($empty -join ', ')) 'Note' }
         $changes = @($accepted | Where-Object domain -EQ $chapter)
@@ -256,10 +270,17 @@ function New-IadDesignDocument {
     }
 
     Add-IadLimit -State $state -Labels $labels -Language $Language -Assessment $Assessment
+    $start = $state.Blocks.Count
     Add-IadHeading $state 1 $labels.appendices
     Add-IadHeading $state 2 $labels.assignmentMatrix
     $matrix = @(foreach ($document in $documents) { foreach ($item in @($document.assignments)) { , (@($document.name) + (Get-IadAssignmentRow -Labels $labels -Item $item).Cells) } })
     if ($matrix.Count -gt 0) { Add-IadTable $state @($labels.object, $labels.assignment, $labels.target, $labels.filter) @(4, 2, 4, 3) $matrix } else { Add-IadText $state $labels.nothingRead }
+    Add-IadHeading $state 2 $labels.groups
+    $groups = @(foreach ($item in @(Get-IadTargetUse -Documents $documents -Group)) { , @($(if ($item.Name) { $item.Name } else { Format-IadLabel $labels 'unresolvedGroup' $item.Id }), $labels[$(if ($item.Dynamic) { 'groupDynamic' } else { 'groupAssigned' })], [string]$item.Included, [string]$item.Excluded) })
+    if ($groups.Count -gt 0) { Add-IadTable $state @($labels.target, $labels.type, $labels.usedIncluded, $labels.usedExcluded) @(6, 2, 2, 2) $groups } else { Add-IadText $state $labels.nothingRead }
+    Add-IadHeading $state 2 $labels.filters
+    $filters = @(foreach ($item in @(Get-IadTargetUse -Documents $documents)) { , @($item.Name, [string]$item.Included, [string]$item.Excluded) })
+    if ($filters.Count -gt 0) { Add-IadTable $state @($labels.filter, $labels.usedIncluded, $labels.usedExcluded) @(6, 3, 3) $filters } else { Add-IadText $state $labels.nothingRead }
     Add-IadHeading $state 2 $labels.unassigned
     $unassigned = @($documents | Where-Object { $_.exposure -eq 0 -and $_.assignable })
     if ($unassigned.Count -gt 0) { Add-IadTable $state @($labels.object, $labels.type) @(5, 5) @(foreach ($document in $unassigned) { , @($document.name, ($Assessment.coverage | Where-Object typeKey -EQ $document.typeKey).displayName.$Language) }) } else { Add-IadText $state $labels.nothingRead }
@@ -270,7 +291,34 @@ function New-IadDesignDocument {
     Add-IadHeading $state 2 $labels.glossary
     Add-IadTable $state @($labels.term, $labels.value) @(2, 8) @(foreach ($term in @('LLD', 'ASR') + @(if ($isTarget) { 'P1' })) { , @($term, $labels["glossary.$term"]) })
 
-    return [pscustomobject]@{ Title = "$title - $tenant"; Header = ((@($title, $tenant) + $marks) -join ' - '); PageLabel = $labels.page; Todo = $labels.todo; Language = $(if ($Language -eq 'fr') { 'fr-FR' } else { 'en-US' }); Blocks = $state.Blocks.ToArray() }
+    $blocks = $state.Blocks.ToArray()
+    $appendix = $null
+    $header = (@($title, $tenant) + $marks) -join ' - '
+    $languageCode = if ($Language -eq 'fr') { 'fr-FR' } else { 'en-US' }
+    $lines = 0
+    for ($i = $start; $i -lt $blocks.Count; $i++) { if ($blocks[$i].Kind -ceq 'Table') { $lines += @($blocks[$i].Rows).Count } }
+    if ($lines -gt $AppendixLimit) {
+        $front = @([pscustomobject]@{ Kind = 'Text'; Style = 'Title'; Text = "$title - $($labels.appendices)" }, [pscustomobject]@{ Kind = 'Text'; Style = 'Subtitle'; Text = $tenant }) + @(if ($marks.Count -gt 0) { [pscustomobject]@{ Kind = 'Text'; Style = 'Mark'; Text = ($marks -join ' - ') } }) + @([pscustomobject]@{ Kind = 'Contents'; Text = $labels.contents; Note = $labels.contentsNote })
+        $appendix = [pscustomobject]@{ Title = "$title - $($labels.appendices) - $tenant"; Header = $header; PageLabel = $labels.page; Todo = $labels.todo; Language = $languageCode; Blocks = @($front + $blocks[$start..($blocks.Count - 1)]); Appendix = $null }
+        $blocks = @($blocks[0..$start]) + @([pscustomobject]@{ Kind = 'Text'; Style = 'Normal'; Text = $labels.appendixApart })
+    }
+    return [pscustomobject]@{ Title = "$title - $tenant"; Header = $header; PageLabel = $labels.page; Todo = $labels.todo; Language = $languageCode; Blocks = $blocks; Appendix = $appendix }
+}
+
+function Get-IadTargetUse {
+    # Groups or filters used by the assignments, with the number of objects.
+    param([AllowEmptyCollection()][object[]]$Documents, [switch]$Group)
+    $found = @{}
+    foreach ($document in $Documents) {
+        foreach ($item in @($document.assignments)) {
+            $name = if ($Group) { $item.groupName } else { $item.filterName }
+            $id = if ($Group) { $item.groupId } else { $item.filterName }
+            if (-not $id) { continue }
+            if (-not $found.ContainsKey($id)) { $found[$id] = [pscustomobject]@{ Name = $name; Id = $id; Dynamic = [bool]$item.dynamic; Included = 0; Excluded = 0 } }
+            if ($(if ($Group) { $item.kind -ceq 'ExcludedGroup' } else { $item.filterMode -eq 'exclude' })) { $found[$id].Excluded++ } else { $found[$id].Included++ }
+        }
+    }
+    return @($found.Values | Sort-Object Name, Id)
 }
 
 function Get-IadConflictRow {
@@ -281,10 +329,11 @@ function Get-IadConflictRow {
 }
 
 function Add-IadObject {
-    param($State, [hashtable]$Labels, $Document, [string]$TypeName)
+    param($State, [hashtable]$Labels, $Document, [string]$TypeName, [switch]$Full)
     Add-IadHeading $State 3 $Document.name
     if ($Document.typeKey -eq 'ScopeTag') { if ($Document.description) { Add-IadText $State (Format-IadLabel $Labels 'description' $Document.description) }; return }
     Add-IadText $State (Format-IadLabel $Labels 'typeLine' $TypeName, $(if ($Document.platform) { $Document.platform } else { '-' }), $(if (@($Document.scopeTags).Count -gt 0) { $Document.scopeTags -join ', ' } else { '-' })) 'Meta'
+    if ($Full) { Add-IadText $State ('Id: ' + $Document.id) 'Meta' }
     if ($Document.description) { Add-IadText $State (Format-IadLabel $Labels 'description' $Document.description) }
     $rows = [Collections.Generic.List[object]]::new()
     # Graph can give one setting under its old and its new name: the same line is written once.
@@ -292,13 +341,13 @@ function Add-IadObject {
     foreach ($setting in @($Document.settings)) {
         $name = Get-IadRowLabel -Labels $Labels -Row $setting
         $cells = @(($name.Text + $(if (-not $name.Resolved) { ' *' })), (Get-IadValueText $Labels $setting.value))
-        if ($written.Add($cells -join "`n")) { $rows.Add($cells) }
+        if ($written.Add($cells -join "`n")) { if ($Full) { $technical = ([string](Get-IadObjectPropertyOrDefault $setting 'key' '') -split '\|')[-1]; $cells += $(if ($technical) { $technical } else { @($setting.path) -join '.' }) }; $rows.Add($cells) }
     }
     foreach ($content in @($Document.contents)) {
         $name = Get-IadRowLabel -Labels $Labels -Row ([pscustomobject]@{ label = ''; path = @(($content.path -split '\.' | Select-Object -Last 1)); resolved = $false })
         $rows.Add(@($name.Text, (Format-IadLabel $Labels 'contentLine' $Labels.scriptMasked, $content.size, $content.sha256)))
     }
-    if ($rows.Count -gt 0) { Add-IadTable $State @($Labels.setting, $Labels.value) @(6, 4) $rows.ToArray() }
+    if ($rows.Count -gt 0) { if ($Full) { Add-IadTable $State @($Labels.setting, $Labels.value, $Labels.technicalName) @(4, 3, 4) $rows.ToArray() } else { Add-IadTable $State @($Labels.setting, $Labels.value) @(6, 4) $rows.ToArray() } }
     if (-not $Document.assignable) { return }
     if (@($Document.assignments).Count -gt 0) { Add-IadTable $State @($Labels.assignment, $Labels.target, $Labels.filter) @(2, 5, 3) @(foreach ($item in $Document.assignments) { , (Get-IadAssignmentRow -Labels $Labels -Item $item).Cells }) }
     else { Add-IadText $State (Format-IadLabel $Labels 'pair' $Labels.assignment, $Labels.notAssigned) }
@@ -313,7 +362,7 @@ function Add-IadRoadmap {
     Add-IadTable $State @($Labels.decision, $Labels.count) @(7, 3) @(foreach ($name in 'Accepted', 'Rejected', 'Deferred', 'None', 'ToReview', 'Excepted') { , @($Labels["decision.$name"], [string]@($states | Where-Object { $_ -eq $name }).Count) })
     Add-IadHeading $State 2 $Labels.score
     Add-IadText $State $Labels.scoreNote
-    Add-IadTable $State @($Labels.domain, $Labels.score, $Labels.scoreOpen, $Labels.scoreRules) @(4, 3, 3, 3) @(Get-IadScoreRow -Labels $Labels -Assessment $Assessment -DecisionSet $DecisionSet)
+    Add-IadTable $State @($Labels.domain, $Labels.score, $Labels.scoreOpen, $Labels.scoreRules) @(3, 2, 2, 6) @(Get-IadScoreRow -Labels $Labels -Assessment $Assessment -DecisionSet $DecisionSet)
     Add-IadHeading $State 2 $Labels.roadmap
     if ($Accepted.Count -eq 0) { Add-IadText $State $Labels.noAccepted; return }
     Add-IadTable $State @($Labels.order, $Labels.priority, $Labels.recommendation, $Labels.object, $Labels.effort, $Labels.dueDate) @(8, 11, 33, 24, 9, 15) @(foreach ($recommendation in $Accepted) {
