@@ -10,6 +10,12 @@
                       AES-256-GCM archive (.ibrenc); -IncludeSecrets also stores the secret values
                       that Graph returns (encrypted OMA-URI values), only in an encrypted backup.
                       Backup.Retention removes the old backups of the tenant after a usable backup.
+                      With -IncludePackages, the .intunewin files of the Win32 apps are kept in an
+                      encrypted library (-PackageStore); -PackageSource is the folder with these files.
+                      Each file is proved to be the one published in Intune; packages.json of the
+                      backup lists what is saved and what is missing.
+      VerifyPackages  Checks that the packages saved with a backup (-BackupPath) are in the library and
+                      are not damaged (every file is read completely). No Graph connection.
       Verify          Checks the integrity of a backup folder or archive (authentication of every
                       archive chunk, manifest, SHA256, schema version).
       Compare         Compares a backup with another backup (-CompareWith) or with the live
@@ -81,6 +87,12 @@
     pwsh -NoProfile -NonInteractive -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant scheduled -Encryption Certificate -EncryptionCertificateThumbprint <thumbprint>
 
 .EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant test -Encryption Password -IncludePackages -PackageSource 'D:\Packages'
+
+.EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action VerifyPackages -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc'
+
+.EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Compare -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc'
 
 .EXAMPLE
@@ -106,7 +118,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Backup', 'Verify', 'ListTypes', 'ValidateCatalog', 'Plan', 'Restore', 'Rollback', 'Compare', 'ExportRegister', 'ImportRegister')][string]$Action = 'Backup',
+    [ValidateSet('Backup', 'Verify', 'ListTypes', 'ValidateCatalog', 'Plan', 'Restore', 'Rollback', 'Compare', 'ExportRegister', 'ImportRegister', 'VerifyPackages')][string]$Action = 'Backup',
     [string]$Tenant = 'test',
     [string[]]$Type = @(),
     [string[]]$Domain = @(),
@@ -134,6 +146,10 @@ param(
     [ValidateSet('', 'None', 'Password', 'Certificate')][string]$Encryption = '',
     [string]$EncryptionCertificateThumbprint = '',
     [switch]$IncludeSecrets,
+    # Backup: keeps the .intunewin files of the Win32 apps. '' for a folder = the configuration value.
+    [switch]$IncludePackages,
+    [string]$PackageSource = '',
+    [string]$PackageStore = '',
     # Archive password for scripts; interactive runs are prompted instead. Never stored.
     [Security.SecureString]$ArchivePassword,
     [string]$CompareWith = '',
@@ -163,6 +179,7 @@ try {
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Mapping.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Protection.psm1') -Force
+    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Packages.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
     Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Register.psm1') -Force
 
@@ -218,6 +235,14 @@ try {
         }
     }
 
+    # Library of the app packages, from -PackageStore or Paths.PackageStore.
+    function Get-IbrCliPackageStore {
+        $store = if ($PackageStore) { Resolve-IbrPath -Path $PackageStore -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string](Get-IbrObjectPropertyOrDefault $config.Paths 'PackageStore' '')) -BaseDirectory $appRoot }
+        if (-not $store) { throw 'Configuration error: Paths.PackageStore is empty.' }
+        if (Test-IbrPathInside -Path $store -Parent $appRoot) { throw "PackageStore '$store' is inside the application folder. Choose a folder outside it." }
+        return $store
+    }
+
     $tool = Get-IbrToolInfo
     if (-not $ConfigPath) { $ConfigPath = Join-Path $appRoot 'SmartM365-IntuneBackupRecovery.config.json' }
     $config = Import-IbrConfiguration -ConfigPath $ConfigPath -TemplatePath (Join-Path $appRoot 'SmartM365-IntuneBackupRecovery.config.json.template')
@@ -250,6 +275,22 @@ try {
             if ($check.Valid) { Write-IbrLog ("Backup is valid: {0}" -f $BackupPath) }
             else { Write-IbrLog ("Backup is NOT valid: {0}" -f $BackupPath) -Level ERROR; $exitCode = 2 }
         }
+        'VerifyPackages' {
+            if (-not $BackupPath) { throw '-BackupPath is required for -Action VerifyPackages.' }
+            $store = Get-IbrCliPackageStore
+            $readProtection = Get-IbrCliReadProtection -Path $BackupPath
+            $check = Test-IbrBackupPathIntegrity -Path $BackupPath -Protection $readProtection
+            foreach ($message in $check.Errors) { Write-IbrLog $message -Level ERROR }
+            if (-not $check.Valid) { Write-IbrLog ("Backup is NOT valid: {0}" -f $BackupPath) -Level ERROR; $exitCode = 2; break }
+            if ($null -eq $check.Packages) { Write-IbrLog 'This backup was made without the app packages: nothing to check.' -Level WARN; break }
+            foreach ($entry in @($check.Packages | Where-Object { $_.status -notin @('Saved', 'NoContent') })) { Write-IbrLog ('Not saved with this backup: {0} [{1}] {2}' -f $entry.displayName, $entry.status, $entry.message) -Level WARN }
+            $lines = @(Test-IbrPackageLibrary -Entry @($check.Packages) -StoreRoot $store -TenantId ([string]$check.Manifest.tenantId) -Protection $readProtection)
+            foreach ($line in $lines) {
+                if ($line.Valid) { Write-IbrLog ('Package valid: {0} ({1})' -f ($line.Apps -join ', '), $line.Path) }
+                else { Write-IbrLog ('Package NOT valid: {0} ({1}): {2}' -f ($line.Apps -join ', '), $line.PackageId, $line.Error) -Level ERROR; $exitCode = 2 }
+            }
+            Write-IbrLog ('App packages: {0} valid, {1} not valid. Library: {2}' -f @($lines | Where-Object Valid).Count, @($lines | Where-Object { -not $_.Valid }).Count, $store)
+        }
         'Backup' {
             $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
             $types = @(Select-IbrCatalogType -Catalog $catalog -Key $Type -Domain $Domain)
@@ -265,7 +306,17 @@ try {
             if ($includeSecretValues -and $encryptionKind -eq 'None') { throw 'Include secrets needs an encrypted backup: set Backup.Encryption (or -Encryption) to Password or Certificate.' }
             Write-IbrLog ("Tenant profile={0}; Environment={1}; Usage={2}; AuthMode={3}; Types={4}; BackupRoot={5}; Encryption={6}; IncludeSecrets={7}" -f $tenantProfile.Name, $tenantProfile.Environment, $tenantProfile.Usage, $tenantProfile.AuthMode, (($types | ForEach-Object key) -join ', '), $root, $encryptionKind, $includeSecretValues)
             Write-IbrLog ("Read permissions: {0}" -f ($scopes -join ', '))
+            $store = ''
+            $packageFolder = ''
+            if ($IncludePackages -or [bool](Get-IbrObjectPropertyOrDefault $config.Backup 'IncludePackages' $false)) {
+                if ($encryptionKind -eq 'None') { throw 'Saving the app packages needs an encrypted backup: set Backup.Encryption (or -Encryption) to Password or Certificate.' }
+                $store = Get-IbrCliPackageStore
+                $packageFolder = if ($PackageSource) { Resolve-IbrPath -Path $PackageSource -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string](Get-IbrObjectPropertyOrDefault $config.Backup 'PackageSource' '')) -BaseDirectory $appRoot }
+                Write-IbrLog ('App packages: library={0}; package folder={1}' -f $store, $(if ($packageFolder) { $packageFolder } else { '(none)' }))
+            }
+            elseif ($PackageSource -or $PackageStore) { throw '-PackageSource and -PackageStore need -IncludePackages for -Action Backup.' }
             if ($ValidateOnly) {
+                if ($packageFolder -and -not (Test-Path -LiteralPath $packageFolder -PathType Container)) { throw "Package folder not found: $packageFolder" }
                 if ($tenantProfile.AuthMode -eq 'Certificate') { [void](Test-IbrAuthCertificate -Thumbprint $tenantProfile.CertificateThumbprint -WarningDays $tenantProfile.CertificateExpiryWarningDays) }
                 if ($encryptionKind -eq 'Certificate') { [void](Get-IbrCliWriteProtection -TenantProfile $tenantProfile) }
                 Write-IbrLog 'ValidateOnly: configuration, tenant profile, certificates and catalog are valid. No Graph connection.'
@@ -275,7 +326,7 @@ try {
             # Objects that restores created recently are checked by their id when the list does not show them yet.
             $registryRuns = if ($RunRoot) { Resolve-IbrPath -Path $RunRoot -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string]$config.Paths.RunRoot) -BaseDirectory $appRoot }
             $registryProvider = { param($ConnectedTenantId) Get-IbrRegistryExpectedObject -RunRoot ([string]$registryRuns) -TenantId $ConnectedTenantId }.GetNewClosure()
-            $job = Invoke-IbrBackupJob -Config $config -TenantProfile $tenantProfile -Catalog $catalog -Types $types -BackupRoot $root -Protection $protection -IncludeSecrets:$includeSecretValues -UseDeviceCode:$UseDeviceCode -RegistryProvider $registryProvider -IntuneServiceRelease $IntuneServiceRelease
+            $job = Invoke-IbrBackupJob -Config $config -TenantProfile $tenantProfile -Catalog $catalog -Types $types -BackupRoot $root -Protection $protection -IncludeSecrets:$includeSecretValues -UseDeviceCode:$UseDeviceCode -RegistryProvider $registryProvider -IntuneServiceRelease $IntuneServiceRelease -PackageStore $store -PackageSource $packageFolder
             $exitCode = $job.ExitCode
         }
         { $_ -in @('ExportRegister', 'ImportRegister') } {

@@ -68,6 +68,17 @@ Describe 'Encrypted archives (AES-256-GCM)' {
         [IO.File]::ReadAllText((Join-Path $out 'manifest.json')) | Should -BeLike '*PlainMarker-Visible-Text*'
     }
 
+    It 'gives its own file to each of two encrypted backups made in the same second' {
+        Initialize-IbrFakeGraph
+        $arguments = @{ Catalog = $script:Catalog; Types = @($script:AllTypes | Where-Object key -eq 'ScopeTag'); BackupRoot = (Join-Path $TestDrive 'same-second'); TenantId = $script:SourceTenant; Timestamp = ([datetime]::new(2026, 12, 18, 9, 0, 0, [DateTimeKind]::Utc)) }
+        $one = Invoke-IbrBackup @arguments -Protection (New-TestProtection)
+        $two = Invoke-IbrBackup @arguments -Protection (New-TestProtection 'Another-Password-2027')  # secret-scan:allow
+        Clear-IbrFakeGraph
+        $two.Path | Should -Not -Be $one.Path
+        (Test-IbrEncryptedBackup -Path $two.Path -Protection (New-TestProtection 'Another-Password-2027')).Valid | Should -BeTrue  # secret-scan:allow
+        @(Get-ChildItem -LiteralPath (Split-Path $one.Path -Parent)).Count | Should -Be 2 -Because 'nothing partial is left'
+    }
+
     It 'stores no password and no plaintext in the archive file' {
         $archive = New-TestArchive -Name 'noplain'
         $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($archive))

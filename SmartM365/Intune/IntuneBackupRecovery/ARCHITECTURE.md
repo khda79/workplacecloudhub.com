@@ -35,12 +35,13 @@ IntuneBackupRecovery/
   SmartM365.IntuneBackupRecovery.Terms.ps1        terms of use: version, text, recorded acceptance
   SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 41 types, data, object sheet, comparison and its page, fictional backups
   SmartM365.IntuneBackupRecovery.Demo.ps1       two simulated tenants for the demonstration and the GUI smoke test
-  SmartM365-IntuneBackupRecovery.ps1            CLI entry point (-Action Backup|Verify|Compare|ListTypes|ValidateCatalog|Plan|Restore|Rollback)
+  SmartM365-IntuneBackupRecovery.ps1            CLI entry point (-Action Backup|Verify|VerifyPackages|Compare|ListTypes|ValidateCatalog|Plan|Restore|Rollback)
   SmartM365.IntuneBackupRecovery.Core.psm1      config, logging, redaction, JSON files, hashing, path helpers
   SmartM365.IntuneBackupRecovery.Graph.psm1     connection, requests, retry, pagination, permission check
   SmartM365.IntuneBackupRecovery.Catalog.psm1   catalog loading and validation (export and restore blocks)
   SmartM365.IntuneBackupRecovery.Backup.psm1    backup service, manifest, integrity, schema migrations, backup job, retention
   SmartM365.IntuneBackupRecovery.Protection.psm1  encrypted archives (AES-256-GCM, password or certificate)
+  SmartM365.IntuneBackupRecovery.Packages.psm1  package library: .intunewin files of the Win32 apps, proof, encrypted copy
   SmartM365.IntuneBackupRecovery.Compare.psm1   comparison of two backups (or a backup and the tenant), reports
   SmartM365.IntuneBackupRecovery.Seal.psm1      seal of the restore runs: key, journal chain, check before a resume or a rollback
   SmartM365.IntuneBackupRecovery.Mapping.psm1   target inventory, match keys, group resolution, mapping file
@@ -235,6 +236,7 @@ Names are matched without letter case and outer spaces, but only an identical na
   manifest.json
   references.json            ID -> display name for groups, filters, scope tags, apps, templates
   secrets.json               only in an encrypted backup made with Include secrets
+  packages.json              only with Include packages: state of the package of each app
   <TypeKey>/<SafeName>__<Id>.json
   <TypeKey>/<SafeName>__<Id>.assignments.json
   <TypeKey>/<SafeName>__<Id>.<ps1|sh|png|admx|adml>
@@ -293,6 +295,18 @@ chunk = plaintext length (uint32) | ciphertext | GCM tag (16 bytes)
 - The header keeps a few readable values (tenant id and name, date, status, counts) so lists and retention work without the key; they are authenticated when the archive is opened.
 - Opening or checking an archive (`Open-IbrArchiveContent`) decrypts it in one memory buffer, overwritten at the end: no plaintext file is written, and the zip is read only after every chunk is authenticated. An archive larger than 512 MB is extracted to a temporary folder, read, then overwritten and removed.
 - **Speed**: the files of a backup are listed once, and each file is read once: what is loaded is what was hashed. From 400 files, up to four threads read, hash and parse them; the checks and the result are the same as with one thread, and a file that a thread did not return is read again by the main one.
+
+### Package library (Include packages)
+
+Off by default; command line only for now (`-IncludePackages`), and the restore does not use the library yet.
+
+- Microsoft Graph returns the content of a Win32 app **encrypted**, without its key. The key is only in the `.intunewin` file that was published, so the user gives a folder with these files (`-PackageSource` or `Backup.PackageSource`).
+- **Proof**: the encrypted content starts with its HMAC-SHA256 (32 bytes) and its initialization vector (16 bytes). `Packages.psm1` reads these 48 bytes from the Azure storage address that Graph gives and compares them with the ones of each file. A file name is never a proof. Only GET requests; https and the Azure storage servers only, no redirection, the sign-in token is never sent there, and the address is never logged.
+- **Check before a copy**: HMAC of the whole content, decryption with the key of the package, size and SHA-256 of the result. A damaged file is refused.
+- **Library**: `<PackageStore>/<TenantId>/<package id>.ibrpkg` (`Paths.PackageStore`), one encrypted file per package, same format as a backup archive. A package is saved once. When the password or the certificate of the backup does not open the stored file, the package is saved again under another name. A `.intunewin` file holds its own key, so the packages need an encrypted backup.
+- `packages.json` gives one status per app: `Saved`, `Missing`, `Outdated` (only an older package is in the library), `Damaged`, `NotSaved`, `NotChecked`, `NoContent`, `NotSupported` (not a Win32 app). A package that is not saved makes the backup `CompletedWithWarnings`, never `Incomplete`: the configuration of the app is saved. Without Include packages the backup is the same as before; the backup schema does not change.
+- `-Action VerifyPackages -BackupPath <backup>` reads and authenticates every package that the backup says it saved.
+- Nothing is ever removed from the library, and the backup retention does not touch it.
 
 ### Include secrets
 
