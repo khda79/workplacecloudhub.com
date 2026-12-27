@@ -5,7 +5,7 @@ Offline regression tests for discovered application catalog identity and coverag
 Loads the actual collector helpers through AST. Graph responses, relation pages
 and log sinks are synthetic; no authentication, tenant config or CSV publication.
 .VERSION
-1.1.0
+1.2.0
 #>
 [CmdletBinding()]
 param()
@@ -157,6 +157,44 @@ Test-Case 'Metadata drift across snapshots requires consecutive agreement' {
     Add-Page @((New-App -Version '2.0'))
     $result = Get-DiscoveredAppsStableCatalog -Uri catalog
     Assert-True ($result.SnapshotCount -eq 3 -and $result.Apps[0].version -eq '2.0') 'Stale metadata retained.'
+}
+foreach ($unknownFirst in @($true, $false)) {
+    Test-Case "Unknown platform beside a known one keeps the known platform (unknown first: $unknownFirst)" {
+        # Name of the unknown row sorts first ordinally: it must not become the published record.
+        $unknown = New-App -Name 'EXAMPLE APP' -Platform unknown -Count 1
+        $known = New-App -Count 14077
+        $rows = if ($unknownFirst) { @($unknown, $known) } else { @($known, $unknown) }
+        Add-Page $rows
+        Add-Page $rows
+        $result = Get-DiscoveredAppsStableCatalog -Uri catalog
+        Assert-True ($result.Apps.Count -eq 1 -and $result.SnapshotCount -eq 2) 'Unknown platform row not merged.'
+        Assert-True ($result.Apps[0].platform -ceq 'windows' -and $result.Apps[0].displayName -ceq 'Example App' -and $result.Apps[0].deviceCount -eq 14077) 'Unknown row chosen or counters summed.'
+        Assert-True $result.RequiresFreshRelations 'Ambiguous count accepted without fresh relations.'
+        Assert-True (($script:logs -join "`n") -match "INFO\|Catalog platform 'unknown' ignored .*AppId=app-a; Platform=windows") 'Merge not logged.'
+    }
+}
+Test-Case 'Unknown platform with equal counts still requires fresh relations' {
+    $result = Snapshot @((New-App), (New-App -Platform unknown))
+    Assert-True ($result.VariantIds.Count -eq 1 -and $result.Apps[0].platform -ceq 'windows') 'Platform variant not recorded.'
+}
+Test-Case 'A later read without the unknown row agrees and keeps the fresh relation requirement' {
+    Add-Page @((New-App -Platform unknown -Count 1), (New-App -Count 14))
+    Add-Page @((New-App -Count 14))
+    $result = Get-DiscoveredAppsStableCatalog -Uri catalog
+    Assert-True ($result.SnapshotCount -eq 2 -and $result.RequiresFreshRelations) 'Vanished unknown row blocked or forgotten.'
+}
+Test-Case 'Two known platforms still conflict when an unknown row is present' {
+    Assert-Rejected { Snapshot @((New-App -Platform unknown), (New-App), (New-App -Platform android)) } 'Field=platform'
+}
+Test-Case 'An unknown platform row with another version, publisher or name still conflicts' {
+    Assert-Rejected { Snapshot @((New-App), (New-App -Platform unknown -Version '2.0')) } 'Field=version'
+    Assert-Rejected { Snapshot @((New-App), (New-App -Platform unknown -Publisher 'Other')) } 'Field=publisher'
+    Assert-Rejected { Snapshot @((New-App), (New-App -Platform unknown -Name 'Other')) } 'Field=displayName'
+}
+Test-Case 'Rows that are all unknown stay unknown without a platform merge' {
+    $result = Snapshot @((New-App -Platform unknown), (New-App -Platform unknown))
+    Assert-True ($result.Apps[0].platform -ceq 'unknown' -and $result.VariantIds.Count -eq 0) 'Unknown platform invented or flagged.'
+    Assert-True (($script:logs -join "`n") -notmatch 'ignored for a repeated app') 'Merge logged without a known platform.'
 }
 foreach ($field in @('version','publisher','platform','displayName','id')) {
     Test-Case "Conflicting duplicate $field fails closed with raw evidence" {
@@ -382,8 +420,8 @@ Write-Output "Discovered application catalog offline tests: $testCount passed. N
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAjPlOzoDmATGJ0
-# TuCJ+mxUUGOb6zr6esfPitYRFTmBEaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC+heyoqhcI45Rw
+# JHVWAlXBK9355xiv2I+F/RlXXtnf9qCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -516,31 +554,31 @@ Write-Output "Discovered application catalog offline tests: $testCount passed. N
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIDXpkHBM2A43yGGvERfuBJB9TV64aXbyZkikNnObY5WHMA0GCSqG
-# SIb3DQEBAQUABIIBgKIZlBmnU6Qauz2HNLNTBXd62ElrPzRmO+PVFZ66A+7bw3gf
-# QlLfs6dAef0PVa867OjX7OiC0Ae1PiwBlLZqMPikIlk9eCGS2ur4WiDIOCsUO+S0
-# ulSD7u0M8sf1oGO0a7cMFAaM3PNDMPqCZ89+IXork+BjMI4xkMcFDmOi2DcBscjk
-# 3nk+FmrAQ1yWg5LC5aM2Wa4QFXyt8tqndTqYknf94SkIwps+zqQRsAr1Ax670kpE
-# 0RQ8WeyrvSgJlTp03P3RG+rz5HJr5tQWXA1m+rvMAFU1vswflarvagJR2CdzOZQv
-# G3nZHuqR7TDsU7+0cSK/x93qNJDQ7Cft0WyjqSqDDKIrek6Bget1hjf6ul/pesUF
-# u4MSEeWXIpVsKVui27hZ/2yFNj1rYgZ0HrOjyKDn9TPDOXUlnoY4566I8OROjG0e
-# P+2HycS6Dmauaxpjuh7J31oVTpwEvS27MG8kNL06zKcmQoLqv/yEHFMRxFiGxRz/
-# 5Sdo41UlNQsHmanaFaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIFpUeXKRJERpN6ZO85+BWs4Aln86+w3NyBd1Kt7nIgE8MA0GCSqG
+# SIb3DQEBAQUABIIBgBTB+8BPP7cDW6oeztJS5KsPX9+2PKeefz7xS0bsospzD/8y
+# /sBdXPdShQOAm0JVBNn8Samt6b7dHvWfXfWjaPdFdy79Lb7KdHXvpzomcPfmkH33
+# XAsjVLkh5WCeuMtD3xI79ygTXJfysmc2sasOWSpRNB8ebaNvBF6YaUu6FL7pAEPf
+# 2cDJldZ7Vycl31LEBKD0Sh2RO7/tuE+z4Bbv6W3v//dYaKpq4u69fj4sXpe0S5Ao
+# xkBo/yMaOyUe+qKZotpVdg9Q3ndJvWG5Z7FwUB36nZ7IlLFoWSukr/EBUGyGIKxr
+# IP8S2ZeYiycMkJFq4GO4DYEDvsP5kRKAgZ4790I+iPvDvcF/1dpU6ouf7uKWiqzP
+# EDYwW8ua/FcFj5XnT8RlTE36urpZyleUUiGXLvhlrj2V4wrup2w+WLOIhI6CZ3lW
+# gTaaYwFRhx17IVkwI2tLMe3YuVsFLDc3+nncY1CQXJoixXtyI8TZ4DP+ukUvZY4b
+# FxCUKeTPCHoMiHrdoaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjExMTYyMDMy
-# NThaMC8GCSqGSIb3DQEJBDEiBCBXXOYmikGeoSmDi9tMrj2MdVSPHkigzw+DreKn
-# JqFzeDANBgkqhkiG9w0BAQEFAASCAgBvmYruqG1exGp18bLZcgnzxKvatELhQx0R
-# AXQAFJgjcrqfbkJ17LTEFdPY4Bl8daf5daQ7Novfn5lbMgkVLJMnmhH6iieQ/uW+
-# KERlys0vJVAsZx3pju9aUM3d0M5je1cizMzmbBmtWmAs/rWgsojzlEACAPVYH5uW
-# mVV/8+RiVLvqLC3rS+zyAv88qRbqTuQfN7vHi4JEDDX+Bve50/BtD6xSXpM62aj1
-# PcrO1Qtm0Ms+J76zuKosssCLA6xXSvSVghl8pKs7Dz6jamTjWEw9yETOnxvUbweo
-# 6PyHMFv69x4F9ysZr873Y4sIW6YM9X9/MJqEZ8hH1IKU4AyuW+k7viPYUqPBu22/
-# h6Ou7s0lxwPIc5YJIX1Al/aEZy/5lDI6nI51zO+wmtafZ9pmhFOA9f9bwZWb+CfQ
-# oH5n09oIjnlnuiW8IjEH6COkjkXpdLzvA7NLWMTdhHs5L1Phd0DhX+M8ngE189Kp
-# UWVox7OxwzdBhiL4GFLx6bi5ccdazR8GtKMeboVQGQ0q1dCpb6UEYTUsQMhcOLza
-# oUCr8CYmKlLbfaggPZG1Y3oKPlKR/pzmanFlG51hzrTSYeQ9uFVDt+V2fzu0m3Sw
-# WGDWL2Z57359sW8owPP+ZC0a1Tqv4PlCGrbvG92RF1aJG4IrBeNPDnG9rbYC7DvD
-# GmejcbZ89A==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNzIy
+# NTZaMC8GCSqGSIb3DQEJBDEiBCBGaBXJUUJYWqHg+gj1nrYqn9yRbrNTmWMmEUeg
+# RKnlxjANBgkqhkiG9w0BAQEFAASCAgBcyBCzeU/hX3T7ecgbruAVVFzApcwXqU7o
+# nPYFZIjsV+g1p+B4bezDMTqjHGOKrxEeimI54zgNhajoS6KRbMMmvA+c1ZBdIe0p
+# m2QH9WkriICgWmAm3LdE5VjGdUPJqk0wtiBmVI7qIKeaBFYrftEbm+U70+7vFV4+
+# gTozVTN/ytbVIpf2HYnKKcU3rUonLzKIANdlmZBUKMMYwxNM9cNvf0M/9OTAzAYd
+# 0Vu7kb2xI0CARN71ZLlzlO8RiJiVGIsSMIb7EW5h0Bjza6R6avteLNoAfDbeDvHg
+# bSHw3O0xvGMmsZtbWz+MumUQASXjtfoBkPD+SiKpQb6FyRsmphihKQERnc+SD/H6
+# 3+CKyEpwhH1QWYPpekuMpsIpp8HeM5Ve6lvbhsHM24CZ96hj6TOn0ukaukY2qVXS
+# e6Mul4TK1KsTgPpPYxMPJG4ZDpSTGvHrMubrwgbheNwrE9KCM9C9OlMVzLdXDv5K
+# lBXMoGNqJEvo+rrr7V1QGPhCcRpu/nWjGbP5h79dWchc37RdrGkrNIbaCbeBm0q4
+# hg0VjnSmry0ELIttZwmnVjcLEZ+uPGriFCAPBG/BXWR2aLxV77owJtWiVPg9j0r/
+# gt2ysEU/s52bQaoxJfrn7a2RuzE1QdioduyKoPKqnCFcTTtYbSSVjKIul3MomZ26
+# dVK3GCjrjg==
 # SIG # End signature block

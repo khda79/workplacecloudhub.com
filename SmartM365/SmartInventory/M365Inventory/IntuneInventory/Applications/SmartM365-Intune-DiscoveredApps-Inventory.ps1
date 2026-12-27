@@ -58,10 +58,12 @@
     Catalog listing: when a read repeats rows, the catalog is accepted only once two complete
     reads agree. Since 1.44 they need not be consecutive, provided every read in between only
     repeated rows of the agreed scope (more duplicates, no app outside it).
-    Version : 1.44
+    Since 1.45 a repeated app id reported once with platform 'unknown' and once with a known
+    platform keeps the known one; two different known platforms still stop the run.
+    Version : 1.45
 
 .VERSION
-1.44
+1.45
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; Microsoft.Graph.Authentication.
@@ -70,7 +72,7 @@
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
     Script  : Intune-DiscoveredApps-Inventory
-    Version : 1.44
+    Version : 1.45
     Requires: Microsoft.Graph.Authentication module
               SmartM365.Core module (Modules\SmartM365.Core\SmartM365.Core.psd1)
     Local configuration: DiscoveredAppsCsvLogFolderPath -> output folder (DATA-ALL\M365-Inventory\Output-Windows-Discovered apps)
@@ -239,7 +241,7 @@ try {
 # ==========================================================
 # Script metadata
 # ==========================================================
-$ScriptVersion = "1.44"
+$ScriptVersion = "1.45"
 $TaskName      = "$([System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)) v$ScriptVersion"
 $OutputPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'DiscoveredAppsCsvLogFolderPath' -DefaultValue $OutputPath
 if (-not $PSBoundParameters.ContainsKey('DelayMs')) {
@@ -605,9 +607,16 @@ function ConvertTo-DiscoveredAppsCatalogSnapshot {
                 # Raw variants and page positions stay in the private run log, not in public CSV schemas.
                 WriteLog -Message ("Catalog duplicate evidence: Snapshot={0}; Page={1}; Position={2}; Record={3}" -f $Attempt, $occurrence.Page, $occurrence.Position, ($occurrence.Record | ConvertTo-Json -Compress -Depth 4)) 'INFO'
             }
+            # Graph can repeat an app with platform 'unknown': missing information, not another platform.
+            # The known platform is kept; two different known platforms still conflict below.
+            $knownPlatformRecords = @($occurrencesForId | ForEach-Object { $_.Record } | Where-Object { $_.platform -cne 'unknown' })
+            if ($knownPlatformRecords.Count -gt 0) { $canonical = $knownPlatformRecords[0] }
+            $unknownPlatformMerged = $false
             foreach ($occurrence in $occurrencesForId) {
                 $record = $occurrence.Record
+                $platformMissing = $record.platform -ceq 'unknown' -and $canonical.platform -cne 'unknown'
                 foreach ($field in @('id','version','publisher','platform')) {
+                    if ($field -eq 'platform' -and $platformMissing) { continue }
                     if ($record.$field -cne $canonical.$field) {
                         throw "Conflicting discovered application identity: AppId=$id; Field=$field; Snapshot=$Attempt. Raw evidence is in the run log."
                     }
@@ -615,11 +624,15 @@ function ConvertTo-DiscoveredAppsCatalogSnapshot {
                 if (-not [string]::Equals($record.displayName, $canonical.displayName, [StringComparison]::OrdinalIgnoreCase)) {
                     throw "Conflicting discovered application identity: AppId=$id; Field=displayName; Snapshot=$Attempt. Raw evidence is in the run log."
                 }
-                if ($record.displayName -cne $canonical.displayName -or $record.deviceCount -ne $canonical.deviceCount) {
+                if ($record.displayName -cne $canonical.displayName -or $record.deviceCount -ne $canonical.deviceCount -or $platformMissing) {
                     [void]$variantIds.Add($id)
                 }
+                if ($platformMissing) { $unknownPlatformMerged = $true; continue }
                 # Deterministic presentation only; never choose or sum a reported counter as ground truth.
                 if ([StringComparer]::Ordinal.Compare($record.displayName, $canonical.displayName) -lt 0) { $canonical = $record }
+            }
+            if ($unknownPlatformMerged) {
+                WriteLog -Message ("Catalog platform 'unknown' ignored for a repeated app: Snapshot={0}; AppId={1}; Platform={2}. Its device count comes from fresh relations." -f $Attempt, $id, $canonical.platform) 'INFO'
             }
         }
         $apps.Add($canonical)
@@ -3057,8 +3070,8 @@ if($smartM365RunGuard.ExitCode -ne 0){exit $smartM365RunGuard.ExitCode}
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCI1Z7xSsTvNzqN
-# ilpJDg5EbQzxW+0wrmqN4xjZoWjZ+aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD3O8vWp5djBUuh
+# 35hVlbIUobu0/QJWMBBjszu5dfkIIKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -3191,31 +3204,31 @@ if($smartM365RunGuard.ExitCode -ne 0){exit $smartM365RunGuard.ExitCode}
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIA60qKQsrdALhTfQio7J+tEtfbqp/4s9Q+urEmMrNMZZMA0GCSqG
-# SIb3DQEBAQUABIIBgIri5eNEjY5SMeQCxWp3yAfxC7rsTJ4IlShvskh0t+HXZy7N
-# Ob4/zzKL4aMSOQSOOfM/G2jMZpfMHbF3VUSVC1Q2SAz/azY9O3qpPUorjGRacm2+
-# FdFm27+zYTr6q12xJqyBvpWGYASuW/FsuDVZVGlzaSdonIeYkUNscvu/unnjZXiZ
-# Q7swJ/upjNtNNQjSRMWvKszOb3NweRCeQnOD/DsUjyQwFwWSofU75gnxzTAIVd/o
-# Iu67zmapveWnFbbNbqYe6gVDbZehhnlbF4qx3zw+LD9IndFRKq+MzaaLc+XjE103
-# G1IOenkQuejI/Wt/5GwJPq0gTOOpmk7LccY2WoMzyGjEL05EabIR//5GHr5HhkzC
-# ZFCTF1WeifsP+r764hwCg3npb12SLnqK7JiM06jGSl7FQqe6NANetHm8tB0UAlVd
-# 13nDK+PC0iXuskKiB/rdC7aguMk1LG/XCOMgif9PfNfooPcKT/Dlsn5/cxX1hJzc
-# r4PrkaI4zZxYMbaHoqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIG0LogCZUZIgvGQXqDtc6hDqy9wJn2Uu6Uusn50ajaJNMA0GCSqG
+# SIb3DQEBAQUABIIBgAPQa3yWga8WVdH1imCGfHVAdZkaMHiQvQ1U8fquMIPvCEPU
+# Xh6Y6+whivYsE0+NiVjRXcswXJwRYlYf/EjEGUyoV9EJw1SIlH+NVTkmTCsb+ll6
+# 5vSs6cNaxZa4XaxTtOcATsTpJj//YGHgahaCTj6XMcC3AM4n/ATV44EQyfvFEAce
+# 8BUcWRNyKH3ftYrgl8CofkG5GYiz2ELebKWCbYv734muAuwUTbzo6fgRvlhi9UsY
+# 5NZL6yoPYyo3yabd86SXHF+sRXCg5D0gWtRx7r4AdsMjZ9z5Y19WwVvs075WK/jH
+# jTV0pLbxpE433DWDycGkXhHW412wKJNuzjdR5nc5XXdil8d9O0JGHQFAoY+FG93w
+# Gtzc2FIZ+V82d5Cq3ZnF+K3e0Ng2j85eL5m6MoScXTkur92leqVX2hVLNtmU7nJA
+# AgDaL5FBG4AlPgNkfvLDTqU6Cfyv8BW6gKl5RYodcRUQFcynVHXLxcFKyKEVGBFX
+# mQWDwLJQG/6M3HwiWqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjExMTYyMDMy
-# NThaMC8GCSqGSIb3DQEJBDEiBCA3micPMTiT66XWsCzQO3o+nWmD5U7hAdzbO4wF
-# exr+yjANBgkqhkiG9w0BAQEFAASCAgBUZJizJfFuBMeZN9jgRbIdyz9GD25FXnkj
-# nbdinGNy4Njojgeg+FRjbz6nH0+MWnTF8L3zuPl3tt7HkEbDobv7BGDa7XIS8KCj
-# dVdww2guSRoyOtsN1hJxXHaGKq2PDYy1cCUr1Np7Ew8tSCyBfuBQbYhmm7SkAKdK
-# YxW6E8gYJSMOEBUopjj7r1mAxN0rJlh+Rpfvp6pRhfch1gjNxYzVwNlQ84Fspukz
-# BDIbh8nQkcHMxtRvBNtnrwmfxOaVXidOZuPsmOgYSYaMc9Orsv483C3QzJz5Y4dg
-# R4VjlZ3SObhR7fLhxConBWpBAcogDD6KIDfc0K3ZYQL7DTHISnyj7h7qXm1CZ6P1
-# v1TL0uC5QJwk6OqfubncX70sY83/JJHWjaZ0KV8qGlyCypiVuOH4/vF9ShhRgqom
-# 2cKL1+X79hilALEw+hteB8AyTJ1/2Y1vSu7iSdfGEfLJ5UNfDK/Xz80WAqco2f++
-# 9HleZi/HVjUQ4bWJC273CycU0gai2ytMS2M/pv7+Q0i64GUWCjBtnjQZMltCadwz
-# 84kEBDuZrMNN632Jo540JE3idQCCbCd6HqoTQEjIOFrDNo5LRctA/qaHc5vC8GbK
-# O1v+yb8Wu7eaeDTY/sPh6EULnfZl/mo29SriJV5IZqfuV23io1QDWbNTzEb790/s
-# QDB7cfHO0Q==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNzIy
+# NTZaMC8GCSqGSIb3DQEJBDEiBCBFJm2inKYB60hySFc5UWoCyZzrwCpEcPyBpZ2O
+# 7E1+VDANBgkqhkiG9w0BAQEFAASCAgAgVFt3YICt5Wu/cGea92D2QQXYr9ElNIE7
+# x/OzpfBL3onNVhwpC8ZuuMFV1LLPGjmQ3ZeTxuvMxLDflRcmkvYU4w38qdIkMcWo
+# +NzkaZZKc8b6bCzfMru9PpgtfR+xPkPfUSckZ8s5pFkQ8XTzpcUl8UWNs7/IF9SS
+# OPfNkd+RdUb2K/QcnZBtmOtaKUwNtSuWa8a0RfHq2tUo3BI+5cFYaq77sIk3BbYw
+# MsBHi/4LZx4WqePl9nQ3/UrLPCX0AyuMilXSns/yMnNISdxz9rhOTK2vGeDBCVDi
+# Zka3BiEu4ajejmZCuqiT8NPLiDH0PSSYHeyROaZrc/vAVuGElnMlwhmSTOS56/8n
+# 4jiZ0yW+Oomn1P1F/b5ijW75aV8PUsdu8X/U9dHkLVbanAjE3+EykHuaq5RY1eNT
+# F7hHwWAuNLLfBJzzPhHBmd26iN050KmNFk1E0D/rhn67dupEBssdRS2VdM+ws/6u
+# kr8Xa4IXAIBTHUdar2UU4/mf9PTAQV6rqD3i+cjT8N9HZ+0e+ydCjgS3HYWTIcwk
+# xvuvtg4cAB6h7yp9f1iVlO+swcjqAvUXiyhnWE5cBg2HWLkBGd3oJ9lPvJQ+agHa
+# 0YVGbP5p1xDhME0GWk85RCl3qN++KmO9OcZphZ1smmkijijjR87Mj3Rx6uefi7gH
+# F6AKf18f2w==
 # SIG # End signature block
