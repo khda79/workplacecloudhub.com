@@ -54,18 +54,18 @@ function Copy-IadDecision {
     <#
     .SYNOPSIS
         Brings the decisions of an earlier assessment of the same tenant. A decision whose evidence
-        has changed becomes "to review": it is never applied silently.
+        has changed becomes "to review": it is never applied silently. A decision without
+        recommendation today is kept too: the type can be refused only this time.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$Previous, [Parameter(Mandatory = $true)]$PreviousDecisionSet)
     if ($Previous.collection.tenant.id -cne $Assessment.collection.tenant.id) { throw (New-IadException -Message 'The earlier assessment is for another tenant: its decisions cannot be used.') }
     $set = New-IadDecisionSet -AssessmentId $Assessment.assessmentId
-    $known = @($Assessment.recommendations | ForEach-Object { $_.recommendationId })
-    $set.decisions = @($PreviousDecisionSet.decisions | Where-Object { $_.recommendationId -cin $known })
+    $set.decisions = @($PreviousDecisionSet.decisions)
     $set.exceptions = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'exceptions' @())
     $set.answers = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'answers' @())
     $set.aliases = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'aliases' @())
-    $set.priorities = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'priorities' @() | Where-Object { $_.recommendationId -cin $known })
+    $set.priorities = @(Get-IadObjectPropertyOrDefault $PreviousDecisionSet 'priorities' @())
     return $set
 }
 

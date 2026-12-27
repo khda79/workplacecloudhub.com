@@ -90,6 +90,43 @@ Describe 'Secrets' {
         $path = Join-Path $TestDrive 'earlierassessment'; [void](Save-IadAssessment $assessment (New-IadDecisionSet $assessment.assessmentId) $path $null)
         @((Read-IadAssessment $path $null).Assessment.configuration | Where-Object id -EQ $document.id)[0].settings[0].value | Should -Be 'agent.exe -t [masked] -q'
     }
+    It 'masks the secret whatever its form: <Line>' -ForEach @(
+        @{ Line = 'powershell -c "Add-X -Password (ConvertTo-SecureString ''Summer-2026!'' -AsPlainText -Force)"' } # secret-scan:allow
+        @{ Line = 'x.exe /pass:Summer2026' } # secret-scan:allow
+        @{ Line = 'x.exe --pass Summer2026' } # secret-scan:allow
+        @{ Line = 'x.exe /pw Summer2026' } # secret-scan:allow
+        @{ Line = 'x.exe -pin Summer2026' } # secret-scan:allow
+        @{ Line = 'msiexec /i a.msi ACTIVATIONCODE=Summer2026' } # secret-scan:allow
+        @{ Line = 'x.exe /password:-Summer2026' } # secret-scan:allow
+        @{ Line = 'x.exe TOKEN=/Summer2026' } # secret-scan:allow
+        @{ Line = 'curl -u svc:Summer2026 https://h.example/a' } # secret-scan:allow
+        @{ Line = 'curl -u "svc:my Summer2026" https://h.example/a' } # secret-scan:allow
+        @{ Line = 'curl https://svc:Summer2026@h.example/a' } # secret-scan:allow
+        @{ Line = 'net use Z: \\srv\share Summer2026 /user:svc' } # secret-scan:allow
+        @{ Line = 'net use \\srv\share /user:svc Summer2026' } # secret-scan:allow
+        @{ Line = 'net user svc Summer2026 /add' } # secret-scan:allow
+        @{ Line = 'x.exe /password=\"my Summer2026\" /q' } # secret-scan:allow
+        @{ Line = 'x.exe PWD="ab""cd Summer2026" /q' } # secret-scan:allow
+        @{ Line = '7z x a.7z -pSummer2026 -y' } # secret-scan:allow
+        @{ Line = 'x.exe DBPASS=Summer2026 /q' } # secret-scan:allow
+        @{ Line = 'powershell "[pscredential]::new(''u'',''Summer2026'')"' } # secret-scan:allow
+        @{ Line = 'x.exe -p Summer2026' } # secret-scan:allow
+        @{ Line = 'x.exe --password=Summer2026,x' } # secret-scan:allow
+        @{ Line = 'x.exe /password "Summer2026' } # secret-scan:allow
+    ) { $text = Protect-IadCommandLine $Line; $text | Should -Not -Match 'Summer'; $text | Should -Match '\[masked\]' }
+    It 'keeps the usual command <Line>' -ForEach @(
+        @{ Line = 'powershell.exe -ExecutionPolicy Bypass -File .\a.ps1' }
+        @{ Line = 'powershell.exe -ExecutionPolicy Bypass .\a.ps1' }
+        @{ Line = 'powershell.exe -ep bypass "C:\x\a b.ps1"' }
+        @{ Line = 'msiexec /i "7z.msi" /qn /norestart' }
+        @{ Line = 'msiexec /i a.msi REBOOT=ReallySuppress ALLUSERS=1 /l*v "C:\Windows\Temp\a.log"' }
+        @{ Line = 'reg add HKLM\Software\Contoso /v Ring /d 1 /f' }
+        @{ Line = 'setup.exe /S /D=C:\Contoso --url https://h.example:8443/a' }
+        @{ Line = 'net use Z: /delete' }
+        @{ Line = 'winget install --id Contoso.App -e' }
+        @{ Line = 'setup.exe -u C:\a -mapping:x' }
+        @{ Line = 'cmd /c "a.exe /quiet" && exit /b 3010' }
+    ) { Protect-IadCommandLine $Line | Should -BeExactly $Line }
     It 'keeps a command without secret' { Protect-IadCommandLine 'msiexec /i "7z.msi" /qn /norestart' | Should -Be 'msiexec /i "7z.msi" /qn /norestart' }
     It 'keeps only the size and hash of configuration files' {
         $s = Get-TestFullSource; $o = (Get-TestType $s 'DeviceConfiguration').objects[0]; foreach ($n in 'configurationXml', 'customXml', 'eapXml') { $o | Add-Member $n ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('<a>Fictitious-Deep-1</a>'))) }

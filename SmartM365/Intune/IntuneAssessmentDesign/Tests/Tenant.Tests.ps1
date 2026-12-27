@@ -77,6 +77,10 @@ Describe 'Reading a tenant' {
     It 'an object deleted meanwhile is left out' { $source = Get-TestFullSource; $map = New-Server $source; $id = (Get-TestType $source 'AutopilotProfile').objects[0].id; $map.Remove("/deviceManagement/windowsAutopilotDeploymentProfiles/$id/assignments"); Start-Server $map; (Get-TestType (Read-IadTenantSource -TenantProfile $tenant -TypeKey 'AutopilotProfile') 'AutopilotProfile').state | Should -Be 'Empty' }
     It 'a cut list of assignments is refused' { $source = Get-TestFullSource; $map = New-Server $source; $o = $map['/deviceManagement/deviceShellScripts'].value[0]; $map["/deviceManagement/deviceShellScripts/$($o.id)"] | Add-Member 'assignments@odata.nextLink' 'x'; Start-Server $map; (Get-TestType (Read-IadTenantSource -TenantProfile $tenant -TypeKey 'ShellScript') 'ShellScript').state | Should -Be 'Failed' }
     It 'without device, the platforms come from the policies' { $map = New-Server (Get-TestFullSource); $map['/deviceManagement/managedDeviceOverview'] = @{ deviceOperatingSystemSummary = @{ windowsCount = 0 } }; Start-Server $map; $read = Read-IadTenantSource -TenantProfile $tenant; $read.PSObject.Properties.Name | Should -Not -Contain 'managedPlatforms'; $a = New-TestAssessment $read $TestDrive; $a.collection.platforms | Should -Contain 'macOS' }
+    It 'refused group names are reported, and the collection is incomplete' {
+        $map = New-Server (Get-TestFullSource); $map.Remove('/groups'); Start-Server $map; $read = Read-IadTenantSource -TenantProfile $tenant
+        $read.groupsNotRead | Should -BeTrue; $c = New-TestCollection $read $TestDrive; $c.Problems.code | Should -Contain 'GroupsNotRead'; $c.Incomplete | Should -BeTrue
+    }
     It 'refuses an unknown type' { { Read-IadTenantSource -TenantProfile $tenant -TypeKey 'Nothing' } | Should -Throw '*Unknown type*' }
     It 'asks only for read permissions, and its addresses hold no list of devices or users' { foreach ($p in (Get-IadReadPermission)) { $p | Should -MatchExactly '^\w+\.Read\.All$' }; (Get-IadReadPath) | Should -Not -Contain '/deviceManagement/managedDevices'; (Get-IadReadPath) | Should -Not -Contain '/users' }
 }

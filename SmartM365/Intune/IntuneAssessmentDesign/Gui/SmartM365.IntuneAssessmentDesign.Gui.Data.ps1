@@ -165,6 +165,19 @@ function Get-IadGuiExceptionRow {
     }
 }
 
+function Get-IadGuiSavedPath {
+    <#
+    .SYNOPSIS
+        Complete collections and assessments written since a moment: what a stopped operation leaves.
+    #>
+    param([Parameter(Mandatory = $true)][string]$DataRoot, [Parameter(Mandatory = $true)][datetime]$Since)
+    foreach ($kind in @{ Name = 'Collections'; File = 'manifest.json' }, @{ Name = 'Assessments'; File = 'decisions.json' }) {
+        $folder = Join-Path $DataRoot $kind.Name
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) { continue }
+        Get-ChildItem -LiteralPath $folder | Where-Object { $_.CreationTime -ge $Since -and $(if ($_.PSIsContainer) { Test-Path -LiteralPath (Join-Path $_.FullName $kind.File) } else { $_.Extension -eq '.iadenc' }) } | ForEach-Object FullName
+    }
+}
+
 function Get-IadGuiFindingText {
     <#
     .SYNOPSIS
@@ -176,7 +189,7 @@ function Get-IadGuiFindingText {
     if ($Row.ResultKey -ceq 'ManualCheck' -and $null -ne $rule.manualCheck) { [pscustomobject]@{ Title = 'What to check'; Lines = @($rule.manualCheck.en) } }
     $evidence = @(foreach ($item in @($Row.Finding.evidence)) {
             $label = Get-IadLocalText -Labels $Labels -Value (Get-IadObjectPropertyOrDefault $item 'label' '')
-            (@((Get-IadPropertyText -InputObject $item -Path 'objectName'), $label, (Get-IadValueText -Labels $Labels -Value (Get-IadPropertyText -InputObject $item -Path 'value'))) | Where-Object { $_ }) -join ' - '
+            (@((Get-IadPropertyText -InputObject $item -Path 'objectName'), $label, (Get-IadValueText -Labels $Labels -Value (Get-IadPropertyText -InputObject $item -Path 'current'))) | Where-Object { $_ }) -join ' - '
         })
     if ($evidence.Count -gt 0) { [pscustomobject]@{ Title = 'Evidence'; Lines = @($evidence | Select-Object -Unique -First 60) + @(if ($evidence.Count -gt 60) { '...' }) } }
     [pscustomobject]@{ Title = 'Why'; Lines = @($rule.rationale.en) }

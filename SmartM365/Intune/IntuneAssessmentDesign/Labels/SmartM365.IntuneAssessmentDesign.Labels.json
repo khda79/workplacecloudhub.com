@@ -254,8 +254,8 @@
       "fr": "Limites et éléments non lus"
     },
     "limitsIntro": {
-      "en": "An item that was not read is never presented as correct.",
-      "fr": "Un élément non lu n'est jamais présenté comme correct."
+      "en": "An item that was not read is never presented as correct. Passwords and keys are masked in their usual forms only: read the document before you share it.",
+      "fr": "Un élément non lu n'est jamais présenté comme correct. Les mots de passe et les clés sont masqués dans leurs formes habituelles seulement : relisez le document avant de le partager."
     },
     "typeState": {
       "en": "State of each type",
@@ -348,6 +348,10 @@
     "problem.CountMismatch": {
       "en": "Number of objects different (declared / listed)",
       "fr": "Nombre d'objets différent (déclaré / listé)"
+    },
+    "problem.GroupsNotRead": {
+      "en": "Names of the groups not read",
+      "fr": "Noms des groupes non lus"
     },
     "problem.DamagedGroups": {
       "en": "Group names not readable",
@@ -592,6 +596,10 @@
     "reason.MaybeElsewhere": {
       "en": "{0}: not found, but it can be in a type not read",
       "fr": "{0} : non trouvé, mais peut se trouver dans un type non lu"
+    },
+    "reason.OtherNotRead": {
+      "en": "{0}: the right value was found, but another value can be in a type not read",
+      "fr": "{0} : bonne valeur trouvée, mais une autre valeur peut se trouver dans un type non lu"
     },
     "reason.NotFound": {
       "en": "{0}: not found",

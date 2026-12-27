@@ -21,14 +21,14 @@ Smart Intune Assessment & Design reads the Intune configuration of a tenant, com
 
 - Offline tests of every module, with fictitious data.
 - Live read of a test tenant with a certificate: GET requests only.
+- Live read of the same test tenant from the window, with a person who signs in: GET requests only.
 - Live read of a production tenant from the command line: GET requests only.
 - Word and Excel files validated with the Open XML SDK and opened in Office.
 
 ## Not checked
 
 - Conditional Access, named locations and the MDM and MAM scopes on a real tenant: the test application does not have `Policy.Read.All`. The rules were tested with fictitious data built from the Microsoft documentation.
-- Delegated sign-in from the window.
-- The documents of a production tenant.
+- The documents of a production tenant: written, not yet reviewed.
 
 ## Limits
 

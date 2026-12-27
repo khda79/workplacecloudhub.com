@@ -87,18 +87,43 @@ function ConvertTo-IadContentSummary {
 
 $script:SecretName = '(?i)(?:password|passphrase|secret|presharedkey|privatekey|productkey|exitcode|pincode)$|^(?:token|tokenValue|enrollmentTokenValue|qrCodeContent|qrCodeImage|certificateSerialNumber|companyCodes|license|pfxBlob\w*)$'
 
+# A command line that builds a credential, or holds a key or a connection text, is hidden whole.
+$script:IadWholeCommand = '(?i)ConvertTo-SecureString|PSCredential|NetworkCredential|PRIVATE KEY-----|(?:AccountKey|SharedAccessKey)\s*=|[?&]sig=\S'
+# A value: \"escaped\", "quoted", 'quoted', or up to the next space.
+$script:IadCommandValue = '(?:\\"(?:(?!\\").)*(?:\\"|$)\S*|"(?:[^"]|"")*(?:"|$)\S*|''(?:[^'']|'''')*(?:''|$)\S*|[^\s"'']\S*)'
+$script:IadCommandSecret = & {
+    $value = $script:IadCommandValue
+    # A value can start with - or / after = or :, but not after a space: that is the next option.
+    $next = '["'']?(?:\s*[=:]\s*|\s+(?![-/]))'
+    $short = '(?:\w*(?<!by)pass|(?:\w*[_-])?(?:pw|pin|pincode)|\w*credentials?|\w*(?:activation|access|site|registration|enrol?lment|customer|security|auth|unlock|install)[_-]?code)'
+    @(
+        '(\w*(?:password|passwd|passphrase|passcode|pwd|secret|token|apikey|license|serial|key)\w*' + $next + ')' + $value
+        # Short names are searched only as an option, or as a property followed by = or :.
+        '((?:^|[\s"''])(?:--?|/)' + $short + $next + ')' + $value
+        '((?:^|[\s"'';])(?:' + $short + '|code)\s*[=:]\s*)' + $value
+        '((?:^|\s)[-/]p' + $next + ')' + $value
+        '(\b7z\w*(?:\.exe)?["'']?\s(?:.*?\s)?-p)' + $value
+        '((?:^|\s)(?:-u|--user|--proxy-user)(?:\s+|=)["'']?(?!\w:\\)[^\s:"'']+:(?!//))[^"''\s]+(?:[^"'']*(?=["'']))?'
+        '(\b[a-z][a-z0-9+.-]*://[^\s:/@"'']*:)[^\s"'']+(?=@)'
+        '(\bnet1?(?:\.exe)?["'']?\s+use\s+(?:(?:[a-z]:|\*)\s+)?["'']?\\\\\S+\s+(?:/\S+\s+)*)(?!/)' + $value
+        '(\bnet1?(?:\.exe)?["'']?\s+user\s+\S+\s+)(?!/)' + $value
+    ) | ForEach-Object { [regex]::new($_, 'IgnoreCase, CultureInvariant') }
+}
+
 function Protect-IadCommandLine {
     <#
     .SYNOPSIS
-        Masks in a command line the value after a name such as password, token or key, and after /p.
-        A long mix of letters and digits is masked too, whatever the name of its option: it is the
-        usual form of a token. Product codes (GUID), paths and file names stay.
+        Masks in a command line the value after a name such as password, token or key, after /p, and in
+        user:password. A long mix of letters and digits is masked too, whatever the name of its option:
+        it is the usual form of a token. Product codes (GUID), paths and file names stay.
+    .DESCRIPTION
+        The whole line is masked when it builds a credential: a part of it could keep the value.
+        Usual forms only: a value given without any sign is not found.
     #>
     [OutputType([string])]
     param([AllowEmptyString()][string]$Text)
-    $value = '("[^"]*"|''[^'']*''|[^\s"'']\S*)'
-    $Text = [regex]::Replace($Text, '(?i)(\w*(?:password|passwd|passphrase|pwd|secret|token|apikey|license|serial|key)\w*["'']?(?:\s*[=:]\s*|\s+))(?![-/])' + $value, "`$1$script:IadMask")
-    $Text = [regex]::Replace($Text, '(?i)((?:^|\s)[-/]p(?:\s*[=:]\s*|\s+))(?![-/])' + $value, "`$1$script:IadMask")
+    if ($Text -match $script:IadWholeCommand) { return $script:IadMask }
+    foreach ($pattern in $script:IadCommandSecret) { $Text = $pattern.Replace($Text, "`$1$script:IadMask") }
     $Text = [regex]::Replace($Text, $script:IadSecretPatterns.EncodedToken, $script:IadMask)
     return [regex]::Replace($Text, '(?<![\w.\\/%$+-])(?![0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})(?=[A-Za-z+/_=-]*[0-9])(?=[0-9+/_=-]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9+/_-]{27,}={0,2}(?![\w.\\/:%+-])', $script:IadMask)
 }

@@ -76,7 +76,7 @@ function Invoke-IadTenantCollection {
     Write-IadProgress -Step SaveCollection
     [void](New-IadCollection -Source $source -Path $target -Protection $Protection)
     Write-IadLog "Collection written: $target"
-    return [pscustomobject]@{ Path = $target; WriteRights = @($session.WriteRights); MissingRights = @($session.MissingRights); NotRead = @($source.types | Where-Object state -In 'Denied', 'Failed').Count; Requests = $journal.Count }
+    return [pscustomobject]@{ Path = $target; WriteRights = @($session.WriteRights); MissingRights = @($session.MissingRights); NotRead = @($source.types | Where-Object state -In 'Denied', 'Failed').Count; GroupsNotRead = [bool](Get-IadObjectPropertyOrDefault $source 'groupsNotRead' $false); Requests = $journal.Count }
 }
 
 function Invoke-IadCollectionAssessment {
@@ -140,6 +140,7 @@ function Export-IadDocument {
         if ($remaining.Count -gt 0) { Write-IadLog -Level WARN ('{0} name(s) can still be in the documents.' -f $remaining.Count); Write-IadLog -ConsoleOnly -Level WARN ('Names to look for: {0}' -f ($remaining -join ', ')) }
         Write-IadLog -Level WARN 'Read the documents before you share them: a name typed in a free text can stay.'
     }
+    Write-IadLog -Level WARN 'Secrets are masked in their usual forms only: search the documents for a password or a key before you share them.'
     Write-IadLog -Level WARN 'The documents are not encrypted. They describe the configuration of a tenant: check where you keep them and who receives them.'
     $folder = Join-Path $DataRoot ('Documents\' + $Opened.Assessment.assessmentId)
     $files = foreach ($item in $models.Keys) {

@@ -267,8 +267,9 @@ function Get-IadConflict {
     <#
     .SYNOPSIS
         Same setting in several assigned objects: Conflict when the values differ, Duplicate when they
-        are the same. Certain when both have a common target (all devices, or the same group);
-        otherwise possible, because group members are not read.
+        are the same. Certain when two of them (with different values, for a conflict) have a common
+        target: all devices, or the same group, with the same filter and without excluded group.
+        Otherwise possible, because the members of groups and filters are not read.
     #>
     param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Documents)
     $index = [ordered]@{}
@@ -283,10 +284,14 @@ function Get-IadConflict {
     foreach ($key in $index.Keys) {
         $entries = @($index[$key] | Group-Object { $_.Document.id } | ForEach-Object { $_.Group[0] })
         if ($entries.Count -lt 2) { continue }
-        $targets = foreach ($entry in $entries) { @($entry.Document.assignments | Where-Object kind -In 'AllDevices', 'AllUsers', 'Group' | ForEach-Object { if ($_.kind -eq 'Group') { $_.groupId } else { $_.kind } } | Select-Object -Unique) }
+        $conflict = @($entries.Row.value | Select-Object -Unique).Count -gt 1
+        $targets = @(foreach ($entry in $entries) {
+                if (@($entry.Document.assignments | Where-Object kind -EQ 'ExcludedGroup').Count -gt 0) { continue }
+                $entry.Document.assignments | Where-Object kind -In 'AllDevices', 'AllUsers', 'Group' | ForEach-Object { '{0}|{1}|{2}' -f $(if ($_.kind -eq 'Group') { $_.groupId } else { $_.kind }), $_.filterMode, $_.filterName } | Select-Object -Unique | ForEach-Object { [pscustomobject]@{ Target = $_; Value = [string]$entry.Row.value } }
+            })
         [pscustomobject]@{
-            kind = $(if (@($entries.Row.value | Select-Object -Unique).Count -gt 1) { 'Conflict' } else { 'Duplicate' })
-            certain = (@($targets | Group-Object | Where-Object Count -GT 1).Count -gt 0)
+            kind = $(if ($conflict) { 'Conflict' } else { 'Duplicate' })
+            certain = (@($targets | Group-Object Target | Where-Object { $_.Count -gt 1 -and (-not $conflict -or @($_.Group.Value | Select-Object -Unique).Count -gt 1) }).Count -gt 0)
             label = $entries[0].Row.label; path = $entries[0].Row.path; resolved = $entries[0].Row.resolved
             objects = @($entries | ForEach-Object { [pscustomobject]@{ typeKey = $_.Document.typeKey; name = $_.Document.name; value = $_.Row.value } } | Sort-Object name)
         }

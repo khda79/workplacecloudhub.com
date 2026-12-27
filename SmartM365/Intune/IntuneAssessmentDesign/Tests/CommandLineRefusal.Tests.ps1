@@ -24,6 +24,10 @@ Describe 'Command line, refusals and encryption' {
         @(Get-ChildItem (Join-Path $o 'Assessments') -Directory).Count | Should -Be 0
         [void](& (Join-Path $PSHOME 'pwsh.exe') -NoProfile -Command ($code + " -PreviousAssessmentPath '$first'"))
         @(Get-ChildItem (Join-Path $o 'Assessments') -Filter *.iadenc).Count | Should -Be 2
+        # Another password for the new assessment: each file is opened with its own.
+        $two = "`$old = ConvertTo-SecureString 'Fictitious-Password-1' -AsPlainText -Force; " + $code.Replace('Password-1', 'Password-2') + " -PreviousAssessmentPath '$first' -PreviousArchivePassword `$old" # secret-scan:allow
+        [void](& (Join-Path $PSHOME 'pwsh.exe') -NoProfile -Command $two)
+        @(Get-ChildItem (Join-Path $o 'Assessments') -Filter *.iadenc).Count | Should -Be 3
     }
 }
 

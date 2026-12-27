@@ -49,16 +49,16 @@ Describe 'Results on the Contoso collection' {
     BeforeAll { $assessment = New-TestAssessment -Source (Get-TestSource) -Folder $TestDrive }
     It '<Rule> is <Expected>' -ForEach @(
         @{ Rule = 'IAD-CMP-002'; Expected = 'Partial' }, @{ Rule = 'IAD-SEC-001'; Expected = 'Partial' }, @{ Rule = 'IAD-SEC-003'; Expected = 'Partial' }
-        @{ Rule = 'IAD-SEC-004'; Expected = 'Compliant' }, @{ Rule = 'IAD-SEC-005'; Expected = 'NotEvaluated' }, @{ Rule = 'IAD-SCR-001'; Expected = 'ManualCheck' }
+        @{ Rule = 'IAD-SEC-004'; Expected = 'NotEvaluated' }, @{ Rule = 'IAD-SEC-005'; Expected = 'NotEvaluated' }, @{ Rule = 'IAD-SCR-001'; Expected = 'ManualCheck' }
     ) { (Get-TestResult $assessment $Rule).result | Should -Be $Expected }
-    It 'says when a compliant result does not cover every type' { $f = Get-TestResult $assessment 'IAD-SEC-004'; $f.coverage.complete | Should -BeFalse; $f.coverage.typesNotRead | Should -Contain 'SettingsCatalogPolicy' }
+    It 'a right value is not enough when another value can be in a type not read' { $f = Get-TestResult $assessment 'IAD-SEC-004'; $f.reasons.code | Should -Contain 'OtherNotRead'; $f.coverage.complete | Should -BeFalse; $f.coverage.typesNotRead | Should -Contain 'SettingsCatalogPolicy' }
     It 'keeps the ids from one run to the next' { (New-TestAssessment -Source (Get-TestSource) -Folder $TestDrive).recommendations.recommendationId | Should -Be $assessment.recommendations.recommendationId }
     It 'explains the priority' { $r = $assessment.recommendations | Where-Object ruleId -EQ 'IAD-SEC-003'; $r.priority | Should -Be 'P2'; $r.calculation.risk | Should -Be 3; $r.calculation.exposure | Should -Be 3 }
 }
 
 Describe 'Every possible result of a setting rule' {
     BeforeEach { $source = Get-TestSource }
-    It 'Compliant: right value for everyone' { Set-Everyone (Get-Policy $source 'WIN-SEC-BitLocker'); (Get-TestResult (New-TestAssessment $source $TestDrive) 'IAD-SEC-001').result | Should -Be 'Compliant' }
+    It 'Compliant: right value for everyone, every type read' { Set-TestEverythingElseEmpty $source; Set-Everyone (Get-Policy $source 'WIN-SEC-BitLocker'); (Get-TestResult (New-TestAssessment $source $TestDrive) 'IAD-SEC-001').result | Should -Be 'Compliant' }
     It 'NonCompliant: wrong value' { $p = Get-Policy $source 'WIN-SEC-BitLocker'; $p.settings[0].settingInstance.choiceSettingValue.value = 'device_vendor_msft_bitlocker_requiredeviceencryption_0'; (Get-TestResult (New-TestAssessment $source $TestDrive) 'IAD-SEC-001').result | Should -Be 'NonCompliant' }
     It 'NonCompliant: absent, when every other type is proved empty' {
         Set-TestEverythingElseEmpty $source
@@ -127,6 +127,15 @@ Describe 'Decisions' {
         $item.choiceSettingValue.value = $item.choiceSettingValue.value -replace 'audit$', 'off'
         $changed = New-TestAssessment $source $TestDrive
         Get-IadDecisionState ($changed.recommendations | Where-Object ruleId -EQ 'IAD-SEC-003') (Copy-IadDecision $changed $assessment $set) | Should -Be 'ToReview'
+    }
+    It 'a recommendation that comes back after a refused type finds its decision and its priority again' {
+        [void](Set-IadDecision $assessment $set $first.recommendationId Accepted -Author Demo); Set-IadPriorityChoice $assessment $set $first.recommendationId P4 -Reason x -Author Demo
+        $broken = Copy-IadJsonValue $source; foreach ($type in $broken.types) { if ($type.key -in 'EndpointSecurityPolicy', 'DeviceConfiguration') { $type.state = 'Denied'; $type.objects = @() } }
+        $partial = New-TestAssessment $broken $TestDrive; @($partial.recommendations.ruleId) | Should -Not -Contain 'IAD-SEC-003'
+        $kept = Copy-IadDecision $partial $assessment $set
+        ConvertTo-IadJson (New-IadDesignDocument $partial $kept Target en -Draft) | Should -Not -BeNullOrEmpty; @(New-IadChangeWorkbook $partial $kept en).Count | Should -BeGreaterThan 0
+        $back = Copy-IadDecision (New-TestAssessment $source $TestDrive) $partial $kept
+        Get-IadDecisionState $first $back | Should -Be 'Accepted'; $back.priorities.Count | Should -Be 1
     }
     It 'is refused for another tenant' { $source.tenant.id = 'other'; { Copy-IadDecision (New-TestAssessment $source $TestDrive) $assessment $set } | Should -Throw '*another tenant*' }
 }

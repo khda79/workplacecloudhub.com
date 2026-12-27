@@ -25,6 +25,17 @@ Describe 'Lines of the window' {
         foreach ($text in $texts) { $text.Title | Should -Not -BeNullOrEmpty; @($text.Lines).Count | Should -BeGreaterThan 0; $text.Lines -join ' ' | Should -Not -BeNullOrEmpty }
         foreach ($document in $assessment.configuration) { foreach ($row in @(Get-IadGuiSettingRow $document $labels) + @(Get-IadGuiAssignmentRow $document $labels)) { $row | Should -Not -BeNullOrEmpty } }
     }
+    It 'after a stop, lists only what was completely written since the start' {
+        $root = Join-Path $TestDrive 'stopped'; $since = [datetime]::Now.AddMinutes(-1)
+        foreach ($name in 'Collections\full', 'Collections\half', 'Collections\old') { [void](New-Item (Join-Path $root $name) -ItemType Directory) }
+        foreach ($name in 'full', 'old') { Set-Content (Join-Path $root "Collections\$name\manifest.json") '{}' }
+        Set-Content (Join-Path $root 'Collections\x.iadenc') 'x'; Set-Content (Join-Path $root 'Collections\x.tmp') 'x'; (Get-Item (Join-Path $root 'Collections\old')).CreationTime = $since.AddDays(-1)
+        @(Get-IadGuiSavedPath $root $since | Split-Path -Leaf | Sort-Object) | Should -Be 'full', 'x.iadenc'; @(Get-IadGuiSavedPath $root ([datetime]::Now.AddHours(1))).Count | Should -Be 0
+    }
+    It 'shows the value that was read in the detail of a finding' {
+        $row = @(Get-IadGuiFindingRow $assessment $set $labels | Where-Object { @($_.Finding.evidence | Where-Object current).Count -gt 0 })[0]; $item = @($row.Finding.evidence | Where-Object current)[0]
+        (@(Get-IadGuiFindingText $row $labels) | Where-Object Title -EQ 'Evidence').Lines -join "`n" | Should -Match ([regex]::Escape((Get-IadValueText -Labels $labels -Value ([string]$item.current))))
+    }
     It 'never shows a secret or the content of a script' {
         $rows = @(foreach ($document in $assessment.configuration) { Get-IadGuiSettingRow $document $labels }) | ForEach-Object { $_.Setting + ' ' + $_.Value }
         $rows -join "`n" | Should -Not -Match 'Fictitious-(Only|Secret)'

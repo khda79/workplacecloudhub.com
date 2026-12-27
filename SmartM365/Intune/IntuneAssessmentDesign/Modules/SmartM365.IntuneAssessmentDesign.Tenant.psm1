@@ -288,6 +288,8 @@ function Read-IadTenantSource {
         tenant    = [pscustomobject]@{ id = $TenantProfile.TenantId; displayName = $(if ($name) { [string]$name } else { $TenantProfile.Name }); environment = $TenantProfile.Environment }
         groups    = @($groups | Where-Object { $null -ne $_ }); types = @($results); labels = [pscustomobject]$labels
     }
+    # Without the names, the documents show ids and the check of deleted groups is not possible.
+    if ($null -eq $groups) { $source.groupsNotRead = $true }
     if ($null -ne $platforms) { $source.managedPlatforms = $platforms }
     return [pscustomobject]$source
 }

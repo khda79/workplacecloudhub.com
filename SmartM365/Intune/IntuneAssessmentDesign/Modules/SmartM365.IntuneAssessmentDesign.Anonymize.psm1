@@ -20,7 +20,7 @@ Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.Core.ps
 Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.Catalog.psm1') -Scope Local
 
 # A property whose value can name the organization, even when it is one word.
-$script:SensitiveProperty = '(?i)ssid|network|url|uris?$|server|host|address|domain|mail|identifier|name|path|publisher|contact|phone|organi[sz]ation|title|text|subject|message|template|prefix|namespace|command|key|value|token|statement|site|realm|user(?!Type)|proxy|contents?$'
+$script:SensitiveProperty = '(?i)owner(?!Type)|developer|notes|information|manufacturer|description|comment|vendor|author|ssid|network|url|uris?$|server|host|address|domain|mail|identifier|name|path|publisher|contact|phone|organi[sz]ation|title|text|subject|message|template|prefix|namespace|command|key|value|token|statement|site|realm|user(?!Type)|proxy|contents?$'
 $script:PublicValue = '^(True|False|[Ee]nabled|[Dd]isabled|notConfigured|userDefined|none|-?\d+([.,]\d+)*( ?(%|h|MB|GB))?|\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?|P(\d+[YMWD])*(T(\d+[HMS])+)?|[a-z]{2}-[A-Za-z]{2}|(#?microsoft\.graph\.)?(com\.(microsoft|apple)\.)[\w.]+|#microsoft\.graph\.\w+|Microsoft( Corporation)?|Windows 1[01], version \w+|\[masked\]|All|None|AllTrusted|Office365|MicrosoftAdminPortals|GuestsOrExternalUsers|AND|OR|MDM|MAM|)$'
 # A number can also name something: an address, a phone number, a site.
 $script:NumberIsName = '(?i)phone|contact|fax|server|host|address|identifier|ssid|realm|domain|site|(?<!version)name$'

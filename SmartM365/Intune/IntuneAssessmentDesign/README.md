@@ -137,7 +137,7 @@ The finding stays visible. After its end date, the exception no longer counts.
 
 To change a priority: `-Action SetPriority -AssessmentPath <assessment> -RecommendationId <id> -Priority P3 -Reason '...'`. `Calculated` gives the first value back.
 
-Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `ListRules`, `ValidateRules`. With `-PreviousAssessmentPath`, `Assess` keeps the earlier decisions; a decision whose evidence has changed becomes "To review".
+Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `ListRules`, `ValidateRules`. With `-PreviousAssessmentPath`, `Assess` keeps the earlier decisions, also those without recommendation this time, for example after a refused type; `-PreviousArchivePassword` gives the password of the earlier assessment when it is another one; a decision whose evidence has changed becomes "To review".
 
 | Exit code | Meaning |
 | --- | --- |
@@ -153,7 +153,7 @@ Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `List
 - Results go to `SmartM365\IntuneAssessmentDesign` in your Documents folder, or to `-OutputPath` (also accepted by the window and its `.cmd` file). A folder inside a Git repository is refused; a synchronized or network folder gives a warning.
 - **When OneDrive synchronizes your Documents folder, the results are also copied to the cloud.** Use `-OutputPath` with a local folder to avoid it.
 - Script contents and secret values are removed before a collection is written. Only the size, the hash and the line numbers of possible secrets are kept.
-- In a command line of an application, a password, a key or a token is masked. The search knows usual forms only: read the documents before you share them.
+- In a command line of an application, a password, a key or a token is masked. A line that builds a credential is masked whole. The search knows usual forms only and is never complete: read the documents before you share them.
 - Collections and assessments can be encrypted (`.iadenc`, AES-256-GCM) with a password or a certificate. This is the default for production. They are opened in memory only, up to 512 MB.
 - **Word and Excel files are not encrypted.** Check where you keep them and who receives them.
 - Nothing is deleted for you. The log names the collections older than 90 days (the last 3 left out), the assessments older than one year and the documents older than 30 days: delete them when they are no longer needed.

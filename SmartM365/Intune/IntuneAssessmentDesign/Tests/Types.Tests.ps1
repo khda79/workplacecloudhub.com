@@ -84,6 +84,16 @@ Describe 'Conflicts and duplicates' {
         $c = @((New-TestAssessment $s $TestDrive).conflicts | Where-Object { $_.path -contains 'passcodeMinimumLength' })
         $c.Count | Should -Be 1; $c[0].kind | Should -Be $Kind; $c[0].certain | Should -Be $Certain; $c[0].objects.name | Should -Be 'A', 'B'
     }
+    It 'only two different values on the same target, without filter or exclusion, are a certain conflict: <Case>' -ForEach @(
+        @{ Case = 'include and exclude the same filter'; Values = 6, 8; Change = { param($o) $o[0].assignments[0].target | Add-Member -Force -NotePropertyMembers @{ deviceAndAppManagementAssignmentFilterType = 'include'; deviceAndAppManagementAssignmentFilterId = 'F' }; $o[1].assignments[0].target | Add-Member -Force -NotePropertyMembers @{ deviceAndAppManagementAssignmentFilterType = 'exclude'; deviceAndAppManagementAssignmentFilterId = 'F' } } }
+        @{ Case = 'the third object has another group'; Values = 6, 6, 8; Change = { param($o) $o[2].assignments[0].target = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = '00000000-0000-4000-8000-000000000001' } } }
+        @{ Case = 'excluded group'; Values = 6, 8; Change = { param($o) $o[0].assignments = @($o[0].assignments) + [pscustomobject]@{ target = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.exclusionGroupAssignmentTarget'; groupId = '00000000-0000-4000-8000-000000000001' } } } }
+    ) {
+        $s = Get-Small; $n = 0; $o = @(foreach ($v in $Values) { $n++; New-Template "Z$n" 'iosGeneralDeviceConfiguration' @{ passcodeMinimumLength = $v } }); & $Change $o
+        Add-Object $s 'DeviceConfiguration' $o
+        $c = @((New-TestAssessment $s $TestDrive).conflicts | Where-Object { $_.path -contains 'passcodeMinimumLength' })
+        $c.Count | Should -Be 1; $c[0].kind | Should -Be 'Conflict'; $c[0].certain | Should -BeFalse
+    }
     It 'ignores objects without assignment, and lists of rules' { $s = Get-Small; $a = New-Template 'A' 'iosGeneralDeviceConfiguration' @{ passcodeMinimumLength = 6 }; $b = New-Template 'B' 'iosGeneralDeviceConfiguration' @{ passcodeMinimumLength = 8 }; $b.assignments = @(); Add-Object $s 'DeviceConfiguration' @($a, $b); @((New-TestAssessment $s $TestDrive).conflicts | Where-Object { $_.path -contains 'passcodeMinimumLength' }).Count | Should -Be 0; @($assessment.conflicts | Where-Object { $_.objects.name -contains 'WIN-FW-Regles' }).Count | Should -Be 0 }
 }
 

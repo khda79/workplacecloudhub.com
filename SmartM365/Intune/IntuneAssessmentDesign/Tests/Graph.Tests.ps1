@@ -21,6 +21,19 @@ Describe 'Requests' {
         (Get-IadGraphCollection -Path '/deviceManagement/intents').id | Should -Be '1', '2', '3'
         (Get-IadGraphJournal).method | Should -Be 'GET', 'GET'; (Get-IadGraphJournal).path | Should -Not -Match 'skip'
     }
+    It 'an object that comes on two pages is kept once, in its last state' {
+        Set-IadGraphTransport { param($u) if ($u -match 'skip') { '{"value":[{"id":"2","n":"new"},{"id":"3"}]}' } else { '{"value":[{"id":"1"},{"id":"2","n":"old"}],"@odata.nextLink":"https://graph.microsoft.com/beta/deviceManagement/intents?$skip=2"}' } }
+        $read = Get-IadGraphCollection -Path '/deviceManagement/intents'; $read.id | Should -Be '1', '2', '3'; $read[1].n | Should -Be 'new'
+    }
+    It 'gives the sign-in option back after a program killed during a sign-in' {
+        InModuleScope SmartM365.IntuneAssessmentDesign.Graph -Parameters @{ Mark = (Join-Path $TestDrive 'mark') } {
+            $before = $script:WamMark; $script:given = 0
+            function Set-MgGraphOption { param($DisableLoginByWAM) if (-not $DisableLoginByWAM) { $script:given++ } }
+            function Disconnect-MgGraph { [CmdletBinding()] param() }
+            try { $script:WamMark = $Mark; Disconnect-IadGraph; $given | Should -Be 0; [IO.File]::WriteAllText($Mark, ''); Disconnect-IadGraph; Disconnect-IadGraph; $given | Should -Be 1; Test-Path $Mark | Should -BeFalse }
+            finally { $script:WamMark = $before }
+        }
+    }
     It 'refuses a next page on another server' { Set-IadGraphTransport { '{"value":[],"@odata.nextLink":"https://example.com/beta/deviceManagement/intents"}' }; { Get-IadGraphCollection -Path '/deviceManagement/intents' } | Should -Throw '*refused*' }
     It 'a success without content is an empty list, but not after a first page' { Set-IadGraphTransport { '' }; (Get-IadGraphCollection -Path '/deviceManagement/intents').Count | Should -Be 0; Set-IadGraphTransport { param($u) if ($u -match 'skip') { '' } else { '{"value":[],"@odata.nextLink":"https://graph.microsoft.com/beta/deviceManagement/intents?$skip=2"}' } }; { Get-IadGraphCollection -Path '/deviceManagement/intents' } | Should -Throw }
     It 'stops when a page comes twice' { Set-IadGraphTransport { '{"value":[],"@odata.nextLink":"https://graph.microsoft.com/beta/deviceManagement/intents?a"}' }; { Get-IadGraphCollection -Path '/deviceManagement/intents' } | Should -Throw '*twice*' }

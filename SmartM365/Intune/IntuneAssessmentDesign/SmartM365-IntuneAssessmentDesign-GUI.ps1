@@ -256,7 +256,7 @@ function Start-IadGuiJob {
     $powerShell.Runspace = $script:State.Worker
     [void]$powerShell.AddScript($Script.ToString())
     foreach ($argument in $Arguments) { [void]$powerShell.AddArgument($argument) }
-    $script:State.Job = @{ PowerShell = $powerShell; Handle = $powerShell.BeginInvoke(); Title = $Title; OnSuccess = $OnSuccess; OnEnd = $OnEnd; Stopped = $false }
+    $script:State.Job = @{ PowerShell = $powerShell; Handle = $powerShell.BeginInvoke(); Title = $Title; OnSuccess = $OnSuccess; OnEnd = $OnEnd; Stopped = $false; Started = [datetime]::Now }
     $script:Ui.CancelJobButton.Visibility = $(if ($CanStop) { 'Visible' } else { 'Collapsed' })
     $script:Ui.CancelJobButton.IsEnabled = $true
     Set-IadGuiBusy -Busy $true
@@ -277,7 +277,14 @@ function Complete-IadGuiJob {
     $script:Ui.CancelJobButton.Visibility = 'Collapsed'
     if ($job.OnEnd) { Invoke-IadGuiGuarded -Context $job.Title -ScriptBlock $job.OnEnd }
     Set-IadGuiBusy -Busy $false
-    if ($job.Stopped) { $script:Ui.StatusText.Text = $job.Title + ' stopped'; Write-IadLog -Level WARN ($job.Title + ' stopped by the user. Nothing was saved.'); return }
+    if ($job.Stopped) {
+        # The collection is saved before the assessment: a late stop leaves it.
+        $saved = @(Get-IadGuiSavedPath -DataRoot $script:State.DataRoot -Since $job.Started)
+        $script:Ui.StatusText.Text = $job.Title + ' stopped' + $(if ($saved.Count -gt 0) { '. Already saved: ' + ($saved -join ', ') } else { '. Nothing was saved.' })
+        Write-IadLog -Level WARN ($script:Ui.StatusText.Text)
+        if ($saved.Count -gt 0) { Update-IadGuiItemList }
+        return
+    }
     if ($failure) {
         while ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
         Write-IadGuiError ('{0} failed: {1}' -f $job.Title, $failure.Message)
@@ -525,6 +532,7 @@ function Invoke-IadGuiCollect {
         Show-IadGuiOpened -Result $result
         $notes = @(
             if ($result.Collected.WriteRights.Count -gt 0) { "The identity can also change the tenant: {0}. This tool never uses these rights." -f ($result.Collected.WriteRights -join ', ') }
+            if ($result.Collected.GroupsNotRead) { 'The names of the groups could not be read: the documents show their ids.' }
             if ($result.Collected.NotRead -gt 0) { '{0} type(s) could not be read. The page Coverage gives the reasons; the rules that need them are "Not evaluated".' -f $result.Collected.NotRead })
         if ($notes.Count -gt 0) { [void](Show-IadGuiMessage -Text ($notes -join "`n`n") -Icon Warning) }
         Invoke-IadGuiNewQuestion

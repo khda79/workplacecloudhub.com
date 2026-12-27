@@ -48,7 +48,7 @@ Results for a setting, in this order:
 3. A wrong value is assigned: **Noncompliant**, or **Partial** when a right value also exists.
 4. The right value is assigned, but not to everyone: **Partial**.
 5. An unknown value, or a damaged object of the same type: **Not evaluated**.
-6. The right value is assigned to everyone: **Compliant**. Types that were not read are listed in `coverage`, because another policy could hold a different value there.
+6. The right value is assigned to everyone: **Compliant**, or **Not evaluated** when a type that can hold another value was not read. That type is listed in `coverage`.
 7. Nothing was found: **Not evaluated** while the setting can be in a type that was not read, otherwise **Noncompliant**.
 
 With several conditions, a gap that was read is always kept. Without a gap, one condition that could not be evaluated prevents **Compliant**.

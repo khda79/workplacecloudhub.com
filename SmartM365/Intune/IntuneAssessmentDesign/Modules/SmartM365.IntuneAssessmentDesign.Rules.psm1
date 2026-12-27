@@ -41,7 +41,7 @@ function Test-IadObservation {
     .SYNOPSIS
         Compares the observations of one fact with the expected value, assignments included.
     #>
-    param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)]$Fact, [AllowEmptyCollection()][object[]]$Observations, [string[]]$Expected, [string]$Subject = '', [string]$AssignedTo = 'Broad')
+    param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)]$Fact, [AllowEmptyCollection()][object[]]$Observations, [string[]]$Expected, [string]$Subject = '', [string]$AssignedTo = 'Broad', [switch]$PresenceOnly)
     $target = $Expected -join ' / '
     $evidence = @($Observations | ForEach-Object { New-IadEvidence -Fact $Fact -Observation $_ -Target $target })
     $notRead = @($Fact.alsoPossibleIn | Where-Object { $Context.Collection.Types[$_].State -cnotin 'Read', 'Empty' -or $Context.Collection.Types[$_].Damaged -gt 0 })
@@ -67,6 +67,8 @@ function Test-IadObservation {
     if ($bad.Count -gt 0) { return (New-IadLeaf -Result NonCompliant -Reason 'WrongValue' -Arguments $shown, (@($bad.Value | Select-Object -Unique) -join ', ') -Evidence $evidence -Gaps $gaps.ToArray() -NotRead $notRead) }
     if ($unknown.Count -gt 0) { return (New-IadLeaf -Result NotEvaluated -Reason 'UnknownValue' -Arguments $shown -Evidence $evidence -NotRead $notRead) }
     if ($damaged) { return (New-IadLeaf -Result NotEvaluated -Reason 'DamagedObject' -Arguments $Fact.typeKey -Evidence $evidence -NotRead $notRead) }
+    # Another value can be in a type that was not read. A presence is proved by one object.
+    if ($full.Count -gt 0 -and -not $PresenceOnly -and $notRead.Count -gt 0) { return (New-IadLeaf -Result NotEvaluated -Reason 'OtherNotRead' -Arguments $shown -Evidence $evidence -NotRead $notRead) }
     if ($full.Count -gt 0) { return (New-IadLeaf -Result Compliant -Reason 'Found' -Arguments $shown -Evidence $evidence -NotRead $notRead) }
     if ($notRead.Count -gt 0) { return (New-IadLeaf -Result NotEvaluated -Reason 'MaybeElsewhere' -Arguments $shown -Evidence $evidence -NotRead $notRead) }
     return (New-IadLeaf -Result NonCompliant -Reason 'NotFound' -Arguments $shown -Evidence $evidence -Gaps @(New-IadGap -Kind Missing -Fact $Fact -Observation $null -Target $target -Exposure 3 -Subject $Subject))
@@ -147,6 +149,7 @@ function Test-IadObjectFact {
     }
     if ($unknown -gt 0) { return (New-IadLeaf -Result NotEvaluated -Reason 'PropertyMissing' -Arguments $Fact.label -Evidence $evidence -NotRead $notRead) }
     if ($notRead.Count -gt 0 -and @($notRead | Where-Object { $Context.Collection.Types[$_].Damaged -gt 0 -or $_ -in @($Fact.typeKey) }).Count -gt 0) { return (New-IadLeaf -Result NotEvaluated -Reason 'DamagedObject' -Arguments $notRead[0] -Evidence $evidence -NotRead $notRead) }
+    if ($notRead.Count -gt 0) { return (New-IadLeaf -Result NotEvaluated -Reason 'OtherNotRead' -Arguments $Fact.label -Evidence $evidence -NotRead $notRead) }
     return (New-IadLeaf -Result Compliant -Reason 'AllRight' -Arguments $Fact.label, $used.Count -Evidence $evidence -NotRead $notRead)
 }
 
@@ -184,6 +187,8 @@ function Select-IadLeaf {
         prevents NonCompliant: the protection can be there.
     #>
     param([Parameter(Mandatory = $true)][object[]]$Leaves)
+    $right = @($Leaves | Where-Object { @($_.Reasons.code) -ccontains 'OtherNotRead' })
+    if ($right.Count -gt 0 -and @($Leaves.Result) -cnotcontains 'Compliant') { return $right[0] }
     foreach ($name in 'Compliant', 'Partial', 'NotEvaluated', 'ManualCheck', 'NonCompliant', 'NotApplicable') {
         $found = @($Leaves | Where-Object Result -CEQ $name)
         if ($found.Count -eq 0) { continue }
@@ -214,7 +219,7 @@ function Invoke-IadCondition {
         { $_ -cin 'exists', 'absent', 'every' } { return (Test-IadObjectFact -Context $Context -Fact $fact -Observations $observations -Condition $Condition) }
         'existsForEach' {
             $leaves = [Collections.Generic.List[object]]::new()
-            foreach ($platform in $Context.Platforms) { $leaves.Add((Test-IadObservation -Context $Context -Fact $fact -Observations @($observations | Where-Object { $_.Value -ceq $platform }) -Expected $platform -Subject $platform)) }
+            foreach ($platform in $Context.Platforms) { $leaves.Add((Test-IadObservation -Context $Context -Fact $fact -Observations @($observations | Where-Object { $_.Value -ceq $platform }) -Expected $platform -Subject $platform -PresenceOnly)) }
             if (@($observations | Where-Object { -not $_.Known }).Count -gt 0) { $leaves.Add((New-IadLeaf -Result NotEvaluated -Reason 'UnknownPlatform')) }
             # Platforms deduced from the policies: one without any policy cannot be seen.
             if (-not $Context.PlatformsKnown) { $leaves.Add((New-IadLeaf -Result NotEvaluated -Reason 'PlatformsUnknown')) }
@@ -252,6 +257,8 @@ function Join-IadLeaf {
     param([Parameter(Mandatory = $true)][object[]]$Leaves)
     if ($Leaves.Count -eq 1) { return $Leaves[0] }
     $results = @($Leaves.Result)
+    # A right value was read, even when the whole answer is not known: with a gap, it is Partial.
+    if (@($Leaves.Reasons.code) -ccontains 'OtherNotRead') { $results += 'Compliant' }
     $result = if ($results -ccontains 'Partial' -or ($results -ccontains 'NonCompliant' -and $results -ccontains 'Compliant')) { 'Partial' }
     elseif ($results -ccontains 'NonCompliant') { 'NonCompliant' }
     elseif ($results -ccontains 'ManualCheck') { 'ManualCheck' }

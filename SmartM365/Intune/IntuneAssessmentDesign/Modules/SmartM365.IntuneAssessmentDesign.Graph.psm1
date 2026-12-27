@@ -100,9 +100,13 @@ function Test-IadSignInCertificate {
     return [int][Math]::Floor(($certificate.NotAfter - [datetime]::Now).TotalDays)
 }
 
+$script:WamMark = Join-Path ([Environment]::GetFolderPath('LocalApplicationData', 'DoNotVerify')) 'SmartM365\IntuneAssessmentDesign\restore-sign-in-option'
+
 function Disconnect-IadGraph {
     try { Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null } catch { Write-Verbose 'No session to close.' }
-    if ($script:RestoreWam) { Set-MgGraphOption -DisableLoginByWAM $false; $script:RestoreWam = $false }
+    # The option is kept by the Microsoft module for every program of the person. The mark tells the next
+    # start to give it back when this program was killed during a sign-in.
+    if ($script:RestoreWam -or [IO.File]::Exists($script:WamMark)) { Set-MgGraphOption -DisableLoginByWAM $false; $script:RestoreWam = $false; [IO.File]::Delete($script:WamMark) }
 }
 
 function Connect-IadGraph {
@@ -133,7 +137,7 @@ function Connect-IadGraph {
             $parameters.ClientId = $TenantProfile.ClientId
             # The refusal of Microsoft stays in the browser: this program does not see it, and waits.
             Write-IadLog 'The sign-in opens in the browser. If the page shows an error (AADSTS500113: no reply address), the application of the profile does not allow a sign-in window: stop, then choose the certificate or InteractiveMicrosoft.'
-            if (-not [bool](Get-MgGraphOption).DisableLoginByWAM) { Set-MgGraphOption -DisableLoginByWAM $true; $script:RestoreWam = $true }
+            if (-not [bool](Get-MgGraphOption).DisableLoginByWAM) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($script:WamMark)); [IO.File]::WriteAllText($script:WamMark, ''); $script:RestoreWam = $true; Set-MgGraphOption -DisableLoginByWAM $true }
         }
     }
     Write-IadLog ("Connecting with tenant profile '{0}' ({1}, {2}), read only." -f $TenantProfile.Name, $TenantProfile.Environment, $TenantProfile.AuthMode)
@@ -249,11 +253,13 @@ function Invoke-IadGraphGet {
 function Get-IadGraphCollection {
     <#
     .SYNOPSIS
-        Reads every page of a list. MaxItems stops earlier.
+        Reads every page of a list. MaxItems stops earlier. An object that changes during the read can
+        come again on a later page: only its last state is kept.
     #>
     param([Parameter(Mandatory = $true)][string]$Path, [ValidateSet('beta', 'v1.0')][string]$Api = 'beta', [ValidateSet('en-US', 'fr-FR')][string]$Language = 'en-US', [int]$MaxItems = [int]::MaxValue)
     $items = [Collections.Generic.List[object]]::new()
     $visited = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $place = [Collections.Generic.Dictionary[string, int]]::new([StringComparer]::Ordinal)
     $next = $Path
     while ($next) {
         if (-not $visited.Add($next)) { throw (New-IadException -Message "Graph returned the same page twice for $Path.") }
@@ -261,7 +267,13 @@ function Get-IadGraphCollection {
         # A success without content, given for a retired feature, is an empty list. Later, it would hide a part of the list.
         if ($null -eq $page -and $visited.Count -eq 1) { break }
         if ($null -eq $page -or $null -eq $page.PSObject.Properties['value']) { throw (New-IadException -Message "The answer of $Path is not a list.") }
-        foreach ($item in @($page.value)) { if ($null -ne $item) { $items.Add($item) } }
+        foreach ($item in @($page.value)) {
+            if ($null -eq $item) { continue }
+            $id = Get-IadPropertyText -InputObject $item -Path 'id'
+            if ($id -and $place.ContainsKey($id)) { $items[$place[$id]] = $item; continue }
+            if ($id) { $place[$id] = $items.Count }
+            $items.Add($item)
+        }
         $next = if ($items.Count -lt $MaxItems) { [string](Get-IadObjectPropertyOrDefault $page '@odata.nextLink' '') } else { '' }
     }
     return , $items.ToArray()

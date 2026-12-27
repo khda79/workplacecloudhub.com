@@ -83,6 +83,7 @@ function New-IadCollection {
         identity         = (Get-IadObjectPropertyOrDefault -Object $Source -Name 'identity' -Default $null)
         importedFrom     = (Get-IadObjectPropertyOrDefault -Object $Source -Name 'importedFrom' -Default '')
         types            = $states
+        groupsNotRead    = [bool](Get-IadObjectPropertyOrDefault -Object $Source -Name 'groupsNotRead' -Default $false)
         groups           = [ordered]@{ file = 'groups.json'; sha256 = (Get-IadTextSha256 -Text $files['groups.json']) }
         labels           = [ordered]@{ file = 'labels.json'; sha256 = (Get-IadTextSha256 -Text $files['labels.json']) }
         items            = $items
@@ -176,6 +177,7 @@ function Read-IadCollection {
             foreach ($group in @(Read-IadContentJson -Content $content -RelativePath 'groups.json')) { if ($null -ne $group) { $groups[[string]$group.id] = $group } }
         }
         else { $problems.Add([pscustomobject]@{ code = 'DamagedGroups'; typeKey = ''; name = 'groups.json'; detail = '' }) }
+        if ((Get-IadObjectPropertyOrDefault -Object $manifest -Name 'groupsNotRead' -Default $false) -eq $true) { $problems.Add([pscustomobject]@{ code = 'GroupsNotRead'; typeKey = ''; name = ''; detail = '' }) }
         $labels = @{}
         if ($hashes.ContainsKey('labels.json') -and $hashes['labels.json'] -eq (Get-IadPropertyText -InputObject $manifest -Path 'labels.sha256')) {
             foreach ($property in (Read-IadContentJson -Content $content -RelativePath 'labels.json').PSObject.Properties) { $labels[$property.Name] = $property.Value }

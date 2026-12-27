@@ -94,6 +94,8 @@ param(
     [switch]$Anonymize,
     [string]$AnonymizeTerm = '',
     [Security.SecureString]$ArchivePassword,
+    # Assess: password of the earlier assessment, when it is not the one of the collection.
+    [Security.SecureString]$PreviousArchivePassword,
     [string]$CertificateThumbprint,
     # Collect, Import, Assess: writes readable files, also for production. The risks are shown and must be accepted:
     # type ACCEPT, or add -AcceptUnencryptedRisk in a script. The acceptance is written in the log and in the files.
@@ -122,6 +124,17 @@ function Get-CliProtection {
         else { $script:CliProtection = New-IadCertificateProtection -Thumbprint $header.protection.thumbprint }
     }
     return $script:CliProtection
+}
+
+function Get-CliPreviousProtection {
+    # The earlier assessment can have another key than the collection.
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    $header = Read-IadArchiveHeader -Path $Path
+    if ($header.protection.kind -ne 'Password') { return (New-IadCertificateProtection -Thumbprint $header.protection.thumbprint) }
+    if ($PreviousArchivePassword) { return (New-IadPasswordProtection -Password $PreviousArchivePassword) }
+    if ($ArchivePassword) { return (New-IadPasswordProtection -Password $ArchivePassword) }
+    return (New-IadPasswordProtection -Password (Read-Host -Prompt 'Password of the earlier assessment' -AsSecureString))
 }
 
 function Get-CliAcceptance {
@@ -168,7 +181,7 @@ try {
             Assert-IadProfileProtection -TenantProfile $tenantProfile -Protection $protection -PlaintextAcceptance $acceptance
             $types = @($Type | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             $result = Invoke-IadTenantCollection -TenantProfile $tenantProfile -TypeKey (Get-IadTypeSelection -TypeKey $types -IncludeEntra:$IncludeEntra) -Protection $protection -PlaintextAcceptance $acceptance -DataRoot $dataRoot
-            if ($result.NotRead -gt 0) { $exitCode = 2 }
+            if ($result.NotRead -gt 0 -or $result.GroupsNotRead) { $exitCode = 2 }
         }
         'Import' {
             Assert-CliValue -Name BackupPath -Value $BackupPath
@@ -189,8 +202,11 @@ try {
             if ($collection.Incomplete) { $exitCode = 2 }
             if ($Action -eq 'Verify') { break }
 
-            $previous = if ($PreviousAssessmentPath) { Read-IadAssessment -Path $PreviousAssessmentPath -Protection (Get-CliProtection -Path $PreviousAssessmentPath) } else { $null }
+            $previousProtection = if ($PreviousAssessmentPath) { Get-CliPreviousProtection -Path $PreviousAssessmentPath } else { $null }
+            $previous = if ($PreviousAssessmentPath) { Read-IadAssessment -Path $PreviousAssessmentPath -Protection $previousProtection } else { $null }
             $protection = if ($collection.Encrypted -or ($null -ne $previous -and $previous.Encrypted) -or $ArchivePassword -or $CertificateThumbprint) { Get-CliProtection -Path $CollectionPath } else { $null }
+            # A collection without encryption: the new assessment keeps the key of the earlier one.
+            if ($null -eq $protection) { $protection = $previousProtection }
             $saved = Invoke-IadCollectionAssessment -Collection $collection -Previous $previous -Protection $protection -PlaintextAcceptance $acceptance -DataRoot $dataRoot
             $assessment = $saved.Assessment; $decisions = $saved.Decisions
             $ranked = @(Get-IadRankedRecommendation -Assessment $assessment -DecisionSet $decisions)
