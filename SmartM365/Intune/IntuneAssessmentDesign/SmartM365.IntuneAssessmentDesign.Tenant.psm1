@@ -264,11 +264,13 @@ function Read-IadTenantSource {
         if ($type.key -notin $wanted.key) { [pscustomobject]@{ key = $type.key; state = 'NotRequested'; reason = ''; objects = @() }; continue }
         $rank++
         if ($Progress) { & $Progress $type $rank $wanted.Count }
+        Write-IadProgress -Step Types -Index $rank -Count $wanted.Count -Detail $type.displayName.en
         # Microsoft Graph refuses these addresses to an application: no request is sent.
         $result = if ($type.delegatedOnly -and (Get-IadPropertyText -InputObject $TenantProfile -Path 'AuthMode') -ne 'Delegated') { [pscustomobject]@{ key = $type.key; state = 'NotSupported'; reason = 'only with a delegated sign-in'; objects = @() } } else { Read-IadType -Type $type -ListCache $lists -Labels $labels }
         Write-IadLog -Level $(if ($result.state -in 'Read', 'Empty') { 'INFO' } else { 'WARN' }) -Message ('[{0}/{1}] {2}: {3}, {4} object(s){5}' -f $rank, $wanted.Count, $type.key, $result.state, $result.objects.Count, $(if ($result.reason) { ", $($result.reason)" }))
         $result
     }
+    Write-IadProgress -Step Names
     # Names that did not come with the policies: reusable settings, and any setting left.
     $ids = @{}
     foreach ($result in $results) { $format = ($catalog.types | Where-Object key -EQ $result.key).format; if ($format -eq 'catalog') { foreach ($id in @(Get-IadDefinitionId -InputObject $result.objects)) { if (-not $labels.ContainsKey($id)) { $ids[$id] = $result.key } } } }

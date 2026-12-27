@@ -20,12 +20,12 @@ function Invoke-IadGuiSmokeClick { param([Parameter(Mandatory = $true)][string]$
 
 function Save-IadGuiCapture {
     # Picture of the window: fictitious data only.
-    param([Parameter(Mandatory = $true)][string]$Name)
+    param([Parameter(Mandatory = $true)][string]$Name, [AllowNull()]$Window = $null)
     if (-not $CaptureFolder) { return }
     [void][IO.Directory]::CreateDirectory($CaptureFolder)
     $script:Ui.Window.UpdateLayout()
     $script:Ui.Window.Dispatcher.Invoke([action] {}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
-    $visual = $script:Ui.Window.Content
+    $visual = $(if ($null -ne $Window) { $Window } else { $script:Ui.Window }).Content
     $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new([int][Math]::Ceiling($visual.ActualWidth * $CaptureScale / 100), [int][Math]::Ceiling($visual.ActualHeight * $CaptureScale / 100), (0.96 * $CaptureScale), (0.96 * $CaptureScale), [Windows.Media.PixelFormats]::Pbgra32)
     $bitmap.Render($visual)
     $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
@@ -52,6 +52,21 @@ function Initialize-IadGuiSmokeTest {
         }
         {
             Assert-IadGuiSmoke ($script:Ui.TenantText.Text -like 'Fabrikam*') 'Fabrikam is open'
+            $progress = $script:State.LastProgress
+            Assert-IadGuiSmoke ($null -ne $progress -and $null -eq $script:State.Progress -and -not $progress.Window.IsVisible) 'the progress window opened, then closed'
+            Assert-IadGuiSmoke ($progress.Plan.Count -eq 5 -and $progress.View.Left -eq 0 -and $progress.Window.FindName('SummaryText').Text -ceq 'Step 5 of 5 - last step') 'the progress window followed the steps'
+            # The same window during the read of a tenant, without any request.
+            $script:State.Job = @{ Title = 'Read the tenant'; Stopped = $false }
+            try {
+                $script:ProgressQueue.Enqueue([pscustomobject]@{ Plan = @('SignIn', 'Types', 'Names', 'SaveCollection', 'OpenCollection', 'Settings', 'Rules', 'Recommendations', 'SaveAssessment'); Step = ''; Index = 0; Count = 0; Detail = '' })
+                $script:ProgressQueue.Enqueue([pscustomobject]@{ Plan = $null; Step = 'Types'; Index = 26; Count = 56; Detail = 'Applications without content' })
+                Update-IadGuiProgress
+                Assert-IadGuiSmoke ($script:State.Progress.Window.IsVisible -and $script:State.Progress.Window.FindName('SummaryText').Text -ceq 'Step 2 of 9 - 7 steps left') 'the steps left are shown'
+                Save-IadGuiCapture '7-Progress' $script:State.Progress.Window
+                $script:State.Progress.Window.Close()
+                Assert-IadGuiSmoke ($null -ne $script:State.Progress -and -not $script:State.Progress.Window.IsVisible) 'the close button hides the window only'
+            }
+            finally { $script:State.Job = $null; Close-IadGuiProgress }
             Assert-IadGuiSmoke (@($script:State.Rows.Recommendations).Count -le 5) 'Fabrikam is almost compliant'
             $script:Ui.MainTabs.SelectedItem = $script:Ui.SourceTab; Select-IadGuiSmokeItem 'Contoso'; Invoke-IadGuiSmokeClick OpenItemButton
         }

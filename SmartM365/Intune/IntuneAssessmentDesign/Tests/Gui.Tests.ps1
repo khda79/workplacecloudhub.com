@@ -4,6 +4,7 @@
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.TestHelpers.psm1') -Force
     $root = Split-Path $PSScriptRoot -Parent
+    Import-Module (Join-Path $root 'SmartM365.IntuneAssessmentDesign.Workflow.psm1')
     . (Join-Path $root 'SmartM365.IntuneAssessmentDesign.Gui.Data.ps1')
     . (Join-Path $root 'SmartM365.IntuneAssessmentDesign.Gui.Window.ps1')
     $labels = Get-IadLabelSet -Language en
@@ -31,6 +32,20 @@ Describe 'Lines of the window' {
     It 'searches every word, in any order' {
         $rows = [pscustomobject]@{ A = 'BitLocker drive'; B = 'Windows' }, [pscustomobject]@{ A = 'Firewall'; B = 'Windows' }
         @(Select-IadGuiRow $rows 'windows bit' A, B).Count | Should -Be 1; @(Select-IadGuiRow $rows '' A).Count | Should -Be 2; @(Select-IadGuiRow $null 'x' A).Count | Should -Be 0
+    }
+    It 'says which step is running and how many are left' {
+        $plan = 'OpenCollection', 'Settings', 'Rules', 'Recommendations', 'SaveAssessment'
+        $view = Get-IadGuiProgressView -Plan $plan -Step Rules -Index 36 -Count 70 -Detail 'IAD-SEC-001'
+        $view.Summary | Should -Be 'Step 3 of 5 - 2 steps left'; $view.Detail | Should -Be '36 of 70 - IAD-SEC-001'; $view.Lines.State | Should -Be 'Done', 'Done', 'Now', 'Next', 'Next'; $view.Percent | Should -Be 60
+        (Get-IadGuiProgressView -Plan $plan -Step Recommendations).Summary | Should -Match '1 step left'; (Get-IadGuiProgressView -Plan $plan -Step SaveAssessment).Summary | Should -Match 'last step'
+    }
+    It 'the engine announces every step of the plan, in order, and the percentage never goes back' {
+        $seen = [Collections.Generic.List[object]]::new()
+        Set-IadProgressSink { param($message) $seen.Add($message) }.GetNewClosure()
+        try { [void](Invoke-IadCollectionAssessment -Collection (New-TestCollection (Get-TestFullSource) (Join-Path $TestDrive 'steps')) -DataRoot (Join-Path $TestDrive 'steps-data')) } finally { Set-IadProgressSink $null }
+        @($seen.Step | Select-Object -Unique) | Should -Be 'Settings', 'Rules', 'Recommendations', 'SaveAssessment'
+        $percent = @(foreach ($message in $seen) { (Get-IadGuiProgressView -Plan OpenCollection, Settings, Rules, Recommendations, SaveAssessment -Step $message.Step -Index $message.Index -Count $message.Count).Percent })
+        $percent | Should -Be @($percent | Sort-Object)
     }
     It 'lists collections and assessments, and does not open what is encrypted' {
         $data = Join-Path $TestDrive 'data'; [void](New-Item (Join-Path $data 'Collections\Broken') -ItemType Directory -Force)

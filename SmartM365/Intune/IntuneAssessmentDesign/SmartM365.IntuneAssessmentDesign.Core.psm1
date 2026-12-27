@@ -64,6 +64,38 @@ function Set-IadLogSink {
     $script:IadLogState.Console = $Console
 }
 
+$script:IadProgressSink = $null
+
+function Set-IadProgressSink {
+    <#
+    .SYNOPSIS
+        Registers a scriptblock that receives the progress of a long operation (window).
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][scriptblock]$Sink)
+    $script:IadProgressSink = $Sink
+}
+
+function Start-IadProgress {
+    <#
+    .SYNOPSIS
+        Announces the steps of a long operation, in their order. Without a sink, nothing happens.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string[]]$Step)
+    if ($null -ne $script:IadProgressSink) { & $script:IadProgressSink ([pscustomobject]@{ Plan = $Step; Step = ''; Index = 0; Count = 0; Detail = '' }) }
+}
+
+function Write-IadProgress {
+    <#
+    .SYNOPSIS
+        Says which step is running and, inside it, which item out of how many.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Step, [int]$Index = 0, [int]$Count = 0, [AllowEmptyString()][string]$Detail = '')
+    if ($null -ne $script:IadProgressSink) { & $script:IadProgressSink ([pscustomobject]@{ Plan = $null; Step = $Step; Index = $Index; Count = $Count; Detail = $Detail }) }
+}
+
 function Set-IadLogPath {
     [CmdletBinding()]
     param([AllowEmptyString()][string]$Path)

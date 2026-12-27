@@ -473,7 +473,10 @@ function Get-IadFactContext {
     $deduced = @{}
     $documents = [Collections.Generic.List[object]]::new()
     $assignmentOf = @{}
+    $rank = 0
     foreach ($item in $Collection.Objects) {
+        $rank++
+        if ($rank % 10 -eq 1) { Write-IadProgress -Step Settings -Index $rank -Count $Collection.Objects.Count }
         $type = $types[$item.TypeKey]
         $assignment = ConvertTo-IadAssignment -Object $item.Object -Groups $Collection.Groups -Filters $filters
         $assignmentOf["$($item.TypeKey)|$($item.Id)"] = $assignment

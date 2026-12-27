@@ -480,6 +480,51 @@ $script:IadGuiWindowXaml = @'
 </Window>
 '@
 
+$script:IadGuiProgressXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        SizeToContent="Height" Width="460" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!--IAD-THEME-->
+    </Window.Resources>
+    <StackPanel Margin="16">
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock x:Name="SummaryText" FontSize="15" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                <ProgressBar x:Name="StepProgress" Height="8" Margin="0,10,0,6" Minimum="0" Maximum="100" AutomationProperties.Name="Progress of the analysis"/>
+                <TextBlock x:Name="DetailText" Foreground="{StaticResource Iad.Muted}" TextTrimming="CharacterEllipsis" MinHeight="18" Margin="0,0,0,8"/>
+                <ItemsControl x:Name="StepList" Focusable="False" AutomationProperties.Name="Steps of the analysis">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,3">
+                                <TextBlock x:Name="MarkText" Text="{Binding Mark}" Width="24" Foreground="{StaticResource Iad.Muted}"/>
+                                <TextBlock x:Name="LineText" Text="{Binding Text}" AutomationProperties.Name="{Binding Name}" Foreground="{StaticResource Iad.Muted}"/>
+                            </DockPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding State}" Value="Now">
+                                    <Setter TargetName="LineText" Property="FontWeight" Value="SemiBold"/>
+                                    <Setter TargetName="LineText" Property="Foreground" Value="{StaticResource Iad.Ink}"/>
+                                    <Setter TargetName="MarkText" Property="Foreground" Value="{StaticResource Iad.AccentText}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding State}" Value="Done">
+                                    <Setter TargetName="LineText" Property="Foreground" Value="{StaticResource Iad.Ink}"/>
+                                    <Setter TargetName="MarkText" Property="Foreground" Value="{StaticResource Iad.AccentText}"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="StopButton" Content="Stop"/>
+            <Button x:Name="HideButton" Content="Hide" IsCancel="True" Margin="0" ToolTip="The analysis goes on. The status bar shows where it is."/>
+        </StackPanel>
+    </StackPanel>
+</Window>
+'@
+
 $script:IadGuiExceptionXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"

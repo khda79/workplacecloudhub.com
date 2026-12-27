@@ -51,6 +51,7 @@ function Invoke-IadTenantCollection {
     param([Parameter(Mandatory = $true)]$TenantProfile, [AllowEmptyCollection()][string[]]$TypeKey = @(), [AllowNull()][psobject]$Protection, [Parameter(Mandatory = $true)][string]$DataRoot)
     Assert-IadProfileProtection -TenantProfile $TenantProfile -Protection $Protection
     Clear-IadGraphJournal
+    Write-IadProgress -Step SignIn
     try {
         $session = Connect-IadGraph -TenantProfile $TenantProfile -Scope (Get-IadReadPermission -TypeKey $TypeKey)
         $source = Read-IadTenantSource -TenantProfile $TenantProfile -TypeKey $TypeKey
@@ -67,6 +68,7 @@ function Invoke-IadTenantCollection {
     $source | Add-Member -NotePropertyName identity -NotePropertyValue ([ordered]@{ authType = $session.AuthType; writeRights = $session.WriteRights; missingRights = $session.MissingRights })
     $target = Join-Path $DataRoot ('Collections\{0}-{1:yyyyMMdd-HHmmss}{2}' -f (Get-IadSafeFileName -Name $TenantProfile.Name), (Get-Date), $(if ($null -ne $Protection) { '.iadenc' } else { '' }))
     [void][IO.Directory]::CreateDirectory((Split-Path $target -Parent))
+    Write-IadProgress -Step SaveCollection
     [void](New-IadCollection -Source $source -Path $target -Protection $Protection)
     Write-IadLog "Collection written: $target"
     return [pscustomobject]@{ Path = $target; WriteRights = @($session.WriteRights); MissingRights = @($session.MissingRights); NotRead = @($source.types | Where-Object state -In 'Denied', 'Failed').Count; Requests = $journal.Count }
@@ -83,6 +85,7 @@ function Invoke-IadCollectionAssessment {
     $assessment = New-IadAssessment -Collection $Collection -RuleSet (Get-IadRuleSet)
     $decisions = if ($null -ne $Previous) { Copy-IadDecision -Assessment $assessment -Previous $Previous.Assessment -PreviousDecisionSet $Previous.Decisions } else { New-IadDecisionSet -AssessmentId $assessment.assessmentId }
     $target = Join-Path $DataRoot ('Assessments\{0}{1}' -f $assessment.assessmentId, $(if ($null -ne $Protection) { '.iadenc' } else { '' }))
+    Write-IadProgress -Step SaveAssessment
     $saved = Save-IadAssessment -Assessment $assessment -DecisionSet $decisions -Path $target -Protection $Protection
     Write-IadLog "Assessment written: $saved"
     return [pscustomobject]@{ Assessment = $assessment; Decisions = $decisions; Encrypted = ($null -ne $Protection); Path = $saved }

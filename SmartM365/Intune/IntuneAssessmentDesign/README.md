@@ -36,6 +36,8 @@ Start `Start-SmartM365-IntuneAssessmentDesign-GUI.cmd`. To try it without a tena
 | Recommendations | Accept, reject or defer one or several lines; change a priority |
 | Documents | Write the Word and Excel files; see the aliases of the anonymized documents |
 
+During an analysis, a small window shows the current step, the number of steps left and the item being read. `Hide` lets the analysis go on; `Stop` is offered while a tenant is read.
+
 The window and the command line use the same functions and give the same result. Ctrl+F goes to the search field, F5 refreshes the list of files.
 
 ## Read a tenant

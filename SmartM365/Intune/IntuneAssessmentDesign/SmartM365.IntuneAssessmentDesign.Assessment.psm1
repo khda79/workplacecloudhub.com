@@ -29,8 +29,10 @@ function New-IadAssessment {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Collection, [Parameter(Mandatory = $true)]$RuleSet)
     $context = Get-IadFactContext -Collection $Collection -Facts $RuleSet.Facts
-    $findings = @(foreach ($rule in $RuleSet.Rules) { Invoke-IadRule -Rule $rule -Context $context })
+    $rank = 0
+    $findings = @(foreach ($rule in $RuleSet.Rules) { $rank++; Write-IadProgress -Step Rules -Index $rank -Count $RuleSet.Rules.Count -Detail $rule.id; Invoke-IadRule -Rule $rule -Context $context })
     $tenantId = Get-IadPropertyText -InputObject $Collection.Manifest -Path 'tenant.id'
+    Write-IadProgress -Step Recommendations
     $recommendations = New-IadRecommendation -Findings $findings -Rules $RuleSet.Rules -TenantId $tenantId -ManagedPlatform $context.Platforms -PlatformsKnown:$context.PlatformsKnown
     $catalog = Get-IadCatalog
     $coverage = foreach ($type in $catalog.types) {

@@ -17,6 +17,36 @@
 $script:IadGuiResults = [ordered]@{ NonCompliant = 'Not compliant'; Partial = 'Partial'; ManualCheck = 'Check by hand'; NotEvaluated = 'Not evaluated'; Compliant = 'Compliant'; NotApplicable = 'Not applicable' }
 $script:IadGuiDecisions = [ordered]@{ None = 'No decision'; ToReview = 'To review'; Accepted = 'Accepted'; Rejected = 'Rejected'; Deferred = 'Deferred'; Excepted = 'Exception' }
 
+# Steps of a long operation, and their share of the time: reading a tenant is by far the longest.
+$script:IadGuiSteps = @{
+    Convert = @('Convert the backup', 3); SignIn = @('Sign in', 2); Types = @('Read the Intune types', 60); Names = @('Read the names of groups and settings', 5)
+    SaveCollection = @('Save the collection', 3); OpenCollection = @('Open and check the collection', 3); Settings = @('Read the settings', 6); Rules = @('Apply the rules', 6)
+    Recommendations = @('Prepare the recommendations', 2); SaveAssessment = @('Save the assessment', 3)
+}
+
+function Get-IadGuiProgressView {
+    <#
+    .SYNOPSIS
+        What the progress window shows: one line for each step, the steps left, the percentage.
+    #>
+    param([Parameter(Mandatory = $true)][string[]]$Plan, [AllowEmptyString()][string]$Step = '', [int]$Index = 0, [int]$Count = 0, [AllowEmptyString()][string]$Detail = '')
+    $position = [Math]::Max(0, [array]::IndexOf($Plan, $Step))
+    $left = $Plan.Count - $position - 1
+    $total = 0; $done = 0.0; $rank = 0
+    $lines = foreach ($name in $Plan) {
+        $share = $script:IadGuiSteps[$name][1]; $total += $share
+        $state = if ($rank -lt $position) { 'Done' } elseif ($rank -eq $position) { 'Now' } else { 'Next' }
+        if ($state -eq 'Done') { $done += $share } elseif ($state -eq 'Now' -and $Count -gt 0) { $done += $share * ($Index - 1) / $Count }
+        $rank++
+        [pscustomobject]@{ State = $state; Mark = $(switch ($state) { 'Done' { [string][char]0x2713 } 'Now' { [string][char]0x25B6 } default { [string][char]0x2022 } }); Text = $script:IadGuiSteps[$name][0]; Name = ('{0}: {1}' -f $script:IadGuiSteps[$name][0], $(switch ($state) { 'Done' { 'done' } 'Now' { 'in progress' } default { 'to do' } })) }
+    }
+    return [pscustomobject]@{
+        Lines = @($lines); Left = $left; Percent = [int][Math]::Floor(100 * $done / $total)
+        Summary = 'Step {0} of {1} - {2}' -f ($position + 1), $Plan.Count, $(if ($left -eq 0) { 'last step' } elseif ($left -eq 1) { '1 step left' } else { "$left steps left" })
+        Detail = $(if ($Count -gt 0) { '{0} of {1}{2}' -f $Index, $Count, $(if ($Detail) { ' - ' + $Detail } else { '' }) } else { $Detail })
+    }
+}
+
 function Get-IadGuiStoredItem {
     <#
     .SYNOPSIS

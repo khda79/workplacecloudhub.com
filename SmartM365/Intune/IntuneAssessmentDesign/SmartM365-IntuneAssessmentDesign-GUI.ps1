@@ -63,17 +63,18 @@ catch {
 }
 
 $script:LogQueue = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+$script:ProgressQueue = [Collections.Concurrent.ConcurrentQueue[object]]::new()
 $script:Labels = Get-IadLabelSet -Language en
 $script:Ui = @{}
 $script:State = @{
-    Worker = $null; Job = $null; DataRoot = ''; DemoRoot = ''
+    Worker = $null; Job = $null; Progress = $null; DataRoot = ''; DemoRoot = ''
     # Assessment on screen, and what is needed to save it again.
     Opened = $null; Protection = $null
     # Earlier assessment whose decisions are kept by the next one.
     Previous = $null
     Rows = @{ Coverage = @(); Objects = @(); Findings = @(); Recommendations = @() }
     Documents = @{}; Types = $null; Node = $null; Sorts = @{}; Filling = $false; Timer = $null; PendingSearch = ''
-    ErrorCount = 0; LastError = ''; Smoke = $null; SmokeAnswer = 'No'; SmokePassword = $null
+    ErrorCount = 0; LastError = ''; LastProgress = $null; Smoke = $null; SmokeAnswer = 'No'; SmokePassword = $null
 }
 
 #region Helpers
@@ -167,6 +168,50 @@ function Update-IadGuiLog {
     if ($script:State.Job -and $last.Length -gt 20) { $script:Ui.StatusText.Text = $script:State.Job.Title + ' - ' + $last.Substring(20) }
 }
 
+function Update-IadGuiProgress {
+    # The operation announces its steps: the window opens then, and follows them.
+    $message = $null
+    $last = $null
+    while ($script:ProgressQueue.TryDequeue([ref]$message)) {
+        if (-not $script:State.Job -or $script:State.Job.Stopped) { continue }
+        if ($null -ne $message.Plan) { Close-IadGuiProgress; $script:State.Progress = New-IadGuiProgressWindow -Plan $message.Plan } else { $last = $message }
+    }
+    if ($null -eq $script:State.Progress -or $null -eq $last) { return }
+    $view = Get-IadGuiProgressView -Plan $script:State.Progress.Plan -Step $last.Step -Index $last.Index -Count $last.Count -Detail $last.Detail
+    $window = $script:State.Progress.Window
+    if ($window.FindName('SummaryText').Text -cne $view.Summary) { $window.FindName('SummaryText').Text = $view.Summary; $window.FindName('StepList').ItemsSource = [object[]]$view.Lines }
+    $window.FindName('StepProgress').Value = $view.Percent
+    $window.FindName('DetailText').Text = $view.Detail
+    $script:State.Progress.View = $view
+    $script:State.Progress.Seen[$last.Step] = $true
+}
+
+function New-IadGuiProgressWindow {
+    param([Parameter(Mandatory = $true)][string[]]$Plan)
+    $window = New-IadGuiThemedWindow -Xaml $script:IadGuiProgressXaml
+    $window.Title = $script:State.Job.Title
+    $window.Icon = $script:Ui.Window.Icon
+    $view = Get-IadGuiProgressView -Plan $Plan
+    $window.FindName('SummaryText').Text = $view.Summary
+    $window.FindName('StepList').ItemsSource = [object[]]$view.Lines
+    $window.FindName('StopButton').Visibility = $script:Ui.CancelJobButton.Visibility
+    $window.FindName('StopButton').Add_Click({ $script:State.Progress.Window.FindName('StopButton').IsEnabled = $false; $script:Ui.CancelJobButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent)) })
+    $window.FindName('HideButton').Add_Click({ $script:State.Progress.Window.Hide() })
+    # The close button only hides the window: the analysis goes on.
+    $window.Add_Closing({ param($eventSource, $eventData) if ($null -ne $script:State.Progress -and -not $script:State.Progress.Closing) { $eventData.Cancel = $true; $eventSource.Hide() } })
+    if ($script:Ui.Window.IsLoaded) { $window.Owner = $script:Ui.Window; $window.Show() }
+    return @{ Window = $window; Plan = $Plan; View = $view; Seen = @{}; Closing = $false }
+}
+
+function Close-IadGuiProgress {
+    if ($null -eq $script:State.Progress) { return }
+    $script:State.Progress.Closing = $true
+    $script:State.LastProgress = $script:State.Progress
+    $script:State.Progress.Window.Close()
+    $script:State.Progress = $null
+    if ($script:Ui.Window.IsLoaded -and -not $SmokeTest) { [void]$script:Ui.Window.Activate() }
+}
+
 function Open-IadGuiPath { param([AllowEmptyString()][string]$Path) if ($Path -and -not $SmokeTest -and (Test-Path -LiteralPath $Path)) { Invoke-Item -LiteralPath $Path } }
 
 function Open-IadGuiPage {
@@ -185,6 +230,7 @@ function Initialize-IadGuiWorker {
     $runspace.ThreadOptions = [Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
     $runspace.Open()
     $runspace.SessionStateProxy.SetVariable('IadLogQueue', $script:LogQueue)
+    $runspace.SessionStateProxy.SetVariable('IadProgressQueue', $script:ProgressQueue)
     $script:State.Worker = $runspace
     $powerShell = [PowerShell]::Create()
     $powerShell.Runspace = $runspace
@@ -195,6 +241,7 @@ function Initialize-IadGuiWorker {
             foreach ($file in $Modules) { Import-Module $file }
             Set-IadLogPath -Path $LogPath
             Set-IadLogSink -Sink { param($line, $level) [void]$level; $IadLogQueue.Enqueue($line) } -Console $false
+            Set-IadProgressSink -Sink { param($message) $IadProgressQueue.Enqueue($message) }
         }.ToString()).AddArgument($script:EngineModules).AddArgument((Get-IadLogPath))
     try { [void]$powerShell.Invoke(); if ($powerShell.Streams.Error.Count -gt 0) { throw $powerShell.Streams.Error[0].Exception } } finally { $powerShell.Dispose() }
 }
@@ -219,7 +266,9 @@ function Start-IadGuiJob {
 function Complete-IadGuiJob {
     $job = $script:State.Job
     if (-not $job -or -not $job.Handle.IsCompleted) { return }
+    Update-IadGuiProgress
     $script:State.Job = $null
+    Close-IadGuiProgress
     $output = $null
     $failure = $null
     try { $output = $job.PowerShell.EndInvoke($job.Handle); if ($job.PowerShell.HadErrors -and $job.PowerShell.Streams.Error.Count -gt 0) { $failure = $job.PowerShell.Streams.Error[0].Exception } }
@@ -336,9 +385,11 @@ function Open-IadGuiSource {
     if ($backup -and $null -eq $protection) { Set-IadGuiErrorText -Name CollectError; try { $protection = Get-IadGuiNewProtection } catch { Set-IadGuiErrorText -Name CollectError -Text $_.Exception.Message; return } }
     Start-IadGuiJob -Title 'Open' -Arguments @($Path, $protection, $previous, $script:State.DataRoot, $backup) -Script {
         param($Path, $Protection, $Previous, $DataRoot, $Backup)
-        if ($Backup) { $Path = (Import-IadBackup -Path $Path -Protection $Protection -DataRoot $DataRoot).Path }
+        if ($Backup) { Start-IadProgress -Step Convert, OpenCollection, Settings, Rules, Recommendations, SaveAssessment; Write-IadProgress -Step Convert; $Path = (Import-IadBackup -Path $Path -Protection $Protection -DataRoot $DataRoot).Path }
         $kind = if (Test-Path -LiteralPath $Path -PathType Leaf) { Get-IadPropertyText -InputObject (Read-IadArchiveHeader -Path $Path) -Path 'metadata.kind' } elseif (Test-Path -LiteralPath (Join-Path $Path 'assessment.json')) { 'IadAssessment' } else { 'IadCollection' }
         if ($kind -ceq 'IadAssessment') { return [pscustomobject]@{ Opened = (Read-IadAssessment -Path $Path -Protection $Protection); Protection = $Protection; Collected = $null; UsedPrevious = $false } }
+        if (-not $Backup) { Start-IadProgress -Step OpenCollection, Settings, Rules, Recommendations, SaveAssessment }
+        Write-IadProgress -Step OpenCollection
         $collection = Read-IadCollection -Path $Path -Protection $Protection
         $earlier = if ($null -ne $Previous) { Read-IadAssessment -Path $Previous.Path -Protection $Previous.Protection } else { $null }
         $save = if ($null -ne $Protection) { $Protection } elseif ($null -ne $earlier -and $earlier.Encrypted) { $Previous.Protection } else { $null }
@@ -417,9 +468,11 @@ function Invoke-IadGuiCollect {
     }
     Start-IadGuiJob -Title 'Read the tenant' -CanStop -Arguments @($tenantProfile, $keys, $protection, $script:State.Previous, $script:State.DataRoot) -Script {
         param($TenantProfile, $TypeKey, $Protection, $Previous, $DataRoot)
+        Start-IadProgress -Step SignIn, Types, Names, SaveCollection, OpenCollection, Settings, Rules, Recommendations, SaveAssessment
         # The earlier assessment is opened first: a wrong file stops before the long read.
         $earlier = if ($null -ne $Previous) { Read-IadAssessment -Path $Previous.Path -Protection $Previous.Protection } else { $null }
         $collected = Invoke-IadTenantCollection -TenantProfile $TenantProfile -TypeKey $TypeKey -Protection $Protection -DataRoot $DataRoot
+        Write-IadProgress -Step OpenCollection
         $collection = Read-IadCollection -Path $collected.Path -Protection $Protection
         $save = if ($null -ne $Protection) { $Protection } elseif ($null -ne $earlier -and $earlier.Encrypted) { $Previous.Protection } else { $null }
         return [pscustomobject]@{ Opened = (Invoke-IadCollectionAssessment -Collection $collection -Previous $earlier -Protection $save -DataRoot $DataRoot); Protection = $save; Collected = $collected; UsedPrevious = ($null -ne $earlier) }
@@ -910,7 +963,7 @@ function Start-IadGui {
 
     $timer = [Windows.Threading.DispatcherTimer]::new()
     $timer.Interval = [TimeSpan]::FromMilliseconds(120)
-    $timer.Add_Tick({ Update-IadGuiLog; Complete-IadGuiJob; if ($SmokeTest) { Invoke-IadGuiSmokeTick } })
+    $timer.Add_Tick({ Update-IadGuiLog; Update-IadGuiProgress; Complete-IadGuiJob; if ($SmokeTest) { Invoke-IadGuiSmokeTick } })
     $window.Dispatcher.Add_UnhandledException({ param($eventSource, $eventData) [void]$eventSource; $eventData.Handled = $true; Write-IadGuiError ('Unexpected error: ' + $eventData.Exception.Message) })
     $timer.Start()
     [void]$window.ShowDialog()
