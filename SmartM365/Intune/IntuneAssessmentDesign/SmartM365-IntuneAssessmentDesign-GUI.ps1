@@ -409,16 +409,29 @@ function Update-IadGuiProfileList {
     Update-IadGuiProfile
 }
 
+$script:IadGuiSignIns = [ordered]@{ Certificate = 'Certificate, no window'; Interactive = 'Your account, with the application of the profile'; InteractiveMicrosoft = 'Your account, with the application of Microsoft Graph PowerShell' }
+
+function Get-IadGuiSignIn {
+    # The key of the way to sign in that is shown in the list.
+    $text = [string]$script:Ui.SignInCombo.SelectedItem
+    return [string]@($script:IadGuiSignIns.Keys | Where-Object { $script:IadGuiSignIns[$_] -ceq $text })[0]
+}
+
 function Update-IadGuiProfile {
     $name = [string]$script:Ui.ProfileCombo.SelectedItem
     $encrypted = $true
+    $signIns = [string[]]@()
     if ($Demo) { $script:Ui.ProfileText.Text = 'Not available in the demonstration.' }
     elseif (-not $name) { $script:Ui.ProfileText.Text = 'No tenant profile yet. Import one, or write it in {0}.' -f (Split-Path (Get-IadConfigPath) -Leaf) }
     else {
         $tenantProfile = Get-IadTenantProfile -Name $name
         $encrypted = $tenantProfile.RequireEncryption
-        $script:Ui.ProfileText.Text = '{0} tenant, {1}.{2}' -f $tenantProfile.Environment, $(if ($tenantProfile.AuthMode -eq 'Certificate') { 'sign-in with a certificate, no window' } else { 'sign-in in a Microsoft window' }), $(if ($encrypted) { ' The files are encrypted, unless you accept the risks of readable files.' } else { '' })
+        $signIns = [string[]]@(Get-IadSignInChoice -TenantProfile $tenantProfile | ForEach-Object { $script:IadGuiSignIns[$_] })
+        $script:Ui.ProfileText.Text = '{0} tenant.{1}' -f $tenantProfile.Environment, $(if ($encrypted) { ' The files are encrypted, unless you accept the risks of readable files.' } else { '' })
     }
+    # The way of the profile comes first, and is chosen again with each profile.
+    $script:Ui.SignInCombo.ItemsSource = $signIns
+    $script:Ui.SignInCombo.SelectedIndex = [Math]::Min(0, $signIns.Count - 1)
     Set-IadGuiCombo -Name EncryptionCombo -Items ([string[]]$(if ($encrypted) { 'Password', 'Certificate', 'None' } else { 'None', 'Password', 'Certificate' }))
     # None is never kept from another profile: for production, it is chosen each time.
     if ($encrypted -and [string]$script:Ui.EncryptionCombo.SelectedItem -eq 'None') { $script:Ui.EncryptionCombo.SelectedIndex = 0 }
@@ -475,7 +488,7 @@ function Update-IadGuiTypeCount {
 
 function Invoke-IadGuiCollect {
     Set-IadGuiErrorText -Name CollectError
-    $tenantProfile = Get-IadTenantProfile -Name ([string]$script:Ui.ProfileCombo.SelectedItem)
+    $tenantProfile = Get-IadSignInProfile -TenantProfile (Get-IadTenantProfile -Name ([string]$script:Ui.ProfileCombo.SelectedItem)) -SignIn (Get-IadGuiSignIn)
     [void]$script:Ui.TypesGrid.CommitEdit()
     $keys = [string[]]@($script:State.Types.Rows | Where-Object { $_['Selected'] } | ForEach-Object { $_['Key'] })
     try {

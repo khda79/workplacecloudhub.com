@@ -52,6 +52,9 @@ pwsh -File $app -Action Collect -Tenant prod -CertificateThumbprint <certificate
 
 - `Environment` is `Test` or `Production`. Anything else is handled as `Production`: the collection is encrypted, with `-ArchivePassword` or `-CertificateThumbprint`, unless you accept the risks (see [Without encryption](#without-encryption)). The key of the certificate must be able to decrypt: a key made for signing only is refused before the tenant is read.
 - `AuthMode` is `Certificate` (application) or `Delegated` (sign-in window).
+- `-SignIn`, or the list `Sign-in` in the window, chooses another way for one run, without changing the profile: `Certificate`, `Interactive` (your account, with the application of the profile) or `InteractiveMicrosoft` (your account, with the application of the Microsoft Graph PowerShell module).
+  - `Interactive` needs an application with the platform "Mobile and desktop applications", the address `http://localhost`, and delegated read permissions.
+  - `InteractiveMicrosoft` can show a Microsoft consent page: read it before you accept. The tool requests `*.Read.All` only.
 - Only `*.Read.All` permissions are requested: `DeviceManagementConfiguration`, `DeviceManagementApps`, `DeviceManagementServiceConfig`, `DeviceManagementScripts`, `DeviceManagementRBAC`, `DeviceManagementManagedDevices`, `Group` and `Organization`. Without one of them, the related types are reported as refused.
 - **Read only is guaranteed by the code of this tool, not by the rights of the account.** When the signed-in identity can change the tenant, a warning is shown and logged.
 - Each run writes the list of its requests in the `Logs` folder: method, address and status, never a value.
@@ -148,6 +151,7 @@ Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `List
 - Results go to `SmartM365\IntuneAssessmentDesign` in your Documents folder, or to `-OutputPath` (also accepted by the window and its `.cmd` file). A folder inside a Git repository is refused; a synchronized or network folder gives a warning.
 - **When OneDrive synchronizes your Documents folder, the results are also copied to the cloud.** Use `-OutputPath` with a local folder to avoid it.
 - Script contents and secret values are removed before a collection is written. Only the size, the hash and the line numbers of possible secrets are kept.
+- In a command line of an application, a password, a key or a token is masked. The search knows usual forms only: read the documents before you share them.
 - Collections and assessments can be encrypted (`.iadenc`, AES-256-GCM) with a password or a certificate. This is the default for production. They are opened in memory only, up to 512 MB.
 - **Word and Excel files are not encrypted.** Check where you keep them and who receives them.
 - Nothing is deleted for you. The log names the collections older than 90 days (the last 3 left out), the assessments older than one year and the documents older than 30 days: delete them when they are no longer needed.

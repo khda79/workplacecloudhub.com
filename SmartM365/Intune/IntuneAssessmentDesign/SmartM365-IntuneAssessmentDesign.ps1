@@ -50,6 +50,9 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('Collect', 'Import', 'ImportProfiles', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'ListQuestions', 'Answer', 'Export', 'ListAliases', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
     # Collect: tenant profile of the configuration file. A production profile must always be written.
     [string]$Tenant = 'test',
+    # Collect: way to sign in, instead of the one of the profile. Interactive uses the application of the profile,
+    # InteractiveMicrosoft the one of the Microsoft Graph PowerShell module.
+    [ValidateSet('Certificate', 'Interactive', 'InteractiveMicrosoft')][string]$SignIn,
     # Collect: types to read, all by default. With pwsh -File, write them with commas.
     [string[]]$Type,
     # Collect: also reads Conditional Access and the automatic enrollment scope. Needs Policy.Read.All.
@@ -159,7 +162,7 @@ try {
             Write-IadLog ('{0} tenant profile(s) copied: {1}' -f $copied.Count, ($copied -join ', '))
         }
         'Collect' {
-            $tenantProfile = Get-IadTenantProfile -Name $Tenant
+            $tenantProfile = Get-IadSignInProfile -TenantProfile (Get-IadTenantProfile -Name $Tenant) -SignIn $SignIn
             $acceptance = Get-CliAcceptance
             $protection = if ($null -eq $acceptance) { Get-CliProtection } else { $null }
             Assert-IadProfileProtection -TenantProfile $tenantProfile -Protection $protection -PlaintextAcceptance $acceptance

@@ -56,6 +56,36 @@ function Get-IadTenantProfile {
     return (ConvertTo-IadTenantProfile -Name $entry.Name -Source $entry.Value)
 }
 
+function Get-IadSignInChoice {
+    <#
+    .SYNOPSIS
+        Ways to sign in that a profile allows; the first one is the one of the profile.
+    .DESCRIPTION
+        Certificate: the application of the profile, without a window. Interactive: a person signs in,
+        with the application of the profile. InteractiveMicrosoft: a person signs in, with the
+        application of the Microsoft Graph PowerShell module.
+    #>
+    param([Parameter(Mandatory = $true)][psobject]$TenantProfile)
+    $certificate = @(if ($TenantProfile.AuthMode -eq 'Certificate' -or ($TenantProfile.ClientId -and $TenantProfile.CertificateThumbprint)) { 'Certificate' })
+    $person = @(if ($TenantProfile.ClientId) { 'Interactive' }; 'InteractiveMicrosoft')
+    return [string[]]$(if ($TenantProfile.AuthMode -eq 'Certificate') { $certificate + $person } else { $person + $certificate })
+}
+
+function Get-IadSignInProfile {
+    <#
+    .SYNOPSIS
+        Copy of a profile with the chosen way to sign in. The configuration file is not changed.
+    #>
+    param([Parameter(Mandatory = $true)][psobject]$TenantProfile, [AllowEmptyString()][string]$SignIn = '')
+    $copy = $TenantProfile | Select-Object -Property *
+    if (-not $SignIn) { return $copy }
+    $choices = Get-IadSignInChoice -TenantProfile $TenantProfile
+    if ($SignIn -notin $choices) { throw (New-IadException -ExitCode 3 -Message ("The profile '{0}' does not allow the sign-in '{1}'. Possible: {2}." -f $TenantProfile.Name, $SignIn, ($choices -join ', '))) }
+    $copy.AuthMode = $(if ($SignIn -eq 'Certificate') { 'Certificate' } else { 'Delegated' })
+    if ($SignIn -eq 'InteractiveMicrosoft') { $copy.ClientId = '' }
+    return $copy
+}
+
 function Import-IadTenantProfile {
     <#
     .SYNOPSIS
@@ -78,7 +108,7 @@ function Import-IadTenantProfile {
     Save-IadJsonFile -Path $Path -InputObject $config
     return , [string[]]@($copied)
 }
-Export-ModuleMember -Function Get-IadConfigPath, Get-IadConfiguration, Get-IadTenantProfile, Import-IadTenantProfile
+Export-ModuleMember -Function Get-IadConfigPath, Get-IadConfiguration, Get-IadTenantProfile, Get-IadSignInChoice, Get-IadSignInProfile, Import-IadTenantProfile
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor

@@ -136,10 +136,14 @@ function Connect-IadGraph {
     }
     Write-IadLog ("Connecting with tenant profile '{0}' ({1}, {2}), read only." -f $TenantProfile.Name, $TenantProfile.Environment, $TenantProfile.AuthMode)
     try { Connect-MgGraph @parameters | Out-Null }
-    catch { $text = $_.Exception.Message; Disconnect-IadGraph; throw (New-IadAuthException "Sign-in failed or canceled: $text") }
+    catch { $text = $_.Exception.Message; Disconnect-IadGraph
+        if (-not $certificate -and $TenantProfile.ClientId) { $text += ' The application of the profile must allow a sign-in window: platform "Mobile and desktop applications" with the address http://localhost. Otherwise use the certificate, or the application of Microsoft (InteractiveMicrosoft).' }
+        throw (New-IadAuthException "Sign-in failed or canceled: $text")
+    }
     $context = Get-MgContext
     if ($null -eq $context -or [string]$context.TenantId -ne [string]$tenantId) { Disconnect-IadGraph; throw (New-IadAuthException 'The connected tenant is not the tenant of the profile.') }
     if ($certificate -and ([string]$context.ClientId -ne $TenantProfile.ClientId -or [string]$context.AuthType -ne 'AppOnly')) { Disconnect-IadGraph; throw (New-IadAuthException 'The connected application is not the application of the profile.') }
+    if (-not $certificate -and ([string]$context.AuthType -ne 'Delegated' -or ($TenantProfile.ClientId -and [string]$context.ClientId -ne $TenantProfile.ClientId))) { Disconnect-IadGraph; throw (New-IadAuthException 'The sign-in is not the one that was chosen.') }
     $rights = [string[]]@($context.Scopes)
     $write = Get-IadGraphWriteRight -Scope $rights
     if ($write.Count -gt 0) { Write-IadLog ("The signed-in identity has {0} right(s) that can change the tenant: {1}. This tool only sends GET requests and never uses them." -f $write.Count, ($write -join ', ')) -Level WARN }

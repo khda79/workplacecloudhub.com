@@ -143,20 +143,22 @@ $script:IadGuiWindowXaml = @'
                                 <TextBlock DockPanel.Dock="Top" Text="Read a tenant" Style="{StaticResource SectionTitle}"/>
                                 <Grid DockPanel.Dock="Top">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <TextBlock Text="Tenant profile" VerticalAlignment="Center"/>
                                     <ComboBox x:Name="ProfileCombo" Grid.Column="1" Margin="0,0,8,0" AutomationProperties.Name="Tenant profile"/>
                                     <Button x:Name="ImportProfilesButton" Grid.Column="2" Content="Import..." Margin="0" ToolTip="Copies profiles once from a file that you choose. No link is kept."/>
                                     <TextBlock x:Name="ProfileText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,4,0,8" TextWrapping="Wrap"/>
-                                    <TextBlock Grid.Row="2" Text="Encryption" VerticalAlignment="Center"/>
-                                    <ComboBox x:Name="EncryptionCombo" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" AutomationProperties.Name="Encryption"/>
-                                    <StackPanel x:Name="PasswordPanel" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <TextBlock Grid.Row="2" Text="Sign-in" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="SignInCombo" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,8" AutomationProperties.Name="Sign-in"/>
+                                    <TextBlock Grid.Row="3" Text="Encryption" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="EncryptionCombo" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" AutomationProperties.Name="Encryption"/>
+                                    <StackPanel x:Name="PasswordPanel" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Visibility="Collapsed">
                                         <TextBlock Text="Password (12 characters or more)" Style="{StaticResource FieldLabel}"/>
                                         <PasswordBox x:Name="NewPassword" AutomationProperties.Name="Password"/>
                                         <TextBlock Text="Password again" Style="{StaticResource FieldLabel}" Margin="0,6,0,4"/>
                                         <PasswordBox x:Name="NewPasswordAgain" AutomationProperties.Name="Password again"/>
                                     </StackPanel>
-                                    <StackPanel x:Name="CertificatePanel" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <StackPanel x:Name="CertificatePanel" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Visibility="Collapsed">
                                         <TextBlock Text="Thumbprint of a certificate of this computer" Style="{StaticResource FieldLabel}"/>
                                         <TextBox x:Name="ThumbprintBox" AutomationProperties.Name="Certificate thumbprint"/>
                                     </StackPanel>
@@ -164,7 +166,7 @@ $script:IadGuiWindowXaml = @'
                                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                                     <TextBlock x:Name="CollectError" Style="{StaticResource ErrorText}" Visibility="Collapsed" Margin="0,0,0,6"/>
                                     <Button x:Name="CollectButton" Content="Read this tenant" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0"/>
-                                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap" Text="Only GET requests are sent to Microsoft Graph. The result is saved, then assessed."/>
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap" Text="Only GET requests are sent to Microsoft Graph. The result is saved, then assessed. The types marked (Entra) are optional: they need one more permission, Policy.Read.All."/>
                                 </StackPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="0,12,0,6">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
