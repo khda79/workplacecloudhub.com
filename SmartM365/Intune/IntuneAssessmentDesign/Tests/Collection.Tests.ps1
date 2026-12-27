@@ -49,6 +49,18 @@ Describe 'Encrypted collection' {
         @(Get-ChildItem $TestDrive -Recurse -File | Where-Object Name -Match '\.(tmp|partial|zip)$').Count | Should -Be 0
         [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($archive)) | Should -Not -Match 'Contoso|WIN-ASR'
     }
+    It 'refuses at once a certificate whose key cannot decrypt' {
+        $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Fictitious', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        $certificate = $request.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(1))
+        (New-IadCertificateProtection -Certificate $certificate).Kind | Should -Be 'Certificate'
+        InModuleScope SmartM365.IntuneAssessmentDesign.Protection -Parameters @{ Good = $certificate } {
+            Test-IadCertificateDecrypt -Certificate $Good | Should -BeTrue
+            # Without its private key, the certificate cannot decrypt.
+            Test-IadCertificateDecrypt -Certificate ([Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificate($Good.RawData)) | Should -BeFalse
+        }
+        Mock -ModuleName SmartM365.IntuneAssessmentDesign.Protection Test-IadCertificateDecrypt { $false }
+        { New-IadCertificateProtection -Certificate $certificate } | Should -Throw '*cannot decrypt*'
+    }
     It 'refuses a wrong password' { $wrong = New-IadPasswordProtection -Password (ConvertTo-SecureString 'Fictitious-Password-2' -AsPlainText -Force) -Iterations 100000; { Read-IadCollection $archive $wrong } | Should -Throw } # secret-scan:allow
     It 'refuses a changed byte' { $bad = Join-Path $TestDrive 'bad.iadenc'; $b = [IO.File]::ReadAllBytes($archive); $b[$b.Length - 40] = $b[$b.Length - 40] -bxor 1; [IO.File]::WriteAllBytes($bad, $b); { Read-IadCollection $bad $protection } | Should -Throw }
     It 'refuses a cut archive' { $bad = Join-Path $TestDrive 'cut.iadenc'; $b = [IO.File]::ReadAllBytes($archive); [IO.File]::WriteAllBytes($bad, $b[0..($b.Length - 200)]); { Read-IadCollection $bad $protection } | Should -Throw }

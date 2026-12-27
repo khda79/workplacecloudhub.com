@@ -48,7 +48,7 @@ pwsh -File $app -Action Collect -Tenant test
 pwsh -File $app -Action Collect -Tenant prod -CertificateThumbprint <certificate that encrypts the collection>
 ```
 
-- `Environment` is `Test` or `Production`. Anything else is handled as `Production`: the collection must be encrypted, with `-ArchivePassword` or `-CertificateThumbprint`.
+- `Environment` is `Test` or `Production`. Anything else is handled as `Production`: the collection must be encrypted, with `-ArchivePassword` or `-CertificateThumbprint`. The key of the certificate must be able to decrypt: a key made for signing only is refused before the tenant is read.
 - `AuthMode` is `Certificate` (application) or `Delegated` (sign-in window).
 - Only `*.Read.All` permissions are requested: `DeviceManagementConfiguration`, `DeviceManagementApps`, `DeviceManagementServiceConfig`, `DeviceManagementScripts`, `DeviceManagementRBAC`, `DeviceManagementManagedDevices`, `Group` and `Organization`. Without one of them, the related types are reported as refused.
 - **Read only is guaranteed by the code of this tool, not by the rights of the account.** When the signed-in identity can change the tenant, a warning is shown and logged.

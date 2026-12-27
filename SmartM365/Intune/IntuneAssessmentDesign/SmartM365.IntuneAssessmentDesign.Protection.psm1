@@ -108,6 +108,20 @@ function Find-IadCertificate {
     return $null
 }
 
+function Test-IadCertificateDecrypt {
+    # True when the private key opens what the public key closed.
+    param([Parameter(Mandatory = $true)][Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    $public = $null; $private = $null
+    try {
+        $public = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($Certificate)
+        $private = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
+        $padding = [Security.Cryptography.RSAEncryptionPadding]::OaepSHA256
+        return ($private.Decrypt($public.Encrypt([byte[]](1..32), $padding), $padding).Length -eq 32)
+    }
+    catch { return $false }
+    finally { foreach ($key in $public, $private) { if ($null -ne $key) { $key.Dispose() } } }
+}
+
 function New-IadCertificateProtection {
     <#
     .SYNOPSIS
@@ -128,6 +142,10 @@ function New-IadCertificateProtection {
     $keySize = $rsa.KeySize
     $rsa.Dispose()
     if ($keySize -lt 2048) { throw (New-IadProtectionException -Message ("Certificate {0} has a {1}-bit RSA key: use a key of 2048 bits or more." -f $Certificate.Thumbprint, $keySize) -Reason Unsupported) }
+    # A key made for signing only cannot open the archive again: say so now, not after a long collection.
+    if ($Certificate.HasPrivateKey -and -not (Test-IadCertificateDecrypt -Certificate $Certificate)) {
+        throw (New-IadProtectionException -Message ("The private key of certificate {0} cannot decrypt, for example because it was made for signing only: use another certificate or a password." -f $Certificate.Thumbprint) -Reason Unsupported)
+    }
     return [pscustomobject]@{ Kind = 'Certificate'; Certificate = $Certificate }
 }
 
