@@ -102,6 +102,16 @@ Describe 'Priority' {
         @{ R = 4; E = 3; U = 0; P = 'P1' }, @{ R = 4; E = 2; U = 0; P = 'P1' }, @{ R = 4; E = 1; U = 0; P = 'P2' }, @{ R = 4; E = 0; U = 0; P = 'P2' }
         @{ R = 3; E = 2; U = 0; P = 'P2' }, @{ R = 3; E = 1; U = 0; P = 'P3' }, @{ R = 2; E = 3; U = 0; P = 'P3' }, @{ R = 1; E = 3; U = 0; P = 'P4' }, @{ R = 3; E = 0; U = 3; P = 'P1' }
     ) { Get-IadPriority -Risk $R -Exposure $E -Urgency $U -ServiceUsed | Should -Be $P }
+    It 'an expired Apple certificate is P1 with Apple devices, P2 when no Apple device is managed' {
+        foreach ($case in @(@{ Count = 5; Priority = 'P1'; Exposure = 3 }, @{ Count = 0; Priority = 'P2'; Exposure = 0 })) {
+            $source = Get-TestFullSource
+            foreach ($name in 'iOS/iPadOS', 'macOS') { if ($source.managedPlatforms.PSObject.Properties[$name]) { $source.managedPlatforms.$name = $case.Count } }
+            (Get-TestType $source 'ApplePushCertificate').objects[0].expirationDateTime = '2020-01-01T00:00:00Z'
+            $folder = Join-Path $TestDrive ('apple' + $case.Count); [void](New-IadCollection -Source $source -Path $folder)
+            $item = (New-IadAssessment (Read-IadCollection $folder) (Get-IadRuleSet)).recommendations | Where-Object ruleId -EQ 'IAD-CON-001'
+            $item.priority | Should -Be $case.Priority; $item.calculation.exposure | Should -Be $case.Exposure
+        }
+    }
 }
 
 Describe 'Decisions' {

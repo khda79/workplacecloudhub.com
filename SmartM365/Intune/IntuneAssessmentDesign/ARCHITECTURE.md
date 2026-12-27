@@ -50,6 +50,8 @@ Risk (severity, 4 to 1), exposure (3 everyone or protection absent, 2 several gr
 
 P1: risk 4 and exposure 2 or more, or urgency 3. P2: risk 3 and exposure 2 or more, or risk 4. P3: risk 2, or risk 3 and exposure 1 or less. P4: risk 1.
 
+When the devices were counted and none uses the platforms of a rule, the exposure is 0 and its date is not urgent.
+
 A person can choose another priority with a reason. The choice is ignored when the evidence changes. The order follows the priority, the quick wins and the effort; a recommendation comes after those it depends on.
 
 ## Score

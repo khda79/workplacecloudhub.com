@@ -259,6 +259,9 @@ function Get-IadPlatform {
     return (@($found | Select-Object -Unique) -join ', ')
 }
 
+# Profiles that add up on a device: each one brings its own certificate, network or connection.
+$script:AdditiveProfile = '(?i)^property\|#microsoft\.graph\.\w*(RootCertificate|CertificateProfile\w*|WiFi\w*|Vpn\w*)\|'
+
 function Get-IadConflict {
     <#
     .SYNOPSIS
@@ -271,7 +274,7 @@ function Get-IadConflict {
     foreach ($document in $Documents) {
         if ($document.exposure -eq 0) { continue }
         foreach ($row in $document.settings) {
-            if (-not $row.key -or -not $row.single -or $document.typeKey -in 'AppWithContent', 'AppWithoutContent', 'AppStoreSynced', 'PowerShellScript', 'ShellScript', 'Remediation', 'CustomAttributeScript', 'EnrollmentStatusPage', 'EnrollmentRestriction', 'EnrollmentSetting', 'AutopilotProfile', 'AppProtectionPolicy', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'CompanyPortalBranding', 'TermsAndConditions', 'PolicySet', 'FeatureUpdateProfile', 'QualityUpdateProfile', 'QualityUpdatePolicy', 'DriverUpdateProfile') { continue }
+            if (-not $row.key -or -not $row.single -or $row.key -match $script:AdditiveProfile -or $document.typeKey -in 'AppWithContent', 'AppWithoutContent', 'AppStoreSynced', 'PowerShellScript', 'ShellScript', 'Remediation', 'CustomAttributeScript', 'EnrollmentStatusPage', 'EnrollmentRestriction', 'EnrollmentSetting', 'AutopilotProfile', 'AppProtectionPolicy', 'ManagedAppConfiguration', 'ManagedDeviceAppConfiguration', 'CompanyPortalBranding', 'TermsAndConditions', 'PolicySet', 'FeatureUpdateProfile', 'QualityUpdateProfile', 'QualityUpdatePolicy', 'DriverUpdateProfile') { continue }
             if (-not $index.Contains($row.key)) { $index[$row.key] = [Collections.Generic.List[object]]::new() }
             $index[$row.key].Add([pscustomobject]@{ Document = $document; Row = $row })
         }

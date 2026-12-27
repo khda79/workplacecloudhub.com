@@ -39,19 +39,23 @@ function New-IadRecommendation {
     .SYNOPSIS
         Builds the recommendations of all findings, sorted by Get-IadRecommendationOrder.
         The id depends only on the tenant, the rule and the object, so a decision can be kept.
+    .PARAMETER ManagedPlatform
+        Platforms that have devices, when they were counted. A rule for other platforms only touches
+        no device today: its exposure is 0 and its date is not urgent.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Findings, [Parameter(Mandatory = $true)][object[]]$Rules, [Parameter(Mandatory = $true)][string]$TenantId)
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Findings, [Parameter(Mandatory = $true)][object[]]$Rules, [Parameter(Mandatory = $true)][string]$TenantId, [AllowNull()][string[]]$ManagedPlatform = $null, [switch]$PlatformsKnown)
     $riskOf = @{ Critical = 4; High = 3; Medium = 2; Low = 1 }
     $list = foreach ($finding in $Findings) {
         if (@($finding.gaps).Count -eq 0) { continue }
         $rule = $Rules | Where-Object id -CEQ $finding.ruleId
+        $used = -not $PlatformsKnown -or 'All' -cin @($rule.platforms) -or @($rule.platforms | Where-Object { $_ -cin @($ManagedPlatform) }).Count -gt 0
         # Grouped: one recommendation for all the objects, for the housekeeping rules.
         $grouped = [bool](Get-IadObjectPropertyOrDefault $rule 'grouped' $false)
         foreach ($group in @($finding.gaps | Group-Object -CaseSensitive -Property { if ($grouped) { 'all' } elseif ($_.objectId) { $_.objectId } else { 'missing:' + $_.subject } })) {
             $gaps = @($group.Group)
             $risk = $riskOf[$rule.severity]
-            $exposure = ($gaps.exposure | Measure-Object -Maximum).Maximum
+            $exposure = if ($used) { ($gaps.exposure | Measure-Object -Maximum).Maximum } else { 0 }
             # Urgency: 3 when a date is passed or within 30 days, 1 within 60 days.
             $days = @($gaps | ForEach-Object { Get-IadObjectPropertyOrDefault $_ 'daysLeft' $null } | Where-Object { $null -ne $_ } | Sort-Object)
             $urgency = if ($days.Count -eq 0) { 0 } elseif ($days[0] -le 30) { 3 } elseif ($days[0] -le 60) { 1 } else { 0 }
@@ -60,7 +64,7 @@ function New-IadRecommendation {
             [pscustomobject]@{
                 recommendationId = 'R-' + (Get-IadTextSha256 -Text ($TenantId + '|' + $rule.id + '|' + $group.Name)).Substring(0, 12)
                 ruleId = $rule.id; findingId = $finding.findingId; result = $finding.result; domain = $rule.domain; platforms = @(if ($gaps[0].subject) { $gaps[0].subject } else { $rule.platforms }); origin = $rule.origin
-                priority = (Get-IadPriority -Risk $risk -Exposure $exposure -Urgency $urgency -ServiceUsed); calculation = [ordered]@{ risk = $risk; exposure = $exposure; urgency = $urgency }; grouped = $grouped
+                priority = (Get-IadPriority -Risk $risk -Exposure $exposure -Urgency $urgency -ServiceUsed:$used); calculation = [ordered]@{ risk = $risk; exposure = $exposure; urgency = $urgency }; grouped = $grouped
                 quickWin = ($rule.remediation.effort -ceq 'S' -and $rule.remediation.userImpact -ceq 'Low'); effort = $rule.remediation.effort; userImpact = $rule.remediation.userImpact
                 typeKey = $gaps[0].typeKey; objectId = $(if ($grouped) { '' } else { $gaps[0].objectId }); objectName = $(if ($grouped) { '' } else { $gaps[0].objectName }); changes = $changes
                 evidenceHash = (Get-IadTextSha256 -Text $proof); order = 0

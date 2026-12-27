@@ -63,6 +63,16 @@ Describe 'Same setting in another kind of object' {
 }
 
 Describe 'Conflicts and duplicates' {
+    It 'certificate, Wi-Fi and VPN profiles add up: they are never in conflict' {
+        $source = Get-TestFullSource; $type = Get-TestType $source 'DeviceConfiguration'
+        foreach ($i in 1, 2) {
+            $type.objects = @($type.objects) + [pscustomobject]@{ '@odata.type' = '#microsoft.graph.windows81TrustedRootCertificate'; id = "00000000-0000-4000-8000-00000000910$i"; displayName = "Root $i"; description = ''; certFileName = "root$i.cer"; destinationStore = 'computerCertStoreRoot'; roleScopeTagIds = @('0'); assignments = @([pscustomobject]@{ target = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.allDevicesAssignmentTarget' } }) }
+        }
+        $folder = Join-Path $TestDrive 'roots'; [void](New-IadCollection -Source $source -Path $folder)
+        $assessment = New-IadAssessment (Read-IadCollection $folder) (Get-IadRuleSet)
+        @($assessment.configuration | Where-Object name -Like 'Root ?' | Where-Object exposure -GT 0).Count | Should -Be 2
+        @($assessment.conflicts | ForEach-Object objects | Where-Object name -Like 'Root ?').Count | Should -Be 0
+    }
     It 'is <Kind>, certain <Certain>' -ForEach @(
         @{ Kind = 'Conflict'; Second = $false; Group = $false; Certain = $true }, @{ Kind = 'Duplicate'; Second = $true; Group = $false; Certain = $true }, @{ Kind = 'Conflict'; Second = $false; Group = $true; Certain = $false }
     ) {

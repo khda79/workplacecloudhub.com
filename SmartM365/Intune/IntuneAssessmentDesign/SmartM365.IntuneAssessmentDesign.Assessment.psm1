@@ -31,7 +31,7 @@ function New-IadAssessment {
     $context = Get-IadFactContext -Collection $Collection -Facts $RuleSet.Facts
     $findings = @(foreach ($rule in $RuleSet.Rules) { Invoke-IadRule -Rule $rule -Context $context })
     $tenantId = Get-IadPropertyText -InputObject $Collection.Manifest -Path 'tenant.id'
-    $recommendations = New-IadRecommendation -Findings $findings -Rules $RuleSet.Rules -TenantId $tenantId
+    $recommendations = New-IadRecommendation -Findings $findings -Rules $RuleSet.Rules -TenantId $tenantId -ManagedPlatform $context.Platforms -PlatformsKnown:$context.PlatformsKnown
     $catalog = Get-IadCatalog
     $coverage = foreach ($type in $catalog.types) {
         $state = $Collection.Types[$type.key]
