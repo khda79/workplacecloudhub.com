@@ -5,7 +5,7 @@ Offline regression tests for discovered application catalog identity and coverag
 Loads the actual collector helpers through AST. Graph responses, relation pages
 and log sinks are synthetic; no authentication, tenant config or CSV publication.
 .VERSION
-1.1.0
+1.2.0
 #>
 [CmdletBinding()]
 param()
@@ -157,6 +157,44 @@ Test-Case 'Metadata drift across snapshots requires consecutive agreement' {
     Add-Page @((New-App -Version '2.0'))
     $result = Get-DiscoveredAppsStableCatalog -Uri catalog
     Assert-True ($result.SnapshotCount -eq 3 -and $result.Apps[0].version -eq '2.0') 'Stale metadata retained.'
+}
+foreach ($unknownFirst in @($true, $false)) {
+    Test-Case "Unknown platform beside a known one keeps the known platform (unknown first: $unknownFirst)" {
+        # Name of the unknown row sorts first ordinally: it must not become the published record.
+        $unknown = New-App -Name 'EXAMPLE APP' -Platform unknown -Count 1
+        $known = New-App -Count 14077
+        $rows = if ($unknownFirst) { @($unknown, $known) } else { @($known, $unknown) }
+        Add-Page $rows
+        Add-Page $rows
+        $result = Get-DiscoveredAppsStableCatalog -Uri catalog
+        Assert-True ($result.Apps.Count -eq 1 -and $result.SnapshotCount -eq 2) 'Unknown platform row not merged.'
+        Assert-True ($result.Apps[0].platform -ceq 'windows' -and $result.Apps[0].displayName -ceq 'Example App' -and $result.Apps[0].deviceCount -eq 14077) 'Unknown row chosen or counters summed.'
+        Assert-True $result.RequiresFreshRelations 'Ambiguous count accepted without fresh relations.'
+        Assert-True (($script:logs -join "`n") -match "INFO\|Catalog platform 'unknown' ignored .*AppId=app-a; Platform=windows") 'Merge not logged.'
+    }
+}
+Test-Case 'Unknown platform with equal counts still requires fresh relations' {
+    $result = Snapshot @((New-App), (New-App -Platform unknown))
+    Assert-True ($result.VariantIds.Count -eq 1 -and $result.Apps[0].platform -ceq 'windows') 'Platform variant not recorded.'
+}
+Test-Case 'A later read without the unknown row agrees and keeps the fresh relation requirement' {
+    Add-Page @((New-App -Platform unknown -Count 1), (New-App -Count 14))
+    Add-Page @((New-App -Count 14))
+    $result = Get-DiscoveredAppsStableCatalog -Uri catalog
+    Assert-True ($result.SnapshotCount -eq 2 -and $result.RequiresFreshRelations) 'Vanished unknown row blocked or forgotten.'
+}
+Test-Case 'Two known platforms still conflict when an unknown row is present' {
+    Assert-Rejected { Snapshot @((New-App -Platform unknown), (New-App), (New-App -Platform android)) } 'Field=platform'
+}
+Test-Case 'An unknown platform row with another version, publisher or name still conflicts' {
+    Assert-Rejected { Snapshot @((New-App), (New-App -Platform unknown -Version '2.0')) } 'Field=version'
+    Assert-Rejected { Snapshot @((New-App), (New-App -Platform unknown -Publisher 'Other')) } 'Field=publisher'
+    Assert-Rejected { Snapshot @((New-App), (New-App -Platform unknown -Name 'Other')) } 'Field=displayName'
+}
+Test-Case 'Rows that are all unknown stay unknown without a platform merge' {
+    $result = Snapshot @((New-App -Platform unknown), (New-App -Platform unknown))
+    Assert-True ($result.Apps[0].platform -ceq 'unknown' -and $result.VariantIds.Count -eq 0) 'Unknown platform invented or flagged.'
+    Assert-True (($script:logs -join "`n") -notmatch 'ignored for a repeated app') 'Merge logged without a known platform.'
 }
 foreach ($field in @('version','publisher','platform','displayName','id')) {
     Test-Case "Conflicting duplicate $field fails closed with raw evidence" {

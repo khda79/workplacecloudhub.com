@@ -58,10 +58,12 @@
     Catalog listing: when a read repeats rows, the catalog is accepted only once two complete
     reads agree. Since 1.44 they need not be consecutive, provided every read in between only
     repeated rows of the agreed scope (more duplicates, no app outside it).
-    Version : 1.44
+    Since 1.45 a repeated app id reported once with platform 'unknown' and once with a known
+    platform keeps the known one; two different known platforms still stop the run.
+    Version : 1.45
 
 .VERSION
-1.44
+1.45
 .REQUIREMENTS
     PowerShell 7+.
     Modules: SmartM365.Core; Microsoft.Graph.Authentication.
@@ -70,7 +72,7 @@
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
     Script  : Intune-DiscoveredApps-Inventory
-    Version : 1.44
+    Version : 1.45
     Requires: Microsoft.Graph.Authentication module
               SmartM365.Core module (Modules\SmartM365.Core\SmartM365.Core.psd1)
     Local configuration: DiscoveredAppsCsvLogFolderPath -> output folder (DATA-ALL\M365-Inventory\Output-Windows-Discovered apps)
@@ -239,7 +241,7 @@ try {
 # ==========================================================
 # Script metadata
 # ==========================================================
-$ScriptVersion = "1.44"
+$ScriptVersion = "1.45"
 $TaskName      = "$([System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)) v$ScriptVersion"
 $OutputPath = Get-ScriptLocalConfigValue -Config $ScriptLocalConfig -Name 'DiscoveredAppsCsvLogFolderPath' -DefaultValue $OutputPath
 if (-not $PSBoundParameters.ContainsKey('DelayMs')) {
@@ -605,9 +607,16 @@ function ConvertTo-DiscoveredAppsCatalogSnapshot {
                 # Raw variants and page positions stay in the private run log, not in public CSV schemas.
                 WriteLog -Message ("Catalog duplicate evidence: Snapshot={0}; Page={1}; Position={2}; Record={3}" -f $Attempt, $occurrence.Page, $occurrence.Position, ($occurrence.Record | ConvertTo-Json -Compress -Depth 4)) 'INFO'
             }
+            # Graph can repeat an app with platform 'unknown': missing information, not another platform.
+            # The known platform is kept; two different known platforms still conflict below.
+            $knownPlatformRecords = @($occurrencesForId | ForEach-Object { $_.Record } | Where-Object { $_.platform -cne 'unknown' })
+            if ($knownPlatformRecords.Count -gt 0) { $canonical = $knownPlatformRecords[0] }
+            $unknownPlatformMerged = $false
             foreach ($occurrence in $occurrencesForId) {
                 $record = $occurrence.Record
+                $platformMissing = $record.platform -ceq 'unknown' -and $canonical.platform -cne 'unknown'
                 foreach ($field in @('id','version','publisher','platform')) {
+                    if ($field -eq 'platform' -and $platformMissing) { continue }
                     if ($record.$field -cne $canonical.$field) {
                         throw "Conflicting discovered application identity: AppId=$id; Field=$field; Snapshot=$Attempt. Raw evidence is in the run log."
                     }
@@ -615,11 +624,15 @@ function ConvertTo-DiscoveredAppsCatalogSnapshot {
                 if (-not [string]::Equals($record.displayName, $canonical.displayName, [StringComparison]::OrdinalIgnoreCase)) {
                     throw "Conflicting discovered application identity: AppId=$id; Field=displayName; Snapshot=$Attempt. Raw evidence is in the run log."
                 }
-                if ($record.displayName -cne $canonical.displayName -or $record.deviceCount -ne $canonical.deviceCount) {
+                if ($record.displayName -cne $canonical.displayName -or $record.deviceCount -ne $canonical.deviceCount -or $platformMissing) {
                     [void]$variantIds.Add($id)
                 }
+                if ($platformMissing) { $unknownPlatformMerged = $true; continue }
                 # Deterministic presentation only; never choose or sum a reported counter as ground truth.
                 if ([StringComparer]::Ordinal.Compare($record.displayName, $canonical.displayName) -lt 0) { $canonical = $record }
+            }
+            if ($unknownPlatformMerged) {
+                WriteLog -Message ("Catalog platform 'unknown' ignored for a repeated app: Snapshot={0}; AppId={1}; Platform={2}. Its device count comes from fresh relations." -f $Attempt, $id, $canonical.platform) 'INFO'
             }
         }
         $apps.Add($canonical)
