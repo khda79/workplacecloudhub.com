@@ -145,6 +145,17 @@ Describe 'Secrets' {
         @{ Line = 'net use Z: "\\srv\my share" Summer2026 /user:svc' } # secret-scan:allow
         @{ Line = 'net use \\srv\share /user:"DOM\my svc" Summer2026' } # secret-scan:allow
         @{ Line = 'schtasks /create /tn a /ru svc /rp Summer2026' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /v "Proxy PasswordHash" /d Summer2026 /f' } # secret-scan:allow
+        @{ Line = 'powershell Set-ItemProperty HKLM:\Software\Contoso -Name ''Proxy PasswordHash'' -Value Summer2026' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /v Password /d &Summer2026 /f' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /v Password /d ab&&Summer2026 /f' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /d ab&&Summer2026 /v Password /f' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /d &Summer2026 /v Password /f' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /v Password /d |Summer2026 /f' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /v Password /d ab||Summer2026 /f' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /d ab||Summer2026 /v Password /f' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /d |Summer2026 /v Password /f' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /v Ring /d 1 /f & reg add HKLM\Software\Contoso /v Password /d Summer2026 /f' } # secret-scan:allow
         @{ Line = 'reg add HKLM\Software\Contoso /d ab;Summer2026 /v Password /f' } # secret-scan:allow
         @{ Line = 'reg add HKLM\Software\Contoso /v Password /d ab;Summer2026 /f' } # secret-scan:allow
         @{ Line = 'reg add HKLM\Software\Contoso /d ab^&Summer2026 /v Password /f' } # secret-scan:allow
@@ -173,8 +184,6 @@ Describe 'Secrets' {
         @{ Line = 'reg add HKLM\Software\Contoso /v KeyboardLayout /d fr-FR /f && x.exe /d Contoso' }
         @{ Line = 'powershell Set-ItemProperty -Path HKLM:\Software\Contoso -Name Ring -Value Pilot' }
         @{ Line = 'reg add HKLM\Software\Contoso /v Ring /d Pilot /f & reg add HKLM\Software\Contoso /v Site /d Paris /f' }
-        @{ Line = 'reg add HKLM\Software\Contoso /v Ring /d Pilot && x.exe /v Password' }
-        @{ Line = 'powershell Set-ItemProperty HKLM:\Software\Contoso -Name Ring -Value Pilot; Get-X -Name Password' }
         @{ Line = 'winget install --id Contoso.App -e' }
         @{ Line = 'setup.exe -u C:\a -mapping:x' }
         @{ Line = 'cmd /c "a.exe /quiet" && exit /b 3010' }

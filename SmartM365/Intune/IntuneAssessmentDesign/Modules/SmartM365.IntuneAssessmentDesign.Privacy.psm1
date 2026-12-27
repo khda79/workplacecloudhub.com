@@ -114,20 +114,18 @@ $script:IadCommandSecret = & {
 
 # Commands that give the name and the value in two options, in any order: reg add /v name /d value.
 $script:IadNamedValue = & {
-    # Up to the end of the command. A separator can belong to a password: escaped (^& in cmd, `; in PowerShell),
-    # or with no space around it, because Intune runs a command without cmd. When in doubt the search goes on.
-    $regPart = '(?:"[^"]*(?:"|$)|''[^'']*(?:''|$)|[`^].|(?!(?<=\s)[&|]|[&|](?:[&|]|\s+[^/\s]|\s*$))[^"''])*'
-    $psPart = '(?:"(?:`.|[^"])*(?:"|$)|''[^'']*(?:''|$)|`.|(?!(?<=\s)[;&|]|[;&|](?:\s|$))[^"''])*'
-    $secret = '["'']?[^\s"'']*(?:password|passwd|passphrase|passcode|pwd|secret|token|credential|license|serial|key\b|pass\b|pw\b|pin\b|psk\b)'
-    $words = '(?:"[^"]*(?:password|passwd|passphrase|passcode|pwd|secret|token|credential|license|serial|key|pass|pw|pin|psk)\b[^"]*"|' + $secret + ')'
+    # The search goes to the end of the text, also over the next commands: a separator such as & can belong
+    # to a password, and only the program that runs the line knows. Too much can be masked, not too little.
+    $secret = '(?:password|passwd|passphrase|passcode|pwd|secret|token|credential|license|serial|(?:key|pass|pw|pin|psk)\b)'
+    $words = '(?:"[^"]*' + $secret + '|''[^'']*' + $secret + '|[^\s"'']*' + $secret + ')'
     # 0 and 1 are flags, not secrets: they describe a policy.
     $flag = '(?!["'']?(?:0x)?[01]["'']?(?:\s|$))'
     $value = $flag + $script:IadCommandValue
     $psValue = $flag + '(?:\\"(?:(?!\\").)*(?:\\"|$)\S*|"(?:`.|[^"]|"")*(?:"|$)\S*|''(?:[^'']|'''')*(?:''|$)\S*|[^\s"''](?:`.|\S)*)'
     @(
-        , @(('\breg(?:\.exe)?["'']?\s+add\b' + $regPart), ('\s/v\s+' + $words + '|["'']?\S*(?:password|secret|token|key)["'']?\s(?:.*\s)?/ve\b'), ('(\s/d\s+)' + $value))
-        , @(('\b(?:New|Set)-ItemProperty\b' + $psPart), ('\s-n(?:a(?:me?)?)?[\s:]+' + $words), ('(\s-va(?:l(?:ue?)?)?[\s:]+)' + $psValue))
-    ) | ForEach-Object { [pscustomobject]@{ Command = [regex]::new($_[0], 'IgnoreCase, CultureInvariant'); Name = [regex]::new($_[1], 'IgnoreCase, CultureInvariant'); Value = [regex]::new($_[2], 'IgnoreCase, CultureInvariant') } }
+        , @(('\breg(?:\.exe)?["'']?\s+add\b.*'), ('\s/v\s+' + $words + '|["'']?\S*(?:password|secret|token|key)["'']?\s(?:.*\s)?/ve\b'), ('(\s/d\s+)' + $value))
+        , @(('\b(?:New|Set)-ItemProperty\b.*'), ('\s-n(?:a(?:me?)?)?[\s:]+' + $words), ('(\s-va(?:l(?:ue?)?)?[\s:]+)' + $psValue))
+    ) | ForEach-Object { [pscustomobject]@{ Command = [regex]::new($_[0], 'IgnoreCase, CultureInvariant, Singleline'); Name = [regex]::new($_[1], 'IgnoreCase, CultureInvariant'); Value = [regex]::new($_[2], 'IgnoreCase, CultureInvariant') } }
 }
 
 function Protect-IadCommandLine {
@@ -144,9 +142,8 @@ function Protect-IadCommandLine {
     param([AllowEmptyString()][string]$Text)
     if ($Text -match $script:IadWholeCommand) { return $script:IadMask }
     foreach ($form in $script:IadNamedValue) {
-        foreach ($found in @($form.Command.Matches($Text) | Sort-Object Index -Descending)) {
-            if ($form.Name.IsMatch($found.Value)) { $Text = $Text.Remove($found.Index, $found.Length).Insert($found.Index, $form.Value.Replace($found.Value, "`$1$script:IadMask")) }
-        }
+        $found = $form.Command.Match($Text)
+        if ($found.Success -and $form.Name.IsMatch($found.Value)) { $Text = $Text.Substring(0, $found.Index) + $form.Value.Replace($found.Value, "`$1$script:IadMask") }
     }
     foreach ($pattern in $script:IadCommandSecret) { $Text = $pattern.Replace($Text, "`$1$script:IadMask") }
     $Text = [regex]::Replace($Text, $script:IadSecretPatterns.EncodedToken, $script:IadMask)
