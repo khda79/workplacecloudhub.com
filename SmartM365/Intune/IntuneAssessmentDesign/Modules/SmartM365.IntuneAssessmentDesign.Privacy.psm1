@@ -95,19 +95,34 @@ $script:IadCommandSecret = & {
     $value = $script:IadCommandValue
     # A value can start with - or / after = or :, but not after a space: that is the next option.
     $next = '["'']?(?:\s*[=:]\s*|\s+(?![-/]))'
+    # Options of the net command, such as /user:"DOMAIN\a name". (?> ) never gives back a part of a name.
+    $options = '(?>(?:/(?:"[^"]*"|[^\s"])+\s+)*)'
     $short = '(?:\w*(?<!by)pass|(?:\w*[_-])?(?:pw|pin|pincode)|\w*credentials?|\w*(?:activation|access|site|registration|enrol?lment|customer|security|auth|unlock|install)[_-]?code)'
     @(
         '(\w*(?:password|passwd|passphrase|passcode|pwd|secret|token|apikey|license|serial|key)\w*' + $next + ')' + $value
         # Short names are searched only as an option, or as a property followed by = or :.
         '((?:^|[\s"''])(?:--?|/)' + $short + $next + ')' + $value
         '((?:^|[\s"'';])(?:' + $short + '|code)\s*[=:]\s*)' + $value
-        '((?:^|\s)[-/]p' + $next + ')' + $value
+        '((?:^|\s)(?:[-/]p|/rp)' + $next + ')' + $value
         '(\b7z\w*(?:\.exe)?["'']?\s(?:.*?\s)?-p)' + $value
         '((?:^|\s)(?:-u|--user|--proxy-user)(?:\s+|=)["'']?(?!\w:\\)[^\s:"'']+:(?!//))[^"''\s]+(?:[^"'']*(?=["'']))?'
         '(\b[a-z][a-z0-9+.-]*://[^\s:/@"'']*:)[^\s"'']+(?=@)'
-        '(\bnet1?(?:\.exe)?["'']?\s+use\s+(?:(?:[a-z]:|\*)\s+)?["'']?\\\\\S+\s+(?:/\S+\s+)*)(?!/)' + $value
-        '(\bnet1?(?:\.exe)?["'']?\s+user\s+\S+\s+)(?!/)' + $value
+        '(\bnet1?(?:\.exe)?["'']?\s+use\s+(?:["'']?(?:[a-z]\w*:|\*)["'']?\s+)?(?>\\?"\\\\[^"]*"|''\\\\[^'']*''|["'']?\\\\\S+)\s+' + $options + ')(?!/)' + $value
+        '(\bnet1?(?:\.exe)?["'']?\s+user\s+(?>\\?"[^"]*"|''[^'']*''|\S+)\s+' + $options + ')(?!/)' + $value
     ) | ForEach-Object { [regex]::new($_, 'IgnoreCase, CultureInvariant') }
+}
+
+# Commands that give the name and the value in two options, in any order: reg add /v name /d value.
+$script:IadNamedValue = & {
+    $part = '(?:"[^"]*(?:"|$)|''[^'']*(?:''|$)|[^&|;"''])*'
+    $secret = '["'']?[^\s"'']*(?:password|passwd|passphrase|passcode|pwd|secret|token|credential|license|serial|key\b|pass\b|pw\b|pin\b|psk\b)'
+    $words = '(?:"[^"]*(?:password|passwd|passphrase|passcode|pwd|secret|token|credential|license|serial|key|pass|pw|pin|psk)\b[^"]*"|' + $secret + ')'
+    # 0 and 1 are flags, not secrets: they describe a policy.
+    $value = '(?!["'']?(?:0x)?[01]["'']?(?:\s|$))' + $script:IadCommandValue
+    @(
+        , @(('\breg(?:\.exe)?["'']?\s+add\b' + $part), ('\s/v\s+' + $words + '|["'']?\S*(?:password|secret|token|key)["'']?\s(?:.*\s)?/ve\b'), ('(\s/d\s+)' + $value))
+        , @(('\b(?:New|Set)-ItemProperty\b' + $part), ('\s-n(?:a(?:me?)?)?[\s:]+' + $words), ('(\s-va(?:l(?:ue?)?)?[\s:]+)' + $value))
+    ) | ForEach-Object { [pscustomobject]@{ Command = [regex]::new($_[0], 'IgnoreCase, CultureInvariant'); Name = [regex]::new($_[1], 'IgnoreCase, CultureInvariant'); Value = [regex]::new($_[2], 'IgnoreCase, CultureInvariant') } }
 }
 
 function Protect-IadCommandLine {
@@ -123,6 +138,11 @@ function Protect-IadCommandLine {
     [OutputType([string])]
     param([AllowEmptyString()][string]$Text)
     if ($Text -match $script:IadWholeCommand) { return $script:IadMask }
+    foreach ($form in $script:IadNamedValue) {
+        foreach ($found in @($form.Command.Matches($Text) | Sort-Object Index -Descending)) {
+            if ($form.Name.IsMatch($found.Value)) { $Text = $Text.Remove($found.Index, $found.Length).Insert($found.Index, $form.Value.Replace($found.Value, "`$1$script:IadMask")) }
+        }
+    }
     foreach ($pattern in $script:IadCommandSecret) { $Text = $pattern.Replace($Text, "`$1$script:IadMask") }
     $Text = [regex]::Replace($Text, $script:IadSecretPatterns.EncodedToken, $script:IadMask)
     return [regex]::Replace($Text, '(?<![\w.\\/%$+-])(?![0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})(?=[A-Za-z+/_=-]*[0-9])(?=[0-9+/_=-]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9+/_-]{27,}={0,2}(?![\w.\\/:%+-])', $script:IadMask)
@@ -173,7 +193,39 @@ function Remove-IadSecretValue {
     }
 }
 
-Export-ModuleMember -Function 'Get-IadSecretIndicator', 'Protect-IadText', 'ConvertTo-IadContentSummary', 'Convert-IadPath', 'Protect-IadCommandLine', 'Remove-IadSecretValue'
+function Protect-IadStoredText {
+    <#
+    .SYNOPSIS
+        Masks in place every text of the tenant kept in a saved assessment: names, descriptions, values,
+        evidence, gaps, changes. Ids, hashes and technical paths stay as they are.
+    #>
+    param([AllowNull()]$InputObject)
+    $stack = [Collections.Generic.Stack[object]]::new()
+    $stack.Push(@($InputObject, $false))
+    while ($stack.Count -gt 0) {
+        $node, $isCommand = $stack.Pop()
+        if ($null -eq $node -or $node -is [string] -or $node -is [ValueType]) { continue }
+        if ($node -is [Collections.IList]) {
+            for ($i = 0; $i -lt $node.Count; $i++) { if ($node[$i] -is [string]) { $node[$i] = Protect-IadStoredValue -Text $node[$i] -IsCommand $isCommand } else { $stack.Push(@($node[$i], $isCommand)) } }
+            continue
+        }
+        # The path or the key of a row says that its values are command lines.
+        foreach ($name in 'key', 'path') { if (@(Get-IadObjectPropertyOrDefault $node $name @()) -like '*CommandLine') { $isCommand = $true } }
+        foreach ($property in @($node.PSObject.Properties)) {
+            if ($property.Name -match '(?i)^(?:id|key|path|kind|sha256|evidenceHash|\w+Key|\w+Id)$') { continue }
+            if ($property.Value -is [string]) { $property.Value = Protect-IadStoredValue -Text $property.Value -IsCommand $isCommand } else { $stack.Push(@($property.Value, $isCommand)) }
+        }
+    }
+}
+
+function Protect-IadStoredValue {
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Text, [bool]$IsCommand)
+    if ($IsCommand) { $Text = Protect-IadCommandLine -Text $Text }
+    return (Protect-IadText -Text $Text)
+}
+
+Export-ModuleMember -Function 'Protect-IadStoredText', 'Get-IadSecretIndicator', 'Protect-IadText', 'ConvertTo-IadContentSummary', 'Convert-IadPath', 'Protect-IadCommandLine', 'Remove-IadSecretValue'
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor

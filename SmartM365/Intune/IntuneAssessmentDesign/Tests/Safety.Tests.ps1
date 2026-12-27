@@ -83,6 +83,29 @@ Describe 'Secrets' {
         Protect-IadText ('Note ' + $json) | Should -Be '[masked]'
     }
     It 'keeps product codes, paths and names of files' -ForEach @(@{ Line = 'msiexec /x {00000000-0000-4000-8000-000000000001} /qn' }, @{ Line = 'powershell.exe -ExecutionPolicy Bypass -File .\Deploy\Install-W365-ApplicationForWorkplace01.ps1' }, @{ Line = '"C:\Program Files\Contoso\Application2026ForWorkplaceDevices.exe" /S' }) { Protect-IadCommandLine $Line | Should -BeExactly $Line }
+    It 'masks every text of an assessment written by an earlier version' {
+        $a = New-TestAssessment (Get-TestFullSource) $TestDrive
+        $bad = "password: 'Fictitious-Old-1'" # secret-scan:allow
+        $a.configuration[0].name = $bad; $a.configuration[0].description = $bad
+        @($a.conflicts)[0].objects[0].value = $bad
+        @($a.findings | Where-Object { @($_.evidence).Count -gt 0 })[0].evidence[0].current = $bad
+        @($a.findings | Where-Object { @($_.gaps).Count -gt 0 })[0].gaps[0].current = $bad
+        @($a.recommendations | Where-Object { @($_.changes).Count -gt 0 })[0].changes[0].current = $bad
+        $a | Add-Member withheld @(Copy-IadJsonValue @($a.recommendations | Where-Object { @($_.changes).Count -gt 0 })[0]); $conflict = @($a.conflicts)[1]; $conflict.path = @('installCommandLine'); $conflict.objects[0].value = 'net user "Local Admin" Fictitious-Old-2' # secret-scan:allow
+        $path = Save-IadAssessment $a (New-IadDecisionSet $a.assessmentId) (Join-Path $TestDrive 'old-texts')
+        [IO.File]::ReadAllText((Join-Path $path 'assessment.json')) | Should -Match 'Fictitious-Old-1'
+        $read = (Read-IadAssessment $path).Assessment
+        ConvertTo-IadJson $read | Should -Not -Match 'Fictitious-Old'
+        # An open question holds some recommendations back when the file is read.
+        foreach ($item in $read.recommendations) { $item.recommendationId | Should -BeIn $a.recommendations.recommendationId; $item.evidenceHash | Should -BeIn $a.recommendations.evidenceHash }
+        @($read.configuration.id) | Should -Be @($a.configuration.id)
+    }
+    It 'changes nothing in an assessment without a secret' {
+        $a = New-TestAssessment (Get-TestSource) $TestDrive
+        $path = Save-IadAssessment $a (New-IadDecisionSet $a.assessmentId) (Join-Path $TestDrive 'clean')
+        $read = (Read-IadAssessment $path).Assessment
+        foreach ($name in 'configuration', 'conflicts', 'problems') { ConvertTo-IadJson @($read.$name) | Should -BeExactly (ConvertTo-IadJson @($a.$name)) }
+    }
     It 'masks a token in an assessment written by an earlier version' {
         $token = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"site_key": "0123456789abcdef01"}'))
         $assessment = New-TestAssessment (Get-TestSource) (Join-Path $TestDrive 'earlier'); $document = @($assessment.configuration | Where-Object { @($_.settings).Count -gt 0 })[0]; $row = @($document.settings)[0]
@@ -113,6 +136,17 @@ Describe 'Secrets' {
         @{ Line = 'x.exe -p Summer2026' } # secret-scan:allow
         @{ Line = 'x.exe --password=Summer2026,x' } # secret-scan:allow
         @{ Line = 'x.exe /password "Summer2026' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /v Password /t REG_SZ /d Summer2026 /f' } # secret-scan:allow
+        @{ Line = 'reg.exe add "HKLM\Software\My App" /d "my Summer2026" /v AdminPassword /f' } # secret-scan:allow
+        @{ Line = 'cmd /c "reg add HKLM\Software\Contoso /v ApiKey /d Summer2026 /f" && exit' } # secret-scan:allow
+        @{ Line = 'reg add HKLM\Software\Contoso /v "Proxy Password" /d Summer2026' } # secret-scan:allow
+        @{ Line = 'net user "Local Admin" Summer2026 /add' } # secret-scan:allow
+        @{ Line = 'net user svc /add Summer2026' } # secret-scan:allow
+        @{ Line = 'net use Z: "\\srv\my share" Summer2026 /user:svc' } # secret-scan:allow
+        @{ Line = 'net use \\srv\share /user:"DOM\my svc" Summer2026' } # secret-scan:allow
+        @{ Line = 'schtasks /create /tn a /ru svc /rp Summer2026' } # secret-scan:allow
+        @{ Line = 'powershell -c "Set-ItemProperty -Path HKLM:\Software\Contoso -Name ''Password'' -Value ''Summer2026''"' } # secret-scan:allow
+        @{ Line = 'powershell New-ItemProperty HKLM:\Software\Contoso -Value Summer2026 -Name SiteToken' } # secret-scan:allow
     ) { $text = Protect-IadCommandLine $Line; $text | Should -Not -Match 'Summer'; $text | Should -Match '\[masked\]' }
     It 'keeps the usual command <Line>' -ForEach @(
         @{ Line = 'powershell.exe -ExecutionPolicy Bypass -File .\a.ps1' }
@@ -123,6 +157,11 @@ Describe 'Secrets' {
         @{ Line = 'reg add HKLM\Software\Contoso /v Ring /d 1 /f' }
         @{ Line = 'setup.exe /S /D=C:\Contoso --url https://h.example:8443/a' }
         @{ Line = 'net use Z: /delete' }
+        @{ Line = 'net user "Local Admin" /active:no' }
+        @{ Line = 'net use Z: "\\srv\my share" /persistent:yes' }
+        @{ Line = 'reg add HKLM\Software\Contoso /v DisablePasswordReveal /t REG_DWORD /d 1 /f' }
+        @{ Line = 'reg add HKLM\Software\Contoso /v KeyboardLayout /d fr-FR /f && x.exe /d Contoso' }
+        @{ Line = 'powershell Set-ItemProperty -Path HKLM:\Software\Contoso -Name Ring -Value Pilot' }
         @{ Line = 'winget install --id Contoso.App -e' }
         @{ Line = 'setup.exe -u C:\a -mapping:x' }
         @{ Line = 'cmd /c "a.exe /quiet" && exit /b 3010' }
