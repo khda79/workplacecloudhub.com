@@ -711,6 +711,43 @@ function Get-IbrPackagePrefix {
     return [Convert]::ToHexString($Package.Values.Mac) + [Convert]::ToHexString($Package.Values.InitializationVector)
 }
 
+function Get-IbrUnfinishedContent {
+    <#
+    .SYNOPSIS
+        Content version that an interrupted upload left in an app (GET only). Intune refuses another
+        version until a first one is committed: the resume goes on in this one. Returns VersionId and
+        FileId (empty when this package has no file in it yet), or nothing when a new version is possible.
+    #>
+    param([Parameter(Mandatory = $true)][string]$AppId, [Parameter(Mandatory = $true)][string]$FileName, [Parameter(Mandatory = $true)][int64]$SizeEncrypted)
+    $versions = "/deviceAppManagement/mobileApps/$AppId/microsoft.graph.win32LobApp/contentVersions"
+    $found = $null
+    foreach ($version in @(Get-IbrGraphCollection -Uri $versions -Step "Content versions $AppId")) {
+        $id = Get-IbrPropertyText $version 'id'
+        if ($id -notmatch '^[A-Za-z0-9-]+$') { continue }
+        $files = @(Get-IbrGraphCollection -Uri "$versions/$id/files" -Step "Content files $AppId")
+        if (@($files | Where-Object { (Get-IbrPropertyText $_ 'isCommitted') -eq 'True' }).Count -gt 0) { return }
+        $same = @($files | Where-Object { (Get-IbrPropertyText $_ 'isDependency') -ne 'True' -and (Get-IbrPropertyText $_ 'name') -eq $FileName -and (Get-IbrPropertyText $_ 'sizeEncrypted') -eq [string]$SizeEncrypted -and (Get-IbrPropertyText $_ 'id') -match '^[A-Za-z0-9-]+$' })
+        $found = [pscustomobject]@{ VersionId = $id; FileId = $(if ($same.Count -gt 0) { Get-IbrPropertyText $same[0] 'id' } else { '' }) }
+    }
+    return $found
+}
+
+function Get-IbrUploadAddress {
+    # Address where a content file is sent. For a file of an interrupted upload, a new address is asked when Intune gives none.
+    param([Parameter(Mandatory = $true)][string]$FileUri, [switch]$Resume)
+    if ($Resume) {
+        $file = Invoke-IbrGraphRequest -Method GET -Uri $FileUri -Step 'Upload address'
+        $state = Get-IbrPropertyText $file 'uploadState'
+        $address = Get-IbrPropertyText $file 'azureStorageUri'
+        if ($address -and $state -in 'azureStorageUriRequestSuccess', 'azureStorageUriRenewalSuccess') { return $address }
+        if ($state -ne 'azureStorageUriRequestPending') {
+            [void](Invoke-IbrGraphRequest -Method POST -Uri "$FileUri/renewUpload" -Body ([pscustomobject]@{}) -Step 'Renew upload')
+            return (Get-IbrPropertyText (Wait-IbrContentFileState -Uri $FileUri -Success 'azureStorageUriRenewalSuccess' -Step 'Renew upload') 'azureStorageUri')
+        }
+    }
+    return (Get-IbrPropertyText (Wait-IbrContentFileState -Uri $FileUri -Success 'azureStorageUriRequestSuccess' -Step 'Upload address') 'azureStorageUri')
+}
+
 function Publish-IbrAppContent {
     <#
     .SYNOPSIS
@@ -719,8 +756,8 @@ function Publish-IbrAppContent {
         app, then a read that proves that Intune delivers this package. Returns ContentVersion, Verified
         and Reused.
         Resume: the content sent before the interruption is used when Intune holds it completely;
-        otherwise the package is sent again in a new content version. An app that already delivers
-        another content is never changed.
+        otherwise the package is sent again, in the content version that the interruption left open. An
+        app that already delivers another content is never changed.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -755,13 +792,16 @@ function Publish-IbrAppContent {
         }
     }
     if (-not $versionId) {
-        $versionId = Get-IbrPropertyText (Invoke-IbrGraphRequest -Method POST -Uri $versions -Body ([pscustomobject]@{}) -Step "Content version $AppId") 'id'
+        $left = if ($Resume) { Get-IbrUnfinishedContent -AppId $AppId -FileName $Package.FileName -SizeEncrypted $size } else { $null }
+        if ($null -ne $left) { Write-IbrLog ('Package upload: {0}: the content version {1} left by the interruption is used.' -f $Label, $left.VersionId) }
+        $versionId = if ($null -ne $left) { $left.VersionId } else { Get-IbrPropertyText (Invoke-IbrGraphRequest -Method POST -Uri $versions -Body ([pscustomobject]@{}) -Step "Content version $AppId") 'id' }
         if ($versionId -notmatch '^[A-Za-z0-9-]+$') { throw 'Intune returned no usable content version.' }
         $body = [pscustomobject][ordered]@{ '@odata.type' = '#microsoft.graph.mobileAppContentFile'; name = $Package.FileName; size = [int64]$Package.Size; sizeEncrypted = $size; manifest = $null; isDependency = $false }
-        $fileId = Get-IbrPropertyText (Invoke-IbrGraphRequest -Method POST -Uri "$versions/$versionId/files" -Body $body -Step "Content file $AppId") 'id'
+        $again = $null -ne $left -and [bool]$left.FileId
+        $fileId = if ($again) { $left.FileId } else { Get-IbrPropertyText (Invoke-IbrGraphRequest -Method POST -Uri "$versions/$versionId/files" -Body $body -Step "Content file $AppId") 'id' }
         if ($fileId -notmatch '^[A-Za-z0-9-]+$') { throw 'Intune returned no usable content file.' }
         $fileUri = "$versions/$versionId/files/$fileId"
-        $address = Get-IbrPropertyText (Wait-IbrContentFileState -Uri $fileUri -Success 'azureStorageUriRequestSuccess' -Step 'Upload address') 'azureStorageUri'
+        $address = Get-IbrUploadAddress -FileUri $fileUri -Resume:$again
         Write-IbrLog ('Package upload: {0}: {1:N0} bytes to send.' -f $Label, $size)
         Send-IbrPackageContent -Package $Package -Address $address -FileUri $fileUri -Label $Label -Progress $Progress
         $text = { param($Name) [Convert]::ToBase64String($Package.Values[$Name]) }
@@ -796,5 +836,5 @@ function Publish-IbrAppContent {
 Export-ModuleMember -Function @(
     'Read-IbrIntuneWinInfo', 'Get-IbrPackageSourceIndex', 'Set-IbrContentTransport', 'Get-IbrPublishedContent',
     'Get-IbrPackageFolder', 'Save-IbrAppPackage', 'Test-IbrPackageLibrary',
-    'Open-IbrBackupPackage', 'Close-IbrIntuneWin', 'Publish-IbrAppContent'
+    'Open-IbrBackupPackage', 'Close-IbrIntuneWin', 'Get-IbrUnfinishedContent', 'Publish-IbrAppContent'
 )

@@ -298,7 +298,7 @@ chunk = plaintext length (uint32) | ciphertext | GCM tag (16 bytes)
 
 ### Package library (Include packages)
 
-Off by default; command line only for now (`-IncludePackages`). The restore part is tested offline only, not yet on a real tenant.
+Off by default; command line only for now (`-IncludePackages`). The backup, the creation, the resume after a cut upload and the rollback of Win32 apps were tested on a real test tenant (2026-12-27).
 
 - Microsoft Graph returns the content of a Win32 app **encrypted**, without its key. The key is only in the `.intunewin` file that was published, so the user gives a folder with these files (`-PackageSource` or `Backup.PackageSource`).
 - **Proof**: the encrypted content starts with its HMAC-SHA256 (32 bytes) and its initialization vector (16 bytes). `Packages.psm1` reads these 48 bytes from the Azure storage address that Graph gives and compares them with the ones of each file. A file name is never a proof. Only GET requests; https and the Azure storage servers only, no redirection, the sign-in token is never sent there, and the address is never logged.
@@ -317,8 +317,9 @@ Off by default; command line only for now (`-IncludePackages`). The restore part
 - **Order**: check of the package again (nothing is created when it fails), creation, content version, upload in blocks of 8 MiB, commit with the key of the package, publication, read of the first 48 bytes that Intune delivers, then categories, assignments and relationships. The journal has a `CONTENT` operation.
 - The `.intunewin` file is never written in clear text: `Open-IbrProtectedFile` decrypts it in memory, one chunk at a time.
 - The upload goes only to the Azure storage servers, without the sign-in token and without redirection. A refused address (HTTP 403) is renewed; a busy answer or a network cut sends the block again. No key and no address in the log, the journal, the plan or the report.
-- **Resume**: a content that Intune already holds completely is used; otherwise the package is sent again from its start, in a new content version of the same app. An app that delivers another content is never changed. Only the command line can resume such a run for now.
-- **Rollback**: deletes the app that the run created, and its content with it.
+- **Resume**: a content that Intune already holds completely is used; otherwise the package is sent again from its start, in the content version left open by the interruption (Intune refuses a second one until the first is committed), with a new upload address when the old one is no longer valid. An app that delivers another content is never changed. Only the command line can resume such a run for now.
+- **Rollback**: removes the relationships that start from the app the run created, then deletes the app, and its content with it. Intune refuses to delete an app linked to another one (HTTP 400), in either direction: an app that another app uses stays, with the reason.
+- **Linked apps**: Intune shows a relationship on both apps. Only the app that depends on the other writes it; the other side (`targetType` `parent`) gives no order to the plan.
 
 ### Include secrets
 

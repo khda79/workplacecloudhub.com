@@ -75,7 +75,7 @@ Register-IbrAdapter -Name 'Apps' -Hooks @{
             $name = Get-IbrPropertyText -InputObject $relationship -Path 'targetDisplayName'
             if ((Get-IbrPropertyText -InputObject $relationship -Path 'targetType') -eq 'parent') {
                 # The same link seen from the other app: sent from here, it could be written the wrong way round.
-                $Context.Limitations.Add(('Relationship with app {0} not restored from this app: it belongs to the other app. Check it in Intune.' -f $name))
+                if (-not (& $Context.IsWritten (Get-IbrPropertyText -InputObject $relationship -Path 'targetId'))) { $Context.Limitations.Add(('Relationship with app {0} not restored from this app: it belongs to the other app. Check it in Intune.' -f $name)) }
                 continue
             }
             $sourceId = Get-IbrPropertyText -InputObject $relationship -Path 'targetId'

@@ -175,6 +175,23 @@ Describe 'Relationships of an app the run creates' {
         @(Get-RelWrite | Where-Object { $_ -like '*updateRelationships' }).Count | Should -Be 1
     }
 
+    It 'are restored from a real backup, where Intune shows the link on both apps' {
+        Initialize-IbrFakeWritableGraph -Empty
+        $a = New-RelApp 'Contoso A'; $b = New-RelApp 'Contoso B'
+        [void](Invoke-IbrGraphRequest -Method POST -Uri ('{0}/{1}/updateRelationships' -f $script:Apps, $a) -Body @{ relationships = @(@{ '@odata.type' = '#microsoft.graph.mobileAppDependency'; targetId = $b; dependencyType = 'autoInstall' }) })
+        @(Get-RelLink $b | ForEach-Object targetType) | Should -Be @('parent')
+        $source = New-RelBackup
+        Initialize-IbrFakeWritableGraph -Empty
+        $planned = New-RelPlan $source
+        @($planned.Plan.items | ForEach-Object action) | Should -Be @('Create', 'Create') -Because (@($planned.Plan.items.reasons) -join ' ')
+        $result = Invoke-RelRun $planned
+        $result.Policy.Tripped | Should -BeFalse
+        $result.Run.Status | Should -Be 'Completed' -Because (@($result.Run.Items.limitations) -join ' ')
+        @(Get-RelWrite | Where-Object { $_ -like '*updateRelationships' }).Count | Should -Be 1
+        $ids = @{}; foreach ($item in $result.Run.Items) { $ids[$item.displayName] = [string]$item.targetId }
+        @(Get-RelLink $ids['Contoso B'] | ForEach-Object targetId) | Should -Be @($ids['Contoso A'])
+    }
+
     It 'are listed and restored by a resume, then not sent again' {
         $planned = New-RelPlan $script:Source
         $script:IbrFakeStore.ErrorPatterns['^POST beta /deviceAppManagement/mobileApps/[^/]+/updateRelationships$'] = 500

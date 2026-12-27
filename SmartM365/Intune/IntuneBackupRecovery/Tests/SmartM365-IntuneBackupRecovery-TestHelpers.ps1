@@ -139,6 +139,26 @@ function Get-IbrFakeChildList {
     return , $children[$ItemKey][$Suffix]
 }
 
+function Set-IbrFakeAppRelationship {
+    # As Intune: the app gets its links to the apps it uses, each of these apps shows the same link as "parent",
+    # and the links that start from another app do not change.
+    param($Owner, [object[]]$Values = @())
+    $prefix = $Owner.Collection
+    $links = { param($Key) @(Get-IbrFakeChildList -ItemKey $Key -Suffix 'relationships' | ForEach-Object { $_ } | Where-Object { $null -ne $_ }) }
+    $own = [Collections.Generic.List[object]]::new()
+    foreach ($link in @(& $links $Owner.ItemKey)) { if ([string]$link['targetType'] -eq 'parent') { $own.Add($link) } }
+    foreach ($value in $Values) { $copy = Copy-IbrFakeValue $value; $copy['id'] = '{0}_{1}' -f $Owner.Id, $copy['targetId']; $copy['targetType'] = 'child'; $own.Add($copy) }
+    foreach ($otherId in @($script:IbrFakeStore.Collections[$prefix].Keys)) {
+        if ($otherId -eq $Owner.Id) { continue }
+        $otherKey = "$prefix/$otherId"
+        $before = @(& $links $otherKey)
+        $kept = @($before | Where-Object { -not ([string]$_['targetType'] -eq 'parent' -and [string]$_['targetId'] -eq $Owner.Id) })
+        $added = @(foreach ($value in $Values) { if ([string]$value['targetId'] -eq $otherId) { $mirror = Copy-IbrFakeValue $value; $mirror['id'] = '{0}_{1}' -f $Owner.Id, $otherId; $mirror['targetId'] = $Owner.Id; $mirror['targetType'] = 'parent'; $mirror } })
+        if ($before.Count -gt 0 -or $added.Count -gt 0) { Set-IbrFakeChildList -ItemKey $otherKey -Suffix 'relationships' -Values @($kept + $added) }
+    }
+    Set-IbrFakeChildList -ItemKey $Owner.ItemKey -Suffix 'relationships' -Values $own.ToArray()
+}
+
 function Set-IbrFakeChildList {
     param([string]$ItemKey, [string]$Suffix, [object[]]$Values)
     $list = Get-IbrFakeChildList -ItemKey $ItemKey -Suffix $Suffix -Create
@@ -481,7 +501,7 @@ function Initialize-IbrFakeWritableGraph {
                         'scheduleActionsForRules' { $item['scheduledActionsForRule'] = @($parsed['deviceComplianceScheduledActionForRules']); return '' }
                         'targetApps' { $item['apps'] = @($parsed['apps'] | ForEach-Object { $copy = Copy-IbrFakeValue $_; $copy['id'] = [guid]::NewGuid().ToString(); $copy }); return '' }
                         'setPriority' { $item['priority'] = $parsed['priority']; return '' }
-                        'updateRelationships' { Set-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'relationships' -Values @($parsed['relationships']); return '' }
+                        'updateRelationships' { Set-IbrFakeAppRelationship -Owner $owner -Values @($parsed['relationships'] | Where-Object { $null -ne $_ }); return '' }
                         'updateSettings' { Set-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'settings' -Values @($parsed['settings']); return '' }
                         'categories/$ref' {
                             $categoryId = ([string]$parsed['@odata.id']).Split('/')[-1]
@@ -557,6 +577,11 @@ function Initialize-IbrFakeWritableGraph {
             }
             'DELETE' {
                 if ($null -ne $owner -and -not $owner.Suffix) {
+                    if ($owner.Collection -eq 'beta /deviceAppManagement/mobileApps') {
+                        # As Intune: an app linked to another one, in either direction, is not deleted.
+                        if (@(Get-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'relationships' | ForEach-Object { $_ } | Where-Object { $null -ne $_ }).Count -gt 0) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Cannot delete this app as it is the parent of another app') }
+                        foreach ($other in @($store.Collections[$owner.Collection].Keys)) { if (@(Get-IbrFakeChildList -ItemKey "$($owner.Collection)/$other" -Suffix 'relationships' | ForEach-Object { $_ } | Where-Object { $null -ne $_ -and [string]$_['targetId'] -eq $owner.Id }).Count -gt 0) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Cannot delete this app as it is the child of another app') } }
+                    }
                     $store.Collections[$owner.Collection].Remove($owner.Id)
                     $store.Children.Remove($owner.ItemKey)
                     return ''
@@ -628,6 +653,91 @@ function Get-IbrFakeChild {
 }
 
 #endregion
+
+function Enable-TestContentUpload {
+    # Simulated Intune content service on the current fake tenant: content versions, files, Azure blocks,
+    # commit checked with the key it receives. State in $script:Cloud.
+    $script:CloudSas = 'https://contosostorage.blob.core.windows.net/content/{0}?sv=1&sig=FakeSasSignature-NotReal{1}'  # secret-scan:allow
+    $script:Cloud = @{ Files = [ordered]@{}; Blobs = @{}; Blocks = @{}; Calls = [Collections.Generic.List[string]]::new(); Puts = [Collections.Generic.List[string]]::new(); Bodies = [Collections.Generic.List[object]]::new(); Fail = ''; Answers = [Collections.Generic.Queue[int]]::new(); CommitFails = $false; Renewed = 0 }
+    $script:Fake = Get-IbrGraphTransport
+    Set-IbrGraphSessionMode -Mode ReadWrite -Confirm:$false
+    Set-IbrGraphTransport -Transport {
+        param($Method, $Uri, $Body)
+        $cloud = $script:Cloud; $sas = $script:CloudSas
+        $path = ([Uri]$Uri).AbsolutePath
+        $call = "$Method $path"
+        $cloud.Calls.Add($call)
+        if ($cloud.Fail -and $call -match $cloud.Fail) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Injected fake error') }
+        $match = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)/microsoft\.graph\.win32LobApp/contentVersions(/(?<version>[^/]+)/files(/(?<file>[^/]+)(/(?<action>commit|renewUpload))?)?)?$')
+        $value = if ($Body) { ConvertFrom-Json $Body -AsHashtable -Depth 50 } else { $null }
+        if (-not $match.Success) {
+            $app = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)(/(?<suffix>.+))?$')
+            $stored = if ($app.Success) { (Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($app.Groups['app'].Value)").Item } else { $null }
+            if ($Method -eq 'POST' -and $app.Groups['suffix'].Value -eq 'assign' -and $stored['publishingState'] -ne 'published') { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The app is not published') }
+            if ($Method -eq 'PATCH' -and $app.Success) {
+                $cloud.Bodies.Add($value)
+                if (@($cloud.Files.Values | Where-Object { $_.app -eq $app.Groups['app'].Value -and $_.version -eq $value['committedContentVersion'] -and $_.isCommitted }).Count -ne 1) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'No committed content') }
+                $stored['publishingState'] = 'published'
+            }
+            if ($Method -eq 'POST' -and $path -eq '/beta/deviceAppManagement/mobileApps') {
+                $cloud.Bodies.Add($value)
+                # Intune gives back the rules it receives in both forms.
+                $value = Copy-IbrFakeValue $value
+                $value['detectionRules'] = @($value['rules'] | ForEach-Object { [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobAppFileSystemDetection'; path = $_['path']; fileOrFolderName = $_['fileOrFolderName']; detectionType = $_['operationType'] } }); $value['requirementRules'] = @(); $value['publishingState'] = 'notPublished'
+                return (& $script:Fake $Method $Uri (ConvertTo-Json $value -Depth 50))
+            }
+            return (& $script:Fake $Method $Uri $Body)
+        }
+        $json = { param($Object) ConvertTo-Json $Object -Depth 20 -Compress }
+        $app = $match.Groups['app'].Value; $version = $match.Groups['version'].Value; $id = $match.Groups['file'].Value
+        $view = { param($File, [switch]$Full) [ordered]@{ id = $File.id; name = $File.name; size = $File.size; sizeEncrypted = $File.sizeEncrypted; isDependency = $false; isCommitted = $File.isCommitted; uploadState = $File.uploadState; azureStorageUri = $(if ($Full) { $File.address }) } }
+        if (-not $version) {
+            # As the real service: no second content version before a first one is committed.
+            if ($Method -eq 'POST' -and @($cloud["V$app"] | Where-Object { $_ }).Count -gt 0 -and @($cloud.Files.Values | Where-Object { $_.app -eq $app -and $_.isCommitted }).Count -eq 0) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The mobile app content cannot be updated before the first content version is committed.') }
+            if ($Method -eq 'POST') { $cloud['Version'] = 1 + [int]$cloud['Version']; $cloud["V$app"] = @($cloud["V$app"]) + @([string]$cloud['Version']); return (& $json @{ id = [string]$cloud['Version'] }) }
+            return (& $json @{ value = @(@($cloud["V$app"]) | Where-Object { $_ } | ForEach-Object { @{ id = $_ } }) })
+        }
+        if (-not $id) {
+            if ($Method -eq 'GET') { return (& $json @{ value = @($cloud.Files.Values | Where-Object { $_.app -eq $app -and $_.version -eq $version } | ForEach-Object { & $view $_ }) }) }
+            $id = 'file-' + ($cloud.Files.Count + 1)
+            $cloud.Files[$id] = @{ id = $id; app = $app; version = $version; name = $value['name']; size = $value['size']; sizeEncrypted = $value['sizeEncrypted']; isCommitted = $false; uploadState = 'azureStorageUriRequestPending'; address = '' }
+            return (& $json (& $view $cloud.Files[$id]))
+        }
+        $file = $cloud.Files[$id]
+        if ($Method -eq 'POST' -and $match.Groups['action'].Value -eq 'renewUpload') { $cloud.Renewed++; $file.uploadState = 'azureStorageUriRenewalPending'; return '' }
+        if ($Method -eq 'POST') {
+            $info = $value['fileEncryptionInfo']; $blob = $cloud.Blobs[$id]
+            $get = { param($Name) , [Convert]::FromBase64String([string]$info[$Name]) }
+            $good = $null -ne $blob -and -not $cloud.CommitFails -and $blob.Length -eq $file.sizeEncrypted -and [string]$info['profileIdentifier'] -eq 'ProfileVersion1'
+            if ($good) {
+                $aes = [Security.Cryptography.Aes]::Create(); $aes.Key = (& $get 'encryptionKey')
+                $plain = $aes.DecryptCbc([byte[]]$blob[48..($blob.Length - 1)], (& $get 'initializationVector'), [Security.Cryptography.PaddingMode]::PKCS7)
+                $mac = [Security.Cryptography.HMACSHA256]::HashData((& $get 'macKey'), [byte[]]$blob[32..($blob.Length - 1)])
+                $good = [Convert]::ToBase64String($mac) -eq $info['mac'] -and [Convert]::ToHexString([byte[]]$blob[0..31]) -eq [Convert]::ToHexString($mac) -and [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($plain)) -eq $info['fileDigest'] -and $plain.Length -eq $file.size
+            }
+            $file['next'] = if ($good) { 'commitFileSuccess' } else { 'commitFileFailed' }; $file.uploadState = 'commitFilePending'
+            return ''
+        }
+        $answer = & $json (& $view $file -Full)
+        # Each state is ready one read later.
+        if ($file.uploadState -eq 'azureStorageUriRequestPending') { $file.uploadState = 'azureStorageUriRequestSuccess'; $file.address = $sas -f $id, 0 }
+        elseif ($file.uploadState -eq 'azureStorageUriRenewalPending') { $file.uploadState = 'azureStorageUriRenewalSuccess'; $file.address = $sas -f $id, $cloud.Renewed }
+        elseif ($file.uploadState -eq 'commitFilePending') { $file.uploadState = $file['next']; $file.isCommitted = $file['next'] -eq 'commitFileSuccess' }
+        return $answer
+    }
+    Set-IbrContentTransport -Transport { param($Uri, $Count) , [byte[]]$script:Cloud.Blobs[([Uri]$Uri).Segments[-1]][0..($Count - 1)] } -UploadTransport {
+        param($Uri, $Bytes)
+        $cloud = $script:Cloud
+        $cloud.Puts.Add($Uri)
+        if ($cloud.Answers.Count -gt 0) { $status = $cloud.Answers.Dequeue(); if ($status -eq -1) { throw [Net.Http.HttpRequestException]::new("cut $Uri") }; if ($status -ne 201) { return $status } }
+        $id = ([Uri]$Uri).Segments[-1]
+        $block = [regex]::Match($Uri, 'comp=block&blockid=([^&]+)$')
+        if ($block.Success) { $cloud.Blocks["$id/" + [Uri]::UnescapeDataString($block.Groups[1].Value)] = $Bytes }
+        else { $cloud.Blobs[$id] = [byte[]]@([regex]::Matches([Text.Encoding]::UTF8.GetString($Bytes), '<Latest>([^<]+)</Latest>') | ForEach-Object { $cloud.Blocks["$id/" + $_.Groups[1].Value] }) }
+        return 201
+    } -Confirm:$false
+}
+
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG

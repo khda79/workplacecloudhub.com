@@ -30,6 +30,12 @@
 .PARAMETER AllowWrite
     Without it a campaign with a step that writes is refused before the sign-in.
 
+.PARAMETER PackageStore
+    Folder of the encrypted library of app packages, for the steps with packages or packageSource.
+
+.PARAMETER PackagePassword
+    Password of that library and of the backups made with packages. Never written to a file.
+
 .PARAMETER Resume
     campaign.json of an interrupted run of the same campaign (same tenant, same plan, journals
     unchanged). The real state of the objects it created is read after the sign-in; the passed
@@ -54,13 +60,15 @@ param(
     [string]$ResumeFrom = '',
     [string]$OutputRoot = '',
     [string]$ConfigPath = '',
-    [switch]$UseDeviceCode
+    [switch]$UseDeviceCode,
+    [string]$PackageStore = '',
+    [securestring]$PackagePassword
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $appRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-foreach ($module in @('Core', 'Catalog', 'Graph', 'Seal', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters', 'Backup', 'Validate', 'Mapping', 'Restore', 'Protection', 'Compare')) {
+foreach ($module in @('Core', 'Catalog', 'Graph', 'Seal', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters', 'Protection', 'Packages', 'Backup', 'Validate', 'Mapping', 'Restore', 'Compare')) {
     $file = if ($module.Contains('\')) { $module + '.psm1' } else { 'SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
     Import-Module (Join-Path $appRoot $file) -Force
 }
@@ -72,6 +80,10 @@ $exitCode = 1
 try {
     $campaign = Import-IbrLiveCampaign -Path $CampaignFile
     if ($campaign.ConfirmTenant -ne $ConfirmTenant) { throw ('-ConfirmTenant {0} is not the confirmTenant of the campaign file ({1}).' -f $ConfirmTenant, $campaign.ConfirmTenant) }
+    if (@($campaign.Steps | Where-Object { [bool]$_.Parameters['Packages'] -or [string]$_.Parameters['PackageSource'] }).Count -gt 0) {
+        if (-not $PackageStore -or $null -eq $PackagePassword) { throw 'This campaign uses app packages: -PackageStore and -PackagePassword are required.' }
+        Set-IbrLivePackageLibrary -StoreRoot $PackageStore -Protection (New-IbrPasswordProtection -Password $PackagePassword) -Confirm:$false
+    }
     $summary = Invoke-IbrLiveCampaign -Campaign $campaign -AppRoot $appRoot -ConfigPath $ConfigPath -OutputRoot $OutputRoot -AllowWrite:$AllowWrite -Resume $Resume -ResumeFrom $ResumeFrom -UseDeviceCode:$UseDeviceCode -Confirm:$false
     $exitCode = Get-IbrLiveCampaignExitCode -Status $summary.status
     Write-Host ('Campaign {0}: {1}; sign-ins {2}; disconnected {3}; summary: {4}' -f $summary.campaign, $summary.status, $summary.signIns, $summary.disconnected, (Join-Path $summary.folder 'campaign.json'))

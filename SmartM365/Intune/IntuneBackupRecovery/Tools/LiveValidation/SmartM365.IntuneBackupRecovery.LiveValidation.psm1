@@ -31,6 +31,8 @@
 Set-StrictMode -Version Latest
 
 $script:IbrLiveWriteActions = @('Create', 'Update', 'Assign')
+# Package library of the campaign (Set-IbrLivePackageLibrary): folder and protection, in memory only.
+$script:IbrLivePackageLibrary = $null
 
 #region Profile, tenant and folders
 
@@ -478,6 +480,8 @@ function Test-IbrLiveSentWrite {
     }
     foreach ($write in @($ExpectedWrite)) {
         $text = [string]$write
+        # Announced, sent only when the upload address expires.
+        if ($text -match '^POST .+/contentVersions/[^/]+/files/[^/]+/renewUpload$') { continue }
         if ($text -like 'PATCH/PUT (adapter) *') { $methodPattern = '(PATCH|PUT|POST)'; $path = $text.Substring('PATCH/PUT (adapter) '.Length) }
         else { $methodPattern, $path = $text.Split(' ', 2); $methodPattern = [regex]::Escape($methodPattern) }
         $pattern = '^' + $methodPattern + ' ' + [regex]::Escape([string]$path).Replace('<new\ id>', '[^/]+').Replace('<child\ id>', '[^/]+') + '$'
@@ -668,6 +672,18 @@ function Get-IbrLiveRunSourceOnlyId {
     $document = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
     return @(@($document.entries) | Where-Object { $null -ne $_ -and [string]$_.sourceId -and [string]$_.sourceId -ne [string]$_.targetId } | ForEach-Object { [string]$_.sourceId } | Select-Object -Unique)
 }
+function Set-IbrLivePackageLibrary {
+    <#
+    .SYNOPSIS
+        Library of the app packages for the steps of this process: folder and protection of the packages
+        and of the backups made with them. Without -Protection the library is removed. Never written to a file.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param([string]$StoreRoot = '', [AllowNull()][psobject]$Protection)
+    if (-not $PSCmdlet.ShouldProcess('Live validation', 'Set the package library')) { return }
+    $script:IbrLivePackageLibrary = if ($null -ne $Protection -and $StoreRoot) { [pscustomobject]@{ StoreRoot = $StoreRoot; Protection = $Protection } } else { $null }
+}
+
 function Get-IbrLiveInventoryType {
     <#
     .SYNOPSIS
@@ -771,13 +787,20 @@ function Invoke-IbrLiveRestoreScenario {
         [AllowEmptyCollection()][string[]]$ExpectedNotSent = @(),
         # Resume (criterion F5): run folder of an interrupted restore of the same backup, continued
         # with its saved plan; ExpectedWrite lists only the writes that run did not send.
-        [string]$ResumeRunFolder = ''
+        [string]$ResumeRunFolder = '',
+        # Win32 apps created with their package, from the library of Set-IbrLivePackageLibrary. With a
+        # content commit as first ExpectedNotSent, the run is stopped after the first block of the upload.
+        [switch]$Packages
     )
+    if ($Packages -and $null -eq $script:IbrLivePackageLibrary) { throw 'A restore with the packages needs the package library (Set-IbrLivePackageLibrary).' }
     if ($MaxWrites -lt 0) { $MaxWrites = @($ExpectedWrite).Count }
     $interrupt = @($ExpectedNotSent | Where-Object { $_ }).Count -gt 0
     if ($interrupt -and $ResumeRunFolder) { throw 'A restore is either interrupted (ExpectedNotSent) or a resume (ResumeRunFolder), not both.' }
     if ($interrupt -and $Mode -ne 'MissingOnly') { throw 'An interrupted restore runs in MissingOnly mode.' }
     if ($interrupt -and -not ([string]@($ExpectedNotSent)[0]).StartsWith('POST ', [StringComparison]::Ordinal)) { throw 'The first write of ExpectedNotSent must be the creation POST where the run is interrupted.' }
+    $contentStop = $interrupt -and [string]@($ExpectedNotSent)[0] -match '/contentVersions/[^/]+/files/[^/]+/commit$'
+    if ($contentStop -and -not $Packages) { throw 'An interruption during the upload of a package needs -Packages.' }
+    if ($Packages) { Write-IbrLog ('Packages: {0} Win32 app(s) of the backup with a saved package' -f (Enable-IbrPackageRestore -Source $Source -StoreRoot $script:IbrLivePackageLibrary.StoreRoot -Protection $script:IbrLivePackageLibrary.Protection)) }
     if ($ResumeRunFolder) {
         $folderProblem = Test-IbrLiveRunFolder -RunFolder $ResumeRunFolder -TargetTenantId $TargetTenantId
         if ($folderProblem) { throw ('Resume refused: ' + $folderProblem) }
@@ -807,7 +830,14 @@ function Invoke-IbrLiveRestoreScenario {
         foreach ($id in @(Get-IbrLiveSourceOnlyId -Source $Source -Map $map)) { $guard.Forbidden.Add($id) }
         $planArguments = @{ Source = $Source; Catalog = $Catalog; Map = $map; Mode = $Mode; AssignmentMode = $AssignmentMode; IncludeType = @($IncludeType); IncludeKey = @($IncludeKey); CopySuffix = $CopySuffix; TargetEnvironment = 'Test'; AllowUnvalidatedTypes = $true }
         $plan = New-IbrRestorePlan @planArguments
-        $preview = @(Get-IbrPlanChangePreview -Plan $plan -Source $Source -Map $map)
+        $patterns = $null
+        if ($Packages -and $ResumeRunFolder) {
+            # The app exists since the interruption, without its content: the dry run of a resume is the one of the engine.
+            $resume = Get-IbrResumePreview -Plan (Read-IbrJsonFile -Path (Join-Path $ResumeRunFolder 'plan.json')) -Source $Source -Catalog $Catalog -Map $map -RunFolder $ResumeRunFolder -TargetEnvironment Test
+            $preview = @($resume.Items); $patterns = $resume.Writes
+            $plan = [pscustomobject]@{ items = @($preview | ForEach-Object { [pscustomobject]@{ key = $_.key; action = $_.action; typeKey = $_.typeKey; displayName = $_.displayName; targetId = $_.targetId; assign = (@($_.assignmentsAdded).Count -gt 0); reasons = @($_.message) } }) }
+        }
+        else { $preview = @(Get-IbrPlanChangePreview -Plan $plan -Source $Source -Map $map) }
         $definitions = @(Test-IbrSettingDefinitionAvailability -Plan $plan -Source $Source)
         $summary.dryRun = [ordered]@{
             plan = @(@($plan.items) | ForEach-Object { [ordered]@{ action = $_.action; typeKey = $_.typeKey; displayName = $_.displayName; targetId = $_.targetId; assign = [bool]$_.assign } })
@@ -826,10 +856,10 @@ function Invoke-IbrLiveRestoreScenario {
 
         # ---- Planned writes only.
         Add-IbrLiveStep -Run $Run -Step 'Write' -Status Started -Data @{ maxWrites = $MaxWrites }
-        $patterns = Get-IbrPlanWritePattern -Plan $plan -Source $Source -Preview $preview
+        if ($null -eq $patterns) { $patterns = Get-IbrPlanWritePattern -Plan $plan -Source $Source -Preview $preview }
         $allowed = @($patterns.Allowed); $createPattern = [ordered]@{}
         foreach ($key in @($patterns.Create.Keys)) { $createPattern[$key] = $patterns.Create[$key] }
-        if ($interrupt) {
+        if ($interrupt -and -not $contentStop) {
             # The engine write policy refuses this creation before it is sent (NotSent): a known result, never an unknown one.
             $stopPattern = '^POST ' + [regex]::Escape(([string]@($ExpectedNotSent)[0]).Substring(5)) + '$'
             if ($stopPattern -cnotin $allowed) { throw ('The interruption write {0} is not a creation POST of the plan: nothing was written.' -f @($ExpectedNotSent)[0]) }
@@ -843,7 +873,9 @@ function Invoke-IbrLiveRestoreScenario {
         Open-IbrLiveWrite -Guard $guard -AllowedPattern $allowed -CreatePattern $createPattern -Confirm:$false
         $restore = $null; $policy = $null
         try {
-            $restore = Invoke-IbrRestorePlan -Plan $runPlan -Source $Source -Catalog $Catalog -Map $map -RunRoot $RunRoot -ResumeRunFolder $ResumeRunFolder -Confirm:$false
+            $runArguments = @{}
+            if ($contentStop) { $runArguments.PackageProgress = { throw 'live validation: planned stop during the upload of the package' } }
+            $restore = Invoke-IbrRestorePlan -Plan $runPlan -Source $Source -Catalog $Catalog -Map $map -RunRoot $RunRoot -ResumeRunFolder $ResumeRunFolder @runArguments -Confirm:$false
             $policy = Get-IbrGraphWritePolicyState
         }
         finally { Close-IbrLiveWrite -Guard $guard }
@@ -865,7 +897,8 @@ function Invoke-IbrLiveRestoreScenario {
         if ($interrupt) {
             $refused = @($(if ($null -ne $policy) { $policy.Refused }))
             $summary.write.interrupted = [ordered]@{ refused = $refused; failed = @($items | Where-Object status -ne 'Succeeded' | ForEach-Object { '{0} "{1}": {2}' -f $_.typeKey, $_.displayName, $_.status }) }
-            if (-not $summary.write.policyTripped -or $refused.Count -eq 0 -or -not ([string]$refused[0]).StartsWith([string]@($ExpectedNotSent)[0], [StringComparison]::Ordinal)) { $problems += ('the run was not interrupted at {0} (write policy refused: {1})' -f @($ExpectedNotSent)[0], $(if ($refused.Count) { $refused -join ' ; ' } else { 'nothing' })) }
+            if ($contentStop) { if ($summary.write.policyTripped -or $sent.Extra.Count -gt 0 -or @($items | Where-Object { [string]$_.error -like '*planned stop during the upload*' }).Count -ne 1) { $problems += 'the run was not stopped during the upload of one package' } }
+            elseif (-not $summary.write.policyTripped -or $refused.Count -eq 0 -or -not ([string]$refused[0]).StartsWith([string]@($ExpectedNotSent)[0], [StringComparison]::Ordinal)) { $problems += ('the run was not interrupted at {0} (write policy refused: {1})' -f @($ExpectedNotSent)[0], $(if ($refused.Count) { $refused -join ' ; ' } else { 'nothing' })) }
             if ([string]$restore.Status -ne 'CompletedWithErrors') { $problems += ('the interrupted run ended {0}, CompletedWithErrors expected' -f $restore.Status) }
         }
         elseif ($summary.write.policyTripped) { $problems += ('the write policy refused: ' + (@($policy.Refused) -join ' ; ')) }
@@ -875,7 +908,7 @@ function Invoke-IbrLiveRestoreScenario {
             if ($interrupt -and $item.status -ne 'Succeeded') {
                 # Interrupted part: a creation refused by the write policy (nothing sent) or not run after it.
                 $source = @($items | Where-Object { $_.typeKey -eq $item.typeKey -and $_.displayName -eq $item.displayName }) | Select-Object -First 1
-                if ($item.status -notin @('Failed', 'Skipped', 'NotRun') -or $item.action -ne 'Create' -or ($item.status -eq 'Failed' -and [string]$source.error -notmatch 'write policy')) { $problems += ('{0} "{1}": {2} in the interrupted part, a creation refused by the write policy expected ({3})' -f $item.typeKey, $item.displayName, $item.status, [string]$source.error) }
+                if ($item.status -notin @('Failed', 'Skipped', 'NotRun') -or $item.action -ne 'Create' -or ($item.status -eq 'Failed' -and [string]$source.error -notmatch $(if ($contentStop) { 'planned stop during the upload' } else { 'write policy' }))) { $problems += ('{0} "{1}": {2} in the interrupted part, a creation refused by the write policy expected ({3})' -f $item.typeKey, $item.displayName, $item.status, [string]$source.error) }
                 continue
             }
             if ($item.status -eq 'Failed') { $problems += ('{0} "{1}" failed' -f $item.typeKey, $item.displayName) }
@@ -1215,7 +1248,12 @@ function Invoke-IbrLiveBackupScenario {
         [string]$ProtectedExceptPrefix = '',
         [string]$PrerequisiteInventory = '',
         # Objects known to exist (restore journals, campaign registry): checked by their id when the list lags.
-        [AllowNull()][psobject]$Registry = $null
+        [AllowNull()][psobject]$Registry = $null,
+        # Folder of the .intunewin files: the backup is made encrypted, with its packages in the library of
+        # Set-IbrLivePackageLibrary, then opened into the evidence folder for the next steps.
+        [string]$PackageSource = '',
+        # "App name|status" of the packages the backup must report.
+        [string[]]$ExpectPackage = @()
     )
     $summary = [ordered]@{
         tool = 'LiveBackup'; scenario = $Run.Scenario; targetTenantId = $TargetTenantId; folder = $Run.Folder; status = ''; includeType = @($IncludeType)
@@ -1228,12 +1266,18 @@ function Invoke-IbrLiveBackupScenario {
         $unknown = @($IncludeType | Where-Object { $_ -notin @($Catalog.types.key) })
         if ($unknown.Count -gt 0) { throw ('Unknown catalog type(s): ' + ($unknown -join ', ')) }
         Add-IbrLiveStep -Run $Run -Step 'Backup' -Status Started -Data @{ types = @($IncludeType) }
-        $backup = Invoke-IbrBackup -Catalog $Catalog -Types $types -BackupRoot (Join-Path $Run.Folder 'backup') -TenantId $TargetTenantId -TenantDisplayName 'Test tenant (live campaign)' -Identity 'live-campaign' -Registry $Registry
-        $integrity = Test-IbrBackupIntegrity -Path $backup.Path
-        $source = Open-IbrBackupSource -Path $backup.Path -Catalog $Catalog -Protection $null
+        $packageArguments = @{}
+        if ($PackageSource) {
+            if ($null -eq $script:IbrLivePackageLibrary) { throw 'A backup with the packages needs the package library (Set-IbrLivePackageLibrary).' }
+            $packageArguments = @{ Protection = $script:IbrLivePackageLibrary.Protection; PackageStore = $script:IbrLivePackageLibrary.StoreRoot; PackageSource = $PackageSource }
+        }
+        $backup = Invoke-IbrBackup -Catalog $Catalog -Types $types -BackupRoot (Join-Path $Run.Folder 'backup') -TenantId $TargetTenantId -TenantDisplayName 'Test tenant (live campaign)' -Identity 'live-campaign' -Registry $Registry @packageArguments
+        $backupFolder = if ($PackageSource) { Expand-IbrEncryptedBackup -Path $backup.Path -Protection $script:IbrLivePackageLibrary.Protection -Destination (Join-Path $Run.Folder 'opened') -Confirm:$false } else { [string]$backup.Path }
+        $integrity = Test-IbrBackupIntegrity -Path $backupFolder
+        $source = Open-IbrBackupSource -Path $backupFolder -Catalog $Catalog -Protection $null
         $objects = @($source.Items | Where-Object { $null -ne $_.Envelope })
         $summary.backup = [ordered]@{
-            path = [string]$backup.Path; status = [string]$backup.Status; valid = [bool]$integrity.Valid; errors = @($integrity.Errors); objects = $objects.Count
+            path = $backupFolder; status = [string]$backup.Status; valid = [bool]$integrity.Valid; errors = @($integrity.Errors); objects = $objects.Count
             perType = @($objects | Group-Object TypeKey | Sort-Object Name | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count })
             failedTypes = @(@($backup.Manifest.types) | Where-Object { [string]$_.status -eq 'Failed' } | ForEach-Object { [string]$_.key })
             reconciliation = $backup.Manifest.reconciliation
@@ -1241,6 +1285,12 @@ function Invoke-IbrLiveBackupScenario {
         Add-IbrLiveStep -Run $Run -Step 'Backup' -Status $(if ($integrity.Valid) { 'Succeeded' } else { 'Failed' }) -Data @{ status = [string]$backup.Status; objects = $objects.Count; valid = [bool]$integrity.Valid }
         $problems = @()
         if (-not $integrity.Valid) { $problems += ('the backup is not valid: ' + (@($integrity.Errors) -join '; ')) }
+        if ($PackageSource) {
+            $summary.backup.archive = [string]$backup.Path
+            $summary.backup.packages = @($backup.Packages | ForEach-Object { [ordered]@{ displayName = $_.displayName; status = $_.status; message = $_.message } })
+            foreach ($expected in @($ExpectPackage | Where-Object { $_ })) { if (@($backup.Packages | Where-Object { ('{0}|{1}' -f $_.displayName, $_.status) -ceq $expected }).Count -ne 1) { $problems += ('package expected and not reported: {0} (reported: {1})' -f $expected, (@($backup.Packages | ForEach-Object { '{0}|{1} {2}' -f $_.displayName, $_.status, $_.message }) -join '; ')) } }
+            foreach ($line in @(Test-IbrPackageLibrary -Entry @($integrity.Packages) -StoreRoot $script:IbrLivePackageLibrary.StoreRoot -TenantId $TargetTenantId -Protection $script:IbrLivePackageLibrary.Protection)) { if (-not $line.Valid) { $problems += ('package of the library not valid: ' + $line.Error) } }
+        }
         foreach ($typeKey in @($summary.backup.failedTypes)) { $problems += ('type {0} could not be read' -f $typeKey) }
         if ($null -ne $backup.Manifest.reconciliation) { foreach ($problem in @($backup.Manifest.reconciliation.problems)) { $problems += ('registry object not backed up: ' + [string]$problem) } }
         $presence = foreach ($name in @($ExpectPresent | Where-Object { $_ })) {
@@ -1378,7 +1428,7 @@ function Get-IbrLiveExitCode {
 
 Export-ModuleMember -Function @(
     'Test-IbrLiveTargetProfile', 'Test-IbrLiveSourceAllowed', 'Assert-IbrLiveConnectedTenant', 'Connect-IbrLiveTenant', 'New-IbrLiveRun', 'Add-IbrLiveStep', 'Initialize-IbrLiveTool',
-    'Set-IbrLiveCampaignWriteFilter', 'Start-IbrLiveGuard', 'Open-IbrLiveWrite', 'Close-IbrLiveWrite', 'Stop-IbrLiveGuard',
+    'Set-IbrLiveCampaignWriteFilter', 'Set-IbrLivePackageLibrary', 'Start-IbrLiveGuard', 'Open-IbrLiveWrite', 'Close-IbrLiveWrite', 'Stop-IbrLiveGuard',
     'Test-IbrLivePlanExpectation', 'Test-IbrLiveRollbackExpectation', 'Test-IbrLiveSentWrite',
     'Get-IbrLivePrerequisiteFingerprint', 'Compare-IbrLivePrerequisiteFingerprint', 'Test-IbrLiveObjectAbsent', 'Test-IbrLiveRollbackResult',
     'Get-IbrLiveInventoryType', 'Get-IbrLiveStepPreparation', 'Test-IbrLiveWriteListMatch', 'Invoke-IbrLiveBackupScenario', 'Get-IbrLiveSourceOnlyId', 'Get-IbrLiveRunSourceOnlyId', 'Get-IbrLiveWriteType', 'Get-IbrLiveScope', 'Invoke-IbrLiveRestoreScenario', 'Invoke-IbrLiveRollbackScenario', 'Invoke-IbrLiveVerifyScenario', 'Get-IbrLiveExitCode'

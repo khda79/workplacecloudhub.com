@@ -26,7 +26,7 @@ BeforeAll {
     $script:Tenant = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'
     $script:MainId = 'a0000002-c8d9-4e0f-b1a2-b3c4d5e6f702'
     $script:BaseId = 'a0000020-c8d9-4e0f-b1a2-b3c4d5e6f720'
-    $script:Sas = 'https://contosostorage.blob.core.windows.net/content/{0}?sv=1&sig=FakeSasSignature-NotReal{1}'  # secret-scan:allow
+    $script:CloudSas = 'https://contosostorage.blob.core.windows.net/content/{0}?sv=1&sig=FakeSasSignature-NotReal{1}'  # secret-scan:allow
     $script:Apps = '/beta/deviceAppManagement/mobileApps'
     $script:Store = Join-Path $TestDrive 'store'
     $script:Protection = New-TestProtection
@@ -58,16 +58,17 @@ BeforeAll {
             & $Change $main $base
             $list = $t.routes['GET beta /deviceAppManagement/mobileApps']
             $list.value = @(@($list.value) | Where-Object { $_.id -ne $script:MainId }) + @($main, $base)
+            # Intune shows a dependency on both apps (test tenant, 2026-12-26).
             foreach ($app in $main, $base) {
                 $root = "/deviceAppManagement/mobileApps/$($app.id)"
                 foreach ($key in @($t.routes.Keys | Where-Object { $_ -like "GET beta $root*" })) { $t.routes.Remove($key) }
                 $t.routes["GET beta $root"] = $app
                 $t.routes["GET beta $root`?`$expand=categories"] = $app
-                $t.routes["GET beta $root/relationships"] = @{ value = @(if ($app.id -eq $script:MainId) { [ordered]@{ '@odata.type' = '#microsoft.graph.mobileAppDependency'; id = 'x'; targetId = $script:BaseId; targetDisplayName = 'Contoso base tool'; targetType = 'child'; dependencyType = 'autoInstall' } }) }
+                $t.routes["GET beta $root/relationships"] = @{ value = @(if ($app.id -eq $script:MainId) { [ordered]@{ '@odata.type' = '#microsoft.graph.mobileAppDependency'; id = 'x'; targetId = $script:BaseId; targetDisplayName = 'Contoso base tool'; targetType = 'child'; dependencyType = 'autoInstall' } } else { [ordered]@{ '@odata.type' = '#microsoft.graph.mobileAppDependency'; id = 'x'; targetId = $script:MainId; targetDisplayName = 'Contoso LOB tool'; targetType = 'parent'; dependencyType = 'autoInstall' } }) }
                 $t.routes["GET beta $root/assignments"] = @{ value = @([ordered]@{ '@odata.type' = '#microsoft.graph.mobileAppAssignment'; id = 'as1'; intent = 'required'; source = 'direct'; settings = $null; target = [ordered]@{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = 'a1000002-6b7c-4d8e-9fa0-1b2c3d4e5f02' } }) }
                 $file = [ordered]@{ id = 'cf1'; name = 'IntunePackage.intunewin'; isCommitted = $true; isDependency = $false; sizeEncrypted = $script:Contents[$app.id].Length; azureStorageUri = $null }
                 $t.routes["GET beta $root/microsoft.graph.win32LobApp/contentVersions/1/files"] = @{ value = @($file) }
-                $file = Copy-IbrFakeValue $file; $file['azureStorageUri'] = $script:Sas -f $app.id, 0
+                $file = Copy-IbrFakeValue $file; $file['azureStorageUri'] = $script:CloudSas -f $app.id, 0
                 $t.routes["GET beta $root/microsoft.graph.win32LobApp/contentVersions/1/files/cf1"] = $file
             }
         }
@@ -84,85 +85,9 @@ BeforeAll {
         return $source
     }
 
-    # Simulated Intune: content versions, files, Azure blocks, commit checked with the key it receives.
     function Reset-TestTarget {
         Initialize-IbrFakeWritableGraph -Empty -Groups @(@{ id = 'b2000002-0000-4000-8000-000000000002'; displayName = 'Contoso-Devices-Pilot'; mailNickname = 'contoso-devices-pilot'; securityEnabled = $true; mailEnabled = $false; groupTypes = @('DynamicMembership') })
-        $script:Cloud = @{ Files = [ordered]@{}; Blobs = @{}; Blocks = @{}; Calls = [Collections.Generic.List[string]]::new(); Puts = [Collections.Generic.List[string]]::new(); Bodies = [Collections.Generic.List[object]]::new(); Fail = ''; Answers = [Collections.Generic.Queue[int]]::new(); CommitFails = $false; Renewed = 0 }
-        $script:Fake = Get-IbrGraphTransport
-        Set-IbrGraphSessionMode -Mode ReadWrite -Confirm:$false
-        Set-IbrGraphTransport -Transport {
-            param($Method, $Uri, $Body)
-            $cloud = $script:Cloud
-            $path = ([Uri]$Uri).AbsolutePath
-            $call = "$Method $path"
-            $cloud.Calls.Add($call)
-            if ($cloud.Fail -and $call -match $cloud.Fail) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Injected fake error') }
-            $match = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)/microsoft\.graph\.win32LobApp/contentVersions(/(?<version>[^/]+)/files(/(?<file>[^/]+)(/(?<action>commit|renewUpload))?)?)?$')
-            $value = if ($Body) { ConvertFrom-Json $Body -AsHashtable -Depth 50 } else { $null }
-            if (-not $match.Success) {
-                $app = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)(/(?<suffix>.+))?$')
-                $stored = if ($app.Success) { (Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($app.Groups['app'].Value)").Item } else { $null }
-                if ($Method -eq 'POST' -and $app.Groups['suffix'].Value -eq 'assign' -and $stored['publishingState'] -ne 'published') { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The app is not published') }
-                if ($Method -eq 'PATCH' -and $app.Success) {
-                    $cloud.Bodies.Add($value)
-                    if (@($cloud.Files.Values | Where-Object { $_.app -eq $app.Groups['app'].Value -and $_.version -eq $value['committedContentVersion'] -and $_.isCommitted }).Count -ne 1) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'No committed content') }
-                    $stored['publishingState'] = 'published'
-                }
-                if ($Method -eq 'POST' -and $path -eq $script:Apps) {
-                    $cloud.Bodies.Add($value)
-                    # Intune gives back the rules it receives in both forms.
-                    $value = Copy-IbrFakeValue $value
-                    $value['detectionRules'] = @($value['rules'] | ForEach-Object { [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobAppFileSystemDetection'; path = $_['path']; fileOrFolderName = $_['fileOrFolderName']; detectionType = $_['operationType'] } }); $value['requirementRules'] = @(); $value['publishingState'] = 'notPublished'
-                    return (& $script:Fake $Method $Uri (ConvertTo-Json $value -Depth 50))
-                }
-                return (& $script:Fake $Method $Uri $Body)
-            }
-            $json = { param($Object) ConvertTo-Json $Object -Depth 20 -Compress }
-            $app = $match.Groups['app'].Value; $version = $match.Groups['version'].Value; $id = $match.Groups['file'].Value
-            $view = { param($File, [switch]$Full) [ordered]@{ id = $File.id; name = $File.name; size = $File.size; sizeEncrypted = $File.sizeEncrypted; isDependency = $false; isCommitted = $File.isCommitted; uploadState = $File.uploadState; azureStorageUri = $(if ($Full) { $File.address }) } }
-            if (-not $version) {
-                if ($Method -eq 'POST') { $cloud['Version'] = 1 + [int]$cloud['Version']; $cloud["V$app"] = @($cloud["V$app"]) + @([string]$cloud['Version']); return (& $json @{ id = [string]$cloud['Version'] }) }
-                return (& $json @{ value = @(@($cloud["V$app"]) | Where-Object { $_ } | ForEach-Object { @{ id = $_ } }) })
-            }
-            if (-not $id) {
-                if ($Method -eq 'GET') { return (& $json @{ value = @($cloud.Files.Values | Where-Object { $_.app -eq $app -and $_.version -eq $version } | ForEach-Object { & $view $_ }) }) }
-                $id = 'file-' + ($cloud.Files.Count + 1)
-                $cloud.Files[$id] = @{ id = $id; app = $app; version = $version; name = $value['name']; size = $value['size']; sizeEncrypted = $value['sizeEncrypted']; isCommitted = $false; uploadState = 'azureStorageUriRequestPending'; address = '' }
-                return (& $json (& $view $cloud.Files[$id]))
-            }
-            $file = $cloud.Files[$id]
-            if ($Method -eq 'POST' -and $match.Groups['action'].Value -eq 'renewUpload') { $cloud.Renewed++; $file.uploadState = 'azureStorageUriRenewalPending'; return '' }
-            if ($Method -eq 'POST') {
-                $info = $value['fileEncryptionInfo']; $blob = $cloud.Blobs[$id]
-                $get = { param($Name) , [Convert]::FromBase64String([string]$info[$Name]) }
-                $good = $null -ne $blob -and -not $cloud.CommitFails -and $blob.Length -eq $file.sizeEncrypted -and [string]$info['profileIdentifier'] -eq 'ProfileVersion1'
-                if ($good) {
-                    $aes = [Security.Cryptography.Aes]::Create(); $aes.Key = (& $get 'encryptionKey')
-                    $plain = $aes.DecryptCbc([byte[]]$blob[48..($blob.Length - 1)], (& $get 'initializationVector'), [Security.Cryptography.PaddingMode]::PKCS7)
-                    $mac = [Security.Cryptography.HMACSHA256]::HashData((& $get 'macKey'), [byte[]]$blob[32..($blob.Length - 1)])
-                    $good = [Convert]::ToBase64String($mac) -eq $info['mac'] -and [Convert]::ToHexString([byte[]]$blob[0..31]) -eq [Convert]::ToHexString($mac) -and [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($plain)) -eq $info['fileDigest'] -and $plain.Length -eq $file.size
-                }
-                $file['next'] = if ($good) { 'commitFileSuccess' } else { 'commitFileFailed' }; $file.uploadState = 'commitFilePending'
-                return ''
-            }
-            $answer = & $json (& $view $file -Full)
-            # Each state is ready one read later.
-            if ($file.uploadState -eq 'azureStorageUriRequestPending') { $file.uploadState = 'azureStorageUriRequestSuccess'; $file.address = $script:Sas -f $id, 0 }
-            elseif ($file.uploadState -eq 'azureStorageUriRenewalPending') { $file.uploadState = 'azureStorageUriRenewalSuccess'; $file.address = $script:Sas -f $id, $cloud.Renewed }
-            elseif ($file.uploadState -eq 'commitFilePending') { $file.uploadState = $file['next']; $file.isCommitted = $file['next'] -eq 'commitFileSuccess' }
-            return $answer
-        }
-        Set-IbrContentTransport -Transport { param($Uri, $Count) , [byte[]]$script:Cloud.Blobs[([Uri]$Uri).Segments[-1]][0..($Count - 1)] } -UploadTransport {
-            param($Uri, $Bytes)
-            $cloud = $script:Cloud
-            $cloud.Puts.Add($Uri)
-            if ($cloud.Answers.Count -gt 0) { $status = $cloud.Answers.Dequeue(); if ($status -eq -1) { throw [Net.Http.HttpRequestException]::new("cut $Uri") }; if ($status -ne 201) { return $status } }
-            $id = ([Uri]$Uri).Segments[-1]
-            $block = [regex]::Match($Uri, 'comp=block&blockid=([^&]+)$')
-            if ($block.Success) { $cloud.Blocks["$id/" + [Uri]::UnescapeDataString($block.Groups[1].Value)] = $Bytes }
-            else { $cloud.Blobs[$id] = [byte[]]@([regex]::Matches([Text.Encoding]::UTF8.GetString($Bytes), '<Latest>([^<]+)</Latest>') | ForEach-Object { $cloud.Blocks["$id/" + $_.Groups[1].Value] }) }
-            return 201
-        } -Confirm:$false
+        Enable-TestContentUpload
     }
 
     function Get-TestPlan($Source, [hashtable]$Change = @{}) {
@@ -279,7 +204,27 @@ Describe 'Creation of Win32 apps with their package' {
         Set-IbrGraphWritePolicy -AllowedPattern @(Get-IbrRollbackWritePattern -Preview $preview) -Confirm:$false
         try { $rollback = Invoke-IbrRestoreRollback -RunFolder $script:Run.RunFolder -Catalog $script:Catalog -Confirm:$false } finally { Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false }
         @($rollback.Items | Where-Object status -eq 'Failed').Count | Should -Be 0 -Because (@($rollback.Items.message) -join ' ')
+        # Intune refuses to delete two linked apps (test tenant, 2026-12-26): the dependency is removed first, as announced.
+        $first = @($preview | Where-Object { $_.operation -eq 'CREATE' -and $_.displayName -eq 'Contoso LOB tool' })[0]
+        @($first.writes) | Should -Be @("POST $($script:Apps)/$($first.targetId)/updateRelationships", "DELETE $($script:Apps)/$($first.targetId)")
+        @($rollback.Items | Where-Object operation -eq 'RELATIONSHIP').status | Should -Be 'NotNeeded'
         @(Get-IbrFakeStoredItem -CollectionPath '/deviceAppManagement/mobileApps' | ForEach-Object { $_['id'] }) | Should -Be @($other['id'])
+    }
+}
+
+Describe 'Rollback of an app that another app uses' {
+    It 'keeps the app and the link of the other app, and says why' {
+        Reset-TestTarget
+        $source = Get-TestSource
+        $run = Invoke-TestRun $source (Get-TestPlan $source)
+        $base = @(Get-TestApp 'Contoso base tool')[0]['id']
+        $other = New-IbrFakeStoredItem -CollectionKey 'beta /deviceAppManagement/mobileApps' -Body ([ordered]@{ '@odata.type' = '#microsoft.graph.win32LobApp'; displayName = 'Another app' })
+        Set-IbrFakeChildList -ItemKey "beta /deviceAppManagement/mobileApps/$($other['id'])" -Suffix 'relationships' -Values @([ordered]@{ '@odata.type' = '#microsoft.graph.mobileAppDependency'; id = 'z'; targetId = $base; targetDisplayName = 'Contoso base tool'; targetType = 'child'; dependencyType = 'detect' })
+        $rollback = Invoke-IbrRestoreRollback -RunFolder $run.RunFolder -Catalog $script:Catalog -VerifyDelaySeconds 0 -Confirm:$false
+        (@($rollback.Items | Where-Object { $_.operation -eq 'CREATE' -and $_.displayName -eq 'Contoso base tool' })[0]).message | Should -BeLike '*child of another app*'
+        @(Get-TestApp 'Contoso LOB tool').Count | Should -Be 0
+        @(Get-TestApp 'Contoso base tool').Count | Should -Be 1
+        @(Get-IbrFakeChild -CollectionPath '/deviceAppManagement/mobileApps' -Id $other['id'] -Suffix 'relationships').Count | Should -Be 1
     }
 }
 
@@ -413,9 +358,9 @@ Describe 'Upload problems' {
     }
 
     It 'sends nothing to an address that is not an Azure storage' {
-        $saved = $script:Sas
-        $script:Sas = 'https://contoso.example.com/{0}?x={1}'
-        try { $run = Invoke-TestRun $script:Source $script:Plan } finally { $script:Sas = $saved }
+        $saved = $script:CloudSas
+        $script:CloudSas = 'https://contoso.example.com/{0}?x={1}'
+        try { $run = Invoke-TestRun $script:Source $script:Plan } finally { $script:CloudSas = $saved }
         (Get-TestItem $run.Items 'Contoso base tool').error | Should -BeLike '*not a known Azure storage address*'
         $script:Cloud.Puts.Count | Should -Be 0
     }
@@ -426,8 +371,9 @@ Describe 'Interruption and resume' {
 
     It 'finishes the same app after a stop at <Stage>; uploads of its package in all: <Files>' -ForEach @(
         @{ Stage = 'the content version'; Fail = '^POST .*/contentVersions$'; Status = 0; Files = 1 }
-        @{ Stage = 'the third block'; Fail = ''; Status = 400; Files = 2 }
-        @{ Stage = 'the commit'; Fail = '/commit$'; Status = 0; Files = 2 }
+        @{ Stage = 'the third block'; Fail = ''; Status = 400; Files = 1 }
+        @{ Stage = 'the commit'; Fail = '/commit$'; Status = 0; Files = 1 }
+        @{ Stage = 'the content file'; Fail = '/files$'; Status = 0; Files = 1 }
         @{ Stage = 'the publication'; Fail = '^PATCH '; Status = 0; Files = 1 }
         @{ Stage = 'the assignments'; Fail = '/assign$'; Status = 0; Files = 1 }
     ) {
@@ -474,6 +420,26 @@ Describe 'Interruption and resume' {
         }
         $result.Reused | Should -BeTrue
         $script:Cloud.Puts.Count | Should -Be $sent
+    }
+
+    It 'asks a new address when the one of the interrupted upload is <Case>' -ForEach @(
+        @{ Case = 'refused'; State = 'azureStorageUriRequestSuccess'; Answer = 403 }
+        @{ Case = 'no longer given'; State = 'azureStorageUriRequestTimedOut'; Answer = 0 }
+        @{ Case = 'lost by a failed commit'; State = 'commitFileFailed'; Answer = 0 }
+    ) {
+        $source = Get-TestSource
+        foreach ($value in 201, 201, 201, 201, 400) { $script:Cloud.Answers.Enqueue($value) }
+        $first = Invoke-TestRun $source (Get-TestPlan $source)
+        $first.Status | Should -Be 'CompletedWithErrors'
+        $script:Cloud.Answers.Clear()
+        @($script:Cloud.Files.Values | Where-Object { -not $_.isCommitted })[0].uploadState = $State
+        if ($Answer) { $script:Cloud.Answers.Enqueue($Answer) }
+        $renewed = $script:Cloud.Renewed
+        $source = Get-TestSource; [void](Get-TestPlan $source)
+        $second = Invoke-TestRun $source (Read-IbrJsonFile -Path (Join-Path $first.RunFolder 'plan.json')) -Resume $first.RunFolder
+        $second.Status | Should -Be 'Completed' -Because (@($second.Items | ForEach-Object { $_.error }) -join ' ')
+        $script:Cloud.Renewed | Should -Be ($renewed + 1)
+        Get-TestBlob | Should -Be (Get-TestHash $script:Main)
     }
 
     It 'never replaces another content on a resume' {
@@ -554,5 +520,71 @@ Describe 'Command line options' {
         $output = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $command 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join ' ')
         ($output -join "`n") | Should -BeLike '*Win32 apps with a saved package: 2*'
+    }
+}
+
+Describe 'Live validation tools with packages' {
+    BeforeAll {
+        foreach ($name in 'LiveValidation', 'LiveCampaign') { Import-Module (Join-Path $script:AppRoot "Tools\LiveValidation\SmartM365.IntuneBackupRecovery.$name.psm1") -Force }
+        $script:Opened = Expand-IbrEncryptedBackup -Path $script:BackupPath -Protection $script:Protection -Destination (Join-Path $TestDrive 'opened') -Confirm:$false
+        $script:Target = '9b1e7c42-0d3a-4f6b-8e2c-5a7d9f1b3c80'
+        $script:New = "$($script:Apps)/<new id>"
+        function Get-LiveWrite([string]$App) { $v = "$App/microsoft.graph.win32LobApp/contentVersions"; @("POST $v", "POST $v/<child id>/files", "POST $v/<child id>/files/<child id>/renewUpload", "POST $v/<child id>/files/<child id>/commit", "PATCH $App", "POST $App/assign") }
+        function Invoke-LiveRestore([hashtable]$Change = @{}) {
+            $script:LiveCount++
+            $arguments = @{
+                Run = (New-IbrLiveRun -OutputRoot (Join-Path $TestDrive 'live') -TenantId $script:Target -Scenario "p-$($script:LiveCount)" -Confirm:$false); Catalog = $script:Catalog; Source = (Open-IbrBackupSource -Path $script:Opened -Catalog $script:Catalog -Protection $null)
+                TargetTenantId = $script:Target; RunRoot = (Join-Path $TestDrive 'live-runs'); IncludeKey = @("AppWithContent|$($script:BaseId)"); ExpectedAction = @('Create:AppWithContent'); ExpectedWrite = @("POST $($script:Apps)") + (Get-LiveWrite $script:New); Packages = $true
+                AcceptPartial = $true  # The app that uses this one is not restored: its link is reported.
+            }
+            foreach ($key in $Change.Keys) { $arguments[$key] = $Change[$key] }
+            return @(Invoke-IbrLiveRestoreScenario @arguments -Confirm:$false)[-1]
+        }
+        $script:LiveCount = 0
+    }
+    BeforeEach { Reset-TestTarget; Set-IbrLivePackageLibrary -StoreRoot $script:Store -Protection $script:Protection -Confirm:$false }
+    AfterAll { Set-IbrLivePackageLibrary -Confirm:$false }
+
+    It 'creates an app with its package within the announced writes, twice without a second creation' {
+        $result = Invoke-LiveRestore @{ Execute = $true }
+        $result.status | Should -Be 'Passed' -Because ($result.problems -join ' ')
+        $result.idempotence.result | Should -Be 'NoChange'
+        Get-TestBlob 'Contoso base tool' | Should -Be (Get-TestHash $script:Base)
+    }
+
+    It 'refuses packages without the library, before any request' {
+        Set-IbrLivePackageLibrary -Confirm:$false
+        { Invoke-LiveRestore } | Should -Throw '*needs the package library*'
+        $script:Cloud.Calls.Count | Should -Be 0
+    }
+
+    It 'stops during the upload where it was planned, then the resume finishes the same app' {
+        $all = @("POST $($script:Apps)") + (Get-LiveWrite $script:New)
+        $rest = @(@($all | Where-Object { $_ -like '*/commit' }) + @($all | Where-Object { $_ -match '/(renewUpload|assign)$' -or $_ -like 'PATCH*' }))
+        $first = @($all | Where-Object { $_ -notin $rest })
+        $cut = Invoke-LiveRestore @{ Execute = $true; ExpectedWrite = $first; ExpectedNotSent = $rest }
+        $cut.status | Should -Be 'Passed' -Because ($cut.problems -join ' ')
+        $app = @(Get-TestApp 'Contoso base tool')[0]
+        $app['publishingState'] | Should -Be 'notPublished'
+        $resumed = Invoke-LiveRestore @{ Execute = $true; ExpectedAction = @('Assign:AppWithContent'); ExpectedWrite = @(Get-LiveWrite "$($script:Apps)/$($app['id'])" | Where-Object { $_ -notmatch '/(contentVersions|files)$' }); ResumeRunFolder = $cut.write.runFolder }
+        $resumed.status | Should -Be 'Passed' -Because ($resumed.problems -join ' ')
+        @(Get-TestApp 'Contoso base tool').Count | Should -Be 1
+        Get-TestBlob 'Contoso base tool' | Should -Be (Get-TestHash $script:Base)
+    }
+
+    It 'fails when a run planned to stop during the upload does not start one' {
+        $script:Cloud.Fail = 'contentVersions$'
+        $all = @("POST $($script:Apps)") + (Get-LiveWrite $script:New)
+        $rest = @(@($all | Where-Object { $_ -like '*/commit' }) + @($all | Where-Object { $_ -match '/(renewUpload|assign)$' -or $_ -like 'PATCH*' }))
+        (Invoke-LiveRestore @{ Execute = $true; ExpectedWrite = @($all | Where-Object { $_ -notin $rest }); ExpectedNotSent = $rest }).status | Should -Be 'Failed'
+    }
+
+    It 'gives the id of the n-th object of a step, and refuses a number that does not exist' {
+        InModuleScope SmartM365.IntuneBackupRecovery.LiveCampaign {
+            $results = @{ c = [pscustomobject]@{ Targets = @([pscustomobject]@{ typeKey = 'AppWithContent'; targetId = 'one' }, [pscustomobject]@{ typeKey = 'AppWithContent'; targetId = 'two' }) } }
+            (Resolve-IbrLiveCampaignParameter -Parameters @{ X = 'DELETE /a/{{targetId:c:AppWithContent:2}}' } -Results $results)['X'] | Should -Be 'DELETE /a/two'
+            { Resolve-IbrLiveCampaignParameter -Parameters @{ X = '{{targetId:c:AppWithContent:3}}' } -Results $results } | Should -Throw '*no number 3*'
+            { Resolve-IbrLiveCampaignParameter -Parameters @{ X = '{{targetId:c:AppWithContent}}' } -Results $results } | Should -Throw '*exactly one*'
+        }
     }
 }

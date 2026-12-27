@@ -19,7 +19,7 @@
     Placeholders let a step use the result of an earlier step of the same campaign:
     {{runFolder:<scenario>}}, {{journalSha256:<scenario>}} (journal of that run folder, taken when
     that step ended), {{summary:<scenario>}} (summary.json of that step) and
-    {{targetId:<scenario>[:<type>]}} (id of the object the step created or wrote).
+    {{targetId:<scenario>[:<type>[:<n>]]}} (id of the object, or of the n-th one, the step wrote).
 
     Probe campaigns ("probe": true) diagnose a create that Graph refuses: a restore step that
     writes may accept a refusal (acceptRefusal: an HTTP 4xx status other than 408 and 429). The
@@ -35,14 +35,14 @@
 Set-StrictMode -Version Latest
 
 $script:IbrLiveCampaignParameter = @{
-    Restore  = @('BackupPath', 'Mode', 'AssignmentMode', 'IncludeType', 'IncludeKey', 'MappingFile', 'ExpectedAction', 'ExpectedBlocked', 'ExpectedWrite', 'MaxWrites', 'PrerequisiteInventory', 'Execute', 'AcceptPartial', 'SkipIdempotence', 'IdempotenceAttempts', 'IdempotenceDelaySeconds', 'ExpectedNotSent', 'ResumeRunFolder')
+    Restore  = @('BackupPath', 'Mode', 'AssignmentMode', 'IncludeType', 'IncludeKey', 'MappingFile', 'ExpectedAction', 'ExpectedBlocked', 'ExpectedWrite', 'MaxWrites', 'PrerequisiteInventory', 'Execute', 'AcceptPartial', 'SkipIdempotence', 'IdempotenceAttempts', 'IdempotenceDelaySeconds', 'ExpectedNotSent', 'ResumeRunFolder', 'Packages')
     Rollback = @('RunFolder', 'Seq', 'ExpectedOperation', 'ExpectedWrite', 'MaxWrites', 'ExpectedJournalSha256', 'PrerequisiteInventory', 'Execute', 'VerifyAttempts', 'VerifyDelaySeconds')
     Verify   = @('RunFolder', 'RefSeq', 'PrerequisiteInventory', 'PrerequisiteBaseline', 'AppendReconciliation')
-    Backup   = @('IncludeType', 'ExpectPresent', 'ExpectAbsentPrefix', 'CompareWith', 'PrerequisiteInventory')
+    Backup   = @('IncludeType', 'ExpectPresent', 'ExpectAbsentPrefix', 'CompareWith', 'PrerequisiteInventory', 'PackageSource', 'ExpectPackage')
 }
-$script:IbrLiveCampaignArray = @('IncludeType', 'IncludeKey', 'ExpectedAction', 'ExpectedBlocked', 'ExpectedWrite', 'ExpectedNotSent', 'ExpectedOperation', 'Seq', 'RefSeq', 'ExpectPresent')
-$script:IbrLiveCampaignSwitch = @('Execute', 'AcceptPartial', 'SkipIdempotence', 'AppendReconciliation')
-$script:IbrLiveCampaignPlaceholder = '\{\{(runFolder|journalSha256|summary|targetId|backupPath):([A-Za-z0-9-]{1,40})(?::([A-Za-z0-9]+))?\}\}'
+$script:IbrLiveCampaignArray = @('IncludeType', 'IncludeKey', 'ExpectedAction', 'ExpectedBlocked', 'ExpectedWrite', 'ExpectedNotSent', 'ExpectedOperation', 'Seq', 'RefSeq', 'ExpectPresent', 'ExpectPackage')
+$script:IbrLiveCampaignSwitch = @('Execute', 'AcceptPartial', 'SkipIdempotence', 'AppendReconciliation', 'Packages')
+$script:IbrLiveCampaignPlaceholder = '\{\{(runFolder|journalSha256|summary|targetId|backupPath):([A-Za-z0-9-]{1,40})(?::([A-Za-z0-9]+)(?::([0-9]{1,2}))?)?\}\}'
 # Step properties that describe the step (report, plan) and are not tool parameters.
 $script:IbrLiveCampaignMeta = @('tool', 'scenario', 'afterDryRun', 'phase', 'typeKey', 'purpose', 'sideWrite', 'acceptRefusal')
 $script:IbrLiveCampaignMaxSteps = 600
@@ -282,7 +282,7 @@ function Test-IbrLiveCampaign {
                 elseif ($seen.ContainsKey($resumed.Groups[1].Value)) {
                     $interrupted = $seen[$resumed.Groups[1].Value]
                     if (@($interrupted.Parameters['ExpectedNotSent'] | Where-Object { $_ }).Count -eq 0) { $problems.Add("${label}: the step it resumes ($($interrupted.Scenario)) is not an interrupted restore (ExpectedNotSent).") }
-                    foreach ($name in @('BackupPath', 'IncludeType', 'IncludeKey', 'MappingFile', 'AssignmentMode')) { if ((ConvertTo-Json -InputObject $interrupted.Parameters[$name] -Compress -Depth 5) -ne (ConvertTo-Json -InputObject $p[$name] -Compress -Depth 5)) { $problems.Add("${label}: the resume differs from the interrupted step on $name.") } }
+                    foreach ($name in @('BackupPath', 'IncludeType', 'IncludeKey', 'MappingFile', 'AssignmentMode', 'Packages')) { if ((ConvertTo-Json -InputObject $interrupted.Parameters[$name] -Compress -Depth 5) -ne (ConvertTo-Json -InputObject $p[$name] -Compress -Depth 5)) { $problems.Add("${label}: the resume differs from the interrupted step on $name.") } }
                 }
             }
             if ($step.Tool -eq 'Verify') { $problems.Add("${label}: a verification never writes.") }
@@ -365,6 +365,8 @@ function Resolve-IbrLiveCampaignParameter {
                     'journalSha256' { if (-not $result.JournalSha256) { throw "Step '$scenario' left no journal." }; return [string]$result.JournalSha256 }
                     'targetId' {
                         $ids = @($result.Targets | Where-Object { $_.targetId -and (-not $typeKey -or $_.typeKey -eq $typeKey) } | ForEach-Object { [string]$_.targetId } | Select-Object -Unique)
+                        # {{targetId:<scenario>:<type>:<n>}}: the n-th object that step wrote.
+                        if ($match.Groups[4].Success) { $n = [int]$match.Groups[4].Value; if ($n -lt 1 -or $n -gt $ids.Count) { throw ("Step '{0}' wrote {1} object(s) of type {2}: no number {3}." -f $scenario, $ids.Count, $typeKey, $n) }; return $ids[$n - 1] }
                         if ($ids.Count -ne 1) { throw ("Step '{0}' wrote {1} object(s){2}: {{targetId}} needs exactly one." -f $scenario, $ids.Count, $(if ($typeKey) { " of type $typeKey" } else { '' })) }
                         return $ids[0]
                     }
@@ -640,7 +642,7 @@ function Invoke-IbrLiveCampaignStep {
         'Backup' {
             Add-IbrLiveStep -Run $tool.Run -Step 'OfflineChecks' -Status Succeeded -Data @{ campaign = $Campaign.Name; scopes = @($prepared.Scopes) }
             $backup = @{ Run = $tool.Run; Catalog = $tool.Catalog; TargetTenantId = $TargetTenantId; IncludeType = [string[]]@($Parameters['IncludeType']) }
-            foreach ($name in @('ExpectPresent', 'ExpectAbsentPrefix', 'CompareWith', 'PrerequisiteInventory')) { if ($Parameters.Contains($name)) { $backup[$name] = $Parameters[$name] } }
+            foreach ($name in @('ExpectPresent', 'ExpectAbsentPrefix', 'CompareWith', 'PrerequisiteInventory', 'PackageSource', 'ExpectPackage')) { if ($Parameters.Contains($name)) { $backup[$name] = $Parameters[$name] } }
             # Objects created by restores (journals) and by this campaign (state Present): checked by their id if the list lags.
             $registry = Get-IbrRegistryExpectedObject -RunRoot ([string]$tool.RunRoot) -TenantId $TargetTenantId
             $registry.Source = 'Journal, campaign registry'
