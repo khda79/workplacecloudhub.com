@@ -19,16 +19,16 @@
     of these pictures.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Home.ps1
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Home.ps1
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Home.ps1 -Demo
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Home.ps1 -Demo
 #>
 [CmdletBinding()]
 param(
@@ -44,9 +44,9 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:AppRoot = $PSScriptRoot
+$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
 $script:Title = 'Smart Intune Backup & Recovery'
-$script:VersionText = '1.0.0'
+$script:VersionText = '1.1.0'
 
 if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) {
     # WPF requires STA: relaunch this script in an STA PowerShell process with the same arguments.
@@ -61,7 +61,7 @@ if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState(
     return
 }
 
-$sharedFile = 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
+$sharedFile = 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
 try { . (Join-Path $script:AppRoot $sharedFile) }
 catch {
     $message = "The file '{0}' is missing or damaged. Copy the complete application folder again.`n`n{1}" -f $sharedFile, $_.Exception.Message
@@ -72,10 +72,10 @@ catch {
 
 # The tools: script to run, and prefix of their controls in the window.
 $script:Tools = @{
-    Restore = @{ Name = 'Backup and restore'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1' }
-    Viewer  = @{ Name = 'Backup viewer'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1' }
+    Restore = @{ Name = 'Backup and restore'; File = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1' }
+    Viewer  = @{ Name = 'Backup viewer'; File = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1' }
     # The same program as the viewer, opened on its comparison page.
-    Compare = @{ Name = 'Compare two backups'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1' }
+    Compare = @{ Name = 'Compare two backups'; File = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1' }
 }
 $script:Ui = @{}
 $script:State = @{
@@ -177,7 +177,7 @@ function Get-IbrHomeDocument {
     #>
     param([Parameter(Mandatory = $true)][ValidateSet('Documentation', 'ReleaseNotes', 'TermsOfUse')][string]$Name)
     if ($Name -ne 'ReleaseNotes') { $path = Join-Path $script:AppRoot $(if ($Name -eq 'TermsOfUse') { 'TERMS-OF-USE.md' } else { 'README.md' }); return $(if (Test-Path -LiteralPath $path -PathType Leaf) { $path } else { '' }) }
-    $notes = @(Get-ChildItem -LiteralPath $script:AppRoot -Filter 'RELEASE-NOTES-*.md' -File | Where-Object { $_.BaseName -match '^RELEASE-NOTES-\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.BaseName -replace '^RELEASE-NOTES-', '') } -Descending)
+    $notes = @(Get-ChildItem -LiteralPath (Join-Path $script:AppRoot 'Docs') -Filter 'RELEASE-NOTES-*.md' -File | Where-Object { $_.BaseName -match '^RELEASE-NOTES-\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.BaseName -replace '^RELEASE-NOTES-', '') } -Descending)
     return $(if ($notes.Count) { $notes[0].FullName } else { '' })
 }
 
@@ -277,8 +277,8 @@ function Initialize-IbrHomeWindow {
     $script:Ui = @{ Window = $window }
     foreach ($match in [regex]::Matches($script:HomeXaml, 'x:Name="([^"]+)"')) { $script:Ui[$match.Groups[1].Value] = $window.FindName($match.Groups[1].Value) }
     $u = $script:Ui
-    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub.ico'))
-    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub-lockup-WPF.png'))
+    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'UI\WorkplaceCloudHub.ico'))
+    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'UI\WorkplaceCloudHub-lockup-WPF.png'))
     $area = [Windows.SystemParameters]::WorkArea
     $window.Width = [math]::Max($window.MinWidth, [math]::Min($window.Width, $area.Width))
     $window.Height = [math]::Max($window.MinHeight, [math]::Min($window.Height, $area.Height))
@@ -316,10 +316,10 @@ function Show-IbrHomeSplash {
         Start screen of the Smart product range, six seconds. The window is built meanwhile.
     #>
     param([Parameter(Mandatory = $true)][scriptblock]$Build)
-    $path = Join-Path $script:AppRoot 'SmartM365.GuiSplash.ps1'
+    $path = Join-Path $script:AppRoot 'UI\SmartM365.GuiSplash.ps1'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return (& $Build) }
     . $path
-    $splash = Start-SmartM365GuiSplash -Framework Wpf -ProductName 'Intune Backup & Recovery' -MinimumDurationMs 6000 -WindowIconPath (Join-Path $script:AppRoot 'WorkplaceCloudHub.ico')
+    $splash = Start-SmartM365GuiSplash -Framework Wpf -ProductName 'Intune Backup & Recovery' -MinimumDurationMs 6000 -WindowIconPath (Join-Path $script:AppRoot 'UI\WorkplaceCloudHub.ico')
     try { return (& $Build) }
     finally { Close-SmartM365GuiSplash -Splash $splash }
 }
@@ -410,8 +410,8 @@ exit 0
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDBYzj7E9AA41BN
-# 01IvuPlW7N2/6OnHgqJpvZAL8J+qSqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBLf5e5wwPMhwZK
+# tN9uOyZMDQDwvqsKFCR8lwqKvF+jSaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -544,31 +544,31 @@ exit 0
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIPw5yQYeTzYKDCDocNrXAdqoSv3vE0R4zLCsN68Ue4VWMA0GCSqG
-# SIb3DQEBAQUABIIBgBp5zi06RI+nGERubwoGlgPTtjkiPEVZHMSeSkrtxa30BQBo
-# tWUTzXmO8VRlMZ6VO69VXWWxvpMkX3pl+4biaunfODOh096buVpIVeBecQvvaLxK
-# dwOHH1seQ/cTD9fwKW4cW5TGQqr8mSADW32+2YkgomaZJxOIyWZZVYaPFg5qvxCV
-# 3awcvfyEyIp8adF6FNdbTYOPc1OW2Ag5pS+AQ9e8Kc/PBMLtQehhFzAmdKZUcQZM
-# pT6KwnppFSKiZe9SOMuDvIPVavhffjPE6ZJpALbHOf+8jZKJ6zzUXuePQJ29hn9c
-# JvujcHfcfIIqctkBYv/La+HIBOIowMdO40XEpuwR45C5GX9+7HVrlqy5dwbj1EPp
-# E3KQVCKYMNlLHXJrQTxwt0gUElcmnX29oU/c5zve68jGAJqeMC5Rsl76s2RmVgz1
-# WpfZQvL6+Jk3c9nYxXP8pxjaqnA7Hgs1zmxxOnHC4TsK6GCUbjdEej+r2isuoran
-# cHNJqevN4W+DAPvwqaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIL6p7MfvpSfsYc4MavtRe+GXh2rPhVPfqDDFWVg7enh6MA0GCSqG
+# SIb3DQEBAQUABIIBgIvPufzVvv7ZrZgNjBUI1rIzHvjdTOgk7eB2UxYTv+hoiely
+# kuOECvcL6+iXcyeeEiFxRbt66MCz+F6BGvIBVlH3mej726VCXvqAc0mdZ2/LbzJ4
+# 47phbiATMF/pPV/L+LLwFp3/YyPxWlfFfx8gQYt7pXLDz1Yrkn/0xfPCGi0YcwWI
+# kMpVczeih439X56TJtbAUS5PhHQbr+QaCiLB+wZE8lsvKQMmoYrN60B9H68kJjtJ
+# 8bZW/PPeeq9HGQZty/DOUO0tL/yTi9N+TX3bA2B5WLdrrnv83KEDbMERgUuufH81
+# HxW4XH7CNaEHehHlrg3apWATt70ZSAxKzo8ooix+kuD5j9hMUxA6YgSGemj2Hx4z
+# zDam6hLW6GM3C56QhbJa7Dl3cbGHm3JDJOKX6KGZdhjGdCoClf+tBzsjZrEFecWE
+# 1mpnhMNa0D7Y0GciiM5ugog2xi/vXEnBi3RUovcLsQF/yBeA1vszMjMKmIZ54INp
+# N4aLH69ODZxYfdeRnaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MDlaMC8GCSqGSIb3DQEJBDEiBCCtLjTHFZ9ep3lsuDgLZ0SICV31PBZr5YH+3Ntt
-# eTtp9TANBgkqhkiG9w0BAQEFAASCAgAixW1tvebZl31oOEbxS9BVGl02Ag/JFDCH
-# 0OS9Jh/RQt5Omn0VJyeMuE8FcjOyeVvT/Hh4f9g5oxDCmdT46RotAd1A/b8O8eov
-# /13E4TQiaPyaSTi5H3QFBpI4Hs3c2vhPYXgThELxwYO2ekmdq4yHBAkIyYu9IaYV
-# 8P/V2EuvlqzUWclkhTYscaDPOQJS0RI8xhezYrq+axpdFUHsbQjz2qiorw4pPy1N
-# /8zvdF2NbJLn/kIeNKnXOrrWBBcdENeZrrc25FSEBUGqoxOvT76azy8tRtqXxMQJ
-# YRIkTiABgT8tRgcpMHnAfip0LZkR7ru7LHDvPvJk2xGi4G3Lwm+ZI1ofXgXpOln+
-# FUCBh7qUn/WV+x/BnJR/WKYqXB7PFUmHaLWljK1WTeETAiLwYCyToP5W0Hsjh1WI
-# npNDKnCNXn9LDgEfopJHTU2asE2N30sHdylmpGpFKCQIyLz6stAWKASy75ENovWs
-# eVo9E4Zb38iKMuxwZnvz90tS2JFFK7jJcR4Y9j/u9JSsQEa4HWS3ZvJCPEjenX3z
-# UKgC03SZG0RShXgKE1ztZ7bMCTw3laNp4DdpOYH1NtXGlH4XoBkSErEOghk124TA
-# Kx/BYrGmaoQcWUQBJnJja8L6ek6nlrztDMv5Xgo7BfBhZmAZ3J5btwTQX/tCOBFn
-# XuCbA/7u/g==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# NDFaMC8GCSqGSIb3DQEJBDEiBCAu+iQbfswJdjJYMfxTMBeJs5Tfq7bJMb5Y8lv/
+# lYBI7zANBgkqhkiG9w0BAQEFAASCAgBnSdU6pzZLKcnaicDKoqf550QUj0+/FFkD
+# kmzS+kR/uwj2/oioem+3gyxGudxJp16xtSJ8TKEUUngAs6F5td+TuawbLgjjpoYG
+# fMk4ZbViQ40ML3WQe5QGHQRzizlEPufWYLUvHKzurXq6FoNgVX7DNuo40hjdN7pU
+# UClOQoyzXKPcABIlNnWXMpVFgf7DDpYf7eE/9vu+CIyfgbKWtO60aty0XCJRS6yY
+# F4wx1Uq83gSvZpAvfN03eKsoun1o3XUj8LDHtM9U+DEoF2N2TdzH9wbuwa1ZWOm2
+# jEOZOyYgnwBQnF1FM0ZrEpcQ2mIr20ZvL7LBYSOvggdi1hE81GM0OJ9ZByzppMck
+# uWxk3dU4sqia1xKrHy2jr5dDYtKmXSRISGh2inBWCZyq61CEhci/I5P9EBNoLwWt
+# kJcHeW1jzC0+SfLkdVDeoX70zdILrJOGPpBYFe4AkrnvuL23nZncCUs/JT65PQUV
+# eXVI80Kc5AkkTS4W7mNptL0LUczYHGc4kdP9WxgrFyKp2pvVd+Xdy9TlAXP8DhIT
+# 6lj3DyCq4qHbsgU95rU9g9W9V2W08QGubYPUhXlByW8mYZ4T2fEctFsAUNmQnnYe
+# Pq92NEYPbLYkD4qt1d4cJ60myFfTkXbCbEAp+VrjDrVVw+NF/S1ohLBn7QSgfufi
+# 9fBnz2HlrA==
 # SIG # End signature block

@@ -8,7 +8,7 @@
     WPF read-only properties, and saves the pictures at 100, 125 and 150 %. Loads no engine module.
 
 .VERSION
-    0.4.0
+    1.1.0
 
 .EXAMPLE
     pwsh -NoProfile -STA -File .\Tests\SmartM365-IntuneBackupRecovery-ThemeGallery.ps1 -CaptureFolder C:\Temp\Theme
@@ -19,7 +19,7 @@ param([Parameter(Mandatory = $true)][string]$CaptureFolder)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-. (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+. (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
 [void][IO.Directory]::CreateDirectory($CaptureFolder)
 
 $states = 'Normal', 'Hover', 'Pressed', 'Focus', 'Disabled', 'Error'
@@ -162,8 +162,8 @@ foreach ($case in @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBlu7/Mz4iS/BFh
-# TcjeiQOgY06msefvUnmq4Ulhubd62aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDGAwl+CzD3M3Hj
+# 5C0T9ktJMisxHOae8IGVUIDNYlqY6KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -296,31 +296,31 @@ foreach ($case in @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIHYNzFctARdf0IJM706iZPw/Bo811LJu4QR85xYuL7EMMA0GCSqG
-# SIb3DQEBAQUABIIBgDh/Di0d+nbl4c9UomCDtO8c8b6ja1l/D8n09TrIOCpt2XSm
-# UBscJbox7AnYJA4F0CwnA9I0wabxLtMzS9Vs2e6+r/MEEaU/or36Dd3ACAzF1SmK
-# AqBTjdPWoEHi9MWYUWYHdrReLZsVLa6tIp95TsDdytQf+A4DW+yCxX01Zo+Q9JPH
-# FvG+HFCYxyyfXn9PbXjw9wyFIEOvZS8OQDM4teitP9FiLF3B8DSiBBZhtQPXVMCR
-# 4Q2+uli4Y91aBr97iuXLTekY0KHPDqyfrO4U5goUAul7zJyMXTAsf2TwKJyXwHj4
-# gqxd645QOIwy5RJX5DxAeARwljzglUR3IAE3zuAhNhfQLvuy6+KbqwQzeszBhE5V
-# EytwhuI6apuzV3Ppl6l+FVoJXRYi7F6v3W972McP97c+zDNeVja+odz67uuLMnop
-# c7kFxWmU80JEUNQPiGCmxmoChDXm0RVcfRyXZmm9AqPz5ZUhAogCzJk2lVFkg+ys
-# xsktKdq1HCtGnHqVF6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEILCeZ37sCYejgovKvVw7jE39OrgBlWYdX0P9TSSZvFNUMA0GCSqG
+# SIb3DQEBAQUABIIBgIuIzKLMD8Vljj+kBVhHmQqbIME7iFVqccpYtdbLL4RdWGog
+# yx3VTaWWzhJyLyPVKmyjl844omhN1fBbWq1iZUJi4XNeHH/D8jD9QvjIvaphi8yG
+# wf6Je07Zr047S7Ct+LsUGA4OyW+VxVkgUsxQqwqPCIdFstSueQWYGStExBfxK2Sv
+# gzBbJzbjzfOBa8rYeqcckpkDVx+uX12AmMcKo3rGxCt1ITKp2xOaMRHIpTU6KHvc
+# Mx3c6mRpr3yKcPMy3aA7p78KMXboeO2xxugd7wSnO3/JcLlTPfBCoYEgv3BMfYej
+# 1/iRxenI3rdkXilMr9o1/TessOzbRi2emgu23b839E8y83Qf49QoqKKZU93ynfj9
+# s8cw+tLvAOwdU47253Im+0Cy1xjeMTO855PBy8lWBC1pZRw9kAz7BE6wa6efkwDN
+# KI1uH5jWqQZBv6r6WkgptyMJyY6alKyGSW2GKVtK1neLRCcX4rs25hWotAa35xav
+# tRmR6LXBaKirQA0fnaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQyMDQ5
-# MDBaMC8GCSqGSIb3DQEJBDEiBCAcqdX0n2tQgUWOarOK52yi9UhJNtDwUJ7TkD4i
-# Ik/esjANBgkqhkiG9w0BAQEFAASCAgATpPhkKfThF+Ds1RvGUhuFX6mAJLp3mbpt
-# yN83qadDOW9qgw4fhrQxxGeyHUng8Sr5unxVf6hfw/u55PCE4ByFZAW4PXxPhOfR
-# Sp319JTO9CrT+KFvHifxdheL5NE3F2CbMuEJSWZejCGeyCJMuQS2G2U8+vD8vssd
-# vM5L6Qd5KWWGdZmnlbkmJAUw2wXHfAULDCeZ6vR05SKSg6k07+XwWXGq3MxNuRjN
-# 0t6fj+/kvLEqKNDtfFFrDPTjd9uvkuMeaOCrb0qKLk0YuwXmw0gl5hkRPH7Vlnr9
-# paf59dHNwERBY0NCgt7+CpqJg3X7rZ3fVpeKhL06WosYhdp1guC7sqvCsjvtmwAD
-# rcvZ3rnPubrKOAu5yS2A2zO7zFEdc8sIk+PHjDV+0dOPNeTfmsIW/Ps+JMeCr4wk
-# Dw5AZIk/dRAKXBr8c/0ZYheWx9bVsJsIT6aHuVIFFVnnEt+HAhZ26iwKZBuSP7e8
-# B4PJWiMBjlhxyUlb0fZKi+8holBZMoD1axRZHiY5nwAnP8//AGzKeChGGnPnN+cq
-# 08o3Biji+Unsyplhkr/e1YLsNs/cs242gGMPP9c9z70WLn9VwzrAH3zQqP/4KjOI
-# fharxb4KbGeqvxBTYEKh4EixgofNoJCSwjb5zrj1jBZxKE+jcwO7wUaZjD2z1JHw
-# c2Wt3Zn1tw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzVaMC8GCSqGSIb3DQEJBDEiBCATLrDEhPAx7dfwdNSekmNl8XLS+dRmveyJRfcD
+# FK+HGDANBgkqhkiG9w0BAQEFAASCAgAw0+TblmRTOgqQQDEoJ1wpdR1vuFiJ8AXk
+# y+WPdSauYIyHPAt04eyMFqaCxMdw5kmZIZPoQyHf080uJfMMAG5IPFR5nHa0k/ni
+# eDRjN1zzP+Ce/zF8L+pmamJOzWiLR9EznqVArDR45kKaClY2AeSsZxLFPt6vjuZu
+# vhJYqte4XlPIcykLHNOvzHgHJOw+x6KgnGvGd8TzjgiKaN0ZACysuEGcXet2jDNP
+# 4rh3gd/mR39ZtjGB/0/IyGAryslUSR5QQmCc4b+8qHmRQwS8WVHbQoOnVL/6eCY4
+# WyqJ7xl7MnR42tXj9yacSOtly7fOt7inkNZt5e7d5kPlL3aYJGaPAJ6tb8ZMdm/S
+# Cdfysreg27kOKVNMciSeCe0k10sEgi9ff/BE0OXrv0Gnzp0vgQmz/LlIjwoLOA63
+# vP2+zvtrU1xC975VmT8m3BfCzEFkHUSDWJQiw4kopK0+AqNFlmNunPQqetPmQut0
+# YA+0aoTrjMKTBqr8RVEGl48n0GSs1rZG9KQDaTmGIUCrJUDr2DQ/MIr6C790IVWZ
+# 1xm4su91wZL2QqSb6AVvGpa5otQiUZh0nfCFvCh39fqk65kOYlC9y/GFRBtxipMm
+# ZvPLP+3KIn/z4TBUkADUFfuKB365R96ghk8nKdCh9yspJhGH93s7MfFdqJtguClT
+# AV9/J/2t7g==
 # SIG # End signature block

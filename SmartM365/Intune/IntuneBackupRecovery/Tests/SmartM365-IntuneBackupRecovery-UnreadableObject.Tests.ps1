@@ -7,7 +7,7 @@
     opened, planned, compared and shown in the viewer. The Graph transport is simulated.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeDiscovery {
@@ -50,9 +50,9 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($file in 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
+    foreach ($file in 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
     $script:LogLines = [Collections.Generic.List[string]]::new()
     Set-IbrLogSink -Sink { param($Line) $script:LogLines.Add([string]$Line) } -Console $false
     Set-IbrLogPath -Path ''
@@ -240,8 +240,8 @@ Describe 'An encrypted archive with one object without typeKey' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCMcuEaHEaSNHe5
-# OToDhHP1aXz4iltYNiaZlY+TUTW0E6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCcGiYUAY1kadJj
+# HErUmUpDanG8oAWkoxgrVwNGWf8Y2aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -374,31 +374,31 @@ Describe 'An encrypted archive with one object without typeKey' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIFH5WgcYjmYd0vv655UOmmA3jSxNI5JM9cTU4Lfc9V+XMA0GCSqG
-# SIb3DQEBAQUABIIBgCBcyPY4TgKUpO+2v4hxTSsrSVL9i9rZuTDOGE0FG3t0XuyM
-# HHoG/tQSyZT3rIiWGBGXQjDN5x8IEJVh4QdgcM7zgmdjFtqUPheecqv2bf1kg+1H
-# osH/1jSK7LLQinyvqTc1Um6zIeSi0qPpfneNKfJUX9WKcGjaVF34fszCdxv3sBay
-# z4biU0SURN+wk+LBrTjcBtuBtQUuWFiKn2gQiiKEkGWCdXkLfD/DCEn0ikzzr/5E
-# 1M3EoH8R1St5TNbceOgE5J6ZS1LpC1h/Tfakc7M7XDMNaxearhpTCPQ0TWJUwenN
-# QyGO9Wg4FuHePRjtG0Q3+/wI1C9l5nuNHvthmogRDnrFzoXqR/Fmv1+IjlWjNTn6
-# zRc2ACZ/chWPNIHbUm4lgwGYs04ZIJgMB71DJQT0yK77rmljkKjJEeBgcRgi/DsC
-# gkW0cPsdnb/HjPtq1ZRXaYcWvA4tSFn7O84AUUYvfLLEWX5Hyncb7TlNL5UJ1Ij+
-# 2DwULu+DEBKXLf0L1qGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIGxlaF34CGftUuf5tm3dsCTjWHhCEctcSo17e2CfAD9RMA0GCSqG
+# SIb3DQEBAQUABIIBgAic0yXu6qt80hr3M5c0hJOGSJ/m2K5Cy6D0hvEgtbkxm0or
+# wqtAv9JOy5fMS9D9verRZ5JOolWiIl+4oYo8nPJ2samqSc3uCoJeML7U2VGVwS45
+# 29rDo399y9/AoDcJgHvHol/VgVpu76Osv93Ir3D8MdrBlTSWca4vXsz3FC4QSg9Y
+# 2J/5SQ96sZ/s+CzJmQ78U+8QMFu99ZXpTqLSu8RXJr5VxJBUztllKhJZSeB9sxBO
+# x16kwwEUI7gh02D+WDBuPDIFGBcluZXylIEIuyuOteFyFeuimVqdlVVRTNbzk2xQ
+# XnoNxNV33/pppUVLP2fJ45QvRaIAjw0vxnjRMkUFlLOGFOpfVV3GzONFk/euWmPJ
+# NXkDkGxiZIXcMwqRlSrTVam4DBUNQy7LfskIKRDQfKd4bIVtyqY4GwrzCJpkasdR
+# Z3zTBiXb8lsUplhCgCiLXLj09mkUARDbmG2Zd5Ds8gEpBP9vb/iewlHAZg4m3i21
+# kCDK/Kjjn0IPQvbjKqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjUxMTEx
-# MTFaMC8GCSqGSIb3DQEJBDEiBCDFM9slMlmtuaR+l4lcDDqW+rI/h1DD5P9GOcP8
-# dcTV9TANBgkqhkiG9w0BAQEFAASCAgBaQ8LLF8N1M+WPIJInrNxNn/aZXRNEaTv5
-# 0Ejo3xZpUAOuqS6oQfMObBnXSeq6HlhYSuIqM5yyheUS4sqDYh6XPYgxFLXZGPyb
-# CBY9oi2CnaCUKrF36seNj6MefhGslK6a9SP1dudA4FPv/FEvjISJsFrgK4hju1B/
-# ttWBwetAK1V2bRGM2y4iv9amziDSFKa9Fo3lc9aGsjExWTYstcEG08ZICtNxxRJF
-# SCaGevOSgsTErVRTv/ZaSItj5jSXxoFKafDKcD0/djPjbG53QSbKFgB4RQCiCcT5
-# /Z4wdkdGmLgqz2bdAl59IzSBAx8ZelzGfcvpFnJzG3YBUxROyPORvRASB+UtqHi2
-# iO2gbe3qNl2QrseR6nWpX9S7WJ7dRXYI3dTuZe32XprbnMRpdex35qseWxdo0KEp
-# t9XWW/JnuSJPwMI5sRDywnzK2fbwgnAKjE4VOBhe7+jEaHV63skRFa4vXy2zqL8h
-# ZkqQP9sjZ//Dzkv2TVlIaJyW3/efGvZ+Sy5jvKkGhUJ7xseprqGJyJK5Q/taL6Zk
-# lLY1d5QfSrXn0HY0t8y4z5JH3Q2YKtD5Mc3j9TqWDvtrrsDaMUGep1GqEQo/qlfG
-# X0X5STCsogOBqLB2NeuFX9Frrp+4DNvv58sjiffU5SWV+o+PJ3A3pZjmwX9mCwXX
-# coqfW5YWwQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzZaMC8GCSqGSIb3DQEJBDEiBCCbrBXQlhlmQwAtkfP0bqmh8ebOzvotkeB4MZ6x
+# hAWhrTANBgkqhkiG9w0BAQEFAASCAgAycGmBoMTOOj4Gglxe26MIoHhkNXerCLDs
+# hdmsqoOsg9ak8y/kJ8p5C9MhRiVQDLqrKqVGiiz3V7J+mmsn7mG0A9RPBN9Pwkzm
+# FIVSZAgKAPeiJp2k5qu/52rQSOeyO5bw5BU5HJAC7u4cPWx/8HmtGNYj4odDr8aV
+# 9LlVpeYQ6B6IO2DflsIaRrxc6WXWjNDeweIWrGYzl5guORXaBGcPz+ey7HeuxI3X
+# W3gjCdRXZh1D2hAv13EtQNMt8n/tgn8WOV3H8x3txZRkK1Xrym72izjNSpvgPKj4
+# gFj2hI98XYH3xWnnKH57uNAs9p0uJPcH09579izLAt6WbcRyXfvFLM5D9zoBPE/d
+# PZ9oLLEPW96nI9cPITM9XY00gIB/sHTXICbGGVSc7BtnXs4RqTnBq3z6zFwcDVHX
+# D9a0QO3CjaVMl1zhNY/FUUSLw3jMmDykWnvCRsSlnMH8nfZ0BjDFkNb9DzIWyhN6
+# hX97XfBelmouhMsTAeDMLSyt+oqu6J8KBarCPGDqps3AEqS5GsyOv36RcdvYPmR0
+# 0fl0p2Bl+Rg1SqwqPbXLUx/7LElNjJHSiuAamP2XfxdqLpZhe/WmDAEZtOzr0Rno
+# yHEd23xQMLG59wBVewXEQeawIg8y9kXjK7jsQlU4DclccBMtY59sAcM0M7JjDYgL
+# Gy+DY0XVSg==
 # SIG # End signature block

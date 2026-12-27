@@ -8,12 +8,12 @@
     transport is simulated: no network request is sent.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -348,7 +348,7 @@ Describe 'R2: only an object created by the run is deleted' {
 Describe 'R1: the rollback of the window asks for the confirmations of a restore' {
     BeforeAll {
         # Functions of the window, run here with simulated controls; background jobs run at once.
-        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
         $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $_.Name -eq 'Test-IbrGuiTermsCheck' -or ($_.Name -like '*IbrGui*Rollback*' -and $_.Name -notlike '*DependencyText') -or $_.Name -eq 'Test-IbrGuiWriteReady' } | ForEach-Object { $_.Extent.Text })
         . ([scriptblock]::Create($code -join "`n"))
         $Demo = $false
@@ -519,8 +519,8 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCB1P0NHndqwnymK
-# aLuZY6tSoH5zQF4JPtFPsb6CBy/8aqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDSRPMUxxLUJD0z
+# tGhWt8xWtftZRpPxJ4Kouic4INo3saCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -653,31 +653,31 @@ Describe 'R1: the rollback of the window asks for the confirmations of a restore
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIEFXE7obKNNcjPQcz5fzqGgTrVCLaA9vANICyRBxaR9SMA0GCSqG
-# SIb3DQEBAQUABIIBgK0s8BikyFlSbK3LWIBdIzq0kKO7nTv99JAJTwHkfbxjHUTZ
-# iQw18Ee/1zMUUI8awBcrI/VhF6lQf34NO7yGsAHC9flzT7BxtmiAQ0t/ig84hQ4R
-# gGoxBhh7VkSzTjNXp8EchXKlUgWwlRNddQQyjxWHfIjl8QEAVPBF0ApTQk9Tq1zh
-# WcnH+oJgJi7uzjAKJE64v9c2WRtiSE2oNhU3R7A8ZimBHO+BcgVnJJ2zwAZYv1bv
-# RmlElymWLfPNas8yFfk7IQgFGvRTo7UL3vwxtT6EaOTq/1Oq125CV7kzoRswU8yS
-# qTCslh8UHtNMMN2O91YlbqCCON6Ma5rK9Yg+DmZzibjyiR0vor+uzDVEHxTaRnJh
-# Xj3WCtKpBq8TCUgdRz+wjkNcwqLX9BOVWj9H/dhoLlVgG9d5nxY4PYaa2UxrsCn7
-# RYWvoFQxmyV/HbWy3j71usHuBvphrekPTquI6MxaXFR45loYGVeq4jPYpywNuwKU
-# VWsdYc85dQZa8OW/fqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIAoYba5iNtxDH2uyO29Y+l/p8h5/TMqOexfJ0KBV+eTuMA0GCSqG
+# SIb3DQEBAQUABIIBgKf8zzlgw5E/Xcq/oHbrA2WJmZ443030ih5WUvhcfUBDLidp
+# R/aVuGyJ1ZZntz+EKuu1mgvcE+hC4XEUfnLN7Oj9UyOC2L9vf+c7Zv2PYBnqmda7
+# 7Bn2FyDwpdo99y1yz98C+sUdY994FVkR1uZUeUJ5UqDIzcU/ZyYUH/rUhagMGTY+
+# jwsxJViEsmR4SQDpqXnNG5DEPRojBbaSxThDgfIug6RJbPJtUZkA0a1odPMGPBLq
+# 1xxnGhFrOLcm95U1Zu5tQsKKqkwlJaDOMSptkGZZdibm1ZwcRK+OCBH7ad6EF1sz
+# Ej0INctP+tmq44fqr32P//LjbfnQacZ221C92a3sca1AYsIbYN5gndGKkhpSif8h
+# KH1wcpeywkK6GCc7Cc/2StFcXFHjMXczZHKLAPbRJIOh8sDREg7DqmKZpmAE22qw
+# eD5XlUR5W8iymx/Y8t5dSuzl37VsxNLa/b5tdYq3q8zfMh9Rh8i6McgkAHX7SgxZ
+# KbtyU3ldrSlHwEPzJ6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MThaMC8GCSqGSIb3DQEJBDEiBCCL+Z0Zb3sLM/7e7TQCStdAzQftYC0h0poCbTfJ
-# 6YQsXjANBgkqhkiG9w0BAQEFAASCAgAnivdseh+DwqoXzaeh/8ML3GV93j7NVKbk
-# T+V/l5yPKsvX/y1vJslX7JCW+Q2yNtp+jQQbgq+D/MiGu0Y/KhcTd4I2M2l/JJom
-# vonPvGOhE4phDk0P4X1Srlaw9Ysc1vTUjHz5VXI2B1hfmYBdUAFluzKXqr9QkYrj
-# eVrxkcB3YEWX35/CjL6UmgoabnI69qJEgk4ZO9Iq/k9KLgoWPygn6sgpdkAmukq5
-# aZzHlFVeuZ8jdnuy2vpHxvhbQHvmWlyriAURO2VzFE/wG8Vaya0JALEhjiPKZOqi
-# khdpv23YWHD0k1asWxR1Z8vICIB/a9RHSQtJjaKdq+8NTm1bXfDzZxx7UltAtVM7
-# pGwuM2rHAUYIPsn36NNwiyMA6iI/6cATtY6ZDVWtGAlLY0PUys3xfkMGdaSS7yOU
-# nlXYtrJvCFkJXF2Vs0wt+E3/yPDI8l732nJdeyqubt2PR5FTt4GwHDe97iF5834H
-# UpU7y/X1QIcHU1IbLXOsoT/yjFuEvt/HxcBHQSMV21eCyBDH1+rRRNnSfxJF1SOx
-# /XLdicEPKMbVvzYJl5g5xIfuRYnqSyziVGV5zRFK/FAyqCHo7B2Lpsgb2xynbQ0L
-# EXg4J8eLO3k+drdzVbnreggfe/az3ihRz3QmZUWK0gXuBtYbAtw7uVDTJ8aHjU6h
-# +gjLtQ9xww==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzNaMC8GCSqGSIb3DQEJBDEiBCAutaRKqe81CEXVg7eNmAhqE75bnDOl+74cVrpy
+# PYGwAzANBgkqhkiG9w0BAQEFAASCAgAgLYLoYHR6HKwOPTr2eZ28qOV3+OtgdYmR
+# sVomm1feYvslAKurm4JS1XYa070NtmT3nD4nePJ6vhhGWvDCX/lY0UfaSP/v9C9q
+# AmSTkJ85iNUQzv21U5GcOqqJxCV9ND/XHy9e4CyCLgMZJmHHmFmNRP4Yvci6JsP4
+# rKIYcXSqRPBR4dlOEnK1paXWl2m+JuLQvYYmvrQEC/MHBLihvt1aQdsmMX0eX6Fj
+# mC/04jbP5ZqukcS+f2+E/XShA1RhLd5CBb9I3aqip4XZFALkBAbNle8Q7wp+oZk4
+# KWgS/ITb/wa0qFTLI69UpaYWcKmAOLBDh/Klr/qUCugW4Q3fjZ4FzaBUfcU8kHAw
+# +Z3Zy1QWZXmVUW9+ltf0sLHJLHgDsCFEPtQyUzoqCr66DPS/lLOSKZWXYHA4lQwV
+# EStyhxgRZYgHxqsfCUA+plBaHxIxVeVy1yGLdjsNzNPkwf/h+N6Yhfl1jmJYx0bk
+# Nd+zzPjfRUG9vjw+hrBwuYsAJ5tzAjgiP7jhAb9AhnemSvEujAeeUaIqwoQxJKeG
+# o3T7l6md4ZpgrcepY2D8LjthwzLU/m3HaSke8ogWFa8SuA1rgsKHfOkPWoy1hRIK
+# C6xgnju2MThJwHhhHORHJsb2CjmV/Zs8F/3RqB8kH4q8ElSRYBbbbGSeHoWYqAjt
+# AMMRvLJrwA==
 # SIG # End signature block

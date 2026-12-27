@@ -5,7 +5,7 @@
     own STA process by SmartM365-IntuneBackupRecovery-ViewerWindow.Tests.ps1, never by hand.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 [CmdletBinding()]
 param(
@@ -21,8 +21,8 @@ param(
 )
 
 # The whole script but its last lines, which show the window and wait for the user.
-$text = [IO.File]::ReadAllText((Join-Path $AppFolder 'SmartM365-IntuneBackupRecovery-Viewer.ps1'))
-$text = $text.Substring(0, $text.IndexOf('$exitCode = 0')).Replace('$script:AppRoot = $PSScriptRoot', '$script:AppRoot = $AppFolder')
+$text = [IO.File]::ReadAllText((Join-Path $AppFolder 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1'))
+$text = $text.Substring(0, $text.IndexOf('$exitCode = 0')).Replace('$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent', '$script:AppRoot = $AppFolder')
 $text = $text.Substring($text.IndexOf('Set-StrictMode'))
 $Demo = $false; $Compare = $false; $ValidateOnly = $false; $SmokeTest = $true
 . ([scriptblock]::Create($text))
@@ -237,8 +237,8 @@ $seen.LastError = $script:State.LastError
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCa5c/u9HeOzotO
-# cyN1eeiMLQVP8zimPKb79DH/1zBpVaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCPqfOTTWwS86PB
+# Z+1Rliw6MLONdCvlwkVKBF5aemd+A6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -371,31 +371,31 @@ $seen.LastError = $script:State.LastError
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEILPrsn4PQzaCa8p2mclGYEXpunxXD9fY0gSi4rWVFWkoMA0GCSqG
-# SIb3DQEBAQUABIIBgKQccqFWF1RyKaXgJZt8crkvnsh9n3iHwGViEDaOLnI+MmHE
-# BKRbe06XuHnHgP0UbglkuP0RCxWOqLUEETvaveW6zQDOm1OW3BNxNiq58p+wElkU
-# oMvdKEWEbdhdoU4xX7s4PrSO3BzeC+q5d5pZThdwpq9CWIAwo44qqzZR24yWUNcT
-# Hf5EkKcIEWqhsTno5ca0JHb6cf6Ao6wYDEIhuCVKt/IPu2dFsW236iua7i0dGCWr
-# oQRKq6XEcMy72EBqhy7FYVrTGJpXSH1qAaKsM+Wl6i5vo+xY1e8quWzuS5TDbOzr
-# xx7WyaZpPrHVatPvbmUuk6dcsPDYROlg5mbFETsyu7Yubg3oc/upOKPN0GOIz8Wd
-# PIvtNptNbMgZXGh8zbHqEB0Gutq2MBNJ60dj+/Pk9sYFpaOeFOnXJPozH9PErI2s
-# YcaFz1u6ePmq5bWBiQyXC/FuzIvuDobCowfYFZT4//p8VM3vTK+lLqszab1kOpiO
-# ElDMcU++bAjWlDJoHKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIL/ZAV2r6iY+vsJ4ET1IJGNJm1bw15hOH/GsZsQh+qV2MA0GCSqG
+# SIb3DQEBAQUABIIBgCozRyfbq3D4SpqSWKp2NMxNHwY55FQEkwfrY5ib9UFPsLUl
+# gY2+PSC1Fd2cijd5qoGjAnUYny4wbqLOEB/XCdsD1pZhqUKNQm9699Ce2jfaTFMk
+# vOxQolNBfyI3Z8kxNvLA4rxQFlp0T6rvjDTXCU5DSadGY0pZmrPdkar+QrmxMvrT
+# naJulcyFhVrbDVwe+n/X99aosXxiVFqSn4W3/cE6tJIkbld/XemWPzykjfsTojyY
+# 7pFf7mLk41dtr9XgWvxQhV/HQgB9TXyJ4vtB1XuJX+WHI8lv56XW6S/QI5bsrrM5
+# zZDLDUrsNsn1Y/42Y9psRoLjYvxvWagzC5kMMqsCMYdEqWKxyu4u4MeIdWtLgp8g
+# 2NTFq1xSm20ktjPdWApdKRCmLoSF3at5Qir4jT8yrqiMQ5HPhphqS3LhWiGb901c
+# uC8ZuAsW6BTGJO8OoKBlj6qWp+8Uk1FoVzw5x893NyMygxzk/bDQ7Mtjlf7FCJEr
+# 7uk0ZAQ6ujBm0wM7YqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MjBaMC8GCSqGSIb3DQEJBDEiBCCnTkYi2TWdwnwxY2IxwgXaCNufAJOK0io0WB5z
-# Xzv4fTANBgkqhkiG9w0BAQEFAASCAgAeU/UVHBfBSq/7xOK13kOg0hytLfaZw7z7
-# qQDtK/wbxlqimpcnLj38dJulsqBaDwNhk9CvaP5CvEuddA084/slFkFQzszxt0uo
-# fYgYVeeLlHskBkj8Z18bja9A2gz8xxeQsw5kwVwKv94ua2uGFq+fNEV7u3VnFNYM
-# ZFzEHFsbHGoaCd9zGiQuvYDhI0L4oLJ2CWFc8fBc4ZA4q/H6hFECT984NmqSXcIM
-# p+NCKYhc/9DEeTmCYKTMibI3si8Yl4nhTV8aN+1JQbSNCbSeXB1rjLJCOKFNUTaE
-# s4bXN7+s3ng9otmC3R5/gjzF/1+AHcUxV82TXUeQ8RAAO2szjpgiHl+XrLc8gXKK
-# W9Yja+fDHil54//QUq0qKESb4LOS4HdshsT7ebL0wKd/+BrDx9orjACE75qjJTeq
-# shDp3NK/K+1Ud/HajMOGuicMHOztfIqr5IMwEsho++It8Ct+b3fZ8ucEdzggPRfJ
-# MRLvoV43R0uk06T/2pjHTV1uVHk7adk7X5xVIqz/SQSz/OxXUAUzW8E7ZZWw25Ut
-# 21YKBLQRjCu394FuxE/ZPKWxiSLB1mKp97Iui+4HxpjuO0Wyt6+4OZfItUsCfqbr
-# Aa8sUrRkv9FAGqggw/X74/eMqGdoR1ERAUNZUihPfRtedKG6eSb2qaJ9rEmKZLCB
-# gTfs9EgODg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzdaMC8GCSqGSIb3DQEJBDEiBCCjrSwI36WGZT1hlbp9tzqEHxDGuiHudrrDu+Nd
+# 4zUhSjANBgkqhkiG9w0BAQEFAASCAgChiqimgUoZidVBcMsDTIh1jnJhybGzCu7R
+# NhdccbSiZ/wlI9WH6H/5e2RuauaxGJaifbmNd3Va6aBYhpQjMLM7qi4Y/MusuQK+
+# mRrOpwCPWjzqMPvcOQK5+Dv6SHak8G1dJ5Ck/+6hytQMmUfTZMHjZssww4vsq7bX
+# BBAVBTO+lb6GGXbONeBOfyszEeQeK5D59aAbBjf1pU/hIHH6Cel07AjkQWh+pkUu
+# kMo8jqbbNxGvYP0cdSQkOG0FywV4UEzGNcmRbrY7uCFeUmgZrIo4X05u8wkzrhRl
+# jvfR8zpMPJEGjv5ryEsDjYykaZ0P928f4Q06PL5rNW9m6NeMBTgq35taQe4OrJgb
+# +IbTgli+9fNkD9gmRkANVvys91R8m8lts/qIvwe0XR7ahrBrW2mSNrIbFgw7ZlYh
+# +TNkKOwcqsCQJvQw8REDLaWl/jp1MrzR3VE0t4F066J4dwTy9jfCO1uaW1zWEfnV
+# 08xTxx3C7hZYDniIgMy7sgqWjaiFaOD5hhu3vI7GNm54UQI66zXTB9BZ+tam+zJj
+# xiZEqsTADs6TBdtl6gt6s3xD86dmxzTfAw96WPwBAtLC/RzDqa6nBmyV76fcPIgH
+# uI3qOp/rC2eRJ5DveBN25Y7Zm2pVYqXeqY3iloX57qQ919H1yxmfQK++k16R7IGc
+# ukBBzVIvcA==
 # SIG # End signature block

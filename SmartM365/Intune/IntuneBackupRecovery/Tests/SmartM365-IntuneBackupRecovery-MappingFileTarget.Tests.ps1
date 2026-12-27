@@ -8,12 +8,12 @@
     Unconfirmed, and the plan never creates a second object. No network request is sent.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -170,8 +170,8 @@ Describe 'A policy chosen in the mapping file that is not of the type of the bac
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCB1W468GjhZu2Er
-# 1uapN7thiWpYl1pcvgOwkorKhQDIiqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAWMEBHHdmeVhB7
+# qijhh/DT7VifVKyL6+d4ZO2f7hdKfKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -304,31 +304,31 @@ Describe 'A policy chosen in the mapping file that is not of the type of the bac
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIPGlqbV0J4ZupgQGZHd7bwUZ6mqh6w9JcRroT3DlMXkdMA0GCSqG
-# SIb3DQEBAQUABIIBgH972EOQbo9y9Chep6HjXVoQtC0h2ok+DxEyTNNwVkfRNHQA
-# Gi6s8GRCbL1eLGwKz3WrLgRYrDaWhnrmd6ykHKFclg+gnqVCaKW3w2iWXFI0VyjT
-# D/yXMBN1DZ90gHA/bnnRUO9AlPRzAWv1PxUSnGx/EI9qJJ9Cg0tHc2HL5ftVoMqE
-# ZeNx2bO2+b/D/ndd1Z4nX3QH12IasYw8M3IxGOkaYtBBS0NOWdx3ji3tRDoHuv8N
-# kwIAqG+wosEeclVGLjPjdeC940ZD0EzwEYnuruxZeed0Fy/U4gIivL3XZLdXvlVg
-# NeIfVLI74RuC3vLxGI/NHd037oHnvF0hHvVZJNWex/8GPCmbO0h5Ic7P+nWVQpjC
-# WTpcDPJlYajRAedE5WI1ifyoBHGVmmEEmV5wgYgEdOgoIjjHeuhmZYjCYa2l2jWh
-# znMDRsEDBp1g+C9smDWz7CHJtYTO1twkq8k3g81JXWBdG6SoRNBkCySFK2CBrI/4
-# DRDSDo74pNeYuJZjCKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIDn+aF/7DV/36Mgei4OSpuhqnvK/qW3tdFE6VOe14iJaMA0GCSqG
+# SIb3DQEBAQUABIIBgIgOEYenErY7YLi9QwTBSuNYV+crTvz4Z54fY72WoLOUdov9
+# JdHQy1z4y2q29vDbFPwvVCiW22aVBcL+4BxCstnynmCXlZvg4mTGOn2W+UFwiKVQ
+# S3IXlRINbgIBdHzqgjEyEHFr+71dq4rYtbzt+qQH90Z3rm2uD9cQN80+Ae83CrBJ
+# vPkedBhZBWThieqszXj/N9waXtbdltSJjNNZ46cQYnmVQohZzt4VYbpng4/gBv4Q
+# W2ONv77r1quzF+I0WYoBGBkasXBA3J4SfXxcG2N87p7l7fNVQZCUf4eTS87tawSi
+# gPn4jI9v8eeiRhzEz9u31tFH5PjIz7EQsAIP2JRpEmd99r6rJVdDI6feeqvZ8+ra
+# AVrg37PlFqi84VK6Ad/doEBZ9xihH/jNxZGN4/B4c8SgHLKreo3kWd8+d24mcrae
+# isPT9pfa3szm+TcR9qSqMi6YhFUhq8jGw3NtF1oVz7B8NeD5SXne5zvnJyC0Fcfa
+# FeunIyjHl/5MJO71AaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMzMz
-# MDRaMC8GCSqGSIb3DQEJBDEiBCDqkH3r1HEWZhfHgO01bqzp7c/EsIDC59bRKzvD
-# yhKVxjANBgkqhkiG9w0BAQEFAASCAgCAEiCMyq7yUHLvw6cCb4g9E8BPDwFwSMjz
-# LDPq+Lw/MBSoQ3WI8AisimJlKZzgsNFZtQe+h1pH5Ak7PNeBS4miU6gQ7H8LBlf7
-# D/kAHdNgB3U161UHtH+h3iZ+kvoholgqWuZjP9DFlpdnth0foZj9nqzMJIciXR6d
-# 2D/Ejc3k3fiO8ZV0julnTGYd5kr2YAhXTR0b01uK7XSAwpK35/EnRjBIWtJN8FMn
-# mDTBhm7cBXxmH7gLLHJ9KdoSM/hD4CPdY1k75GjiBqOVmCHRm5YtsFeEhwsEAciq
-# lxVDnfWZP4AiocslBEQv6T6wRLSIhnlO33S64ykeCxmXS655AGVlRNcOwHZ5MDAT
-# PkxZf3xVmpPFZ/enJKoc1pjQiSPRR4tG71evFRQilD5mXye3dAonQ0yV/pxiIeW9
-# EViL+fLwSiyLh4CXvaPENTHFKef8rUVYnYnvsSLZvQloJLudyhgy5CIrv7YteXUj
-# WzJx4TUcbTe6zREoEe79eSY7ijicoZ2fE6ei6sQAG3vDO5gibhtobWQ0uag48V53
-# e9zl3KT4FTZqNTk+q8jcazUVbSpaEceRRBjt1dJq0mJShEN313URdv5OY1ebaSsn
-# V+5cq+4XJAXDqRLjJvFfte3rRuHEzzrl9w3AkHKmQVFa0uglIpp22KWlC3ckOJQM
-# 6fOBaky4bQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjhaMC8GCSqGSIb3DQEJBDEiBCCNoGM1QKYdzVwvx5wIcyugA2CUHiisTR7PLb9B
+# zHEK9zANBgkqhkiG9w0BAQEFAASCAgBCiXVftO1BXHIVPQwA+4b0pKBvmCsKEN7t
+# xEZFHOhfa+c7o58eLzAP7Fydz+IEVKETXPblx7pv7+7g55p9kUg619xH3ZdZfALv
+# E0IZCOPsw2dthvJT+8nqaRJITj5OQQHINFLCYr6AEzfFOtZA7NpY9LlPBjlon1WQ
+# jkONBjYKkp0AAT6iv8qZjWpeXuwRiKdy2r5DdVE3YjU3w7uG7/tBXe09Vf9ADats
+# IJ4fiD15MlxFocX8fqxU4CHZzY4qvxiNZ+EhOog12hivhXv0DC6lLN+2gbKAhSmi
+# /JaxnB/ZFk78LAQXCu8QGrKRoZDiPIww/ob6ufub56dCqmY1MD3/YWECw9W5MV0r
+# EXiHaJtkXX4NEGPJKj+vtFzslZr5+34h/j2s2iQv5xLpVcwgiWoBUrDSKNEfdpCN
+# VnO+xvkSVR4rEZIW2IoQls/i/NaQJjgH107P9AoKHT094zdPEyaeW/98ISjJksio
+# F1tqBTaukSCHzRElmOX7r2+qJ2qXaDKB5L2Y3KKFHgqr9ODCdSjcvsoLD77YH5LF
+# r2pkC5OJGn2ec7cIwhFTbJUJplrVqG3dl8HU88J2CoxBx1m+qbsOtQAKFs1zoqW8
+# c6qHeVMk6Lhv4uQialpa2SQEXZ1ffyx7pSe4Z1UMbsscl2DXyq6bkyNwuzO0io+R
+# Xb/PtR/HOA==
 # SIG # End signature block

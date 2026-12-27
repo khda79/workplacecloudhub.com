@@ -7,12 +7,12 @@
     restore. No documented Graph API returns the release: no request is sent for it.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -221,7 +221,7 @@ Describe 'Restore comparison (warning, never a block)' {
 
 Describe 'Entry points' {
     It 'has the optional fields in the GUI and the parameter in the command line' {
-        $gui = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'))
+        $gui = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'))
         foreach ($name in @('IntuneReleaseBox', 'TargetIntuneReleaseBox')) { $gui | Should -Match ('x:Name="{0}"' -f $name) }
         $gui | Should -Match 'Binding="\{Binding IntuneRelease\}"'
         $cli = (Get-Command (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.ps1')).Parameters
@@ -232,8 +232,8 @@ Describe 'Entry points' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCA1D375NrkUPPEK
-# fH++qhQAU6opjCzoqRXx7u9jkeI0qKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAs5eBS/RNICE5s
+# v/kvNyALa/eKiWw6pwfoyLTt4n90s6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -366,31 +366,31 @@ Describe 'Entry points' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIDAuU2fM6P0YG1zfDV6yiw9gDnn3gvcOG8woHY6JOZtvMA0GCSqG
-# SIb3DQEBAQUABIIBgHV13+1RA3sBpRfW+7d57rNFmjISHpwUPGc748A0Gn5wkrwg
-# 3preBZehTbo2YQdf9DHH72txQXi+cdWTuJjnkag2eqSIg084BtV/cgT3jsO66fT4
-# xXzsD55kXGzaU6CRX6xeN3+cOXWRD/7aeRBmHsue/LZ7BCvegEV3l315Qim9AnTY
-# ONEizKH0lALqgf86pZkg+NKccRRJFCqbnOWBwzDwJCGbi3DXWH5eBofAhk5Txz65
-# g44SEF+GsiwhsCfHtn9GEV9PUaSlxnO1zN27Pc0FLjDjvofrLzS0c9U6IgJhlwGE
-# swcrgGKFzAsyKMgmyb6tIGwX6Dujrdb+yJNeJ33vy/aaptLUVYpSt3MYE+7SM0OY
-# 8KXHQg6cjhOzR6uVY6NhL+uz74HJTwoeBCZmXCPHzRzre0lI1nXD0UM+/o148/sT
-# WnwXc1oz7zfCFlzwJxjVh5qmLLDnZG8Efg6UVHwV5lIiTZk75hgyxZIo9TDsUHjz
-# fbgoZmulMtF24cHRkKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIBbSTqTY6u7ZbnWd6iGfk9eWv8Fw5q5/necz4hRarbg/MA0GCSqG
+# SIb3DQEBAQUABIIBgEQZVgZqLiuPq2d7p/Fa0FyTHJTjJpkJNGawDWmPhQ5MNmK0
+# nvFHZ7RggIWp+vRUYRcugqP4xbDFwgjLo0wci4ld1K8oyoH7Y2WFSjXJBY83Eu0N
+# i4dGivwGmITsh2ml+1Lkmx3LcRqKCpQK0nPiR5kQ03jNYF6rmEhk1LMGgrNibhZx
+# p3jgwNQ7PAVamP2wvnmlzzFWST79xPifQI1tQew7m8hFQf/CMWeZewJO6w3561W6
+# KUJwCZZu3Rk2uR/SOiti4UWLxeJJkMJbZwqB9cB/8MPNMAaIyKNYMp//sljAsVpC
+# 0gAnD8U9QVa+PNh2T2QC/KKpD5GrmJFkjKndohBCLAa5jfr0K1gJbpzENOY+nNoH
+# nkLzMt1fEt44Uyl4LLaDY2OXxYqUl+J4+Mg6DAIXQ33eNK/0H2umZvilkxsWgCt5
+# ggRaiiidn3BG0biofm5vOtl0TywEr7Y45SJMCfgUXAt0TETjFI5pldFrxMs7E3Al
+# Q2KS8RM7Xmvi4VZIu6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MTJaMC8GCSqGSIb3DQEJBDEiBCDReAkakuqoo1KhtU8fkr0L38tQ3EALN7LrBdiO
-# pgBKqzANBgkqhkiG9w0BAQEFAASCAgB+x8xSuABjbWyT81lCw2QwbOV31o5Z81e9
-# cOE9Et8lelqWXBq1mEv/i1n/RGBFmNt6r44QJWBWV4TvbUfAXOSvLkh9Pxn3kXs4
-# hJzRzr1b+TeE9e1WP5Cu43MovGDwJXeM9pK7knLahshObYJexLXaBODQaSbRbHM9
-# j5FokGKjvpAhU5ZNsT5MoGvPcL4VJcB/6hC32YZNuGI/D4lta8rmTl1JXY+gOKSL
-# vc2+q8d0CKU8xzPZNazkAcdwKgxoPP7TtQv8mCjoPzHBKxPlMw3xacWbm+9TGEa5
-# F/PjaIqI5bA7TMNRUX9xGjIECZQRpbYL9B+7kpEGSiLpAWAJTt1+AvKxxaG45HDt
-# OUVg+lNEIOBp7XhBxEyOgiI4Z4WXc0ZIY5VjXPfMALpIv3rgfbCrRbeKsR/NFKeB
-# 5NfcfgWr6nNNhFyaCRB82z4gMsza7Vmc2K3B6ui14axVHIcAsHgqCnNPPchaeEhj
-# j+nexrafHvXoUL7MKcHpr0r41/7HLduiPLGUP2CbyOdx7f/0yr9eLMUVkpMr5vGt
-# p8NEl0BRIi40KalqClYLnpvRr+3XHa7syWiTcHDaaKjIWBSmnShZGkM8wrMv57+R
-# rXz9N2UbRGfSGGAxNCpaSG1vugwWRWxswOLT/wDwNpcTsBq+DGdhTqv5DhFeNdKo
-# /KXdCD/l3Q==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjdaMC8GCSqGSIb3DQEJBDEiBCDmjAQ1KJdczlzmq3dpOdgLfYN/UyMfItePWHSf
+# RvnemTANBgkqhkiG9w0BAQEFAASCAgB+Kqjy+VcGst9l9sp1oQS170v+3+tSk6iq
+# EXYu4mmrWHLVB85f/BMde7U36EiWhBCl9sqLauElren6dXrVzMxoBUNsHuod8GON
+# u848XuqvmQqjLwtzYtTjgJlEirFwoFD+WVP8mWWOzQIOCQg3YFxa3fHo58ICUaX+
+# qTHjpoixtw9PR2E19vBV6hGq5wWlkxo4JA12/dzEdHYPs6S+kAHBf5hsZ9YkAG2h
+# KHBSZCvYL4cjYHoG08FRkxsI3MwtDWWjABkcb+WIik08p/1PMdFDxSMoMGU2UqhI
+# ixpa1Yx0OhtTecWzgVlhC4jgNUuEjgKH9QhOUUNjZTPdvnnpNBpFppEZLg4/uMAE
+# pTw1sAXWogfQKc+cYztst8V0m+g+EObFwCShpqNuYpWevecOlj2cFV+CWenF+xNp
+# 9Emrok9K8sqw3U63bFyhCO2i8TEJpaxoV2a8o7g+fo10aRoMfT3DJyzZNQcoTTzO
+# Yu0F0tfA3GCWM8WVcfcj83K+pOR39hyFnB4W560pPSos7ndW/mwCZXb0VQ9sz5kK
+# +TsJX1UfT76awA9/W1u2eAa0AdEnerXP7zsSHWJNRXlSaz1PvRThfGcZnGjAJsSJ
+# fviKM3dxTw6N7Y+hNz1U23ZurPXcT+U6qtgkUxRjaQuSCpy3wljGsVVRzbnDIFne
+# d0C6IqqjKg==
 # SIG # End signature block

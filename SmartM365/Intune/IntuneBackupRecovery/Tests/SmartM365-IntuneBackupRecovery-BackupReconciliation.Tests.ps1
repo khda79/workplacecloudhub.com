@@ -8,12 +8,12 @@
     same-tenant restore from such a backup (method ObjectId). No network request is sent.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -311,8 +311,8 @@ Describe 'Same-tenant restore from a backup taken while the list lags (method Ob
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAtSvN7yvHY1pks
-# m4u1vLo2pjIknLqdqMipXdusTL4lOaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDwedOdsiJfPKq+
+# 2Y7QnPPbcIJVx9cG55T6O5BOiMJqiqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -445,31 +445,31 @@ Describe 'Same-tenant restore from a backup taken while the list lags (method Ob
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIN74/Qtkw1uVmGaFsbyMHygM/VAHCi5WT47Qwf3wCA/dMA0GCSqG
-# SIb3DQEBAQUABIIBgBrDTsugNdMr78oyiDXBbMDfdUk50H3Diut9Iga2Vq2oQJ3J
-# csiWweQRBIEnc3Wfdg9zPhChwIhBLxNvi2C07l9MlkCT4MQDPeWN0IVNsx3MWeIS
-# uGMFYlgsgKjVTLIOJqoHI500nGMpHigkXjqW3JFdMDFsmU4NlNRlBWfGv9qTgCP6
-# 5o0xAYEn+dSdJdtioAcD+BbAbly7UPZLE6oZIXIS06K6VaGJFbXBdx3sHzhyw1Hx
-# FJg2J1h2XMI6SJXVACrgrB/QdpqWqZchqqv8Xulh146rEXHzEUBR4293NvsnovjS
-# efKBr9GSGskL1F9Nn/uifeJifa5yTYW7KO3qtqmnUBIktARuoSgb58rlZZvHSX6h
-# OqLSw+UQxT7NvaELxoB6kbFu7p7BHVi4nt8W5vQHXocfAFrNsXVHxvA9VgRBGjdh
-# gaW5AgQAc9ZN7wATUs4/IfATmisXbgk27RFwg4JroVj+iqojGRcLR4p5eFL60YL+
-# mYDcP180zP3a6HC+o6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIO/V+ccwosRLrPK0cp3IpJOPy9gWhz1omJQtzlVWufhHMA0GCSqG
+# SIb3DQEBAQUABIIBgIBeL0gvuSo5Pbrk5rFtpirg+TSRG1pfXHJ2G/qws9vukJwi
+# 1EQChha+Roqso7IMLdq4rUUjgZYElcNvgaol4bOfumdLe5OXc+mtRIDE+wQTZ3AR
+# y9D+NWEt9bjbzpLr8jsZVKvLNnNaSUuwgyJtzvA1OC1OyZ0lSds4v9r3GLlsEyay
+# TtBKpNYZS/1672AvOO+nk6XYyN+OVpiKmolKTZ9plzSHLHVOP443tovWNkNqP2jg
+# OwJYEkeM60Lx1+9UaHuFpHc3s94y+bW1ZLnogQWK/FMNDpTISma8JFPtyMLGtX7j
+# QmMGAhUX9/kLCOJcMeu2ZhMYN7s7Nx+3ZJCCQ7cxnBHlhLWaGyubBUSxBal9jHuC
+# hlP4wOec8GCIIJGzEArAXWVJlp1rdUsAjImGENYRRGxVQVmsKDU/8Hu+exUHA4TL
+# ThtVGmxktjVuns6RDqFU+2LzZ2DswyXBpUUFGx1WHOV/VG+Ml1MWKLvxtlEzG3Mf
+# G79g9E7OjdkgquEpoaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDlaMC8GCSqGSIb3DQEJBDEiBCDOpFFuHe3Tnso8Xf4NecnbQrebOTxehr+pvcNz
-# xYNMiDANBgkqhkiG9w0BAQEFAASCAgB/Kg6vIL+32rzk78QyydcSJZa6cHYtPn7U
-# qTvLvwwwLJZOspUGaP9aB45hVHyyGW0qtHEBpgFgySGY0z4xBT4sjxdhp7MUUICA
-# Jw1sqJ+Gusc/0WfMfBiMl70tMP006L6+uMEO/CX3u9sJqaEZRcfXC34tJ3ndiI/+
-# Iwe031Zd7S6Ry4pjSs3IcirwQGPxEV97ZAnD+oMrut+SZQPcK14TsSAyCPBQ2MYE
-# TKqXHiVseNKQF4BkGz/HWTvx5+FqvXYtJ1nIxGrh1W7NzKhtGUuDELMGPu3KJmjM
-# 0PvhFWVZW/BePQhbGWPHJj2C8hZheyVQihIWeeQNEyKhHkdVNQuWpNl4m7zo2G0n
-# VEVfua254oecCH+gGz6VUvNdAsfXf8tfHsZV15VZE/r2NCy0Neda2VCRQJaT9oOn
-# prOLGeHh79ZnXOa0y32S4Lqh25MT4RdOJuNcWN/cF5vbqYoUMgYuvUfM0bKE3OXW
-# 6fjf1imBZfAvDk3mV8GIB8y0+WsuJA7D+pXxwDx0+Bkql+BI7Z5nVmn3xg06wdgT
-# CN19aHAcVxpC6nxb+DcHbdspO+mfbqi5LW04Mm2e9XLnYKhcXqZs2h9D/5ijaTOJ
-# mfH83UZt6z7adcBnZmsW2JGKJNXQ+y7dYYNv7y73kwjqbQQwv+AT7LmHOimktnuQ
-# l+P81niwrg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjNaMC8GCSqGSIb3DQEJBDEiBCA17QM30iYngV+oWYUAmzDuWC+Fy4pzon6N3UAX
+# 2T5SYDANBgkqhkiG9w0BAQEFAASCAgAgyXKUZMHtBO/7mZ3NYcYNSXzgp19fTTVT
+# YogmxoAZ0WbEnAQf1rLDSdNh3B49nbCvzO3aWdMAU0BcjJ7znolaKeLbixxlm6xN
+# 9Eynu8B0T2L6DZQ9Y7LHtT2tyYGie1DOO4QSoxMUSNgEwZGCyMZoh3o6fCyRxxlB
+# i5ycsDsRT89+98CycCON4eZza6+Komu+ZGLZzgZ9iofHmN4rnJ782+Bw7DEDeQpF
+# 20Jm6xaDvDiqRAnpVmtTfbvymJ1AU5ZXMfA1Y6aYAkCy0aR0fTumNfBfCBhVMYfK
+# zUq2UG5xIgtCfdUqm6bYdf1GPKgrrUZHTManl8msZqHXChHIRaFxfs35oARV2aWu
+# zIcluZ7FsQnsGnWrtu7k2Of9Rtfc2+sdcLCTJEK2Z4XpXfwfYwpx+XZbCN7Ppbmf
+# yOapUKPg0iHHIlOCkN609hhAQNi1BYPKVXoAVwlqtCrJaRHXPaQ2P/eZ67lSrsm6
+# hIum/dh/JxlssA2S1DpeN29XOGVFmTwK/jOerp9OlbIPa0rE+iZXAg9alwos0fjr
+# ZQ26IPT4pLNWk3O1xAEkoTN4H9dyQtW3beR68XjFNpqz9hkJVs1Qb7PhbUWHQROf
+# njV/mkcF+NTh1ngnZF3tEc0yw+ccEtKtl3YJJBgiw8jRcggsuyTEFYFxXGbQMwza
+# 3JcaiMotWg==
 # SIG # End signature block

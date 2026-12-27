@@ -1,71 +1,124 @@
-#Requires -Version 7.5
 <#
 .SYNOPSIS
-    Writes the fictional backups of the viewer demonstration into a temporary folder.
-
-.DESCRIPTION
-    Started by the viewer with -Demo, in its own process: the viewer itself never runs a backup and
-    never has a Graph transport. The tenant is simulated from the anonymized test fixture; no
-    request leaves the computer. Writes three backups: encrypted with secrets, not encrypted, and
-    not encrypted with one damaged file.
+    Mobile apps adapter. Apps with content and store-synced apps are flagged (never created incomplete: an app with content only with its package, sent by the restore engine); restore links categories after the app is written and rebuilds relationships once every app exists.
 
 .VERSION
-    0.4.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
+    Dot-sourced by SmartM365.IntuneBackupRecovery.Adapters.psm1.
 #>
-[CmdletBinding()]
-param(
-    [Parameter(Mandatory = $true)][string]$Folder,
-    [Parameter(Mandatory = $true)][string]$DemoText
-)
+function ConvertTo-IbrAppRelationship {
+    # The properties of a relationship that a restore writes; the others are filled in by Intune.
+    param([Parameter(Mandatory = $true)]$Relationship, [Parameter(Mandatory = $true)][string]$TargetId)
+    $entry = [ordered]@{ '@odata.type' = (Get-IbrPropertyText -InputObject $Relationship -Path '@odata.type'); targetId = $TargetId }
+    foreach ($name in @('dependencyType', 'supersedenceType')) {
+        $value = Get-IbrPropertyText -InputObject $Relationship -Path $name
+        if ($value) { $entry[$name] = $value }
+    }
+    return [pscustomobject]$entry
+}
 
-Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
-if ((Split-Path -Path (Split-Path -Path $Folder -Parent) -Leaf) -notlike 'SmartM365-IBR-Demo-*') { throw 'The demonstration writes only in its own temporary folder.' }
-foreach ($file in 'Core', 'Catalog', 'Graph') { Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneBackupRecovery.$file.psm1") -Force }
-Import-Module (Join-Path $PSScriptRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
-foreach ($file in 'Protection', 'Backup') { Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneBackupRecovery.$file.psm1") -Force }
-Set-IbrLogSink -Sink { param($line, $level) [void]$line; [void]$level } -Console $false
-Set-IbrLogPath -Path ''
-Set-IbrGraphSettings -BaseUri 'https://graph.microsoft.com/beta' -V1BaseUri 'https://graph.microsoft.com/v1.0' -MaxRetries 1 -SleepMultiplier 0
-. (Join-Path $PSScriptRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1')
+function Test-IbrAppCategoryWrite {
+    # Types whose apps a restore can create: their categories are written after the app.
+    param([Parameter(Mandatory = $true)][psobject]$Type)
+    return ([string]$Type.key -eq 'AppWithoutContent' -or ([string]$Type.key -eq 'AppWithContent' -and 'Create' -in @($Type.restore.allowedActions)))
+}
 
-$catalog = Import-IbrCatalog -Path (Join-Path $PSScriptRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
-$tenant = $script:IbrDemoTenants['Demo-Contoso']
-$common = @{ Catalog = $catalog; Types = @(Select-IbrCatalogType -Catalog $catalog); BackupRoot = $Folder; TenantId = $tenant.TenantId; TenantDisplayName = $tenant.DisplayName }
-$now = [datetime]::UtcNow
-
-# The simulated tenant refuses one list: these two backups are incomplete.
-Initialize-IbrFakeWritableGraph
-# They are older: a few objects are different, so that a comparison with the last one has something to show.
-$store = $script:IbrFakeStore
-$oma = $store.Collections['beta /deviceManagement/deviceConfigurations']['dc000001-3a4b-4c5d-8e9f-0a1b2c3d4ea1']
-$oma['description'] = 'First version, for the pilot only'
-$oma['omaSettings'][0]['value'] = 'old-proxy.contoso.example:3128'
-Set-IbrFakeChildList -ItemKey 'beta /deviceManagement/deviceConfigurations/dc000001-3a4b-4c5d-8e9f-0a1b2c3d4ea1' -Suffix 'assignments' -Values @(@{ target = @{ '@odata.type' = '#microsoft.graph.allDevicesAssignmentTarget' } })
-$store.Collections['beta /deviceManagement/deviceManagementScripts']['95000001-e4f5-4a6b-97c8-d9e0f1a2b301']['scriptContent'] = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("# Fictional script, first version`nWrite-Output 'Set the old wallpaper'"))
-(Get-IbrFakeChildList -ItemKey 'beta /deviceManagement/configurationPolicies/5c000001-7d8e-4f90-a1b2-c3d4e5f6a701' -Suffix 'settings')[0]['settingInstance']['simpleSettingValue']['value'] = 'https://old-intranet.contoso.example'
-$categories = $store.Collections['beta /deviceManagement/deviceCategories']
-$categories.Remove('c6000001-1a2b-4c3d-8e4f-5a6b7c8d9e01')
-$categories['c6000008-1a2b-4c3d-8e4f-5a6b7c8d9e08'] = @{ id = 'c6000008-1a2b-4c3d-8e4f-5a6b7c8d9e08'; displayName = 'Contoso Retired kiosk'; description = 'Fictional category' }
-$damaged = Invoke-IbrBackup @common -Timestamp $now.AddDays(-14)
-$file = @(Get-ChildItem -LiteralPath (Join-Path $damaged.Path 'CompliancePolicy') -Filter '*.json' | Where-Object Name -NotLike '*.assignments.json')[0].FullName
-[IO.File]::AppendAllText($file, ' ')
-[void](Invoke-IbrBackup @common -Timestamp $now.AddDays(-7))
-
-Initialize-IbrDemoTenant
-[void](Connect-IbrDemoTenant -Name 'Demo-Contoso')
-$password = [Security.SecureString]::new()
-foreach ($character in $DemoText.ToCharArray()) { $password.AppendChar($character) }
-[void](Invoke-IbrBackup @common -Timestamp $now -Protection (New-IbrPasswordProtection -Password $password) -IncludeSecrets)
+Register-IbrAdapter -Name 'Apps' -Hooks @{
+    AfterItemRead = {
+        param($Item, $Type, $Context)
+        switch ([string]$Type.key) {
+            'AppWithContent' { $Item.Meta.flags.Add('ContentNotExportable') }
+            'AppStoreSynced' { $Item.Meta.flags.Add('StoreSynced') }
+        }
+    }
+    PlanCheck     = {
+        param($Envelope, $Type, $Context)
+        if (@($Envelope.ibr.flags) -contains 'ContentNotExportable' -and -not $Context['Package']) {
+            [pscustomobject]@{ kind = 'Limitation'; message = 'This restore does not use a saved package of the app: only assignments can be applied to an app that already exists in the target.' }
+        }
+    }
+    PreviewWrites = {
+        param($Object, $Root, $TargetId, $Type, $Context)
+        if (-not (Test-IbrAppCategoryWrite -Type $Type)) { return }
+        $wanted = @(Get-IbrPathValue -InputObject $Object -Path 'categories[].id' | ForEach-Object { [string]$_.Value } | Where-Object { $_ })
+        $existing = @()
+        if ($Context.Operation -eq 'Update') {
+            $existing = @(Get-IbrGraphCollection -Uri ((Get-IbrItemUri -EndpointPath $Context.EndpointPath -Id $TargetId) + '/categories') -Api ([string]$Type.api) -Step ('Categories {0} {1}' -f $Type.key, $TargetId) | ForEach-Object { [string]$_.id })
+        }
+        foreach ($categoryId in $wanted) { if ($categoryId -notin $existing) { 'POST {0}/{1}/categories/$ref' -f $Root, $TargetId } }
+    }
+    AfterWrite    = {
+        param($Body, $Envelope, $Type, $Context)
+        if (-not (Test-IbrAppCategoryWrite -Type $Type)) { return }
+        $source = if ($Context.ContainsKey('Object') -and $null -ne $Context.Object) { $Context.Object } else { $Envelope.object }
+        $wanted = @(Get-IbrPathValue -InputObject $source -Path 'categories[].id' | ForEach-Object { [string]$_.Value } | Where-Object { $_ })
+        if ($wanted.Count -eq 0) { return }
+        $uri = Get-IbrItemUri -EndpointPath $Context.EndpointPath -Id $Context.TargetId
+        $step = 'Categories {0} {1}' -f $Type.key, $Context.TargetId
+        $existing = @()
+        if ($Context.Operation -eq 'Update') { $existing = @(Get-IbrGraphCollection -Uri ($uri + '/categories') -Api ([string]$Type.api) -Step $step | ForEach-Object { [string]$_.id }) }
+        $base = (Get-IbrGraphSettings).BaseUri
+        foreach ($categoryId in $wanted) {
+            if ($categoryId -in $existing) { continue }
+            $reference = [pscustomobject]@{ '@odata.id' = ('{0}/deviceAppManagement/mobileAppCategories/{1}' -f $base, $categoryId) }
+            [void](Invoke-IbrGraphRequest -Method POST -Uri ($uri + '/categories/$ref') -Api ([string]$Type.api) -Body $reference -Step $step)
+        }
+    }
+    Deferred      = {
+        # Returns the request to send (Suffix, Body, and Keys: the relationships of the backup, without those kept from the target), or nothing when the target already has the relationships of the backup.
+        param($Envelope, $Type, $Context)
+        $wanted = [ordered]@{}
+        foreach ($relationship in @(Get-IbrPathValue -InputObject $Envelope.object -Path 'relationships[]' | ForEach-Object Value)) {
+            $name = Get-IbrPropertyText -InputObject $relationship -Path 'targetDisplayName'
+            if ((Get-IbrPropertyText -InputObject $relationship -Path 'targetType') -eq 'parent') {
+                # The same link seen from the other app: sent from here, it could be written the wrong way round.
+                if (-not (& $Context.IsWritten (Get-IbrPropertyText -InputObject $relationship -Path 'targetId'))) { $Context.Limitations.Add(('Relationship with app {0} not restored from this app: it belongs to the other app. Check it in Intune.' -f $name)) }
+                continue
+            }
+            $sourceId = Get-IbrPropertyText -InputObject $relationship -Path 'targetId'
+            $targetId = & $Context.MapId 'App' $sourceId
+            if (-not $targetId -and (& $Context.IsPending 'App' $sourceId)) { $targetId = '<new id of {0}>' -f $sourceId }
+            if (-not $targetId) {
+                $Context.Limitations.Add(('Relationship to app {0} not restored: the app is not in the target.' -f $name))
+                continue
+            }
+            $entry = ConvertTo-IbrAppRelationship -Relationship $relationship -TargetId $targetId
+            $wanted[('{0}|{1}' -f $entry.'@odata.type', $targetId)] = $entry
+        }
+        if ($wanted.Count -eq 0) { return }
+        $current = [ordered]@{}
+        if ($Context.Operation -ne 'Create') {
+            $uri = Get-IbrItemUri -EndpointPath $Context.EndpointPath -Id $Context.TargetId -Suffix 'relationships'
+            foreach ($relationship in @(Get-IbrGraphCollection -Uri $uri -Api ([string]$Type.api) -Step ('Relationships {0} {1}' -f $Type.key, $Context.TargetId))) {
+                if ($null -eq $relationship -or (Get-IbrPropertyText -InputObject $relationship -Path 'targetType') -eq 'parent') { continue }
+                $entry = ConvertTo-IbrAppRelationship -Relationship $relationship -TargetId (Get-IbrPropertyText -InputObject $relationship -Path 'targetId')
+                $current[('{0}|{1}' -f $entry.'@odata.type', $entry.targetId)] = $entry
+            }
+        }
+        $write = [Collections.Generic.List[object]]::new()
+        $changed = $false
+        foreach ($key in $wanted.Keys) {
+            $write.Add($wanted[$key])
+            if (-not $current.Contains($key) -or (ConvertTo-IbrJson -InputObject $current[$key] -Compress) -ne (ConvertTo-IbrJson -InputObject $wanted[$key] -Compress)) { $changed = $true }
+        }
+        foreach ($key in $current.Keys) {
+            if ($wanted.Contains($key)) { continue }
+            # Kept in the request: the documentation does not say whether it replaces the whole set.
+            $write.Add($current[$key])
+            $Context.Limitations.Add(('Relationship to app {0} is not in the backup: kept in the target.' -f $current[$key].targetId))
+        }
+        if ($changed) { [pscustomobject]@{ Suffix = 'updateRelationships'; Body = [pscustomobject]@{ relationships = $write.ToArray() }; Keys = [string[]]@($wanted.Keys) } }
+    }
+}
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDq8aX8BR2Gy6wl
-# Rzaey988tXBq0nOYPWYYm82GHbO8waCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDgC9uTWoJVZpzs
+# +j7T6FZWw3Py8F9yQxAK0cTvuO0yBqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -198,31 +251,31 @@ foreach ($character in $DemoText.ToCharArray()) { $password.AppendChar($characte
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIHcKFWthuHF9VVNVR+DnM9H1Mvu9/n7gT19PV0+FMmBuMA0GCSqG
-# SIb3DQEBAQUABIIBgBBgBlgA06zIFCF9MK7mritH8u8bAak0RylmkSGsCICehDvb
-# +rpFMIa3vcZ6wIHfgUvZbk7My93jzkeqOGmXHHMro2FoSmBWrpMZGNC3X1UsfbpY
-# z9VBzPr4h5ZwTOYbXy9/VtHbGX80xEgCkmxIaW1N/v2JenhWN2XL02AaodOUdeDx
-# qfLQKCPf15oonPeJfJZ/s8N7nIn/JgUCnoGCa5njE8rXgtuBdnYwTd9a4MzvvccD
-# f7QTZ/TP1qmsm6an4B2yhE7hoR2B20u5lFWdJbswXAH0lq5UXlrD+MLHRPV0vGOt
-# t1dqoitRK7lPUru3LqNuE25PPUfMJLdufnQu4duzmWFISuclRLqxJQSb+RCf1sqw
-# Z6pfBZ3HkHBg9a+X4cZ2zwVdCcoSGU2K6bnAVhYncZjbzBx9Hx6iYD7+p6HNqzwN
-# 6G/SKNPhDjdTH8tCOg53GSfdUA3ZcPiVBbPd/emdzIdw4V0djJhKDscGlO9EH5Od
-# Vp7kIU5McjWKQaJGwqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIAX64zxpq5Qt6iGcAsek3ectnRUG5mDvWtKTjHtjHnXMMA0GCSqG
+# SIb3DQEBAQUABIIBgK2/YDmDShTTSg0OoxYqOn8UGhUktsJ8kNdcxhdJjlqeV/V0
+# guQjd1ary6RiO0ubspnWkfYuj7AuKouF/8t5mjADW7+tuL0M2CtYB9keAINjycQ7
+# bwhafd2VSUBTxPq7f7TwVjT4b36AcIcwdS4gTW/7fjlpHG3RCiqt68CijF8Y/LpK
+# VEp+xxnjzDOiGkCfIR4c/8qQoenvd17pl8AzX4bXcHjoPHnUpR2hAJxVsW5d/TEC
+# miT22fnbRqWMn+F2+j6TE3hNvouoC8IISYc53YJazztjLPr3pgcpBGOK/JIpsbyT
+# iEVGc7pUwtihcpzF0BdUjVkH52IIZMDF9O8W8jPDxtzzfh1QM5vL9iVHYMbdVXwa
+# y2KUlDHEzsodSCLADKzjrV8Jjf0b4xoCjxADUZi3R3hDuXtDu/kqFpyPIeFG7BC9
+# Iwbm2vOAdrZpDYGZmJfRHzbVdalvUQCpeQhTTL/StFSws/xsW0039sH5e2PbWpxc
+# 7HxsJwaQd4JMCQSdpqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTRaMC8GCSqGSIb3DQEJBDEiBCD3S7bULVaM3nzuNsnCXfe38cq9m8DRcCJ+1atf
-# zvl8wjANBgkqhkiG9w0BAQEFAASCAgC0ypfWfL5O5hRBNzYz0TwyJKfc2aP9TOPh
-# t3tnlbaX3e/x/cT6Y36DTLTPDptl4Ad6GhGtehBZDiypTce14RGvAKUbSMH1vut2
-# YluKxpKirFGKs2iEaIwq96SH+1zfIno7OtTv+wq+SuUFktIxBwMUHjmS7NrEunW/
-# grTaMihWi/vYlkfKTYmcVPjpAB1ZaasH+TawKYC8OKKrTOwemnWeAscsSLafB+v0
-# Lv9DKoaZ863gEKi0y6vedrM2pI3cFU8xh9wgaWSS35oUxKUAob7uSQYj3THZkKyL
-# 7UqVXZ0R8N/2ccJW4xOWuQNttJg0MfaQQYm5J1PW/8+Vn6wiXCqwEj3P9UtZuLC4
-# f1oqQrBcP4nfHG3Xma+wTR+srCBfJ8Tnd36cbL5xQzH4g7yd7IaVtXH2vEktV4ix
-# S1TciGmkWOf3zBnZZKjzA1gFXkfrgB/SJ0QKh5v3DIemmJt0W6pPpXjON3AoqGiO
-# qEt8ZUccsz5Dh63OILBZXAM26FW9PIMyhkw/nKZPK8UB75pfbkQLiaat4xMOAGdy
-# ZbPBEqTfJNjcgoK0OnUnHdv0fzQmMqNjuHlHu3PXRvsZvw/G3fhjYsyMGc+SZ1jL
-# +0VYS7xfkF6aXszemsUUxG/d4eMNuZufjBwJa/iq1mM+RLdg+KiralTn8oe1h7hy
-# lQp4GR05lw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# MzRaMC8GCSqGSIb3DQEJBDEiBCDdvKsi9JjI15FI8HZtYZ2Z9HS7yVsp1ry0DDrd
+# qlEFTzANBgkqhkiG9w0BAQEFAASCAgBJrXrBeNoWFD+VcdqAAS/8O99v3R3OzdWf
+# mDqKwQ80f01pRp3i3uNqQLsId/+EU/Fn2ZnYE8uJtzawbZdU86r2vzZ+to6sz1jt
+# ULfo4ER34JOpDpr4nwHnrVBYzn7lL5N2LpVREK53/nX00GdgyZQ2Cj/f2jYGv+kA
+# ItOd2aIky04cnXQn+jBlD3yV8qkrc1L5mBfzcPpfomMW0DlIGS8lb36nnBJmuo25
+# uDZgkVfPjDbloXIgPInL9cW65vxkphPtZJUjU46FurIGExmMsUdxLfcZFFvovfPt
+# m4Mt3gkp/8E24q6CSQ+gRQQs70Bqmp7uP7xNIQF3+eUTDO4ZSJTvMBnRboKj7VyB
+# DMOTBzrVme/oCcT2mypPycQ609mrMKKhCLWPziTnbtICzZirND1Na9QQBIEfmP0t
+# vPv+AVDQONUyeI15Klk2GPaNIxgESuZkQmy+U4+P0286jftJjkaciOm/FvyXplrD
+# byYpQXl4OYMrsxkSk0bO0usDQsoAm6iqLvtYf0TpUy32aWQia06HLcD7f2lAL69j
+# xmBq+offpPnaFWKJ7rq1l0MurMYg6UYIomkIpeUszKSB1kstCL/id0mnbWei9z4S
+# eTH9hfizZjGH7ABZxBKH2BI76jvEXv7Epw/RC7lnKlqP9EM8e7KeLlUr2KKKGncL
+# KVVHLyEvxA==
 # SIG # End signature block

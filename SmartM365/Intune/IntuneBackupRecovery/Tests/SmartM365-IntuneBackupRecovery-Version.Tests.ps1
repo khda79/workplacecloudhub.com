@@ -5,7 +5,7 @@
     the support levels written in the documents are those of the catalog.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -14,42 +14,43 @@
 BeforeAll {
     Set-StrictMode -Version Latest
     $script:AppRoot = Split-Path -Parent $PSScriptRoot
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
     $script:Version = (Get-IbrToolInfo).ToolVersion
     $script:Read = { param([string]$Name) Get-Content -LiteralPath (Join-Path $script:AppRoot $Name) -Raw }
 }
 
 Describe 'Version' {
-    It 'is written in the header of <_>' -ForEach @('SmartM365-IntuneBackupRecovery.ps1', 'SmartM365-IntuneBackupRecovery-GUI.ps1', 'SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365-IntuneBackupRecovery-Home.ps1') {
+    It 'is written in the header of <_>' -ForEach @('SmartM365-IntuneBackupRecovery.ps1', 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1', 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1', 'UI\SmartM365-IntuneBackupRecovery-Home.ps1') {
         [regex]::Match((& $script:Read $_), '(?m)^\.VERSION\s+(\S+)').Groups[1].Value | Should -Be $script:Version
     }
 
     It 'is the one the home window shows' {
-        & $script:Read 'SmartM365-IntuneBackupRecovery-Home.ps1' | Should -Match ([regex]::Escape("`$script:VersionText = '$($script:Version)'"))
+        & $script:Read 'UI\SmartM365-IntuneBackupRecovery-Home.ps1' | Should -Match ([regex]::Escape("`$script:VersionText = '$($script:Version)'"))
     }
 
     It 'is the one of the documents, with its own release notes' {
         & $script:Read 'README.md' | Should -Match ([regex]::Escape("Version $($script:Version)."))
-        & $script:Read 'ARCHITECTURE.md' | Should -Match ([regex]::Escape("Version: $($script:Version)."))
-        & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape("Tool version: $($script:Version)."))
-        & $script:Read "RELEASE-NOTES-$($script:Version).md" | Should -Match ([regex]::Escape("# Smart Intune Backup & Recovery $($script:Version)"))
+        & $script:Read 'Docs\ARCHITECTURE.md' | Should -Match ([regex]::Escape("Version: $($script:Version)."))
+        & $script:Read 'Docs\COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape("Tool version: $($script:Version)."))
+        & $script:Read "Docs\RELEASE-NOTES-$($script:Version).md" | Should -Match ([regex]::Escape("# Smart Intune Backup & Recovery $($script:Version)"))
     }
 
     It 'gives the support levels of the catalog in the current documents' {
         $types = @((& $script:Read 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json' | ConvertFrom-Json).types)
         $count = { param([string]$Level) @($types | Where-Object supportValidated -EQ $Level).Count }
         $expected = '{0} types `Full`, {1} `Partial`, {2} `ExportOnly`, {3} `None`' -f (& $count 'Full'), (& $count 'Partial'), (& $count 'ExportOnly'), (& $count 'None')
-        & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape($expected))
+        & $script:Read 'Docs\COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape($expected))
         & $script:Read 'README.md' | Should -Match ([regex]::Escape($expected.Replace(' types', '')))
-        $notes = & $script:Read "RELEASE-NOTES-$($script:Version).md"
+        $notes = & $script:Read "Docs\RELEASE-NOTES-$($script:Version).md"
         foreach ($level in 'Full', 'Partial', 'ExportOnly', 'None') {
             if ((& $count $level) -gt 0) { $notes | Should -Match ([regex]::Escape(('| `{0}` ({1}) |' -f $level, (& $count $level)))) } else { $notes | Should -Not -Match ('\| `{0}` \(' -f $level) }
         }
     }
 
-    It 'has no broken link to a file or a section in <_>' -ForEach @('README.md', 'ARCHITECTURE.md', 'COVERAGE-MATRIX.md', 'RELEASE-NOTES-1.0.0.md') {
+    It 'has no broken link to a file or a section in <_>' -ForEach @('README.md', 'Docs\ARCHITECTURE.md', 'Docs\COVERAGE-MATRIX.md', 'Docs\RELEASE-NOTES-1.0.0.md') {
         foreach ($link in [regex]::Matches((& $script:Read $_), '\]\((?!https?:)([^)#]*)(?:#([^)]+))?\)')) {
-            $target = if ($link.Groups[1].Value) { $link.Groups[1].Value } else { $_ }
+            # A link starts from the folder of its document.
+            $target = if ($link.Groups[1].Value) { [IO.Path]::Combine([IO.Path]::GetDirectoryName($_), $link.Groups[1].Value) } else { $_ }
             Join-Path $script:AppRoot $target | Should -Exist
             if ($link.Groups[2].Success) {
                 $anchors = [regex]::Matches((& $script:Read $target), '(?m)^#+ (.+?)\s*$') | ForEach-Object { ($_.Groups[1].Value.ToLowerInvariant() -replace '[^\w\- ]', '') -replace ' ', '-' }
@@ -62,8 +63,8 @@ Describe 'Version' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBCdDiWzN9x6GyQ
-# rx4K2JYoebS3NumLRGr2fCQga0i6uqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDVEMkPQ9RFbJYh
+# q4bT78JFWQDacxoWdWMgT7pUU1hODaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -196,31 +197,31 @@ Describe 'Version' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIDlEMYsM5FRHeyFFrGY7JKfAwu9Mzq8AnULAQaAI+OBfMA0GCSqG
-# SIb3DQEBAQUABIIBgI6naeBUtPbiv+FBr12Af2TOuQf9ClcHhRWHjXjEXh9o/hSo
-# dxU0i1Qt7WiWCNVjfTV001l4X0XE3VUIfk5CXNu0biojOzlFWOQy77XuvKQQ29zr
-# 6lDnkeFdubvMxFO3OXkUHngq31Z7GL45GkaOLqZ7CSCux9mRyVZPgz7p78YDtKJF
-# UyUgRPF6Qeu6t7qgj4HlBdB2pDw9Snhv359q3am7XiMNdvYxGdk4qfzNYteK27CG
-# V+zFaHUPqy8F7sCfgdo9LxYIJ7LSk/rubMDdvoSKtwGAXDIPGU0gdtQVnIMfNC5b
-# 5ivHOF/hb7gA16lR3/c24h8kSVn5lem94VfgT6bKBcwUz7SCYvUt77zxrCMpy4dH
-# sVXvOWMd5JBkoiSi2cLVsTFb/bU/1HKn3xej9KkIqt5UNhsK70UBUzVYbeFAc3Sw
-# r+lmpT1ZrxMWX9cFRjPZ2C2CzX9Q+2smjUS4XBDRoTPMPHHXGgoR/e3XEQTw0A9F
-# gBE+racQM8Zah2vGI6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIPjitijaloH8bX6eQrPiGuK8rygZbqYGKERF1PWLeKLEMA0GCSqG
+# SIb3DQEBAQUABIIBgBUlg2Hm8K7KH1S+7c0T+k1Oe/uEMTMYWPRTYF4oakmmmYLb
+# E+fQjCKP9ySc3giO8jI5Tqj9biVpHvCmZCT1jLyBEmHmfZJ9G5gnPf5j0WHJUY8y
+# 7BLrWQmiYuacT3YIeCEpPty4rfYtgAkDQ8mXa5pX+HmJsTYdP6e3tPfDHP3oWfEd
+# 6mfCqW0BIzyJ+U0S6nDa9OdH6i3ZVivadXChjJzCxCyvQ0M4pHPNbANRfVDsnc+4
+# fxVZQU2S6Ped0L7Qc/U1Jn4E+g0VLUaFgPdws6702uZZuQv8NCZeDKGs8ViTyVIm
+# zXexeYHFvSwZE/vq9rJ0J5Fl0AHi8pYWfwVtqmTpf05XasrEsfj3UtNfJXlWYOhC
+# fV56kclcBtfhM4ZzzZ0bsv6Hpa2dXqXrr14Vj/JH62gflw0MJnDmxtYlQpqJMOe6
+# HcJyb7sUYwwbHC7gN/GgYVP5SOaA6JAfZH4Nb59ThhQR3Fb+tWx8jhp7MC9riAbz
+# 5X7ue+YxV1yKkKrJvKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjUxOTU1
-# MDNaMC8GCSqGSIb3DQEJBDEiBCCt7q2B8/e+lHJ+JkqiMM4FwJ1kt1GYLKW5ncCg
-# F1OLhzANBgkqhkiG9w0BAQEFAASCAgAjvwB9kkLsO5pu90v+KRqBcv+5WM2AgkwC
-# 6okDBij4nPLtOIL828T1G4gg5uIrIkCMWYTgKvklNXc9QIOAj02nB0vVTmzI/aBn
-# jyuKp5riz97xYogBex7hBpbrJ9cp2d7FdQpK5B36LYEB4tEj2uIND7y0SyVC/vR4
-# iBZgLdijpMDyepqRzdSKgg5XL+qAdQTNO6E4NbIktpP1G+1k85IRr9pmmfAn9Pw1
-# 7AcrVMMlZmKB65/38ipJJ2py7z/GE3Zbe4Yu1o1ockbjgmIpYgT2aUs3H0dHQyrc
-# efCqsj34M6BPf3zPz3shyxGY5MzbKWmWH/gEniaBd8Oocrw+imfvUg6Acori+/6G
-# vYqXLWYOGAT1HcPE9roCT1PaBN2sm0K1lAvyzDdJY2qgDM1PcufonEQVIW3hX2iC
-# FM+eKZHg7lUZMwdPFiH72qAtMNi1PVvpFIGYDIiRMNgD0ww5CKFmTKc0dhK7bvy5
-# HK0LnROQ6eLCBAPZgcUQcHwwtijTryKSuAeaYG7/PX0CtlSiwqxmSbvL+ncOkmMl
-# QlfA3sVFlS1pym1Tenh0n6ZU9KS6MjnH9hX68pekYURlEK42ZT+2Phha/fsn9vFy
-# ZZ5mTERp1bDq5yO/nzsBKTYW0MnrL8HMlSQEZYBFVZtOW2XntiHbeM/PBPTsiaq8
-# dWT9T89v3Q==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzZaMC8GCSqGSIb3DQEJBDEiBCB027qc6kXV21Lwb5dTt3SGrKuwQnEwqRx8T2H5
+# +YviwjANBgkqhkiG9w0BAQEFAASCAgCqRpDHOtEXlZ6jZ+oS715QZ3SIa7IeTNRo
+# mhhmrc9X1I2AaHsxugfQ0VgcQYcqmbdJCFl8RjTmydtUAxdbKGomE0vfKSuEnEgf
+# Ida/SndFAbFaZIE7ywVaf2wmeXjN5nCR/zBw0wd0e2u6SS0CqK0wINmAsIDpmOUO
+# 2tktBoPtFbUYmDY/+DXc5yCEPt2zlTu/4BFr+peUoZgyCGPx2OJV0y7uM6UNY6pl
+# O3sVri1bofb7mcC766V1R6b6jJBuRrTOZCquHG9T/bEBXKP+4/t16BdsfMpe41oW
+# 39jwUJB2G299TgLcPQOCRzbFzN1nmagP2QCZh65VtObwBdQWbbRaBl9uyllT4746
+# usc2XzPD2Ky7x1kJERPLtP60bpRtknayRA0U1Znie9vb9yplQwxfsA5pEywvHztR
+# 1CoAKYfsBmX12YIBIMLVo52940CTbCqVUqLD6/Y9qGtM0Gg9y6Y84SOGD+6535U9
+# GUJu8IgmGDFpEsuL93+Dbmw9IIRsLTXd8VrWt6KcihhUajLadajT6tbX0Qndxwej
+# B9cN22igPa1cR6BLtN3yn07kDNyUJ/tfQBEYrifv3asaXA2hDyvpXRkIhweB2sEf
+# upb8PZHrYVgnxDPQwuxtPQ//KnoBqfpjdoJugHduZQMheNX21Mk5v7rowgJwQHGj
+# 3hE4iGGUkg==
 # SIG # End signature block

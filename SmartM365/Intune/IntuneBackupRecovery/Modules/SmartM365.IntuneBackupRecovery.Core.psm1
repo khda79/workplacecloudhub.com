@@ -10,7 +10,7 @@
     instead of being converted to DateTime values and re-serialized differently.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -20,7 +20,7 @@ Set-StrictMode -Version Latest
 
 $script:IbrToolInfo = [pscustomobject]@{
     ToolName            = 'Smart Intune Backup & Recovery'
-    ToolVersion         = '1.0.0'
+    ToolVersion         = '1.1.0'
     BackupSchemaVersion = 3
 }
 
@@ -319,7 +319,8 @@ function Import-IbrConfiguration {
 function Resolve-IbrPath {
     <#
     .SYNOPSIS
-        Expands {{AppRoot}} and environment variables, and roots relative paths on BaseDirectory.
+        Expands {{AppRoot}}, {{MyDocuments}} (Documents folder of the current user, wherever Windows
+        keeps it) and environment variables, and roots relative paths on BaseDirectory.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -329,7 +330,14 @@ function Resolve-IbrPath {
     )
 
     if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
-    $expanded = [Environment]::ExpandEnvironmentVariables($Path.Replace('{{AppRoot}}', $BaseDirectory))
+    $expanded = $Path.Replace('{{AppRoot}}', $BaseDirectory)
+    if ($expanded.Contains('{{MyDocuments}}')) {
+        $documents = [Environment]::GetFolderPath('MyDocuments')
+        # A service account may have no Documents folder.
+        if (-not $documents) { $documents = [Environment]::GetFolderPath('LocalApplicationData') }
+        $expanded = $expanded.Replace('{{MyDocuments}}', $documents)
+    }
+    $expanded = [Environment]::ExpandEnvironmentVariables($expanded)
     if (-not [IO.Path]::IsPathRooted($expanded)) { $expanded = Join-Path -Path $BaseDirectory -ChildPath $expanded }
     return [IO.Path]::GetFullPath($expanded)
 }
@@ -446,11 +454,9 @@ function Get-IbrTenantProfile {
     $requireEncryptionText = & $read 'RequireEncryption'
     $requireEncryption = $false
     if ($requireEncryptionText -and -not [bool]::TryParse($requireEncryptionText, [ref]$requireEncryption)) { throw ("Configuration error: tenant '{0}' RequireEncryption must be true or false." -f $Tenant) }
-    # Backups of a Production profile are always encrypted, whatever RequireEncryption says.
-    if ($environment -eq 'Production') { $requireEncryption = $true }
     $backupEncryption = & $read 'BackupEncryption'
     if ($backupEncryption -and $backupEncryption -notin @('None', 'Password', 'Certificate')) { throw ("Configuration error: tenant '{0}' BackupEncryption must be None, Password or Certificate." -f $Tenant) }
-    if ($requireEncryption -and $backupEncryption -eq 'None') { throw ("Configuration error: tenant '{0}' requires encrypted backups (Production or RequireEncryption): BackupEncryption cannot be None." -f $Tenant) }
+    if ($requireEncryption -and $backupEncryption -eq 'None') { throw ("Configuration error: tenant '{0}' requires encrypted backups (RequireEncryption): BackupEncryption cannot be None." -f $Tenant) }
     # Opt-in of the live validation campaigns: an application (certificate) sign-in that may write to a test tenant.
     $allowCertificateWriteText = & $read 'AllowCertificateWrite'
     $allowCertificateWrite = $false
@@ -491,6 +497,20 @@ function Get-IbrTenantProfile {
     }
 }
 
+function ConvertTo-IbrInteractiveProfile {
+    <#
+    .SYNOPSIS
+        Copy of a tenant profile that signs in interactively with the account of an administrator, without
+        its app registration: the application id and the certificate are not used. The tenant, the
+        environment, the usage (BackupOnly) and the encryption rules stay those of the profile.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$TenantProfile)
+    $copy = $TenantProfile.PSObject.Copy()
+    foreach ($pair in @(@('AuthMode', 'Delegated'), @('DelegatedSignIn', 'Wam'), @('ClientId', ''), @('CertificateThumbprint', ''), @('AllowCertificateWrite', $false))) { $copy | Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1] -Force }
+    return $copy
+}
+
 function Get-IbrTenantProfileUsage {
     <#
     .SYNOPSIS
@@ -507,16 +527,45 @@ function Get-IbrTenantProfileUsage {
 function Test-IbrTenantProfileEncryptionRequired {
     <#
     .SYNOPSIS
-        True when backups of this tenant profile must be encrypted: Environment=Production or
-        RequireEncryption=true.
+        True when backups of this tenant profile must be encrypted: RequireEncryption=true.
+        A Production profile without it is encrypted by default; a backup without encryption
+        needs an explicit acceptance of the risks (Assert-IbrUnencryptedBackup).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)][psobject]$TenantProfile)
-    $environment = $TenantProfile.PSObject.Properties['Environment']
-    if ($null -ne $environment -and [string]$environment.Value -eq 'Production') { return $true }
     $property = $TenantProfile.PSObject.Properties['RequireEncryption']
     return ($null -ne $property -and [bool]$property.Value)
+}
+
+function Get-IbrUnencryptedBackupRisk {
+    <#
+    .SYNOPSIS
+        Risks of a backup without encryption, shown before they are accepted (window and command line).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'Anyone who can open the backup folder can read the whole configuration: scripts, security policies, network names, groups and assignments.'
+    'A script or a policy can contain a password that somebody wrote in it: it is then readable too.'
+    'If the folder is synchronized (OneDrive, for example), shared or copied, each copy is readable as well.'
+    'A deliberate change of the files cannot be detected, and a restore would send it to Intune.'
+}
+
+function Assert-IbrUnencryptedBackup {
+    <#
+    .SYNOPSIS
+        Refuses a backup without encryption when the profile forbids it (RequireEncryption), or when
+        the tenant is a Production one and the risks were not accepted for this run.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$TenantProfile, [switch]$Accepted)
+    if (Test-IbrTenantProfileEncryptionRequired -TenantProfile $TenantProfile) { throw ("Tenant profile '{0}' requires encrypted backups (RequireEncryption is true in the configuration): choose Password or Certificate encryption." -f $TenantProfile.Name) }
+    $environment = $TenantProfile.PSObject.Properties['Environment']
+    # A profile without an environment counts as Production.
+    $production = $null -eq $environment -or [string]$environment.Value -ne 'Test'
+    if ($production -and -not $Accepted) { throw ("Tenant profile '{0}' is a Production tenant: a backup without encryption needs -AcceptUnencryptedBackup, once its risks are accepted. {1}" -f $TenantProfile.Name, (@(Get-IbrUnencryptedBackupRisk) -join ' ')) }
+    Write-IbrLog ("Backup without encryption, tenant profile '{0}'{1}. {2}" -f $TenantProfile.Name, $(if ($Accepted) { ', risks accepted' } else { '' }), (@(Get-IbrUnencryptedBackupRisk) -join ' ')) -Level WARN
 }
 
 function Resolve-IbrBackupEncryption {
@@ -524,8 +573,10 @@ function Resolve-IbrBackupEncryption {
     .SYNOPSIS
         Encryption of a new backup: the requested kind (-Encryption or the window), else the
         BackupEncryption of the tenant profile, else Backup.Encryption, else None. A profile
-        that requires encryption never gets None: an explicit None is refused, a None that only
-        comes from the configuration default becomes Password (asked at run time, never stored).
+        that requires encryption never gets None: an explicit None is refused. For it and for a
+        Production profile, a None that only comes from the configuration default becomes Password
+        (asked at run time, never stored). An explicit None of a Production profile is returned:
+        the risks must then be accepted (Assert-IbrUnencryptedBackup).
     #>
     [CmdletBinding()]
     param(
@@ -543,8 +594,10 @@ function Resolve-IbrBackupEncryption {
     elseif ($configKind) { $kind = $configKind; $source = 'Configuration' }
     if ($kind -notin @('None', 'Password', 'Certificate')) { throw "Configuration error: Backup.Encryption must be None, Password or Certificate (found '$kind')." }
     $required = Test-IbrTenantProfileEncryptionRequired -TenantProfile $TenantProfile
-    if ($required -and $kind -eq 'None') {
-        if ($source -in @('Requested', 'Profile')) { throw ("Tenant profile '{0}' requires encrypted backups (Production or RequireEncryption): choose Password or Certificate encryption." -f $TenantProfile.Name) }
+    $explicit = $source -in @('Requested', 'Profile')
+    if ($required -and $explicit -and $kind -eq 'None') { Assert-IbrUnencryptedBackup -TenantProfile $TenantProfile }
+    $environment = $TenantProfile.PSObject.Properties['Environment']
+    if ($kind -eq 'None' -and -not $explicit -and ($required -or $null -eq $environment -or [string]$environment.Value -ne 'Test')) {
         $kind = 'Password'
         $source = 'Required'
     }
@@ -561,7 +614,7 @@ function Test-IbrTenantProfileWritable {
     [OutputType([string])]
     param([Parameter(Mandatory = $true)][psobject]$TenantProfile)
     if ((Get-IbrTenantProfileUsage -TenantProfile $TenantProfile) -eq 'BackupOnly') { return ("Tenant profile '{0}' is BackupOnly: it is a backup source and is never written (no plan, restore or rollback)." -f $TenantProfile.Name) }
-    if ([string]$TenantProfile.AuthMode -ne 'Delegated') { return ("Tenant profile '{0}' signs in with a certificate, which is read only: restore and rollback need AuthMode=Delegated (an administrator signs in)." -f $TenantProfile.Name) }
+    if ([string]$TenantProfile.AuthMode -ne 'Delegated') { return ("Tenant profile '{0}' signs in with a certificate, which is read only: restore and rollback need an administrator who signs in (AuthMode=Delegated, or an interactive sign-in)." -f $TenantProfile.Name) }
     return ''
 }
 
@@ -1188,7 +1241,7 @@ Export-ModuleMember -Function @(
     'Format-IbrLogLines', 'Set-IbrLogSink', 'Set-IbrLogPath', 'Get-IbrLogPath', 'Initialize-IbrLog', 'Write-IbrLog',
     'ConvertFrom-IbrJson', 'ConvertTo-IbrJson', 'Copy-IbrJsonValue', 'Read-IbrJsonFile', 'Save-IbrJsonFile',
     'Merge-IbrObjectFromTemplate', 'Import-IbrConfiguration', 'Resolve-IbrPath', 'Test-IbrPathInside',
-    'Test-IbrGuid', 'Test-IbrIdentifierGuid', 'Test-IbrTenantIdentifier', 'Get-IbrTenantProfile', 'Test-IbrTenantProfileWritable', 'Test-IbrApplicationWriteAllowed', 'Get-IbrTenantProfileUsage', 'Test-IbrTenantProfileEncryptionRequired', 'Resolve-IbrBackupEncryption',
+    'Test-IbrGuid', 'Test-IbrIdentifierGuid', 'Test-IbrTenantIdentifier', 'Get-IbrTenantProfile', 'ConvertTo-IbrInteractiveProfile', 'Test-IbrTenantProfileWritable', 'Test-IbrApplicationWriteAllowed', 'Get-IbrTenantProfileUsage', 'Test-IbrTenantProfileEncryptionRequired', 'Get-IbrUnencryptedBackupRisk', 'Assert-IbrUnencryptedBackup', 'Resolve-IbrBackupEncryption',
     'Split-IbrObjectPath', 'Get-IbrPathValue', 'Get-IbrPropertyText', 'Get-IbrObjectDisplayName', 'Get-IbrNameProperty',
     'Split-IbrConcretePath', 'Set-IbrPathValue', 'Remove-IbrObjectProperty',
     'Get-IbrSafeFileName', 'Get-IbrFileSha256', 'Get-IbrRelativePath',
@@ -1199,8 +1252,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBm5GJj9S9RnKd0
-# g65zFVLeHFmWbP1pv8/6auDjb5SOuKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC0iCspCKBYSMX9
+# aFun6nk4TMLCHJTxKOeWGZFaAjJF26CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1333,31 +1386,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIDd4mSpDcaeKvUoxe4VMDnMVEZQ/tNBzGAXhBF36ydb/MA0GCSqG
-# SIb3DQEBAQUABIIBgD2yiTHsQFbD7/RLJG1jg1kjSylEEjPfvUdUf6HeWZPZ6AXA
-# zW57n/WRRIzpRl6/2pNuPccL4SrLAnGMB4SkhA+4oQFIVF1IcJTS1s5kmC2m9vwI
-# DaRpEmuXmEYji4ZgGzabzeGwMjeLmaultY9nksu6knUh1USXh0wiG4QhHRSjnYWF
-# EXDgCD8SY8ElaDMWuklmpnyCkUnGiVXpQwT36B6ODQ5BsPD7kCnyMtoMf1ngdgit
-# mWSokJPP0HpddlSBoPNi2CmjIDqsfVCM5T6JZo2hnAfU2zKsnD2pQ3++yFaSlqkZ
-# ZXreJ0KsWYo6YZ5FbMoVK/xFwlfVYXzfpqWu76DAC3iVIPj+uH+SGLYCPNhtFbX8
-# nxUGLe2M9eCCQNtD1UMnllpxMICh4H8W3U6flu8YQIzrqkH3RAf5U4tTx7xFR50O
-# /v7lsRv7Wv8YxtB1rWBOkPr+P8Ybcv3dFJWZEFkytkt43TK575crid9tSyQU6nCr
-# UZsmtbaxLNM4F/Jxk6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIFvDeqfmXYMyzlPkJreyHxKa/AY3ZPKoTi1WEFZGl3oGMA0GCSqG
+# SIb3DQEBAQUABIIBgGyWVcFyAQ1OQrBh5NQB9ACiixnwvUE3gaxgCfZj2tYkPfJa
+# jOjGmtkvz5011/fQpFdnFITqwiuGm/k1ZIcw9DY2yzpWPkK4s7KOF2z+/R9osJl1
+# EbJRuJQibxXoN4KV7btSPZNidEu3SPX3bAlRTw0vPlLV70QSRLWVAzP+TYDB5vxi
+# z1a0nxAoBnrT7LXOl5hD/HYRcV2CDsCfe+hqIceAHTq/9aHTgajavjKrK6hZAmEC
+# yxuHNDiN2nn8T15a0du8dsWU2qZK4jnrhOxOGjFMj5jsQVH/GNlZLO5OtUZhgI01
+# LWb/+5r6tZ+Hh/WG0n2wEoIEnZpkVczYoiIKSjBnz0yUzNJP1xBS9gqe//2G1bBp
+# QGHEADkObu6ge1f9EgXipAY09Enz3vyMyqaXS0N/juw17Nk2sV4cMOoyIymE41qh
+# JmW5a4mMbOLTmbI83vp1WGy8zgTc+Y5s9qkQU5AQt2nwnYIqHqqr3Ddmwkfwhp31
+# 7vxGa9RC3Z3jD+h+HqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjUxOTU0
-# NTlaMC8GCSqGSIb3DQEJBDEiBCDl9nDSRCUAOL5dpLbQiaIBHH+jgZX/1UjQMfqV
-# u5iHnzANBgkqhkiG9w0BAQEFAASCAgBk6GpO3ThHrA4s/M35jWHL3oieR7L3n4Zq
-# axGBxcKKMKiaQeav0xqna+qRsG/QL7IC+ym+8aUnlExY0hfoFX+wWHCXQPnosjrx
-# g5FtvdiQGkdWLjhfWVqsFvMCHt6npoYuOAuT/oe3JoxpeASZAnUqrXM5cNakPlZ6
-# XWE113WgupMrzyDbMBC/yNu6nmMvDojtIEnf43k61c8LZD+2dU8kDggWXAewFKi1
-# 2hq2c6xecTVPZmPIYgxtD7Yn+O83GuOkHUgKAxrDXPqejL5gEEqkaZ/Oc6omRs/i
-# Po9qoN/dN3jfGQyh+cQ3/IFbTNI2Ah1ltKhsRU2fa2nqym3Dtp4kY25LDVEJ/oD5
-# aBDD49Z9gBS3S2O9KbaxCqkr/bFaAgrG5zvF/Rv72FDM1gO1ldxq0v6sS/PV2c86
-# zOwCK8AQCulFQl6VkWsLsOwzBeOZxkknHe/5Krav/C3jNYMacaktTlswGj+CfFLr
-# aHlRi+RItB6JObe/OhQ6N8r06N+RYpxr0nsnq51qH/3l7qjWO/6A2MX3jkc37f9a
-# DZViAORzIngY9lTeQiRvDo+pZRLVpE3yjoTmJ5GAuBaKSVtiNCUtSBEUtIWd1whf
-# ujv1mjnLTF5Qj5JwOtxlQHu06ZDNF4p7yfYSMrW9r8v1+Iogn/46DDbgU7P4g2aD
-# ugFw4td2pQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MTlaMC8GCSqGSIb3DQEJBDEiBCCAbOZUgFBMa5awjT1TzRGeOWh/1hqkPhVTXSJP
+# If+GVzANBgkqhkiG9w0BAQEFAASCAgCyFgt4rqOsLCGEQAip7IyeduG9U9R+Zwf6
+# 3R7VWw7xRcgWVsHtOMtGOOGkAi4UXrtYvdYlqFUiFHO8WO27dkuWL6P2oH+l1sX1
+# 7z3IVbLN5egVxunegxtpoXMzKJ9yR1IPsBpXRfbwduEe83TvGorpuWy/C3W6L93u
+# xKJ2PBTti47iM8Pt520buLSohVRGVFSqQkWU4565jKoNZXa1vfbiDmsm8yGwjogM
+# pIEI1skv272lv0VjUUu8xRcOFrj5tyl3dzgqUdDyuarvbj6Atpfyu1bXVtylQROd
+# IDiyTflT+w7hNYKjaNNh/jD/oOhYkGltxxP9VDyCymurXmqhw98txW2JPCen5RtK
+# gq5WEQsnMOdBXwZvCAxCsQQ0TfefVlYQWqUBNTTWudGES4KnhiKCiWPrxNgxjzHZ
+# mvdrxisssd/fxf5nZe20nvempnM9Jvwqk94K8/Zj+tdgdBrpHgf965/ghs+DFMnw
+# cAthv7apHcv/tU2d6yza5WVdF3cB/1VA83n6DDG9i3XthLKm6oGRMR0HCreFIVpe
+# Enjuf+94/FgNvUehVwCCJrJrxuF9gP61CCPLglRaiDrGjQZc60FfJ5Nx5MfWl3Xa
+# aZhcmpveLhmKOVyLs88+RwQeaJPDVQ/lvnhauxkBQgOyH4khP4ocrJwFPED852v/
+# otormH9/Iw==
 # SIG # End signature block

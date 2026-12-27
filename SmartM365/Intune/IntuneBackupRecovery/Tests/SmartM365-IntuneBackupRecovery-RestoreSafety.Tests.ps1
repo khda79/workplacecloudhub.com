@@ -8,12 +8,12 @@
     request is sent.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'SmartM365.IntuneBackupRecovery.Seal.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -254,13 +254,14 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
     BeforeAll {
         $script:Source = Import-IbrRestoreSource -Path (New-TestBackup 'resume') -Catalog $script:Catalog
         # Functions of the window, run here with simulated controls; background jobs run at once.
-        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
-        $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $_.Name -like '*IbrGui*Resume*' -or $_.Name -in @('Test-IbrGuiWriteReady', 'Test-IbrGuiTermsCheck', 'Invoke-IbrGuiLoadBackup') } | ForEach-Object { $_.Extent.Text })
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
+        $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $_.Name -like '*IbrGui*Resume*' -or $_.Name -in @('Get-IbrGuiPackageText', 'Test-IbrGuiWriteReady', 'Test-IbrGuiTermsCheck', 'Invoke-IbrGuiLoadBackup') } | ForEach-Object { $_.Extent.Text })
         . ([scriptblock]::Create($code -join "`n"))
         $Demo = $false
         [void]$Demo
         function Show-IbrGuiMessage { param($Text, $Icon, $Buttons) [void]$Icon; $script:Messages.Add($Text); return $(if ($Buttons -eq 'YesNo') { $script:Answer } else { 'OK' }) }
         function Get-IbrGuiRoot { param($Name) [void]$Name; return $script:RunRoot }
+        function Get-IbrGuiPackageStore { return [pscustomobject]@{ Path = (Get-IbrGuiRoot -Name PackageStore); Problem = '' } }
         function Read-IbrGuiArchiveProtection { param($Path) [void]$Path; return $null }
         function Set-IbrGuiRunResult { param($Run) $script:RunResult = $Run }
         function Update-IbrGuiRunList { }
@@ -638,8 +639,8 @@ Describe 'Protected objects of the target (default and built-in)' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD6r9BTCIzWWlEX
-# Ja66+vOKDb0rCj5jibJV/JknORAPc6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC7BfggsSp1qy//
+# 1jY4nsXCDwVvirQptInFtBOlo+ZU3aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -772,31 +773,31 @@ Describe 'Protected objects of the target (default and built-in)' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIIcHLGdL6qqPHClHcW4lj69trkR3CP6iZEbr9lZnhHhPMA0GCSqG
-# SIb3DQEBAQUABIIBgJSEMv9iCHIr/U3+NxnekF08G5VmKzlcHC1wvSsnvfRzKXIX
-# cTDyyCbRZxmv82QlVr+6dResmEs0VRaC5LjpBk9phGFAsJoQufM3ZgCA7QYkSghX
-# QwcZ1aZ8OjCTXVK2JvYINQrlGiIuW94w99e6NB5jelHhZ/3WDHpaCQbvHhdQolKz
-# f6p6C1UIap5M9rG+DIGfwsF+a15/D5U5SIp28JBrRjf3l1CeV91NEj6w4ifcQnEZ
-# SU2XtSeB4CxiABCwvz4q2iSsxzIRQzLvBlL1hPG88wDNZdM6IU+iwSIey7X+Sh/M
-# HR8BGsVaShGGyuzqZGBpVafRV+s/KQDtV1qsScEw4K0jfdYWj7UXZl2BxQsoPXFN
-# uLswIRtlwJcBywvLhljoSzyuhEu2q5TJYzAlsg2Av6gw7yfuYuZhoU9Umj5T2L25
-# Fu2woRaY4yE6jPBLVWx5z7Y0e/Z8E/BP319TeIPxZGYgCKVEQ9qYuUjZayETdTCv
-# clIApE54gGCgfkWXVKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEILRHvNFbTvbwIfrmEcqtumuHPL+ep2q1hfZhU1BeUENFMA0GCSqG
+# SIb3DQEBAQUABIIBgAn26EHRZtzBwsOqPMCkO5chZFe+SVzfFv6doC/h24wE7rdD
+# utTU6bSgIigP2t4nafhWFFc0O1Cl1t4vaprqloXvQk79isdOVnC1Gek1VFxZCvNn
+# 5OSvJNwOsabUKcsVdI3C51h0ZNHX3+FPG529LpBykk0kKPoe7D6IVUivNlkilCtW
+# 4nz1Vc16dROAS9c4Kvpv6e/U6aRz+bfCtjVEOE3/qQDaUvmUeLY58RH5fzSyYhsA
+# DW63Z9teoOQrARzAwGbuhOxgF/xHIZcdaFvOyo6u0V7I7fQo8bj3jOrXYL5My4Da
+# OVKepPH/Y5d+yGbSHWUT7RvhAUoErEsucK7O37Xsk1u0sEZ18tOsO7jP9lhjsvwo
+# qY2JzvSZy8o/Ue/JtX4TY/reTmgUa4K6upkocvFrFKwoSaYw1cYINiqT7+f3SzaC
+# bpVBaObNgMvdQ6g2qYmC8vLvkbTCQGoYybLZBy3rMIcmgmSnLt/kESb8aNR9LjXf
+# r2loInE57RkafI7J66GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTdaMC8GCSqGSIb3DQEJBDEiBCB9N5sa9d0fhO8ykk6MJ7+fgvqNnwPlCnelDhro
-# Oz40BzANBgkqhkiG9w0BAQEFAASCAgCdw3E17OX32jCzIeSj0An72RxjprsFbuv/
-# 798cQcJAPloTDOmIqSS4TeO4dwmeVXbdsbMo7CNAKbv+IjhdQuBESAMDJqmZuyyR
-# FNWPG2pK3D2GVwOcJxTuaX2lRvJUzc03w4X8/ubabIwwJJihKzEDpX18brJE57ZZ
-# uTutwmRW2YDQoRcGHXiIGAKH6IK6NqJrswQVrmwknPqp2/CXBllg458M5lgLctkh
-# /fHL+pfveS4nP90wvdxeG09DRlnPxVKnI+dOWi7rY+Q09ZFsazS5FPSCIQt0OUVt
-# c/oBgUVwv7Vp05V4JW9R67bdmGPUHyDm9ecKg5Zfyr7fCvVGnDdD0Bq8IeZ+1AsW
-# UtKVzaE8gn3tPmMZteq3kVPPC1litPRr37ROiHPS28RqSBQnVi1RvQ9t7auCKFco
-# wPZ0BNM51q13P/DNyNsW5Q9rwOnvuQSMlwfu4Q6TOgCVGyoFhbAg4gZc37mS70i7
-# shcWPcDrR/4U4GtOxIRzp7ckew4OUieusHxwkIGorxiLm24l759oc7lIY2ZDjAXQ
-# XzTZeFQVofHHmlsEIyd/eRSDAr3t6NB6anGAo3fO52udYztl+YIbmVDmBR3BJje4
-# ocmNrpc09NJL87zGMidx6knNz1KrNFzTpNVsEEma1dlzV3tlbyBriwdR4Fo64bNN
-# kBhr3ZCpuw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjE1
+# NTdaMC8GCSqGSIb3DQEJBDEiBCD0PJo5TkIcHRTlgluftKp+/n4GjP3IJBKWcqLY
+# XCfVajANBgkqhkiG9w0BAQEFAASCAgCTKw1zXpwUi2r3QF8XpB2iEP1u+tWRyGaF
+# IR3BxW0Z9L5RsT6JjHj5XOGdQ7ovucvYsghvzVNqnR0pIol7RR3/N7QfegLwes10
+# fFABvVka6u3uOKEXwrWmExYQjZkY5Bn7LWzXmwl4K76qs/EXfbtSza5swQY/L48Z
+# DE6UUhzu30bborrrdhkyIQ2ROd1Lu2EiwNRPd5gsZYA7TGFJcbx8CLrjRQaRNaJg
+# 5zDNPncWbNfbmFCx7UKEX3S2lZ2d2/Y1F/AGhBaWeGy0Vg3zfcSx2t9OTNT3cld9
+# UCufV38IDgiHGFWabkC19g55SrNWTrFD3fcYDKKfkz0regULf4/ioPBBciTxfK17
+# v6WwXha0eCQX87tNSAWsNmFy6D5JR3XXUOeXlSCfZjw1nNlT0RaZJa3lNgr0GM18
+# yDfrlt1r9MtP+wCi/FPKOLE3gigvABTbQqOfGeSbguro0F169PR/FRiD87ZJ9/Xm
+# nSzXReXO3LZ3w4dW8QdE5fhFNMw46KiLjXQ0JYaM5+cEudmOpKisZoLKO/LFG+e7
+# GnUnLqtc1vbB4jfj25rTRJL9JykoBi/QdgHOGx44L/bulRzZDqaCOvhzrOLXt7Q9
+# KJJH/oA7/xtb29loK6SLvXgv6fgWiYVtG8vHdiuTF2Fa6WszL9prvDLOzdyJH9NG
+# MnIm1vkLzw==
 # SIG # End signature block

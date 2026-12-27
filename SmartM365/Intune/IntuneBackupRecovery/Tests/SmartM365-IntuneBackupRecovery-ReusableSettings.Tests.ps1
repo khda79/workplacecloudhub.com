@@ -5,14 +5,14 @@
     Offline tests of the reusable settings (type 41) and of the policies whose settings point to them by
     their id (types 4, 13 and 16): Linux compliance script, firewall address group. Fake tenant only.
 .VERSION
-    1.0.0
+    1.1.0
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     foreach ($name in 'Core', 'Catalog', 'Graph', 'Seal', 'Adapters', 'Protection', 'Backup', 'Validate', 'Mapping', 'Restore') {
-        $folder = if ($name -eq 'Adapters') { Join-Path $script:AppRoot 'Adapters' } else { $script:AppRoot }
+        $folder = if ($name -eq 'Adapters') { Join-Path $script:AppRoot 'Modules\Adapters' } else { Join-Path $script:AppRoot 'Modules' }
         Import-Module (Join-Path $folder ('SmartM365.IntuneBackupRecovery.{0}.psm1' -f $name)) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -260,8 +260,8 @@ Describe 'Reusable settings and the policies that use them' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDemL3agPZiFUWO
-# 6t3A/PaSQOSzFkTQ90mi+m6hBVgMvqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCANGQ3ztHb+8cKG
+# 8k3BDAAOXG5suEndCGDexC0kYtk80KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -394,31 +394,31 @@ Describe 'Reusable settings and the policies that use them' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIN50ra+Cqn6V4sMqfZK9pBqI49iOa8TfE72sfu6bAl12MA0GCSqG
-# SIb3DQEBAQUABIIBgGENsuk4zp2YItUU1T4LTkiqiRtL6H4aRYV5tjr+GBrflirQ
-# kPcRGjv3SqFcCMM83Z8ud71at1U7gjQjS6/hr7dkpI7bcNFKTF+F1n8QKhYKwm2c
-# oJZ229UK59/UzcDsSBaAnpttt1bYIqcjVXrO93SD6gfQCY76nmqNgZVzFZZJu+1y
-# mDbwxefqQncINr0pXmoUfwfTKj3ndjaxhRFUdMlpj+GILF+MhKaSPsNCW/E/IHq9
-# E/OtY02eCsYvX6QRIbH43ejQfF5T6ey6WNEpeHvKhIZdbU00cKMb5v09rsveDMhU
-# CqKJYHgmW45MRyFUGHVAZ57fwQ9n2jTY3xfQ2EYrYs5pSfEioyhQ0+pOj/enHQr2
-# E/F/yLCCiNvKgTIbjUD2jV0AZSBtcR1kpkcNuOhhZtHVYMq6LKRO7H+bXOKvw4UO
-# gykdti+uZAjQQJlR62vaxaTuI9kBes8PhaYdTrCKmTVaHhvJkYkbq2jscLuMi7Fi
-# xJ1Y+pHvhShm6Wwq9KGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIJpXYysyshKW1xmgPskreBubHEA/543kWKytc4YlGmwBMA0GCSqG
+# SIb3DQEBAQUABIIBgBpX8c50ssn292qPybORtlqIv+L+iuhvQjD5MSElyj9QlNhM
+# 6YHUFeKjsUtVT/LLpAMZiffDal1GwHP8MkA4UlDsH8+iqCUB57QSB48oWwOLfhmC
+# XZTGcK15io6gn2D56ow1xYck9f7G91N1m7utvpafTo0AXXJX2GCzsrUed+N/S+hs
+# dmOiwwaLGtvFqVpi6RTVQg66RIB1GakY2+EnG+eDkAsTyilp+R5RolTEVPd31dLY
+# 5BzdJvd1/xb5PWpc6R2CKCcPcObjlLfsNe8eZ5OJsefTbfKOua0COVLXM0yKbbUw
+# 79JVoH+5XGKx9SvVH14fcXoC08GjJJzGT651LfjwVBpv1uFJ01fkCvkmijIdElZt
+# jLZf8503x2mno8RjIFpj7bSgkUPFcTC/7eWy4b6WA98JqFftLPhmZ59NIYvfDLRM
+# k/M4wwKotSEDXCOsJOPnRs0vI+ZDNMrZNJ3b6A+sXL26DdIX/mDKj9rbTx3g/Hgm
+# 1il5/2N0YwEueE+uK6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTdaMC8GCSqGSIb3DQEJBDEiBCCOEdJzdQIEEBRMnO6yimtsNS14zAz9wNuCXMdb
-# bZJ8EDANBgkqhkiG9w0BAQEFAASCAgB7sdTODUkzQN+2dcbLrMIt5y6FK2b9osM2
-# 3T0d/NIH21Icp6uyHUKptzAA6O80WNEsJtdB7VX/8f6MNC6eFwPlRhj0uJP82Xib
-# WNZNc6sl/CMIt8civFt0tW5MCLGzhjzKuS/1Ou2GexuMNx3PzDfvAEYIKSnWrZAq
-# yjI/kdhNPAY+j955XiTMl5guxOptggw/fpCqxhst3mIuEz2HvWC6xB4/ItCJlr1f
-# 5LYjVTfk6EQ9JkJsBYsyQO+mYj8sO78jYEJ+KpoKutDn2u/k01jpI+ORpGR3vrhA
-# UN/WnycfiD+udnp/UlmQ7uyxEoP01YVJ2TN/rcOrRqGVAVTVYjVv8xuXeRbfI2O9
-# 5mycJF3chPYG6OhQzhGflvaQHDECAGF5YJQcc0OJb1HMkY4PANx+LD1eDzTSozmo
-# OD06WetWsWHSFxwkyQSrt4vN5sVdFxnY2z98l7xuWFJgiJHpOM0BeYnxxL1esdtI
-# 7eI6LHqa0acWXv/is6ibmop9IfJ6r936pGH3mKo0KWtp7/CZclh7RrviftbF0Png
-# OnJy6yR5xO/9EwWIbhAs1RRc6Jb0BCmQ2BMABefYCSIvyFxIuwizXbe3oDB2Pp8P
-# +ndQH9JtgwJMf74VdqGAhMUjDlqxqHuLK0VoMff9Eycub72PC7cu4c4JK9T1oI29
-# o4j3D/Vm9g==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzJaMC8GCSqGSIb3DQEJBDEiBCCexdO9LX/2aYZ/Os1SCXrEneNTCTCGSbJtD/YS
+# tsjDdDANBgkqhkiG9w0BAQEFAASCAgCIjelPbaNyxxFsI+tAqW4pRx417KG1puK8
+# itEh7gUDSH1ITxXxR5G+GeoSrGdc1mSZZEMdI7o+CWYuiL/6bR1EbzL4NE9CRuLO
+# RFr3V+pqDsehBsERo3q5F18i4ZO4697mAFfwwkaVeaK6QOlBLsVvO6T/Cwi4ZhuY
+# iTIl6cGDH7w9R+9uT7lHzLhsfDq3tTn8ftFopit76cHXjBTMjuUmCyDO/zerDScQ
+# KLDL/nZ5oawnLwe5PF2yB/i6YtErFv6fsnyWoN+S5p60uaDgI3T7o6PnmGeHicIZ
+# 64OSo/ckryeEZqGgHhXaUf7pLE0LQSSMTzMRuKN3dQ05NLKdG9SqrdboY0r6krQm
+# bei7LFRVdRf9Azb59GigZJhcDE2P4HmE3USmeaN9IebIdpHC+Gt3oJekYsFf2yYB
+# n/XAzn+sU9CBECqsYxt08v22g3pH/j5VSuEj5OsvgouqKy0/O/7EudVD++v4mHKF
+# HVVWk8JhGOt3Pt6Zi6CinDaSK9iKtmeJpxbq0AJMArdYZbA/BPtoLrAtK1W7cR0n
+# eJzkyE9fEoyB6msVBzeI4/ysEFeb1J7OY7p/osvU1q7Z8UVC1K+B84Tkt0JMaelr
+# k5Mc6x+FsI1U7GLLpOLjYx+WOJChRjUzzE4DMmEVZcShER4bT5BDvLZgP6rPMnJL
+# i4yBS+pRig==
 # SIG # End signature block

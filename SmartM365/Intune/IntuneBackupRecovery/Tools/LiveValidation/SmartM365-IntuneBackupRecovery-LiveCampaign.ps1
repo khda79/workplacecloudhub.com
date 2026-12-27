@@ -30,6 +30,12 @@
 .PARAMETER AllowWrite
     Without it a campaign with a step that writes is refused before the sign-in.
 
+.PARAMETER PackageStore
+    Folder of the encrypted library of app packages, for the steps with packages or packageSource.
+
+.PARAMETER PackagePassword
+    Password of that library and of the backups made with packages. Never written to a file.
+
 .PARAMETER Resume
     campaign.json of an interrupted run of the same campaign (same tenant, same plan, journals
     unchanged). The real state of the objects it created is read after the sign-in; the passed
@@ -43,7 +49,7 @@
     .\SmartM365-IntuneBackupRecovery-LiveCampaign.ps1 -CampaignFile .\campaign.json -ConfirmTenant <test tenant id>
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 [CmdletBinding()]
 param(
@@ -54,14 +60,16 @@ param(
     [string]$ResumeFrom = '',
     [string]$OutputRoot = '',
     [string]$ConfigPath = '',
-    [switch]$UseDeviceCode
+    [switch]$UseDeviceCode,
+    [string]$PackageStore = '',
+    [securestring]$PackagePassword
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $appRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-foreach ($module in @('Core', 'Catalog', 'Graph', 'Seal', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters', 'Backup', 'Validate', 'Mapping', 'Restore', 'Protection', 'Compare')) {
-    $file = if ($module.Contains('\')) { $module + '.psm1' } else { 'SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
+foreach ($module in @('Core', 'Catalog', 'Graph', 'Seal', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters', 'Protection', 'Packages', 'Backup', 'Validate', 'Mapping', 'Restore', 'Compare')) {
+    $file = if ($module.Contains('\')) { $module + '.psm1' } else { 'Modules\SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
     Import-Module (Join-Path $appRoot $file) -Force
 }
 Initialize-IbrRunSeal
@@ -72,6 +80,10 @@ $exitCode = 1
 try {
     $campaign = Import-IbrLiveCampaign -Path $CampaignFile
     if ($campaign.ConfirmTenant -ne $ConfirmTenant) { throw ('-ConfirmTenant {0} is not the confirmTenant of the campaign file ({1}).' -f $ConfirmTenant, $campaign.ConfirmTenant) }
+    if (@($campaign.Steps | Where-Object { [bool]$_.Parameters['Packages'] -or [string]$_.Parameters['PackageSource'] }).Count -gt 0) {
+        if (-not $PackageStore -or $null -eq $PackagePassword) { throw 'This campaign uses app packages: -PackageStore and -PackagePassword are required.' }
+        Set-IbrLivePackageLibrary -StoreRoot $PackageStore -Protection (New-IbrPasswordProtection -Password $PackagePassword) -Confirm:$false
+    }
     $summary = Invoke-IbrLiveCampaign -Campaign $campaign -AppRoot $appRoot -ConfigPath $ConfigPath -OutputRoot $OutputRoot -AllowWrite:$AllowWrite -Resume $Resume -ResumeFrom $ResumeFrom -UseDeviceCode:$UseDeviceCode -Confirm:$false
     $exitCode = Get-IbrLiveCampaignExitCode -Status $summary.status
     Write-Host ('Campaign {0}: {1}; sign-ins {2}; disconnected {3}; summary: {4}' -f $summary.campaign, $summary.status, $summary.signIns, $summary.disconnected, (Join-Path $summary.folder 'campaign.json'))
@@ -99,8 +111,8 @@ exit $exitCode
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCKgFE7JVIgJFym
-# YpGmQvvBZSJBw5ezcp5nzEGmVK7lfaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD8sKYDBCCNqqre
+# R70pAbp5/LZ1NyMLsJ8BjdoieTkH9KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -233,31 +245,31 @@ exit $exitCode
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEICEkhcYZOdl05mvIW5glDcpZByJS6Y3P8ZqtW3G+ZPYKMA0GCSqG
-# SIb3DQEBAQUABIIBgENSRCp9qPf64pxTxIiFx3LuQ/UOrOf4+R2pj+1ewd5mZgj1
-# U5T0sbqlipYWsSrgScCWaRFfp2kj1i2PR7NEYUt3GcCNaYylJ2Qos/yFtJ7ANoim
-# kX3sHU33rX3CgPlMZd2soBbaJ7SGhzIy0D9HLFDHKKGTCuIXdx5zCz0KKEXG19c3
-# DEv5V0vv+X7Qs+IZnDGJ8kXDiPRvuezQQH4yhI/yyG3TraWciWImh+G/OpcTH0Gq
-# FQ/IP+bVrvVXDh0UPtL/NRngx36/rcPx02D+OuT2ny9zEnLhq0RRQsuJeHes4G2F
-# xsQ5/9x2km+xQtvxqxl02ss/qWnTODlUgBvzlfMt6IJIEqfOJts7WaZEQrBWQUja
-# fIQ6awuNesc1MUo4h4V6OeyPmG0ixTjmqsMYxVQXCaXDm6QlJBxhmVlV82JHvHfw
-# dBR5dt48lIUXNdnOxs84aPNxZCILb4g4HOe9qcjaQenB5c21qsAL7f0oOxcPFi3K
-# hl8BUu9szWI3gZ1qo6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIGitaz6Bo1k9pvuRjnu/bkexmcSbzO5T2Wr650Ol8CMjMA0GCSqG
+# SIb3DQEBAQUABIIBgF8UCKwPL3hTwepnD9SaPqnO9vZ/YeeclPaYs/HxwK+L46oF
+# 9H4a5CR1dgCYZIrj9lyyD1IfbB2Jpxdsy6sQ0CHtMJqRhvcywUL2bPL5QjlLgxug
+# a4AOG+zlqYCSKkflCkI++dXPVYf25EpZveNqjRxhUsGTp6mH5fdbM6/15ekDs6Mh
+# AQfYpZmXJ/24PmqaS1JfdtT7LDds+tsrOfmqGBTGoRTKYbZblQgwABQmPT9cURLM
+# KFqITm4MhMVkvAoHhFU0ndjLTMuWPfsyGOE62Vwms+Zt5ZuAwPxxZKFOwO+fS+gU
+# qZzLn5f2zDYrJlriJtwGjiVI2dnXVLXRU6hKAcFu1Z2d0hFhRpxrsKA6SY0kW3bq
+# 4c3Ejiho5xG4ch7w1AadWXQ0KAYPCMqYNHeHkL4YvwAP5HyjUOWBn3DU5O7kunmz
+# IEGpaiOHPoeomxUxrVFL+G1Vim4eIt2PWjxFj7zvmig1y5gQ0IXOW6k5DqLuMiGW
+# TKCHiLoSohdKeQ7j/qGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MjFaMC8GCSqGSIb3DQEJBDEiBCAzXtto3/06Tc2A7pvbxm5dF4YUEi0HRGWzPxBA
-# LvEgLzANBgkqhkiG9w0BAQEFAASCAgBi1OvOuSk4Vx2Gf6BOMe45eYtssHmmkA+T
-# NjiFrsWE1PX6HRTDzWaWCP+8qbakKFYEaomk3LftMpMhYMu/VV+cbPU836nukKYS
-# 5zYslYfkvw3F0BZVBAaKSY8WyNHrkt482PokFRlJcuIaBImBbrx7E6swreJQ2kBL
-# PTMihUbmLmoDwBhMnRuqLT7gBUdU4ewgUH6NQ2SNISfyHvbiwwjauZgc3c6uw5iQ
-# UAUVVLNSiYwHouP8gw9TLMtxcP/banTJMCtOJl7YnNrjZ8NI/vdThjeCIHIySlra
-# 0KIUCg6mGEY4YND4uzrMNZRWIeNEvIXl5d4aPcjNBdPn+2awGklRc+gdrfA9IjF/
-# JBD/W3r8tFpJs9cN/eb5oyGJQYT9vBzpUhleWZXWM8RJmd0Wi8W77CeEwwtRlnop
-# h84Ch6Zwar0NAXASM+cOpamV8aUune7PKFXVyeElM2E1TPYGSV4e34EMprsUJJEs
-# UzAORZMu59WXgABUKBHmI3DKxH2WaIq0CLUhHQSFCz0lrMiW4NVS2Slraw04nVak
-# SggHii9bWN1wQnD1d2aJREASbQKYvQhOlyE16QMnn+G7wBpohGFMu+KPRzAbeRmi
-# EPoGn+AxK7mJjayAnFWfrfRXGVrfcUe0aO58ifJXjkfQazuPDorNU2r8PfDoNoUc
-# 9+maXckUbw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzhaMC8GCSqGSIb3DQEJBDEiBCDVLLFXhX+m71bNzOuQmEVR0Y492i/tSaKfsZQh
+# eFgYrjANBgkqhkiG9w0BAQEFAASCAgAil+zUMrO2lSUNIzoNWM5xeXZer6DSRnX/
+# kmGRtHaNusU85LBkr5GZW+wPLCRw8hSpUM6EBZ+U7USPnwcVWGYJQcdJmi37Ii23
+# KFEhV8ICuw8pulS17ZlTtFMwyUxkny3CGO/3/Qu9SoZ8qqEpPdM1P+mwDpxYLgaH
+# kvm8MqP4acNjJF8RwMOONAdVLq7SgDSGxS0vo188TeEyZfjK3ZZUEwYCNpUJMVZr
+# 2m3qry7DoV7p2l4kG4YuaVis0tDby2vd6XelrsOAna57AxDT2Y82kZe4YVUMbgpI
+# 4UlRrwH0qTRk9UuKeSgLWHuaVacAnbf0llRL/Nqdxubzh3lHfsoTxpAyfFEJ/tOk
+# OfQePg4EsDpHvnpChIq52KuQRh6B+Fnh4CqStFvL3S7XE+1iToAzSkKDt41SrPkr
+# B3Xfxk2WbrCRB0jYl9qCg9ByCtFEkhMgFrtUSfwJx3gsAtIGWSWKAovE7YbsyH9k
+# uVSRzeewEE9iib0ckHiOrtFXupFUTxJsM1UucCcV+OxWeAx1/QlP/vGTbAgf0YI3
+# miQ57Imf+0QSWaCG8iKl/LAcgKEzYjxfyR7JLaoNxdwzKmWZtljdNW8JlMbAbw4l
+# /5iVILwM5dwfWf7cWfz27mMbbnR621Vrxq4+doOcAco5lrzTRi2QcpNz1vNA5ybs
+# OogpRYO9LA==
 # SIG # End signature block

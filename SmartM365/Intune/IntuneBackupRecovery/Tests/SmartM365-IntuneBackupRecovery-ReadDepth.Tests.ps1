@@ -10,12 +10,12 @@
     No network request is sent.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'Tools\GlobalCampaign\SmartM365.IntuneBackupRecovery.GlobalCampaign.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1', 'Tools\GlobalCampaign\SmartM365.IntuneBackupRecovery.GlobalCampaign.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -124,8 +124,8 @@ Describe 'Global campaign: assignment intent of device configurations and update
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCA9hxd+9spI+7YG
-# 4tZsF4c5pDGtuzcwj8NmuELCMAW97KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAlJzFmOpiJmEy0
+# e7AT1iHfuXEjTQM78r9usfnXtZowP6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -258,31 +258,31 @@ Describe 'Global campaign: assignment intent of device configurations and update
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIBB+gtRa6sIkcfg5Bl3XBgx8uliEM+uQ29HhYi7pj3RDMA0GCSqG
-# SIb3DQEBAQUABIIBgE+vruVJCBwj4zw6h4eDtHv2NVpuAfpZFShBdtWjhKyqWfCx
-# zyFEghermjJrUzu9GsjifzLsV75BDfyNxajc3soVaikW8KxRu3Nx2kde9NZj8s3s
-# aEb3CH/k7Rs5TT5Ti0C075oY0nt59tTYUdDragYT+Vr3EvAXFoSfLEoQ3HxjJ18U
-# rlFS6s4Tbwzn6e7PvQWneetF1q2DT9YQEk6zN4DdikT+Fe3hPMM1HE87dIkro7rt
-# LGuJHwKQFxa1UAeMr16wl6PMjpEVGJCuX4GK2/dR4lpxkxCUuT+V5Gwcxpu/FC4F
-# AGy8ekRBzlKNJ12WjIStLDMtylzF+soOPitrESqm2B2+VKd3ZwgyN7yTRdxdC6xW
-# xgiwSOXb+1uhzpnBVaz+9fHabE2G7i3+OypkCA9Tc7OKD4Pdq0mVGuNE0mF8X9vp
-# qFxG02vL5nU+r1/21q1KYq5jkgt5Ew0bt2oO++5tkPDlwYFUAV2rcBKNX3UPfHyc
-# acnE7U4pIO9zq9gIZaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIB/9yNMRx6OVK2exBZAB97u3NxuAGlu+o4NgAZc21hWlMA0GCSqG
+# SIb3DQEBAQUABIIBgIjWryUWALQ1Hw3D0xA9tii0iH0wmZn6M4OJy/OlgwCr6SE9
+# J7WHDCxhQ5BVS4zHKqBwJQGSN/zT8Qx/9dlJDgrA1g6wwHpv/rD/lpxC+ZpOSdTN
+# 43CIk6xqXVjIFhu1KD99yn3GuQ6LW/k7q2VvnYoOjP9kSt/VCeTwgr8np6ZA3fv1
+# UX3YDQB1Tg33LQtfKBa47IbkWSUqhlP9BTw1Q8L+wtacHKhrC3MLQlikJNiN+Y2V
+# ARme1ryJa/Lm2u7pHRsDhO6/EmL391R2hUYBqDLanR6tBwrElz+A+z6RdKsv0z5f
+# b5Xe3c6Nl0rNiG27gPpOMBXhB8Kmu9mL0P6BrbkTxml++rPrFU03QRe9uUfTG8ys
+# eBwL01qz9pVoZ7+6LZsHRHVrOv5WvIoJ7UIuL2RqebPEfeQ92DFxH88WZQLaAWrk
+# pAIic+MoCJRii1wrk78y4witqXqYx0TUT93+7sJX6eiPvCIh+6VIkkda6EsTF9y3
+# 6yEn+yXDz+kgo3Ax+KGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MTRaMC8GCSqGSIb3DQEJBDEiBCCiDAeUC7g8YLRxJk7+9SI2kNlWPAJ47AVasWAB
-# LR5snjANBgkqhkiG9w0BAQEFAASCAgBZokVM0KXjJtJO1Ckix3bscrPeGy0U9lr6
-# fBmyN3som6vVKLr/5Q6EIGSPWHhvTMusfPnM5tv4IczrlcCWnxiLj41f+knC17PI
-# WpsvJ8CN+B818nitZokNSd1/uUP2aGNQ7LPVzcm1Fm2/VkJqULMfqyiJOGD1mb6y
-# 4dVhCv/GhDvdAmnvH5871uH4RMuhiYOqDYUu1uhGPCgPlsgPuU9dJ41ZfEJmeOS2
-# JUU+x36n6YdP4tmboop5GnM7V9ZWBzOUhPhMSUpKJJlFk1//lbFh1I8uY/bzcnJN
-# Veq3venc0LgtNYJNpQbamBTGd+xy5KRahrFOPU/W4hRWv7OyNNSMQ8jWd+kWZg2f
-# Tz2y2N/u2oaEfgYhRkcpa0ISF8mREEc3u3SVUI279pilpBa/UX1F6UpxG7BqfRKa
-# +H66XHZL6BQHYXtuOplk5CCYKVis93u6N15+2PeqNmOBS4laYyWG/boafBx12ou8
-# F9BgeFFeIDaZbNwOve+3rpk/9zVkiTyxsxUZ23xkYUevF/1dApjJbVKmC0ai7qA1
-# HFQC2F69MF2ZEnab8n9Lv+sM7cBe3yQBo5P6Iq9bKqC8oPplEn8+UtzVvfmYoL/r
-# 8Ghw6GjQfqN2l9sP3pF8CH1uw8IWfe53eClF1EHfbR/N6aMNO3CbKxkv5fRP2PNC
-# cjCVCHpZYw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzFaMC8GCSqGSIb3DQEJBDEiBCDpLC9A6ReIimedSIGPWBjGItIdca/GdZT7bfxU
+# YFiAUjANBgkqhkiG9w0BAQEFAASCAgCwUrqaWv9qYpvi/+ppyqwD9nYNDXWZH65Y
+# qnS04mM11x3O7/rZp8HUGK+MHL+HHUIxogVNl9C6GbH2aMbRn45G6tx6TSJzfyeV
+# AWxqKJxPfoFWPlNdqB7KVVTWXXpJROMsqomQPyD70CydDAS0azzidUWIH00e6oeM
+# 4THaQ6LdfoRZI+DXM7w5vPJ2kNTNoZTeO9GU+w9YMMIpsULHXejWK6apAMIZFWF/
+# g9YSfwDX4WPOPyien28pFQogyLo54RHXk3DgdGf7jlCKfJh+l6zSSysv6PmvylBB
+# NrwNs5sK+I2La/XZmO+OgSDiAcaAQ6d0xV++gd36qme/f1hENSCHolfVlj+PWuGy
+# ASwNtrUy35/qg9wtNu5MP4wymrtoYGky9pQHvWT71pBr8OpjCmfEYUeVQC0D35qQ
+# pyGVVtzbvBoMs51mamFgVk8y6AmW9IhV2sYhdR9b04OxcP/xTIW4qMFAZx5gw9Hy
+# MB/mkz0iie/GgVM2JGfiqHhEmrjLntRBHUWoERWEtbujlyA2nZiJheWWCEOR4VmV
+# 7q9F2BrFieqdnYT19JbCalgEX7bcvFz6padu6LeY7NCti6LQ0MLHm3ycvCsY1oH/
+# DoxWEO2GTIrAvlAr1+X8Ap9FO6Fu2mD5FOJ+L4vUunaE8ahzX+YMhsfvB1PBt1v7
+# 8GHNZm/tvg==
 # SIG # End signature block

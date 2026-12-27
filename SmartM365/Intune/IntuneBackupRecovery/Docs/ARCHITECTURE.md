@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Architecture
 
-Version: 1.0.0. This document describes the design: engine, windows, catalog, formats, journal and security. The support level of each object type is in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), the content of the version and its limits in [RELEASE-NOTES-1.0.0.md](RELEASE-NOTES-1.0.0.md).
+Version: 1.1.0. This document describes the design: engine, windows, catalog, formats, journal and security. The support level of each object type is in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), the content of the version and its limits in [RELEASE-NOTES-1.1.0.md](RELEASE-NOTES-1.1.0.md).
 
 ## 1. Goals and principles
 
@@ -27,29 +27,38 @@ Principles:
 
 ```text
 IntuneBackupRecovery/
-  SmartM365-IntuneBackupRecovery-Home.ps1       home window: backup and restore, viewer, comparison (-Demo, -ValidateOnly, -SmokeTest)
-  SmartM365-IntuneBackupRecovery-GUI.ps1        backup and restore window (-Demo, -ValidateOnly, -SmokeTest)
-  SmartM365-IntuneBackupRecovery-Viewer.ps1     offline, read-only backup viewer (-Compare, -Demo, -ValidateOnly, -SmokeTest)
-  SmartM365.IntuneBackupRecovery.Gui.Theme.ps1    styles, messages, password and terms windows shared by the three windows
-  SmartM365.IntuneBackupRecovery.Gui.Masking.ps1  removal of secrets and content from the objects shown
-  SmartM365.IntuneBackupRecovery.Terms.ps1        terms of use: version, text, recorded acceptance
-  SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 41 types, data, object sheet, comparison and its page, fictional backups
-  SmartM365.IntuneBackupRecovery.Demo.ps1       two simulated tenants for the demonstration and the GUI smoke test
-  SmartM365-IntuneBackupRecovery.ps1            CLI entry point (-Action Backup|Verify|Compare|ListTypes|ValidateCatalog|Plan|Restore|Rollback)
-  SmartM365.IntuneBackupRecovery.Core.psm1      config, logging, redaction, JSON files, hashing, path helpers
-  SmartM365.IntuneBackupRecovery.Graph.psm1     connection, requests, retry, pagination, permission check
-  SmartM365.IntuneBackupRecovery.Catalog.psm1   catalog loading and validation (export and restore blocks)
-  SmartM365.IntuneBackupRecovery.Backup.psm1    backup service, manifest, integrity, schema migrations, backup job, retention
-  SmartM365.IntuneBackupRecovery.Protection.psm1  encrypted archives (AES-256-GCM, password or certificate)
-  SmartM365.IntuneBackupRecovery.Compare.psm1   comparison of two backups (or a backup and the tenant), reports
-  SmartM365.IntuneBackupRecovery.Seal.psm1      seal of the restore runs: key, journal chain, check before a resume or a rollback
-  SmartM365.IntuneBackupRecovery.Mapping.psm1   target inventory, match keys, group resolution, mapping file
-  SmartM365.IntuneBackupRecovery.Register.psm1  portable restore register: export, checks and import
-  SmartM365.IntuneBackupRecovery.Restore.psm1   source loading, plan, dependency order, execution, journal, resume, rollback, report
-  SmartM365.IntuneBackupRecovery.Validate.psm1  comparison, post-restore validation status, assignment comparison
-  Adapters/
-    SmartM365.IntuneBackupRecovery.Adapters.psm1          registry, generic export and write paths, hook runner
-    SmartM365.IntuneBackupRecovery.Adapter.<Name>.ps1     specialized hooks per family
+  Start-SmartM365-IntuneBackupRecovery.cmd        home window
+  Start-SmartM365-IntuneBackupRecovery-Demo.cmd   home window with the demonstration mode
+  SmartM365-IntuneBackupRecovery.ps1            CLI entry point (-Action Backup|Verify|VerifyPackages|Compare|ListTypes|ValidateCatalog|Plan|Restore|Rollback)
+  SmartM365-IntuneBackupRecovery.config.json.template
+  README.md, TERMS-OF-USE.md
+  UI/
+    SmartM365-IntuneBackupRecovery-Home.ps1       home window: backup and restore, viewer, comparison (-Demo, -ValidateOnly, -SmokeTest)
+    SmartM365-IntuneBackupRecovery-GUI.ps1        backup and restore window (-Demo, -ValidateOnly, -SmokeTest)
+    SmartM365-IntuneBackupRecovery-Viewer.ps1     offline, read-only backup viewer (-Compare, -Demo, -ValidateOnly, -SmokeTest)
+    SmartM365.IntuneBackupRecovery.Gui.Theme.ps1    styles, messages, password and terms windows shared by the three windows
+    SmartM365.IntuneBackupRecovery.Gui.Masking.ps1  removal of secrets and content from the objects shown
+    SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 41 types, data, object sheet, comparison and its page, fictional backups
+    SmartM365.IntuneBackupRecovery.Demo.ps1       two simulated tenants for the demonstration and the GUI smoke test
+    SmartM365.GuiSplash.ps1, WorkplaceCloudHub.ico, WorkplaceCloudHub-lockup-WPF.png
+  Modules/
+    SmartM365.IntuneBackupRecovery.Core.psm1      config, logging, redaction, JSON files, hashing, path helpers
+    SmartM365.IntuneBackupRecovery.Graph.psm1     connection, requests, retry, pagination, permission check
+    SmartM365.IntuneBackupRecovery.Catalog.psm1   catalog loading and validation (export and restore blocks)
+    SmartM365.IntuneBackupRecovery.Backup.psm1    backup service, manifest, integrity, schema migrations, backup job, retention
+    SmartM365.IntuneBackupRecovery.Protection.psm1  encrypted archives (AES-256-GCM, password or certificate)
+    SmartM365.IntuneBackupRecovery.Packages.psm1  package library: files of the apps, proof, encrypted copy, upload
+    SmartM365.IntuneBackupRecovery.Installers.psm1  original app files (MSI, MSIX, PKG, DMG, IPA, APK): identity, encryption for Intune
+    SmartM365.IntuneBackupRecovery.Compare.psm1   comparison of two backups (or a backup and the tenant), reports
+    SmartM365.IntuneBackupRecovery.Seal.psm1      seal of the restore runs: key, journal chain, check before a resume or a rollback
+    SmartM365.IntuneBackupRecovery.Mapping.psm1   target inventory, match keys, group resolution, mapping file
+    SmartM365.IntuneBackupRecovery.Register.psm1  portable restore register: export, checks and import
+    SmartM365.IntuneBackupRecovery.Restore.psm1   source loading, plan, dependency order, execution, journal, resume, rollback, report
+    SmartM365.IntuneBackupRecovery.Validate.psm1  comparison, post-restore validation status, assignment comparison
+    SmartM365.IntuneBackupRecovery.Terms.ps1        terms of use: version, text, recorded acceptance
+    Adapters/
+      SmartM365.IntuneBackupRecovery.Adapters.psm1          registry, generic export and write paths, hook runner
+      SmartM365.IntuneBackupRecovery.Adapter.<Name>.ps1     specialized hooks per family
   Catalog/
     SmartM365.IntuneBackupRecovery.Catalog.json
   Tests/                                        Pester tests and anonymized fixtures
@@ -58,11 +67,9 @@ IntuneBackupRecovery/
   Tools/RestoreValidation/                      read-only revalidation of a restore run
   Tools/SyntheticBackups/                       fictitious IBR-TEST backups for the validation scenarios (offline)
   Tools/TestPrerequisites/                      IBR-TEST prerequisites of the Test tenant (create, remove, inventory)
-  SmartM365-IntuneBackupRecovery.config.json.template
-  SmartM365.GuiSplash.ps1, WorkplaceCloudHub.ico, WorkplaceCloudHub-lockup-WPF.png
-  Start-SmartM365-IntuneBackupRecovery.cmd (home), -GUI.cmd, -Viewer.cmd, -Demo.cmd
   Release/SmartM365-IntuneBackupRecovery-New-DemoAssets.ps1   demo captures of the three windows (-CaptureFolder) into DemoAssets/ (Git-ignored)
-  README.md, TERMS-OF-USE.md, RELEASE-NOTES-<version>.md, COVERAGE-MATRIX.md, ARCHITECTURE.md
+  Docs/
+    ARCHITECTURE.md, COVERAGE-MATRIX.md, RELEASE-NOTES-<version>.md
 ```
 
 Backups, journals, logs and mapping files are written outside the tool folder (configurable root) and are never committed.
@@ -131,7 +138,7 @@ Rules:
 - `itemSelect` names the properties of the item read when Graph returns one of them only on request; `requiredContent` lists the properties without which an object is never saved nor restored; `readReferenced` reads by its id an object that a saved policy uses and that the list of Intune does not show. An object used but not found is a warning; one that cannot be read makes the backup `Incomplete`. All three serve the reusable settings (type 41).
 - `references` lists every ID inside the object body that points to another object. This drives the dependency graph and the mapping. Paths use a simple syntax (`a.b[].c`), evaluated by the Core module.
 - `secretProperties` lists values that are exported (when Graph allows it) and must be redacted in logs and reports.
-- An app whose content (package) is not backed up may only restore its assignments. The catalog check holds the list of these Graph app types in the code and rejects a catalog that lets any type claiming one of them create, update or delete the app, whatever `supportTarget` and `supportValidated` are. A rejected catalog stops the command line, the window and the tools before any sign-in.
+- The catalog may restore only the assignments of an app with content (package); its creation is opened only by a saved package that was checked ([Package library](#package-library-include-packages)). The catalog check holds the list of these Graph app types in the code and rejects a catalog that lets any type claiming one of them create, update or delete the app, whatever `supportTarget` and `supportValidated` are. A rejected catalog stops the command line, the window and the tools before any sign-in.
 - `knownLimitations` are shown in the plan and turn a post-restore difference into **Partial** instead of **Failed** when the difference is on a documented property.
 - The catalog is validated at load time (schema, unique keys, known adapters, reference target types exist). A broken catalog stops the tool.
 
@@ -170,7 +177,7 @@ Adapters:
 | Scripts | PowerShell, shell, remediations, custom attributes, compliance scripts | per-item content read, side files, run schedules in assignments |
 | Autopilot | Autopilot deployment profiles | assignments created one by one |
 | EnrollmentConfiguration | Enrollment Status Page, enrollment restrictions, other enrollment settings | default Enrollment Status Page updated only, default restrictions and settings never written, enrollment notifications and Windows Hello for Business blocked, scope tags of a co-management setting read in the list, priority, blocking app references |
-| Apps | Mobile apps and relationships | apps with content and store-synced apps are ExportOnly for the object (never created or updated) and restore their assignments only (`AssignOnly`), app assignment settings: VPN profile id sent only when mapped, async publishing, relationships after all apps |
+| Apps | Mobile apps and relationships | apps with content and store-synced apps are never updated and restore their assignments only (`AssignOnly`); an app with content is created only with its saved package, app assignment settings: VPN profile id sent only when mapped, async publishing, relationships after all apps |
 | AppProtection | App protection, managed app configuration | `targetApps` after creation |
 | AppConfiguration | Managed device app configuration | targeted app IDs, platform payloads |
 
@@ -235,6 +242,7 @@ Names are matched without letter case and outer spaces, but only an identical na
   manifest.json
   references.json            ID -> display name for groups, filters, scope tags, apps, templates
   secrets.json               only in an encrypted backup made with Include secrets
+  packages.json              only with Include packages: state of the package of each app
   <TypeKey>/<SafeName>__<Id>.json
   <TypeKey>/<SafeName>__<Id>.assignments.json
   <TypeKey>/<SafeName>__<Id>.<ps1|sh|png|admx|adml>
@@ -246,7 +254,7 @@ Names are matched without letter case and outer spaces, but only an identical na
 {
   "backupSchemaVersion": 3,
   "toolName": "Smart Intune Backup & Recovery",
-  "toolVersion": "1.0.0",
+  "toolVersion": "1.1.0",
   "catalogVersion": "0.2.0",
   "createdUtc": "2026-12-18T10:00:00Z",
   "tenantId": "...",
@@ -284,7 +292,7 @@ Names are matched without letter case and outer spaces, but only an identical na
 chunk = plaintext length (uint32) | ciphertext | GCM tag (16 bytes)
 ```
 
-- The backup is written as a folder, zipped, encrypted in 1 MiB chunks with **AES-256-GCM** into `<stamp>.ibrenc`, read back and authenticated; only then is the plaintext folder overwritten with zeros and removed.
+- The backup is written as a folder, zipped, encrypted in 1 MiB chunks with **AES-256-GCM** into `<stamp>.ibrenc`, read back and authenticated; only then is the plaintext folder overwritten with zeros and removed. The plaintext folder and the zip are in the temporary folder of the user (`SmartM365-IBR-Backup-*`), never in `BackupRoot`, which can be synchronized: there, an empty `<stamp>.partial` folder marks the backup as running. When the program is killed, the viewer shows the folder that is left and can remove it, and the backup retention removes it after one day.
 - **Password**: key material from **PBKDF2-HMAC-SHA256, 600,000 iterations**, a **random 32-byte salt** per archive, at least 12 characters. The password is never written anywhere (archive, configuration, logs); the GUI and the CLI read it as a `SecureString`.
 - **Certificate**: random key material wrapped with **RSA-OAEP-SHA256** by the certificate public key; the private key is needed to open the archive. This is the mode of scheduled backups: no password to store.
 - **Nonce**: 8 random bytes per archive followed by the chunk counter, so a nonce is never reused under a key (the key is unique to the archive anyway).
@@ -293,6 +301,40 @@ chunk = plaintext length (uint32) | ciphertext | GCM tag (16 bytes)
 - The header keeps a few readable values (tenant id and name, date, status, counts) so lists and retention work without the key; they are authenticated when the archive is opened.
 - Opening or checking an archive (`Open-IbrArchiveContent`) decrypts it in one memory buffer, overwritten at the end: no plaintext file is written, and the zip is read only after every chunk is authenticated. An archive larger than 512 MB is extracted to a temporary folder, read, then overwritten and removed.
 - **Speed**: the files of a backup are listed once, and each file is read once: what is loaded is what was hashed. From 400 files, up to four threads read, hash and parse them; the checks and the result are the same as with one thread, and a file that a thread did not return is read again by the main one.
+
+### Package library (Include packages)
+
+Off by default (`-IncludePackages`, or **Save the packages of the apps** on the Backup tab). The backup, the creation, the resume after a cut upload and the rollback were tested on a real test tenant with fictitious files (2026-12-27).
+
+- Microsoft Graph returns the content of a Win32 app **encrypted**, without its key. The key is only in the `.intunewin` file that was published, so the user gives a folder with these files (`-PackageSource` or `Backup.PackageSource`).
+- **MSI and MSIX line-of-business apps** (`windowsMobileMSI`, `windowsUniversalAppX`): the original `.msi`, `.msix`, `.appx` or bundle is kept, found in the same folder. Intune encrypted it with a key that nobody can read again, so its content cannot be compared. The file is recognized by its exact size and by the identity written in it: product code, version and upgrade code (when Intune returns it) for an MSI; name, publisher, version, architecture and bundle or not for an MSIX. `packages.json` says it (`match`: `Identity`, or `Content` for a Win32 app). A file signed again with the same version and the same size would match too. An MSI or MSIX file changed after its signature is refused, and the message names the signer. When two different files match, none is kept and the backup says why. The files are read, never run. An MSIX app with dependency packages is `NotSupported`.
+- **macOS, iOS and Android line-of-business apps** (`macOSPkgApp`, `macOSLobApp`, `macOSDmgApp`, `iosLobApp`, `androidLobApp`): same principle with the original `.pkg`, `.dmg`, `.ipa` or `.apk`. An IPA is recognized by its bundle id, version and build; an APK by its package name, version code and version name; a PKG by the ids and versions of its `Distribution` or `PackageInfo`: the main app must be there with its version. A DMG cannot be read without mounting it, and a PKG does not always name the main app: only the file name and the exact size are compared then (`match`: `Name`), and the backup, the log and the plan ask to check the file. A PKG that gives another version for one of the apps (`bundle`) is refused; the version of the installer (`pkg-ref`, `pkg-info`, `product`) can prove the app but never refuses the file, because it is often 0 or a number of its own. Different files that match are never chosen between, even when only one names the app. **Signature** (`signature` in `packages.json`): Windows checks the one of an MSI or MSIX (`Trusted`, `NotTrusted`, `None`), and the signer is given as a fact only when it is trusted; the one of the other files is `NotChecked`. The backup and the plan say it. Apple VPP, managed Google Play and the apps of the Enterprise App Catalog have no file to keep.
+- **Proof**: the encrypted content starts with its HMAC-SHA256 (32 bytes) and its initialization vector (16 bytes). `Packages.psm1` reads these 48 bytes from the Azure storage address that Graph gives and compares them with the ones of each file. A file name is never a proof. Only GET requests; https and the Azure storage servers only, no redirection, the sign-in token is never sent there, and the address is never logged.
+- **Check before a copy**: HMAC of the whole content, decryption with the key of the package, size and SHA-256 of the result, and a zip file inside. A damaged file is refused.
+- When the package folder holds a file that matches, it decides: the library can keep an older file with the same version and size. The backup then says that the library holds another matching file. A file recognized less well (name only), without the trusted signature of the library file or signed by another publisher is refused: nothing is chosen. Two different matching files in the package folder, or in the library when the folder has none, are never chosen between.
+- **Library**: `<PackageStore>/<TenantId>/<package id>.ibrpkg` (`Paths.PackageStore`), one encrypted file per package, same format as a backup archive. A package is saved once: a stored file is reused only after it was read completely (every chunk authenticated, SHA-256, package id, content). Its readable header is never trusted alone. When the password or the certificate of the backup does not open the stored file, the package is saved again under another name. A `.intunewin` file holds its own key, so the packages need an encrypted backup.
+- `packages.json` gives one status per app: `Saved`, `Missing`, `Outdated` (only an older package is in the library), `Damaged`, `NotSaved`, `NotChecked`, `NoContent`, `NotSupported` (a type of app whose file cannot be kept). A package that is not saved makes the backup `CompletedWithWarnings`, never `Incomplete`: the configuration of the app is saved. Without Include packages the backup is the same as before; the backup schema does not change.
+- `-Action VerifyPackages -BackupPath <backup>` makes the same complete check of every package that the backup says it saved.
+- Nothing is ever removed from the library, and the backup retention does not touch it.
+- **Windows**: the Backup tab asks for the folder of the package files and shows the library; the result, the Backups tab (column Package) and the backup viewer (sheet of the app, Backup health) say which packages are saved. **Verify integrity** also reads the saved packages completely. The status bar shows how much of a package is sent. The viewer never reads the library.
+
+**Restore** (`-Action Plan` or `Restore` with `-IncludePackages`, or **Create missing apps with their saved package** on the Restore tab):
+
+- `Enable-IbrPackageRestore` opens the creation object by object, in memory: an app of these types whose package is `Saved` in `packages.json`. The catalog does not change and still refuses the creation of an app with content; without the option the restore is the same as before.
+- **Dry run**: the package is read and checked completely. The app is `Blocked` when its package is missing, damaged or different (SHA-256 of the backup), when the password does not open it, or when the app uses an install script kept in Intune (not in the backup). The preview gives the size to send and every write.
+- **An existing app is never changed**: only its assignments are applied, as before.
+- **Level**: `Partial` since 1.1.0 (`$script:IbrPackageCreateLevel`), so also on a Production profile, with every confirmation of a restore. No installation on a device was tested.
+- **Order**: check of the package again (nothing is created when it fails), creation, content version, upload in blocks of 8 MiB, commit with the key of the package, publication, read of the first 48 bytes that Intune delivers, then categories, assignments and relationships. The journal has a `CONTENT` operation.
+- **Original files**: the file is encrypted in memory while it is sent, with a new key each time, as the Intune portal does. The key goes only to Intune, in the commit. The first 48 bytes of what is sent (HMAC and initialization vector, not secret) are written to the sealed journal before the upload: on resume, a content that Intune already holds is used only when it starts with them. A name and a size are never enough.
+- **MSI and the install context**: Intune accepts `useDeviceContext`, even `false`, only for a dual-mode MSI (`MsiExecutionContext="Any"`). For any other MSI it is neither sent nor expected.
+- **Manifest of a macOS file**: Intune writes it itself and refuses any manifest sent with a `macOSPkgApp`, `macOSLobApp` or `macOSDmgApp` file. The backup keeps the one Intune returned, but it is never sent.
+- **macOS app not installed as managed**: Intune refuses `uninstallOnDeviceRemoval`, even `false`, in the assignment settings of a `macOSLobApp` without `installAsManaged`. A `false` or empty value is then not sent; `true` is sent as it is, so that nothing is dropped silently.
+- **System versions**: Intune returns every system version it knows in `minimumSupportedOperatingSystem`. A version added since the backup and equal to `false` is not a difference; any other change is.
+- The package is never written in clear text: `Open-IbrProtectedFile` decrypts it in memory, one chunk at a time.
+- The upload goes only to the Azure storage servers, without the sign-in token and without redirection. A refused address (HTTP 403) is renewed; a busy answer or a network cut sends the block again. No key and no address in the log, the journal, the plan or the report.
+- **Resume**: a content that Intune already holds completely is used; otherwise the package is sent again from its start, in the content version left open by the interruption (Intune refuses a second one until the first is committed), with a new upload address when the old one is no longer valid. An app that delivers another content is never changed. The Runs tab resumes such a run too.
+- **Rollback**: removes the relationships that the run wrote on the app it created (`relationshipKeys` in the journal), then deletes the app, and its content with it. An app that holds any other relationship, added later for example, is kept with its assignments, and nothing is sent. Intune refuses to delete an app linked to another one (HTTP 400), in either direction: an app that another app uses stays, with the reason.
+- **Linked apps**: Intune shows a relationship on both apps. Only the app that depends on the other writes it; the other side (`targetType` `parent`) gives no order to the plan.
 
 ### Include secrets
 
@@ -331,6 +373,7 @@ Plan actions: `Create`, `Update`, `Assign`, `Skip`, `Blocked`, each with its rea
 ### Validation mode and production guard
 
 - Types whose `supportValidated` is `None` or `ExportOnly` are never written, except in **validation mode** (`-AllowUnvalidatedTypes`), which is refused unless the tenant profile has `Environment = Test`. The live validation tools use it on a test tenant.
+- A profile with an app registration can also sign in interactively (`-InteractiveSignIn`, **Interactive sign-in** in the window). `ConvertTo-IbrInteractiveProfile` works on a copy: delegated sign-in, no application id, no certificate, no `AllowCertificateWrite`. The tenant, the environment, the usage and the encryption rules do not change, so a BackupOnly profile stays read only and a Production restore asks the same confirmations.
 - Restore and rollback need a delegated sign-in (an administrator) and `-ConfirmTenant <tenantId>`, checked against the connected tenant before any write. A profile with `Environment = Production` (the default) also needs `-ConfirmProductionTenant <tenantId>`. Write permissions missing from the sign-in stop the run before any write.
 - Plan (`-Action Plan`) only reads the target.
 
@@ -484,10 +527,10 @@ pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <folder>\Smart
 - Permission preflight before each action; the tool explains which permission or Intune role is missing.
 - Delegated sign-in uses the browser with your own app registration (recommended), the Windows account broker (WAM) or a device code (command line); application sign-in uses a certificate from the current user or machine store. No client secret is supported.
 - Explicit confirmation naming the target tenant before any write; production guard (section 8).
-- Backups contain sensitive configuration (scripts, network names, architecture): stored in a configurable root outside the repository; AES-256-GCM encryption with a password or a certificate (section 7).
+- Backups contain sensitive configuration (scripts, network names, architecture): stored in a configurable root outside the application folder, by default in the Documents folder of the user (`{{MyDocuments}}`, resolved by `Resolve-IbrPath`; the seal key and the acceptance of the terms stay in `%LOCALAPPDATA%`); AES-256-GCM encryption with a password or a certificate (section 7).
 - Application (certificate) sign-in is read only, locked in the request layer. Only a live validation campaign on an opted-in test profile (`AllowCertificateWrite`) may write (section on certificate sign-in).
 - Secret values (Include secrets) exist only inside encrypted archives and in memory during a restore.
-- Tenant profiles carry `Usage` (`BackupOnly` sources are never written: read-only Graph session whatever the sign-in, write scopes refused, Plan/Restore/Rollback refused before any connection) `RequireEncryption` (always true for Production) and `BackupEncryption` (default encryption of the profile). Helpers `Get-IbrTenantProfileUsage`, `Test-IbrTenantProfileEncryptionRequired`, `Resolve-IbrBackupEncryption`, `Test-IbrTenantProfileWritable` (Core) are used by the engine, the command line and the window.
+- Tenant profiles carry `Usage` (`BackupOnly` sources are never written: read-only Graph session whatever the sign-in, write scopes refused, Plan/Restore/Rollback refused before any connection) `RequireEncryption` (no unencrypted backup at all; a Production profile without it is encrypted by default, and `None` needs the risks to be accepted for each run: window, or `-AcceptUnencryptedBackup`) and `BackupEncryption` (default encryption of the profile). Helpers `Get-IbrTenantProfileUsage`, `Test-IbrTenantProfileEncryptionRequired`, `Assert-IbrUnencryptedBackup`, `Resolve-IbrBackupEncryption`, `Test-IbrTenantProfileWritable` (Core) are used by the engine, the command line and the window.
 - The folder is self-contained: modules are loaded from the tool folder only; the only external module is `Microsoft.Graph.Authentication`.
 
 ## 12. Graph client

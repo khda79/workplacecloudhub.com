@@ -6,19 +6,19 @@
     refused requests, secret values removed. Backups and secrets are invented.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeDiscovery {
     $appRoot = Split-Path -Path $PSScriptRoot -Parent
     $catalog = Get-Content -LiteralPath (Join-Path $appRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -Raw | ConvertFrom-Json
     $typeCases = @($catalog.types | ForEach-Object { @{ Key = [string]$_.key } })
-    $viewerFiles = @('SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')
+    $viewerFiles = @('UI\SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')
 }
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($file in 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
+    foreach ($file in 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
     $script:LogLines = [Collections.Generic.List[string]]::new()
     Set-IbrLogSink -Sink { param($Line) $script:LogLines.Add([string]$Line) } -Console $false
@@ -125,7 +125,7 @@ Describe 'Viewer opening: offline and read only' {
     }
 
     It 'opens a backup in a new process, in strict mode, without the Microsoft Graph module' {
-        $command = "Set-StrictMode -Version Latest; `$ErrorActionPreference = 'Stop'; foreach (`$f in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data') { . (Join-Path '$($script:AppRoot)' ('SmartM365.IntuneBackupRecovery.' + `$f + '.ps1')) }; `$c = Initialize-IbrViewerEngine -AppRoot '$($script:AppRoot)'; Set-IbrLogSink -Sink {} -Console `$false; `$b = Open-IbrViewerBackup -Path '$($script:Folder.Path)' -Catalog `$c; [void]@(New-IbrViewerMenuTree -Row `$b.Rows); 'objects={0} graph={1}' -f `$b.Rows.Count, @(Get-Module 'Microsoft.Graph*').Count"
+        $command = "Set-StrictMode -Version Latest; `$ErrorActionPreference = 'Stop'; foreach (`$f in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data') { . (Join-Path '$($script:AppRoot)' ('UI\SmartM365.IntuneBackupRecovery.' + `$f + '.ps1')) }; `$c = Initialize-IbrViewerEngine -AppRoot '$($script:AppRoot)'; Set-IbrLogSink -Sink {} -Console `$false; `$b = Open-IbrViewerBackup -Path '$($script:Folder.Path)' -Catalog `$c; [void]@(New-IbrViewerMenuTree -Row `$b.Rows); 'objects={0} graph={1}' -f `$b.Rows.Count, @(Get-Module 'Microsoft.Graph*').Count"
         $output = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $command 2>&1 | Out-String
         $output | Should -Match 'objects=42 graph=0'
     }
@@ -204,6 +204,30 @@ Describe 'Viewer opening: secret values' {
     }
 }
 
+Describe 'Viewer: app packages' {
+    BeforeAll { . (Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1') }
+
+    It 'says if the package of an app was saved (<Status>)' -ForEach @(
+        @{ Status = 'Saved'; Text = '^Saved in the package library when the backup was made \(3[.,]0 MB\)$'; Health = 0; Count = '1 saved, 0 not saved' }
+        @{ Status = 'Missing'; Text = '^Not saved, Missing: Find the file\.$'; Health = 1; Count = '0 saved, 1 not saved' }
+        @{ Status = 'NoContent'; Text = '^Find the file\.$'; Health = 0; Count = '0 saved, 0 not saved' }
+    ) {
+        $source = Open-IbrBackupSource -Path $script:Folder.Path -Catalog $script:Catalog
+        $app = @($source.Items | Where-Object TypeKey -EQ 'AppWithContent')[0]
+        $source.Integrity | Add-Member -NotePropertyName Packages -NotePropertyValue @([pscustomobject]@{ appId = $app.SourceId; status = $Status; sizeEncrypted = 3MB; message = 'Find the file.' }) -Force
+        $backup = ConvertTo-IbrViewerBackup -Source $source -Catalog $script:Catalog
+        $row = @($backup.Rows | Where-Object Id -EQ $app.SourceId)[0]
+        (Get-IbrViewerOverviewRow -Row $row -Detail $backup.Details[$row.Index] -Catalog $script:Catalog | Where-Object Property -EQ 'App package').Value | Should -Match $Text
+        @(Get-IbrViewerHealthRow -Backup $backup | Where-Object Category -EQ 'App package not saved').Count | Should -Be $Health
+        (Get-IbrViewerBackupRow -Backup $backup | Where-Object Property -EQ 'App packages').Value | Should -Be $Count
+    }
+
+    It 'opens a backup made without the packages as before' {
+        (Get-IbrViewerBackupRow -Backup $script:Plain | Where-Object Property -EQ 'App packages').Value | Should -Be 'Not included'
+        @(Get-IbrViewerHealthRow -Backup $script:Plain | Where-Object Category -EQ 'App package not saved').Count | Should -Be 0
+    }
+}
+
 Describe 'Viewer opening: difficult backups' {
     It 'asks for the password when none is given' {
         { Open-IbrViewerBackup -Path $script:Archive.Path -Catalog $script:Catalog } | Should -Throw '*password*'
@@ -268,7 +292,7 @@ Describe 'Viewer: decrypted folders left by a killed process' {
             $path
         }
         $script:Old = New-TestLeftover ('SmartM365-IBR-Open-' + 'a' * 32) 30
-        $script:Recent = New-TestLeftover ('SmartM365-IBR-Verify-' + 'b' * 32) 2
+        $script:Recent = New-TestLeftover ('SmartM365-IBR-Backup-' + 'b' * 32) 2
         $script:Foreign = New-TestLeftover 'SmartM365-IBR-Demo-12345678' 30
     }
 
@@ -301,8 +325,8 @@ Describe 'Viewer: decrypted folders left by a killed process' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDBfGnl6XtkPOdd
-# 8SytA0YoTiMk3oeDxZzFw8DMbuplYKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBc6FEio1WygfHM
+# iImzdVql5InT4eOKVBXFm4qfriLtPKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -435,31 +459,31 @@ Describe 'Viewer: decrypted folders left by a killed process' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIH/1be8DFwDRgXowG5u4sOyK5wWLUBWUoCnryLIQ/kulMA0GCSqG
-# SIb3DQEBAQUABIIBgLAcD0sBX1Mu+svx2thZfWAXsHSTLtM0KfJCoq6DyxrAxJC2
-# bhWS50mt4Z5gMHyy6mIdG5S74q2R1WdMrkkTJ8qL02Khc1KKUq7qUGwEMvUOh9At
-# MmdiDkMv9QbZDNwTbtUdCDR38t8B6jr5EO+XgnQ0mpBdkVFw5T++yRSXc1mFe9om
-# c3NFdJRvgWKlP9l6x7pgdVkezFBngsWmA5DC/9nX1fWXBoS1swcjIuP9Pi1NvqiP
-# B7tQzGhT6phcUINzw3wgIsoNaVGA9Og9OaKNr+5Sbg6FIzdF+XNqIvsCr9Tbi3+5
-# kK3PDKXaN5rl7alVsAt7XBn/CGZLIWRtu8TULCTGuY7chnPNzAqX/Vc7pxZF6oeB
-# LXjniU5aW8zHBh82auKy16YK1hmBDZQtu4Lf1sNHVVpKyK9rsJPcupdFihI1N/FM
-# nYFwV7Bywu/wGQkVphBgu+rW90dDChiGPqTBjbN/w6oDl4w5uEAzqd9NF9IIbVcB
-# FTUe0q7CNAPfTPEI4qGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIMvWhV9iWX/E0CYt8i2xcH6WlTQw3lW70ij2B6l9cFelMA0GCSqG
+# SIb3DQEBAQUABIIBgGOd5dFy6btHnqrGkZh0NY4Eq2SGg8PDMXm5Dg+0u8ZqqTqh
+# NG1gGbToqScWZZ8AnNMBCkAxKqH2NDRXU2LC6tyhhMAmiijtsfecoks8KFuEKndQ
+# FFkexSDozy5t9AxNsPHVXiyddqv+0MvEYzI0ZzMkQay2yevjTCYrmFcIyZG/Jnhh
+# 3bOsO3+BrofZmv409cRcoaZY4PZnSukJq5oCXyHnyKWXHCTirZALuonsQWeeQK1N
+# noMNJcziLznP6svXGe0j4RrQE/tAuY/BXgqwOFFLEjs+gl6i0zXej30qi04Kv60d
+# pw+9icN+eKtTJrO0UrMjS47l7kU/LqRf6mzDn6A3ZWjazb5K/6tJjIrVNll2vkcN
+# iizDDr1lkBo3DpyU2BBPTiaiH7ecTz4aXMB8GA/4aFBhMUoC6ASCZhHifDJ8U8RQ
+# 1fChvE/IcgxcdkxADINCgg3gZNakCYl8kl3M8AaYG8fO1ZWZgpV4ErabUevZRSsl
+# YYk4/+Rke8PNVQ4VkqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MjBaMC8GCSqGSIb3DQEJBDEiBCDscpUauXh6CODQ/FfrTvNFPLDCFWlRPEoTsoV2
-# g1uyJTANBgkqhkiG9w0BAQEFAASCAgB6Djxs9p27wwBzsbWtIZG/8HH54UJRnZDa
-# qX5xlN14kztWILgY8C/gMqM2hy6g1hWzRTF9h5A4YPO+1fedJi/C15Qmq7j3mCCO
-# fh2UmwktaSCiYc+Ks7N6W32KsvsLakvNSACuALPtr/IqbVCbC6tffYZqB+z18COP
-# wDOjtJjbk6zyTNh0EGwLyQAk6OAmBa/7aHOpSJVOFhK+4Sop5f0EdreTvbw0+YZ+
-# vFSG/WaJIU6JvetudDZkZ+fs7PYVEgwWiC1hsUiM9L5WJXl9wf6VUShT1bK/MWRF
-# X0B5CWFZMy4gxSEXHKK5rmTrq4rEA4aVtFqIKkpL53nxtLJ64bSa/gfaT65zxSKi
-# HbgOsSGzwV5FyItUVnlVZPXeidTcM38YmhUj5QDErkuHeRa38u4kIcWHF4U6qks3
-# 4FiJ37lg2NmAmjicYhqnjYvKU5QyVGJvAVhAJb91VEpOCD7x44/kOwUk63a7xWYG
-# XQ+rzEcTAsdccU57o+38KCUAIFxOmPtg9UAUq2DEXd2Y197ZwcH3c9If7TdRbLCu
-# ULKCuykoW45IsQICPgLHk3+I4e7hFZ2sWOYwMdXWzpGCmMLWbQTQKLTPHkIgGYnH
-# BO5i5gXdI7Do8UJ58pUkerIYyuIXZPK4cCS2Any906aKIi6oLTYtz/U/9eRZkmMj
-# myalmJs50w==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MjlaMC8GCSqGSIb3DQEJBDEiBCAstijvLsfgaBHvzNzKMhPlWPj6hDK8btlVGBXI
+# R03iBjANBgkqhkiG9w0BAQEFAASCAgAYoVSn+gM4/61gbylFEb73cNWZfl9tD09v
+# lhQ54pzkQ3i5dmb1YLqBzcyWGYFQkUFL2zXgDHejVxyeY2wQXx4pHTXojEqxLJaV
+# LmhG80zArQmN8QabyLag1GSgniYUheiq2v0Egf1ah+gscV8M4gznMxvo3B3JfBMB
+# L4H+lU4O56rJXPDw8e9Y6nFnG3c3SmSThhW79H1pB8iK8eyibc9VsGUd0xI/IYTC
+# me0GPIVmcD7BmwW29462SEuUV1u1r0z5ULXVIIJ6PeuX5i33oVzqJdkrwVchijHg
+# LUe0JCLXGPRrIBWQv3KNL9zRUp+YIa9cb60hZJpM4JQdfnGKNST9xQ3/apeFLFlX
+# F8rvS+uK0ZYW6xG5l5MVWvEonTE/ddkgoMa7wwkXqXF3KJm6IusKQIiv//QSnyzS
+# jhVO4i+pO5IQaYfhJ9YsjtoJh87Mk6jYXrB05TO9Kp0Qq2mJk/s7w6JPP5TAEux8
+# 2sxArQCRxg952HOU03aEPk7WCl5yBtH5amDOWJZBE2uDurG+08Kflt/Ygx9VMg9y
+# oG02FimF844dDT93bVMEGRuEoSxxDCHYFGSJ/v0k5UF3FXwUZfujm7G2BrV7by0V
+# Aq7cgW2T27H0EsmykxEJbpSp4o0VRj4etYH8dt7GgsCoF8yHaLW03LnnqxLFKPLz
+# K9ZLiwgLoQ==
 # SIG # End signature block

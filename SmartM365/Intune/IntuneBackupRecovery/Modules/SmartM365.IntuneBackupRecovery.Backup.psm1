@@ -16,8 +16,12 @@
     Objects of a shared endpoint that no
     catalog type claims are exported under _Unclassified instead of being dropped.
 
+    With a package library (-PackageStore), the original files of the apps (.intunewin, MSI, MSIX, PKG, DMG, IPA, APK) are kept in this
+    library, next to the backups, and packages.json says for each app whether its package is saved.
+    Without it, the backup is written exactly as before.
+
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -29,11 +33,14 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupR
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Graph.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Protection.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Packages.psm1') -Scope Local
 
 $script:IbrManifestName = 'manifest.json'
 $script:IbrReferencesName = 'references.json'
 $script:IbrIntegrityNote = 'The manifest is not signed: this check finds damaged, missing or added files, not a deliberate change of a file and of the manifest together. Restore only backups you trust.'
 $script:IbrSecretsName = 'secrets.json'
+$script:IbrPackagesName = 'packages.json'
+$script:IbrPackageTypeKey = 'AppWithContent'
 $script:IbrArchiveExtension = '.ibrenc'
 $script:IbrUnclassifiedFolder = '_Unclassified'
 $script:IbrGroupFilterChunk = 15
@@ -168,6 +175,23 @@ function Resolve-IbrGroupName {
 
 #region Backup
 
+function Get-IbrBackupStepName {
+    <#
+    .SYNOPSIS
+        Names of the steps of a backup, in their order: one per list read in Intune, then the common ones.
+    #>
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Group, [switch]$Packages, [switch]$Encrypted)
+    $names = @($Group | ForEach-Object { @($_.Selected | ForEach-Object { [string]$_.displayName }) -join ', ' })
+    for ($index = 0; $index -lt $names.Count; $index++) {
+        # A type read in several lists (app protection, one per platform): the list is named too.
+        if (@($names | Where-Object { $_ -ceq $names[$index] }).Count -gt 1) { '{0}: {1}' -f $names[$index], ([string]$Group[$index].Path).Split('/')[-1] } else { $names[$index] }
+    }
+    'Objects read by their id'
+    if ($Packages) { 'App packages' }
+    'Names of the groups and linked objects'
+    if ($Encrypted) { 'Writing and encrypting the backup' } else { 'Writing the backup' }
+}
+
 function Invoke-IbrBackup {
     <#
     .SYNOPSIS
@@ -196,9 +220,18 @@ function Invoke-IbrBackup {
         [AllowNull()][psobject]$Registry = $null,
         # Intune service release of the tenant (New-IbrIntuneServiceRelease). Without it: read from
         # Graph when a documented API exists (none today), else Unknown.
-        [AllowNull()][psobject]$IntuneServiceRelease = $null
+        [AllowNull()][psobject]$IntuneServiceRelease = $null,
+        # Library of the app packages (folder outside the backups); '' = packages are not saved. Needs
+        # -Protection: a .intunewin file holds its own key.
+        [AllowEmptyString()][string]$PackageStore = '',
+        # Folder with the .intunewin files to add to the library; '' = only the library is used.
+        [AllowEmptyString()][string]$PackageSource = '',
+        # Called when a step starts and during it: names of all the steps, number of the current one
+        # (from 0), detail, objects saved so far.
+        [AllowNull()][scriptblock]$Progress = $null
     )
 
+    if ($PackageStore -and $null -eq $Protection) { throw 'Saving the app packages needs an encrypted backup: give a password or an encryption certificate.' }
     if ($IncludeSecrets -and $null -eq $Protection) { throw 'Include secrets needs an encrypted backup: give a password or an encryption certificate.' }
     if ($null -eq $IntuneServiceRelease) { $IntuneServiceRelease = Get-IbrIntuneServiceReleaseFromGraph }
     if ($null -eq $IntuneServiceRelease) { $IntuneServiceRelease = New-IbrIntuneServiceRelease -Release '' }
@@ -210,10 +243,15 @@ function Invoke-IbrBackup {
     $tenantFolder = Join-Path $BackupRoot (Get-IbrSafeFileName -Name $TenantId -MaxLength 120)
     $finalName = $stamp
     $suffix = 2
-    while ((Test-Path -LiteralPath (Join-Path $tenantFolder $finalName)) -or (Test-Path -LiteralPath (Join-Path $tenantFolder ($finalName + '.partial')))) { $finalName = '{0}-{1}' -f $stamp, $suffix; $suffix++ }
-    $workFolder = Join-Path $tenantFolder ($finalName + '.partial')
+    # A folder or an archive, finished or not: two backups of the same second never share a name.
+    while (@('', '.partial', $script:IbrArchiveExtension, ($script:IbrArchiveExtension + '.partial')).Where({ Test-Path -LiteralPath (Join-Path $tenantFolder ($finalName + $_)) }).Count -gt 0) { $finalName = '{0}-{1}' -f $stamp, $suffix; $suffix++ }
+    # Marks the backup as running, and as interrupted when the program is killed.
+    $markFolder = Join-Path $tenantFolder ($finalName + '.partial')
+    # The files of an encrypted backup are in clear text until they are in the archive: never in the backup
+    # folder, which Windows or another program can synchronize or copy.
+    $workFolder = if ($null -ne $Protection) { New-IbrPlainWorkPath } else { $markFolder }
     $finalFolder = Join-Path $tenantFolder $finalName
-    [IO.Directory]::CreateDirectory($workFolder) | Out-Null
+    foreach ($path in @($markFolder, $workFolder)) { [void][IO.Directory]::CreateDirectory($path) }
     Write-IbrLog ("Backup started. Tenant={0}; Types={1}; Folder={2}" -f $TenantId, $Types.Count, $finalFolder)
 
     try {
@@ -226,6 +264,7 @@ function Invoke-IbrBackup {
         $globalWarnings = [Collections.Generic.List[string]]::new()
         $secretRecords = [Collections.Generic.List[object]]::new()
         $exportContext = @{ IncludeSecrets = [bool]$IncludeSecrets }
+        $packageApps = [Collections.Generic.List[object]]::new()
         # Collection items and registry objects go through the same export (full read, children, assignments).
         $exportOne = {
             param($Type, $SourceItem, $Result, [string]$EndpointPath)
@@ -243,6 +282,7 @@ function Invoke-IbrBackup {
             if ($item.Secrets.Count -gt 0) { $secretRecords.Add([pscustomobject][ordered]@{ typeKey = [string]$Type.key; sourceId = $item.SourceId; secrets = @($item.Secrets) }) }
             $names['{0}|{1}' -f $Type.referenceKind, $item.SourceId] = $item.DisplayName
             foreach ($reference in $item.Meta.references) { $allReferences.Add($reference) }
+            if ($PackageStore -and [string]$Type.key -eq $script:IbrPackageTypeKey) { $packageApps.Add($item.Body) }
         }
 
         # Registry objects by type; an id the registry gives with two types or two names is contradictory.
@@ -276,8 +316,20 @@ function Invoke-IbrBackup {
         }
 
         $allGroups = @(Get-IbrEndpointGroup -Catalog $Catalog -SelectedTypes $Types)
+        $savePackages = $PackageStore -and $script:IbrPackageTypeKey -in $selectedKeys
+        $steps = @(Get-IbrBackupStepName -Group $allGroups -Packages:$savePackages -Encrypted:($null -ne $Protection))
+        $stepState = @{ Index = -1 }
+        $report = {
+            param([string]$Detail = '', [switch]$Next)
+            if ($Next) { $stepState.Index++ }
+            if ($null -eq $Progress) { return }
+            $saved = 0
+            foreach ($typeResult in $results.Values) { $saved += [int]$typeResult.count }
+            & $Progress $steps $stepState.Index $Detail $saved
+        }
         $listedGroups = [Collections.Generic.List[object]]::new()
         foreach ($group in $allGroups) {
+            & $report -Next
             Write-IbrLog ("Reading {0} ({1})" -f $group.Path, (($group.Selected | ForEach-Object key) -join ', '))
             try {
                 $listItems = @(Get-IbrEndpointItem -Group $group -Step ('List ' + $group.Path))
@@ -294,7 +346,10 @@ function Invoke-IbrBackup {
             }
             $listedGroups.Add($group)
 
+            $itemNumber = 0
             foreach ($listItem in $listItems) {
+                $itemNumber++
+                & $report ('object {0} of {1}' -f $itemNumber, $listItems.Count)
                 $claims = @($group.Types | Where-Object { Test-IbrPartitionMatch -Type $_ -Item $listItem })
                 $itemId = Get-IbrPropertyText -InputObject $listItem -Path 'id'
                 if ($claims.Count -ne 1) {
@@ -330,6 +385,7 @@ function Invoke-IbrBackup {
             }
         }
 
+        & $report -Next
         # Registry objects no list of their type showed: read by id, identity checked, exported like a list
         # item. Done once every collection of the type was read (app protection has one per platform).
         foreach ($type in @($Types)) {
@@ -408,6 +464,24 @@ function Invoke-IbrBackup {
             foreach ($limitation in $result.limitations) { Write-IbrLog ("{0}: known limitation for {1} object(s): {2}" -f $result.key, $result.limitedItems, $limitation) -Level WARN }
         }
 
+        # Packages of the apps: kept in the library, never in the backup. A missing package is a warning,
+        # never an error: the configuration of the app is saved.
+        $packages = $null
+        if ($PackageStore) {
+            if ($script:IbrPackageTypeKey -notin $selectedKeys) { $globalWarnings.Add('The app packages were not saved: the apps with content are not selected.') }
+            else {
+                & $report -Next
+                $packages = Save-IbrAppPackage -App $packageApps.ToArray() -StoreRoot $PackageStore -TenantId $TenantId -Protection $Protection -SourceFolder $PackageSource -Progress $report
+                foreach ($problem in $packages.Problems) { $globalWarnings.Add('App packages: ' + $problem) }
+                $open = @($packages.Entries | Where-Object { $_.status -notin @('Saved', 'NoContent') })
+                if ($open.Count -gt 0) { $globalWarnings.Add(('{0} app package(s) are not saved ({1}). See packages.json.' -f $open.Count, ((@($open | Group-Object status | Sort-Object Name | ForEach-Object { '{0}: {1}' -f $_.Name, $_.Count })) -join ', '))) }
+                Write-IbrLog ('App packages: {0} saved, {1} not saved.' -f @($packages.Entries | Where-Object status -eq 'Saved').Count, $open.Count)
+                foreach ($entry in $open) { Write-IbrLog ('App package not saved: {0} [{1}] {2}' -f $entry.displayName, $entry.status, $entry.message) -Level WARN }
+                Save-IbrJsonFile -Path (Join-Path $workFolder $script:IbrPackagesName) -InputObject ([pscustomobject][ordered]@{ packagesSchemaVersion = 1; items = @($packages.Entries) }) -Confirm:$false
+            }
+        }
+
+        & $report -Next
         # Referenced names: objects of this backup first, then Entra groups through Graph.
         $references = [ordered]@{}
         $groupIds = @($allReferences | Where-Object { $_.kind -eq 'Group' } | ForEach-Object id | Select-Object -Unique)
@@ -435,6 +509,7 @@ function Invoke-IbrBackup {
         }
         Save-IbrJsonFile -Path (Join-Path $workFolder $script:IbrReferencesName) -InputObject $references -Confirm:$false
 
+        & $report -Next
         $failedTypes = @($results.Values | Where-Object { $_.status -ne 'Exported' }).Count
         # An object with a known limitation never leaves the backup Complete.
         $warningCount = @($results.Values | Measure-Object -Property warnings -Sum).Sum + @($results.Values | Measure-Object -Property limitedItems -Sum).Sum + $globalWarnings.Count + $unclassified.Count
@@ -481,7 +556,10 @@ function Invoke-IbrBackup {
     }
     catch {
         # An encrypted backup never leaves its plaintext working folder behind, even when it fails.
-        if ($null -ne $Protection -and (Test-Path -LiteralPath $workFolder)) { Remove-IbrPlainFolder -Path $workFolder }
+        if ($null -ne $Protection) {
+            Remove-IbrPlainFolder -Path $workFolder
+            if (Test-Path -LiteralPath $markFolder) { Remove-Item -LiteralPath $markFolder -Recurse -Force }
+        }
         throw
     }
     if ($null -ne $Protection) {
@@ -493,12 +571,13 @@ function Invoke-IbrBackup {
         }
         try { $archive = Protect-IbrBackupFolder -Path $workFolder -Protection $Protection -DestinationPath ($finalFolder + $script:IbrArchiveExtension) -Metadata $metadata -RemoveSource -Confirm:$false }
         catch { Remove-IbrPlainFolder -Path $workFolder; throw }
+        finally { if (Test-Path -LiteralPath $markFolder) { Remove-Item -LiteralPath $markFolder -Recurse -Force } }
         Write-IbrLog ("Backup finished. Status={0}; Objects={1}; Files={2}; Secret values={3}; Archive={4}" -f $status, $objectCount, $files.Count, $secretCount, $archive.Path)
-        return [pscustomobject]@{ Path = $archive.Path; Status = $status; Manifest = $manifest; Encrypted = $true }
+        return [pscustomobject]@{ Path = $archive.Path; Status = $status; Manifest = $manifest; Encrypted = $true; Packages = @($(if ($null -ne $packages) { $packages.Entries })) }
     }
     Move-Item -LiteralPath $workFolder -Destination $finalFolder
     Write-IbrLog ("Backup finished. Status={0}; Objects={1}; Files={2}; Folder={3}" -f $status, $objectCount, $files.Count, $finalFolder)
-    return [pscustomobject]@{ Path = $finalFolder; Status = $status; Manifest = $manifest; Encrypted = $false }
+    return [pscustomobject]@{ Path = $finalFolder; Status = $status; Manifest = $manifest; Encrypted = $false; Packages = @() }
 }
 
 #endregion
@@ -511,7 +590,8 @@ function Test-IbrBackupIntegrity {
         Checks a backup folder: manifest schema version, presence and SHA256 of every listed
         file, and no file that is not listed. Returns Valid, Errors, Warnings, ListedFiles and
         Note. The manifest is not signed: this finds damaged, missing or added files, it does not
-        prove that nobody changed the backup and its manifest together. Content gives the files of
+        prove that nobody changed the backup and its manifest together. Packages gives the entries of
+        packages.json, or nothing for a backup made without the app packages. Content gives the files of
         an archive opened in memory; Path is then only its name.
     #>
     [CmdletBinding()]
@@ -525,6 +605,7 @@ function Test-IbrBackupIntegrity {
     if ($null -eq $Content -and (Test-Path -LiteralPath $Path -PathType Container)) { $Content = Get-IbrFolderContent -Path $Path }
     $manifestFile = if ($null -ne $Content) { Get-IbrContentFile -Content $Content -RelativePath $script:IbrManifestName } else { $null }
     $manifest = $null
+    $packages = $null
     if ($Path.EndsWith('.partial')) { $errors.Add('This backup was interrupted (.partial folder) and must not be used.') }
     if ($null -eq $manifestFile) { $errors.Add('manifest.json is missing.') }
     else {
@@ -552,6 +633,10 @@ function Test-IbrBackupIntegrity {
         foreach ($relative in $Content.Names) {
             if ($relative -ne $script:IbrManifestName -and -not $listed.Contains($relative)) { $errors.Add("File not listed in the manifest, it is refused: $relative") }
         }
+        if ($listed.Contains($script:IbrPackagesName) -and -not $badFiles.Contains($script:IbrPackagesName)) {
+            try { $packages = @((Read-IbrContentJson -Content $Content -RelativePath $script:IbrPackagesName).items | Where-Object { $null -ne $_ }) }
+            catch { $errors.Add('packages.json cannot be read: the state of the app packages is unknown.') }
+        }
         if ([string](Get-IbrObjectPropertyOrDefault $manifest 'status' '') -eq 'Incomplete') { $warnings.Add('The backup status is Incomplete: some types or names were not exported (see manifest).') }
         $reconciliation = Get-IbrObjectPropertyOrDefault $manifest 'reconciliation' $null
         if ($null -ne $reconciliation) {
@@ -563,7 +648,7 @@ function Test-IbrBackupIntegrity {
             foreach ($limitation in @(Get-IbrObjectPropertyOrDefault $typeResult 'limitations' @())) { if ($limited -gt 0 -and $limitation) { $warnings.Add(('Known limitation, {0} ({1} object(s)): {2}' -f $typeResult.key, $limited, $limitation)) } }
         }
     }
-    return [pscustomobject]@{ Valid = ($errors.Count -eq 0); Errors = @($errors); Warnings = @($warnings); Manifest = $manifest; BadFiles = @($badFiles); ListedFiles = @($listed); Note = $script:IbrIntegrityNote }
+    return [pscustomobject]@{ Valid = ($errors.Count -eq 0); Errors = @($errors); Warnings = @($warnings); Manifest = $manifest; BadFiles = @($badFiles); ListedFiles = @($listed); Packages = $packages; Note = $script:IbrIntegrityNote }
 }
 
 function Get-IbrBackupList {
@@ -712,7 +797,8 @@ function Invoke-IbrBackupRetention {
         backup is removed only when no active rule keeps it. The newest usable backup is always
         kept. Incomplete and unreadable backups never count as usable: they are removed once
         older than the oldest usable backup kept. Interrupted (.partial) folders older than one
-        day are removed. 0 turns a rule off; with both rules off nothing is removed.
+        day are removed, and so are the clear working folders that an encrypted backup of this Windows
+        user left in the temporary folder when it was killed. 0 turns a rule off; with both rules off nothing is removed.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -758,6 +844,18 @@ function Invoke-IbrBackupRetention {
             Remove-Item -LiteralPath $path -Recurse -Force
             Write-IbrLog ("Backup removed: {0} ({1})" -f $path, $reason)
             $removed.Add([pscustomobject][ordered]@{ Path = $path; Status = [string]$candidate.Entry.Status; Reason = $reason })
+        }
+    }
+    foreach ($folder in @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'SmartM365-IBR-Backup-*' -ErrorAction SilentlyContinue)) {
+        $time = if ($folder.CreationTimeUtc -gt $folder.LastWriteTimeUtc) { $folder.CreationTimeUtc } else { $folder.LastWriteTimeUtc }
+        if ($folder.Name -cnotmatch '^SmartM365-IBR-Backup-[0-9a-f]{32}$' -or ([datetime]::UtcNow - $time).TotalDays -lt 1) { continue }
+        # A link would lead to files that are not the ones of the tool.
+        if (@(@($folder) + @(Get-ChildItem -LiteralPath $folder.FullName -Recurse -Force) | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count -gt 0) { continue }
+        if ($PSCmdlet.ShouldProcess($folder.FullName, 'Overwrite and remove the clear files of an interrupted backup')) {
+            Remove-IbrPlainFolder -Path $folder.FullName
+            $reason = 'Clear working folder of a backup interrupted more than one day ago.'
+            Write-IbrLog ("Backup removed: {0} ({1})" -f $folder.FullName, $reason)
+            $removed.Add([pscustomobject][ordered]@{ Path = $folder.FullName; Status = 'Interrupted'; Reason = $reason })
         }
     }
     return $removed.ToArray()
@@ -818,12 +916,18 @@ function Invoke-IbrBackupJob {
         # (Get-IbrRegistryExpectedObject): local files only, see Invoke-IbrBackup -Registry.
         [scriptblock]$RegistryProvider = $null,
         # Intune service release entered for this backup (4 digits); '' = the tenant profile value, else Unknown.
-        [AllowEmptyString()][string]$IntuneServiceRelease = ''
+        [AllowEmptyString()][string]$IntuneServiceRelease = '',
+        # Library of the app packages and folder with the .intunewin files, see Invoke-IbrBackup.
+        [AllowEmptyString()][string]$PackageStore = '',
+        [AllowEmptyString()][string]$PackageSource = '',
+        # The risks of a backup without encryption are accepted (needed for a Production profile).
+        [switch]$AcceptUnencryptedBackup
     )
+    if ($PackageStore -and $null -eq $Protection) { throw 'Saving the app packages needs an encrypted backup: set Backup.Encryption to Password or Certificate.' }
     if ($IncludeSecrets -and $null -eq $Protection) { throw 'Include secrets needs an encrypted backup: set Backup.Encryption to Password or Certificate.' }
     # Checked before the sign-in: a bad value never costs a connection.
     $release = Resolve-IbrIntuneServiceRelease -Release $IntuneServiceRelease -TenantProfile $TenantProfile
-    if ((Test-IbrTenantProfileEncryptionRequired -TenantProfile $TenantProfile) -and $null -eq $Protection) { throw ("Tenant profile '{0}' requires encrypted backups (Production or RequireEncryption): choose Password or Certificate encryption." -f $TenantProfile.Name) }
+    if ($null -eq $Protection) { Assert-IbrUnencryptedBackup -TenantProfile $TenantProfile -Accepted:$AcceptUnencryptedBackup }
     $scopes = Get-IbrRequiredReadPermission -Types $Types
     Write-IbrLog ("Tenant profile={0}; Environment={1}; AuthMode={2}; Types={3}; BackupRoot={4}; Encryption={5}; IncludeSecrets={6}" -f $TenantProfile.Name, $TenantProfile.Environment, $TenantProfile.AuthMode, $Types.Count, $BackupRoot, $(if ($null -ne $Protection) { $Protection.Kind } else { 'None' }), [bool]$IncludeSecrets)
     $settings = $Config.Graph
@@ -838,7 +942,7 @@ function Invoke-IbrBackupJob {
         catch { Write-IbrLog ('Tenant display name not read: ' + $_.Exception.Message) -Level WARN }
         $backupSettings = $Config.Backup
         $Registry = if ($null -ne $RegistryProvider) { & $RegistryProvider ([string]$connection.TenantId) } else { $null }
-        $result = Invoke-IbrBackup -Catalog $Catalog -Types $Types -BackupRoot $BackupRoot -TenantId $connection.TenantId -TenantDisplayName $tenantName -Identity $connection.Identity -MaxFileNameLength ([int]$backupSettings.MaxFileNameLength) -WriteContentFiles ([bool]$backupSettings.WriteContentFiles) -Protection $Protection -IncludeSecrets:$IncludeSecrets -Registry $Registry -IntuneServiceRelease $release
+        $result = Invoke-IbrBackup -Catalog $Catalog -Types $Types -BackupRoot $BackupRoot -TenantId $connection.TenantId -TenantDisplayName $tenantName -Identity $connection.Identity -MaxFileNameLength ([int]$backupSettings.MaxFileNameLength) -WriteContentFiles ([bool]$backupSettings.WriteContentFiles) -Protection $Protection -IncludeSecrets:$IncludeSecrets -Registry $Registry -IntuneServiceRelease $release -PackageStore $PackageStore -PackageSource $PackageSource
     }
     finally { Disconnect-IbrGraph }
     $check = Test-IbrBackupPathIntegrity -Path $result.Path -Protection $Protection
@@ -864,8 +968,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCB4Qw+EyVDaIYes
-# Vn6anZJngxkck+mnuswczM60kuxasqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBknMuHZHJdP086
+# Cis2TTd/snCIc1fecKgl6BrPccBhlaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -998,31 +1102,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIJZRCvs4dSoC4fY9AuzBf8egch4CzIMUiLExiuXXOQlZMA0GCSqG
-# SIb3DQEBAQUABIIBgHxiInV5K6IbbhPA/SezUzROA1zRZJrJGTUzsbq8CHteZX/B
-# 90a9z/3GwllqVLrjSbPlF8qyQ2pHs705clzIMCV74ZhU+pqNBV3Bh+lCwDHw77dJ
-# mVn2nKyctJ1X0I8gEhUPITt1MhjYQ5rEriZGw8Ce1DrSQ8I93Nhqopa4HMeKtNgU
-# obIeWVeN5uv7D81OfAu7L8s6seIDoBROt2LUU5RFV484xVek4suqaIXK4KVpCpDu
-# DA5M/TpZzTNLmpPsrylUjLaYC7j0YvMEgyYXh9omno8b3Ahj5KJGThRZn4V4xQNF
-# jnHEZWQ09dPF/u3TBgM4cUm9UQtuYNXC4TXhArOXsMZFfpPbWriU7UN54XVexzdw
-# h0+wH1RkHjEYqR07ihiQfkqu7t9IOL7uTQx2q1V2GSpcVFIjk1vGJCPpHUuHfqQt
-# WwTGdUnHQ20Q6xkb/O1ZMdIzZDU2tvw5R80cOVVN2gXON30O/Rh1/a37Tycd7Wf3
-# Ed6eZ1ckUE46pBUFvqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIOb2meWWd1gkS0eE+qsPC4nwcH2q5a31aveaJFRgTiZoMA0GCSqG
+# SIb3DQEBAQUABIIBgIIfnU+fwwQGviTPbHkZqZ8ok6umtdHqrg3IrYo5q7U0Ffwb
+# qVVFJ6M+X6y5y6U3inRh10EfQRO6xY93La1rI7HTkQ/r5WbxPqul7hZgVnTAij44
+# tn0jsuw29ArGFJWRFzekwjtsblnagcATXWGyu95EEuaqd37rVMRGPeL/I5AJ6vMP
+# WiHcZAi3GDuZwgteqNM3EPkLZIv25UaQEHys0AolSCMUF5N6ZzBmNzgr0qzp+MOc
+# vNDj8Vb2ZfJphhDM8w7T612PHsZBs6aiDAl+keTHw3vVLfHediKRLYBZ6CwzoVf3
+# Q+wuNezHdZL4I7RXi5v+MzWDRaNl8aV/VHXop3GnT2Cvet+ASXvg2NbtNOcLYcHF
+# wJmbhwIQk+8MV7gCJfaTkYFkMvHHADsuGFh1P5wXCQzqFDWCjEQP7df0MKAOExK8
+# Kj2fljuKOnhNVHP8SqxOKLtnvm5Khb8Z/zlEJXprMVQAXAqT1xxH5SZ1WpaTZrWg
+# 20j27AsJTcZnYWP3D6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTBaMC8GCSqGSIb3DQEJBDEiBCAgFDcO+07mC4JQTiqcoNNTUcTb7hr4GbMaXYi2
-# eoUvnzANBgkqhkiG9w0BAQEFAASCAgAtpNo5gTpzP3qNSSPm2xZr6QdTtf4NLaY9
-# 17VvZHVCljE65D0dqrpaYZRL76tuuyGbagcupHRvBHaYIuDs64an2B1pEPz8XhHh
-# dTfby4UJB3Mbc1qvD7jXH19J4XBlE3mVdbBFW2s1GizlV/9Jnyys345FQCHC3++9
-# XWyHsiAz1GQgOX1ACEKr/Bby/Oc+IRhmRgbhNspFyh3pECXJHW8TbbDjbY6Frb71
-# L6Tz5ExklvzGF0rmzQvTADr1lvjdh6JqW4umoPDLkOhMXcb4Jnf6C6lKRGfTTWlP
-# TI4+QKAX2NNfTtzejPUQ3SqiIqJRImi80ozZLJQilC8+WiGuX7SCZVG/jfZmOHUK
-# VIAs2FXvP655IcgqHh3kGJcBFl/u2G1nwSr0cHPm7VMegAN90br0uxWefos2RbbN
-# Cal0dZsfC4VIGv9z6PetMEteSyhwyQHkHEyVnip7NkDVRbhpyu4oh324I8OSmXI0
-# Xo4vZu+DBgo6Bp4aTL4i0S/c/iyjsSnfJEr6ebU64Yafx0sbNNgbslUM8pUCGy3H
-# X3EDS/VLN0btnUT/OYMo0eOR11jiw/45+A8C+APVcJ3OUJ8AYbNoXoUWyNqzddp1
-# MMp9atNFDiKXFpIVTaPBYCY7MkUB6QhWcd43zMN2E9lvU3tKqIjtF+QJpzy4yrSp
-# HTnaqfJ1sA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MjVaMC8GCSqGSIb3DQEJBDEiBCA4TLHyjEssQRQwQ+OvfIml/xj7rvhc1HTwUXce
+# Q2NOSTANBgkqhkiG9w0BAQEFAASCAgCwsPivfDYPb2pyp7lbFKS1Ason1FDhr/Mw
+# oNnXjHLGg6GwWdkFyqJ+vcI/lExKsNImijpwaF1m1cuQw+MdSKl6/GHwfSODbqah
+# 09Sv/WKPqj+xyRPdQ+N3sOQI49wTlTrPZUl6fqJCDnpbG7Qr2frbN9IkgsRUq1UE
+# DZOJMfJnrmqWlRsgggb/dmjpkzoqAmZKfowr3vXva0uNero8Fs8Y3f1ONL3A9p6D
+# ymwe4en2AH5qHaBFHzyL3GcMMDdM1uNoyd23QFULv3l3d0WKkH4Wa13Lg2QK5GC6
+# 8RabGV7iO064dp1Q2pOU91WacN4iu29Tkz49+5yYjngdAVSdY5m9YabGVOj9SQc+
+# Mhz18Be3ha7D1cDpFmujySvgBf82qlc9yk/j9B80iu88Q5ZaFrnWBL7oGd1lLpFA
+# aIyvn3stUCiiKMJZ9UpmtRxqF9Ets5f4S8QoDOs8syiwzroRRXomJ2qATQSoD0Uf
+# ys9mWv+2QG+KpEcoEZhVvC3j+af5KLvXbF4lLeMznQ6jZMKeb6epHPBSvlvR3FDp
+# tRQCixTaaOQfS6NEL1TuBFofnHwuJrzQDtXDZdqsyjzxPdc8YBnNPuQpPOTIuIQu
+# ft7wn7I6e+7DEn1Lyv72U4R2Wk829UreQElUzCYC+LQHrnOln1i6aHfZqTotApeM
+# ccCzicURBQ==
 # SIG # End signature block

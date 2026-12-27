@@ -1,6 +1,6 @@
 # Global live validation campaign (Test tenant only)
 
-The global campaign checks the 41 catalog types against a test tenant in one Microsoft Graph session: backup, restore, compare, post-restore validation and rollback of fictitious objects named `IBR-TEST - G ...`. It never changes a support level: `supportValidated` is changed by hand, type by type, against the criteria of [COVERAGE-MATRIX.md](../../COVERAGE-MATRIX.md).
+The global campaign checks the 41 catalog types against a test tenant in one Microsoft Graph session: backup, restore, compare, post-restore validation and rollback of fictitious objects named `IBR-TEST - G ...`. It never changes a support level: `supportValidated` is changed by hand, type by type, against the criteria of [COVERAGE-MATRIX.md](../../Docs/COVERAGE-MATRIX.md).
 
 Prepare is offline. The campaign runs with `Tools\LiveValidation\SmartM365-IntuneBackupRecovery-LiveCampaign.ps1`, only on the test tenant and only with `-AllowWrite`.
 

@@ -7,12 +7,12 @@
     existing, never created. Present: nothing changes.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Compare.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -185,8 +185,8 @@ Describe 'An object still listed after its deletion: references, mapping file, s
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDoJ2AjLd1Ob6oJ
-# fa1RLvzR7DK7nd7SYXFSKWRZJHscBaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAANxoMe35SkM2J
+# 9v5aKx32tiRDQl2+4KgMEZjBBEamVaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -319,31 +319,31 @@ Describe 'An object still listed after its deletion: references, mapping file, s
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIGnyQT+r1CzwymPJHvW6LiIFv+8uPBysQcZiTWQbLf6lMA0GCSqG
-# SIb3DQEBAQUABIIBgIk/ToN/yciHE6N41V/jBlGoS/EoR2T6IP8pdc7nChm71Rqj
-# sa7FmFLrB+A7aXGm4jCzjRKpxeLKO3IPEMFoAoWs3dNAkWIcwEZZnkUx5vgIZEyJ
-# VZ7S3EvORbmkGz1dtbeWaMLWqo9biLQT7MBS3Rnt5CfNJ5OzUt+p+sn11d1tkESE
-# mYBIpUhzeO4Ji6J9M5g3OQTQKlNISUAAIygddDM5NXN2fBJ9E8VO0cYSRA/2D5fr
-# A1Yb0/GYcJrXzecrvJkBNZ2EKak4pFPfyLypnWkcAyQdcV+QGlJgvnjsh4cZwDVG
-# SA40gkPfzIrsp5D56caMvTlPQ14YHREcCCVYHA2mynqPw2SRMBE+nMzBN7l2VrW1
-# J03Yfo0KtuU6Pbsr6/oU3DIw5XJf/cOVW05AAYrnM8Jxza7LWHniGV0EWz0/Q14h
-# f0wP/Ou0+P2olNPYBEB925MSxSs2NKAX2V0iehYpSsXMLdBhUNMHbPeyGnM9+2ie
-# ulshySqQXLmxg2sx+6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIIvVIEIM7sdIuQh43E0hLayozQjGfdj53p+RXmgAtJBoMA0GCSqG
+# SIb3DQEBAQUABIIBgJ1Lfh554fuOrrJDQFchZiR4BJEbidVCbabILr+xkoqxAVXv
+# aBKs+FR6v6ytOozJ45AvCq4+XostIL2sOuIhJaUxfF33Q92q9YoioAGYMOY4Hhqf
+# 1r3Nx7rqoGGKw6nKsAxOik3p35aT0geLEWRNL8AzWnkXLF3V1R7uFz3tjGrzoZPm
+# NGL95axIK0agUcGtmcgimmRvXq4t+tkkLdhSI/RyVErkBX0L8GOYgl9DhnQ3s5XQ
+# /o0fW9Aq1PNWoalJCJ8lJ7xWzU9cjSJqu0Y/kZs9NBq6xK5z9mk2Ee1/V3lXl68N
+# 4P7IKnpSRs6Eh4VvLgXuUf0b3iycIVYOwaa5PgOMuerysDpQZDq5ODE/eIxR+7Jp
+# X9YBC2mUf94NqDtr4iXukM+7Tyj92ct2TeRLYOsByByJOPY2ZCCr2jhRdKePwJ2d
+# /aAdebH2u5Oni7pK+4Em4H/wJg7QbolLoEXXcoybWZGHrh1E0obiG9aCPhSxOHMi
+# Pnz/RCYIFMhbYOISEqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MTBaMC8GCSqGSIb3DQEJBDEiBCAS5AZH4f2iGTyEtxlWPVnWQ87CYgk5qAbb8Nsv
-# YJYgEjANBgkqhkiG9w0BAQEFAASCAgB+ykDd6KfQmMIhrPa/VZh1mc93Zy0TntTA
-# C0Zyp7gWbLC+bI4c8h6NdtKwIi/4ltzuZ/7l5zoCdwsDzvIebhfhEW3h3Vdd8wG3
-# Hq81kxDsQU+pYLjaixswhA9s7mjfb5mkmZvDixirg3+eTz0F+P2POY3GAiqV+byx
-# yqV3Rb4tKpGwXm/pLNH2772vwkWbzhS8yZsgsp0i8spOeSBMvkVZGDGUJAXDKude
-# 8z9BAo95+hbh4gPcIMyI0uC+7R+y/URGHeW9ViSV8UcbHT9OhUwv7gWf1xL8jsKL
-# yjzYGR/KNk6RJDMJMPPoivVVN+J/9256ReOTSLFYp9MxoDLNb2FBSAyPZ6Qo+f1B
-# texWqpKgMhWsCRYx2JWz0nZKVXq2vj0zci8Ez3CJ4JBO3LOKgFCALblrANDoOQwE
-# qxryOixPT/6U3ZqaQc11BDrsOjekoHRCM7woAGq4BeJYqnMwgxyAr9s7lRhxnO0U
-# ZZkN3pNBr2WoafbUfz+mv7Z+lmXSUJ3Up/vfE9KYGHAAEsbnsuhePBjAb93jPyb0
-# gBSKf8Zq5aiddVhmmi8NRBGeYr0oKa2XpbjFm5z/3CsumUDDpa1D3uiX5eFXQGlD
-# /bGsD3coxMfB62KVztpFk8nrbXssrjgTb081YbNEA7VR3T7liPcc9NePUU5kEA7I
-# POAGPHdVcg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjRaMC8GCSqGSIb3DQEJBDEiBCA5lgRDV2aYYD5Lw8wsWqbNdqgGxZODAGvGXeBc
+# GZuSfDANBgkqhkiG9w0BAQEFAASCAgAqlYkbx65wfvxw/IMCv0Cc36NYZW0O/a0t
+# P/mk7P/ipNBkS0zujooyFtNRecRnfKbA/PJpV3FtnZQP4qunMyyOP0cokvfWmcQV
+# kmJSu0O8kpGVQCyPBOhIhbwo86JdoQyTrGoj56Ve1hbb1aMgVuHeHpIp+38LTGOj
+# pcZZzVrhOfFNy9fEu624oAu9q+yLHgDY+GWoHn/4v0ptERqdzJqI+Tu3tZOZuA9O
+# qiCyH2Pp1zWttV6WvbSvK2Q8r9wersUa/p4RPDaO646dGT/JXFzb6G93XVnLklRI
+# 3g/2cXw/ELGQFxPZ8jwF7s5p3wkh36FirllKR2X07ZArZalDUcIzCd4dNjU6uhJU
+# gtcRLNHvou3W1JfiO2YjBDdhwAlVKSECuLh3HUB4/Tlf5TeRdbmc1cCz7idOHALe
+# 2sr8jx0noQSsYjr6DYnrhbkvRLR4inFU9c+rEcdcMUI1jlWkeC3USyIVbk6kylzn
+# HkRyAfDxCu87OkV4o8apH8C6lRaLV7yzNm3RNKpgGoMP3F0//+H5T3GzjSIvgrhp
+# rO1R4q3iRHHgmX8/9gBdTfMtcONXwyxtCAKDueWVAbzUJmXUKaBiaSYaSVmHPr7n
+# 85R0ZlV1pCmCWD6EDINPZi8nhEk+sI4jDANddkScGtYB6dcrA+8JnwPG7zt2r90o
+# 8pkcu4JIDA==
 # SIG # End signature block

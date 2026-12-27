@@ -9,9 +9,9 @@
 #>
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('Core', 'Graph', 'Catalog')) { Import-Module (Join-Path $script:AppRoot "SmartM365.IntuneBackupRecovery.$module.psm1") -Force -DisableNameChecking }
-    Import-Module (Join-Path $script:AppRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force -DisableNameChecking
-    foreach ($module in @('Backup', 'Mapping', 'Restore')) { Import-Module (Join-Path $script:AppRoot "SmartM365.IntuneBackupRecovery.$module.psm1") -Force -DisableNameChecking }
+    foreach ($module in @('Core', 'Graph', 'Catalog')) { Import-Module (Join-Path $script:AppRoot "Modules\SmartM365.IntuneBackupRecovery.$module.psm1") -Force -DisableNameChecking }
+    Import-Module (Join-Path $script:AppRoot 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force -DisableNameChecking
+    foreach ($module in @('Backup', 'Mapping', 'Restore')) { Import-Module (Join-Path $script:AppRoot "Modules\SmartM365.IntuneBackupRecovery.$module.psm1") -Force -DisableNameChecking }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     $script:Catalog = Import-IbrCatalog -Path (Get-IbrTestCatalogPath) -KnownAdapters (Get-IbrAdapterName)
     $script:SourceTenant = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'
@@ -226,8 +226,8 @@ Describe 'Restore of the types 33 to 40' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCACa+csD765OFn8
-# 8D021aN/6hBKK6KItVPZXu8wWbIyi6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCRg1tpKRcqD23n
+# 8rRvlWsOdR+WzsEX9ymBzFkEZPR/MaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -360,31 +360,31 @@ Describe 'Restore of the types 33 to 40' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEINWGzaHXzm7NSK7x1WINtrN5f96EKq1jeuTp6vqWj4wVMA0GCSqG
-# SIb3DQEBAQUABIIBgBiBQlOOGPwrUBlrmhemXZ3EGNmcfXZWmB7UCoods1P1wi/W
-# NyKc5YtCziJbBo7EGF2tXC5h7anAMoZNSVshji1Xb/f5Ais1x5gr52EhP6f/Sc4l
-# OoBpQ93ty4aZ3d/Gk03Yfyj5Api+e/UUeuFb+QG7rcvxJUYH79NqmNkPXjnqyZuN
-# Bh/sRUJQv/E5Kntvydb1IMmPQ/kPjgEXkM0TQPl0zbaqq7QOwwv+s1X2SIVOoJSQ
-# 2mN1iBxncCKYXI5iTcKDLHnfYCNAMSDVY16gHYwRsbAcr6OWrAIyZhHhsKLSG95e
-# Gz4+BV7SO6127K8IFO6vyU/pm3judZXt7GgfUOcm0t3WbqcNcC0+Mzg0pAn0cnOi
-# Yb13TUsZqY64zELBCpuhAW88CkqAQOT7LIFL+9sA99KNfAs0LMATvhW8nhinsXYX
-# YODNJKTEJuO6bXy8q8DjZPO8E0pLNf1e2brZrmx7XdV6WtBFUzLQQLetlFZlNEle
-# 8RisjM+zBp7pjVSclqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIDrs/iBRvNXGBnkNHYMp9KCSIFXfp5lqUcrxMLR+iGzJMA0GCSqG
+# SIb3DQEBAQUABIIBgF6wPjQgCjdW6wjOQ6kWZDh4Qz3Q+APhMIjRbVkC4ZMuNemn
+# xbokzH4cKSTBa1vRUOANNax+8EAdPK83n2fZZODjy0mwrs3YnhdStBs1+qbP5N4O
+# p/yhiHKlZVHpkVdppqny80f/CqHc/m6kWXzWhDmOmQLSLNks2MKqdyy55iU2Ndoi
+# s8gVjD6EEGjdt50Cw5ZMM1yAnV8kJdphDUewRzi9wlFd4Y55P5i5QKULv0+MvkYh
+# LqjeT3cXqQsaDvn5RLDcmwgkdNFLpKJuR4ZKbOHcmOfoS3/J/w+VkgxHMfeJ/OWd
+# rJkm4cA4mpkutBCLncex3pjJxajIyEjgBTGB8Mzr/eSf8fra7RfNH3dgHe8eBprz
+# K7fD4tQXtvPd2VEoh3+kIt4uZ/fsUGp/QZ57+XsCg8O5mUktl/wcJJzuktOy093U
+# Ceg+9x/N9JIbwTnQKqOjkrFE7AEpKLK897bCqrO5iR4BSZiYgdNtCIYX9cYABipU
+# MXdnXgl225O4kRcK/KGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MThaMC8GCSqGSIb3DQEJBDEiBCDfWSK5lmTk4U5IipCLJ9b0qMVhtLRR1mBpH3RB
-# WVOK6DANBgkqhkiG9w0BAQEFAASCAgAsqoR/SdgI2HbhY1wsQp+Cme1mktGVc8Vb
-# tK/8v7H4n8vPbxRj6LOw1wHfNFLVcpDjxujaDYwugWTgRXo/4iq5UrbWUeycSR8Z
-# ctLU3Cx00InN24L3wXiexsX04PaCqcohDapy+GA1OP4tOoZ6Y39kv6yUS0CLr3EC
-# +AelmBGhIRK6jPQcoQTkShS2UPV3hOzkOjuzMZFTySKRmpeW0rkf5pyZXvmVcdvr
-# YNcTdMMiLcYct+xD+pf9/mTaBCNCIsQGOLNr+NiNRbhdF9nyzw2AcZqiMgAYM6Zj
-# t2elXXPUWscQjvoCa46J9SJFV8vDJybbVXysmh1SHoQfeAo/gTvGyjrgx4I/4KB8
-# epLfGRF05yNcERWp4J2AJaB0DkV6M+htMXOhu/SmPuoNbcF/Zv4XijhcJ5zYXtrJ
-# SMOmd2nlmzvA9MmXPCHh957P2HQWV9j9GbyG7uqxmqv9teZtlJKSXPgdGN63R36M
-# d3tLpDrwXjJe+xpnf7tkJuQZwNLkxK99rb2Xpq+YqdbgTFwoAVgsnd3RMP4PW+G7
-# 95614ALMYbjbVq0K+356uDMUyLMLeA4RXpxmvI0OsmhfKKcVHKbQWOSuwXyYBuXs
-# BYXfEK4zwvLA5jc7Hqafnibew9SKaOs04xvY8zqjLfKRyhbSMiFb71N1gPcgW80O
-# 6F6d4aXDUw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzRaMC8GCSqGSIb3DQEJBDEiBCAfZk9FJ7C4DYZ6QZEHlHUGp2Q86+vz8E3k5+xK
+# Kg8vRTANBgkqhkiG9w0BAQEFAASCAgBGOiEZGavggzPPgP/ftFwhYUrvXRUUsFpG
+# pzNyRIVtFAdDKCv7BG1LPQoMlFdCIQgxbS4kTR5B/cMwSj7Zgx3b2CHUg4OAjJED
+# wB6Ef6yDW7Vw4EITDjVI2MGt/1DwxdMbO3gU6fCAgxKZBsKJfoYcaQYLrbIjUy2s
+# iTt+iHaxgRYDBSA4lHAhlsQw03bl/2lCoRJPII+rKKwQw8G4FudFE1Jmb4zB2zhI
+# il3rNfHtjXUOFGYMA6gnsXa4Ig0LnaPQnImZZBNZEsNBicUOz216H6MrhHz7fml3
+# 3u1JV4vE+pUuYv4ouv9s0ixVSmQf0bcHqKaHtXSiXBb9giWfQmiHbTNvIqOkuPyl
+# aACmb9SgCgU0J4sjjGAQG3QByEIkE9JmHX5Kytn4abdJBLiQIQpprjZIXLt7ij7o
+# O5fVdjRK++YuzfLZvbY1K1ydBSy+6NgKQl00Q0wjmVkOUGioRswwMOENG4UiJR6O
+# oqae/8dAceRu+dQRUwM77B3vGC/DWoziv6proQv3zZ4alis4P2CqDs2r+Cco2E9U
+# qDwlogd07xceVFaDUorSr04soOEzOzkfiOesQUGh1UKOYNBgmVRCQN/NcLCFgKuu
+# UxcfMUe3dtcf2EuYbRxhknLZmzQnrd0fbKCOL4ZRYAevoshZs3TB4hhGcKkGZx17
+# F3EQCoGJOw==
 # SIG # End signature block

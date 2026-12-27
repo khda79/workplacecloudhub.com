@@ -6,12 +6,12 @@
     rollback) against the stateful fake tenant of the test helpers. No network request is sent.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -163,7 +163,7 @@ Describe 'Plan safety gates' {
         $plan.summary.Blocked | Should -Be 5
         (Get-PlanItem $plan 'ScopeTag' 'Default').reasons[0] | Should -BeLike 'Built-in object*'
         (Get-PlanItem $plan 'ImportedAdmxFile' 'Contoso line of business').reasons[0] | Should -BeLike '*export only*'
-        (Get-PlanItem $plan 'AppWithContent' 'Contoso LOB tool').reasons[0] | Should -BeLike '*cannot be created by the tool*App content cannot be downloaded*'
+        (Get-PlanItem $plan 'AppWithContent' 'Contoso LOB tool').reasons[0] | Should -BeLike '*cannot be created by the tool*gives the content of an app only encrypted*'
         (Get-PlanItem $plan 'AppStoreSynced' 'Contoso Viewer').reasons[0] | Should -BeLike '*cannot be created by the tool*Assignments only*'
         (Get-PlanItem $plan 'CompliancePolicy' 'Contoso Windows compliance').reasons[0] | Should -BeLike '*Group a1000003-*cannot be resolved (Missing)*'
         (Get-PlanItem $plan 'EnrollmentStatusPage' 'All users and all devices').reasons[0] | Should -BeLike 'Default object not found*'
@@ -381,7 +381,7 @@ Describe 'Setting definitions checked before the writes: command line and window
 
     It 'runs before the first write in <File>' -ForEach @(
         @{ File = 'SmartM365-IntuneBackupRecovery.ps1'; Start = '# Before any write: every Settings Catalog setting' }
-        @{ File = 'SmartM365-IntuneBackupRecovery-GUI.ps1'; Start = 'function Invoke-IbrGuiRestore {' }
+        @{ File = 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'; Start = 'function Invoke-IbrGuiRestore {' }
     ) {
         $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $File))
         $text = $text.Substring($text.IndexOf($Start))
@@ -1105,8 +1105,8 @@ Describe 'Backup and run lists, selective rollback' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCEtLZiNHuNPhNC
-# PNKkJLPPP/5TUS9/FEa1EYFSTWvsY6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCnJVkVnVt/0FwA
+# ywNrmwwQwdi/Tp5mPEjDZn2n/GQC2qCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1239,31 +1239,31 @@ Describe 'Backup and run lists, selective rollback' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEID1jBimSMfTey955L5biC8xW3It4sl2mWikFHYEiXbv6MA0GCSqG
-# SIb3DQEBAQUABIIBgKyipJVzCu1WdSqcAyrtrzZqb+tYc/uWrWOWSuXCG3dzs+Vp
-# CTN+NOnWXS5ynO0WjQ4roILCXf0452ddF5PTCHVOZ6gMnP3CR9QoGWDl+gltlXox
-# vy+BambDxwq/g2v7S+pNGs9WbEreBTOVM0pPGBa+qiVz4CuCqnJ1Yl4X6RFvApiW
-# LWDyGX1H3hErBkqnYKgR5q7QbiW644QB/YtFZOZEopuKrF2wdJu9qzTlRrGzG3AX
-# 71g4jzL0Dg9hT+Ixw0OD+6mEf2CjQXM1bQrrvu2aL9gBKxnOlr+bxXKsutiG9WMe
-# AcbhzGHiQLzqzlguiE/x8lMQCQ4Mi1VFixYG0GUpxsCHwl7R3yxNNqR9GKU6flaY
-# WryQmB9gwbty7pJGlO6ZeD0xxg1m4/6VknieoKxUfHI8eXM6ACOTxtQ5+2fPWgO/
-# xEnhu7iLT3rR4eP1dxZ7tLb6DanN5GvwpIwKuHfalCZjre2i5CR0tCqjqkfchiXW
-# x2Pnuakko0nDzeYE96GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIHaQYeIi6Kx4M3KstmILvC792jbTFq25FiVSu5sZ7ptqMA0GCSqG
+# SIb3DQEBAQUABIIBgHtL69CtHrHsxz0TErwZsK68gAfgZKk2kJNvNq96h8zAcD+4
+# U2yfUJY4kmxOtHhVfnP+WsMyoCdafLV55MCeSjMaSf0NJKEAi+iIJtX5za96Ovpq
+# WCYLxXZE01o4aTD2Bu73OznGNlUazWNPT/a2FKyNROJDDzS2s8gUKgDWBtyGdYsm
+# 8CB9++IHvtEaQep+KarcfjI7KQjNj2uQB01Llm/l/kEExpmrNELbJBcG1ejhYXxL
+# oWqGjnDddLCJX4XXWP1JBxKIklqzPUhkBD8xqJSzByAx/jmGEyre5bGnpuXnNfRs
+# J02wU05iF3LpkHXv9YonGcZhjaxdtDM2hiN6UrINENqu4UgeUzsABBXCmbG95RZs
+# SePE6DxjcPwEjyAcjGenqai0QzI3Dq+4UIbj6n46o3paL1zX76Xqw/i7kgVH/NqB
+# 3oeC5JoPgMhYaw7fWdslTwlpmNwrufHoW0M48b8POdz/K6+kknlB4HzEWzz0jJow
+# tZxkzuSKwZ4YubeaTqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTdaMC8GCSqGSIb3DQEJBDEiBCDEUskt+EcbSUOyIX/fRdp/FGRAZu9jjRShprlY
-# Xk99TDANBgkqhkiG9w0BAQEFAASCAgC0+JGvf7+8lmUV0emQK6EIrtnQLNHSeR/V
-# J3lcPZqngaGvqDD3L0FR+lI0DXOzrxGFCdwGiyIJbYHieRlSmZXQjcoYHkdBBRtb
-# pz/0FcY3pMjUiVJJ53xEVR66OlfYbWe64p2a9R1rHINSZ2qc/SE8hoBxYds/XHPQ
-# x/C3TQor4l/fHCy9uwz6bssEogRw6zVWkaY9h7i1ZqBvqWQqcFfIr9Qxt08g1W5o
-# mHHRE45nm0xemQ5bUqa89gy2b0ZMfCa9enS3kl/2jgcq9IRrln8brUXZRT1Bc6D4
-# q/4v+2MN/LB5aZ/jontfOhGRNOWQd4SSR7wJoyRxXLAm/zxErVVLT3Iot7k4D71g
-# 3C0RhSRmRHxV0nMt53Sz5TRhHIxXx0upg2mRUCMd0S0Izbh5TmY+EykbqKE++wLJ
-# rNk5Hpk1L7bcjGU4hkvOcUT/C70YBOG+BHwIcj8ZjxxTQXjYM04PemM6scy61Bej
-# /FWfKp65UirN9PeUF+mFu1WhyiyKOPF/0KZ0FAsNcR5epgsotvo2QxnHm6rIdZCf
-# dlVQV5ey6omR14hCKrdX+HLUpMxNeH/jJL25Jq/XecIyNaMT1XK5zGMRrg6njGjq
-# 6xiKiUjhkh/IdTPtd9ElAlrBGg9AsYDwAj43xwrkP4OYHIWFoy27xh3NvCju3BqJ
-# f8ZnIUtjTw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzJaMC8GCSqGSIb3DQEJBDEiBCC3gV1+vF7aZ344gOwL1yfTpMYMaQTMlOQ5dpj1
+# MQqhMDANBgkqhkiG9w0BAQEFAASCAgCFef/Kmp3KSGmcopf9FAZGsV/jzQVLR8mL
+# d56NGa0jvU6KJ+9GYdcGHfepVK/VrlEhk45h7Jg4RjRNpoITrwSeb9d1nbAHd1dj
+# LO8EEYqwprqxcpPwl+nDpc4gNNjijuEvj2y3qcMKy91vW7mVyu52iM/uMhnJ8eto
+# IUWjjJWbK4HmSD4q1kHjG18Jj9Qu40lPezFHDVpHyWY8qf3TzgjjECFu49NVWuMV
+# DFPSpA8UD+k08/WNCiWzo56FtVpdpsyutw+ViW9Q0tSkUK4pea3ESYwZi1SdeFwB
+# /O7Mh1qki+G+iiYKlo03R4TqkTN+pLzs3DtJ2ZQBnJsgwk+vhtovktqFECdtCe3E
+# AlaZWF3ez2Du3+YdHPU2lVlyFzv9O/C6i1rkUWpcB5O0wZ+1LHKvKGap+ukCJxBU
+# Www/LwVhJhZtBjPpxP6Y6NGsuihplPOP0r8NTdUP9eLWRFu4/fgxnfzUTNJdhsru
+# ZsrfA72zb6dZKBeBatoRPpw5aHiCh21ZFTtt9VoCCpSEZfSwxdC3Qp/wwpD167Tj
+# Eok2RmGXM7tlQ/MZFGkUGGHRxCBZJJVgDlJzpj3ZJxMhDWClyavRsPxIgFICfocw
+# jwZGLnYt4Hqjp2S/kBp0gctNpmaF5SrwVisq/iGQtR8EwDoNs2IUqKE5SLCc3Ojw
+# fxJBS0gUWA==
 # SIG # End signature block

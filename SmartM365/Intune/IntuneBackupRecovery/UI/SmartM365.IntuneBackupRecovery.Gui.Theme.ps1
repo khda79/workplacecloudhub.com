@@ -13,7 +13,7 @@
     use {StaticResource ...} for the named styles.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -1030,6 +1030,129 @@ function New-IbrGuiTermsWindow {
     return $window
 }
 
+$script:IbrGuiUnencryptedXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Backup without encryption" Width="600" SizeToContent="Height" MaxHeight="640" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!--IBR-THEME-->
+    </Window.Resources>
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="AcceptButton" Content="Back up without encryption" Style="{StaticResource DangerButton}" IsEnabled="False"/>
+            <Button x:Name="DeclineButton" Content="Cancel" IsCancel="True" IsDefault="True" Margin="0"/>
+        </StackPanel>
+        <CheckBox x:Name="RiskCheck" DockPanel.Dock="Bottom" Content="I understand these risks and I accept them" Margin="0,12,0,0"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
+                <Border x:Name="KindPill" Style="{StaticResource PillWarning}" HorizontalAlignment="Left" Margin="0,0,0,8"><TextBlock x:Name="KindText"/></Border>
+                <TextBlock x:Name="TenantText" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <TextBlock x:Name="RiskText" TextWrapping="Wrap"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>
+'@
+
+function New-IbrGuiUnencryptedWindow {
+    <#
+    .SYNOPSIS
+        Builds the window that shows the risks of a backup without encryption, without showing it.
+        The backup is possible only once the box is ticked; Enter and Escape cancel.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Tenant, [string]$Environment = '', [string]$Folder = '', [Parameter(Mandatory = $true)][string[]]$Risk, [Windows.Window]$Owner)
+    $window = New-IbrGuiThemedWindow -Xaml $script:IbrGuiUnencryptedXaml
+    if ($Owner) { $window.Owner = $Owner; $window.Icon = $Owner.Icon } else { $window.WindowStartupLocation = 'CenterScreen' }
+    $window.FindName('KindText').Text = $(if ($Environment) { '{0} tenant' -f $Environment } else { 'Warning' })
+    if ($Environment -ne 'Test') { $window.FindName('KindPill').Style = $window.FindResource('PillDanger') }
+    $window.FindName('TenantText').Text = "The backup of '{0}' will be readable without a password or a certificate.{1}" -f $Tenant, $(if ($Folder) { "`nFolder: $Folder" } else { '' })
+    $window.FindName('RiskText').Text = '- ' + ($Risk -join "`n`n- ")
+    $accept = $window.FindName('AcceptButton')
+    $check = $window.FindName('RiskCheck')
+    $check.Add_Click({ $accept.IsEnabled = [bool]$check.IsChecked }.GetNewClosure())
+    $accept.Add_Click({ if ([bool]$check.IsChecked) { $window.DialogResult = $true } }.GetNewClosure())
+    [void]$check.Focus()
+    return $window
+}
+
+$script:IbrGuiProgressXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Backup in progress" Width="560" Height="470" MinWidth="420" MinHeight="340" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!--IBR-THEME-->
+    </Window.Resources>
+    <Border Style="{StaticResource Card}" Margin="12" Padding="16,14">
+        <DockPanel>
+            <TextBlock x:Name="StepText" DockPanel.Dock="Top" Text="Preparing the backup..." Style="{StaticResource SectionTitle}" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="CurrentText" DockPanel.Dock="Top" TextTrimming="CharacterEllipsis" Margin="0,4,0,8"/>
+            <ProgressBar x:Name="StepBar" DockPanel.Dock="Top" Height="8" IsIndeterminate="True" AutomationProperties.Name="Progress of the backup"/>
+            <TextBlock x:Name="CountText" DockPanel.Dock="Top" Foreground="{StaticResource Ibr.Muted}" Margin="0,8,0,10"/>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                <Button x:Name="HideButton" DockPanel.Dock="Right" Content="Hide" Margin="12,0,0,0" IsCancel="True" VerticalAlignment="Center"/>
+                <TextBlock Text="The backup goes on when this window is hidden." TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Ibr.Muted}"/>
+            </DockPanel>
+            <DataGrid x:Name="StepsGrid" AutomationProperties.Name="Steps of the backup" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" CanUserSortColumns="False">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="44"/>
+                    <DataGridTextColumn Header="Step" Binding="{Binding Name}" Width="*">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                <Setter Property="ToolTip" Value="{Binding Name}"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="State" Binding="{Binding State}" Width="90"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+    </Border>
+</Window>
+'@
+
+function New-IbrGuiProgressWindow {
+    <#
+    .SYNOPSIS
+        Builds the window that follows a backup, without showing it. Closing it never stops the backup.
+    #>
+    param([Windows.Window]$Owner)
+    $window = New-IbrGuiThemedWindow -Xaml $script:IbrGuiProgressXaml
+    if ($Owner) { $window.Owner = $Owner; $window.Icon = $Owner.Icon } else { $window.WindowStartupLocation = 'CenterScreen' }
+    $window.FindName('HideButton').Add_Click({ $window.Close() }.GetNewClosure())
+    return $window
+}
+
+function Update-IbrGuiProgressWindow {
+    <#
+    .SYNOPSIS
+        Shows the steps of a backup: the current one, those done and those left. Index starts at 0.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][Windows.Window]$Window, [Parameter(Mandatory = $true)][string[]]$Step, [Parameter(Mandatory = $true)][int]$Index,
+        [AllowEmptyString()][string]$Detail = '', [int]$Objects = 0, [timespan]$Elapsed = [timespan]::Zero
+    )
+    $left = $Step.Count - $Index - 1
+    $Window.FindName('StepText').Text = 'Step {0} of {1} - {2}' -f ($Index + 1), $Step.Count, $(if ($left -eq 0) { 'last step' } elseif ($left -eq 1) { '1 step left' } else { "$left steps left" })
+    $Window.FindName('CurrentText').Text = $Step[$Index] + $(if ($Detail) { ' - ' + $Detail } else { '' })
+    $Window.FindName('CountText').Text = '{0} object(s) saved, {1:hh\:mm\:ss} elapsed' -f $Objects, $Elapsed
+    $bar = $Window.FindName('StepBar')
+    $bar.IsIndeterminate = $false
+    $bar.Maximum = $Step.Count
+    $bar.Value = $Index
+    $grid = $Window.FindName('StepsGrid')
+    if ($Window.Tag -is [int] -and $Window.Tag -eq $Index -and $grid.Items.Count -eq $Step.Count) { return }
+    $Window.Tag = $Index
+    $number = 0
+    $rows = @(foreach ($name in $Step) { [pscustomobject]@{ Number = ++$number; Name = $name; State = $(if ($number -le $Index) { 'Done' } elseif ($number -eq $Index + 1) { 'Running' } else { 'Waiting' }) } })
+    $grid.ItemsSource = $rows
+    $grid.SelectedIndex = $Index
+    # A few of the next steps stay visible.
+    $grid.ScrollIntoView($rows[[math]::Min($rows.Count - 1, $Index + 3)])
+}
+
 function New-IbrGuiPasswordWindow {
     <#
     .SYNOPSIS
@@ -1048,8 +1171,8 @@ function New-IbrGuiPasswordWindow {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBPRPlNC1SgZnLa
-# CpGWjmBXEkW5IXNorJ39sgw+wmIAc6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC+KYBmpBpV1dLa
+# UiP6+HtkgJxa/LJ3aqk1eV6X9Om+/KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1182,31 +1305,31 @@ function New-IbrGuiPasswordWindow {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEILeFzsPGMkWBCM4m1JxaBjFYzVSfTCMhIMViFhTwjs/EMA0GCSqG
-# SIb3DQEBAQUABIIBgBRBx3EEpLzRRDO0cDTrOcKjncgjrLb52Zg1CN16GzYU+xug
-# 6aTxRhV2HFM6qAy6PG4Cwt5RVOyigflyrdkcLlUT36oBOYSPIG0rBe6hmjGf68gQ
-# r2+actRF5H0SBtRztiftV7dYcNVA32CTtovbdeAAkBXAti1t0MOAnLMCjSe9jnJ6
-# BbQkcv5MqxU0b8Ttv09K8Q4uFkOgZpvkI5WsF9miSGDVRj7i5QgASv0scb1Rc3Rc
-# pa7HsNjomd9nFj0WhnY+f7+4bwmuWBnQ2pY0YgTK3A63Mm5+NXTXuHNBTjmpnR5y
-# FmBxJUWt931JAzCnCu6gB8A9Pu7uZeZZq5EY3h/qhEZVBkY2RH/eTUz1x0FgpdiJ
-# thdegzXFQaXpdOlnEEJFZDuSKjkNWHhlDKHYAvX3xhB2jMVaSCQypSGKYYKfawpi
-# TSt0znYwj0ZNZy0AlyHcX/WZAGy41b2ibV1bNm7pXn/0jjnMAkyUl9vO3KbxCwmk
-# eAM72QETwk2zo8bmtKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEINjHQAmwlkZL4Ht7qvC3o+OEXfNJk2w1AWldzHidY3riMA0GCSqG
+# SIb3DQEBAQUABIIBgBAiY8ToownF0C2z8elcJJ+Sib++X4cbmvZxiBIN4MLkXztG
+# mq/bZFiE2wk5XvGjCTscdtgPniEqlrpWvuw8VMy3a1V8901PAIBAXZ4vjuyN3puu
+# HZNKR60FqXetYQXaY4+QlvgEJifXfYb2SP3+xBurT/jDU7nRj/SZvN6qR5YguCcR
+# Piaoa4qMRmckrNRgIesezI/bvsVKRyvUO3Y3UrdiPAnL0jAvyng8eHxV894uKnYK
+# p0DPjFx8U9ZzWm6862MyYnkXIqwncyGRkHbyGO+fMUiM9yEQQP6t9b9DHGyaEAKz
+# 5C+OLCxIuGTZ2e7Ww+p9sSfAO3fPz4en/wamrZRMQfg1WWCeZGCHQWNH3nuuWVzX
+# /zjPEs8Hk6CK6Eldr+BWfqAy2XTKUJ7GNt/zWKFrW7kifgkK4B7ITEp0kF1kUeiT
+# yAt6RWxtizINIVcQ14utlUORRSGEgWiJsniL+Bwn8LdFuz521tQY56BGVV7OBOTY
+# aDz24iVZxNYsOTry1aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTFaMC8GCSqGSIb3DQEJBDEiBCBDuoDt8IyHgKZrcwmcEI6Jv7WLO9PNiwpeLPtw
-# TWOWSTANBgkqhkiG9w0BAQEFAASCAgA1QJiLWrMi2N0QKe2nmFfZRPzRPVt9/uV7
-# 9+6J62GjzrkeYOE7hBCyEnPsaSNKnYvEljIAGXues18xpOfSJ2GcuPX+k1OmUtIy
-# vrs8MJUrhv5XxSSi/WZ9Z4F72yWrGgxiJxXS86n4GWTI5UWs/v1WuKZi/ADKkN2A
-# 0x8otgUtWSdSFl9ljbg9KBUSOjttuOVhkzPSUxnmMxhMJLuEhEVNRZPlGod1xr/y
-# DmHubcyeSQLPMKGXUe+oOqZ7xIGwDOz8a6A9nyyTQ0pBQqwxdnzljaZoUdWBTKy3
-# +6MF0fWA7wczaaQ6prQO8OBTsPmu79CdbAc3xyo06Lvsx/XQ/+TXuFU/WFu/vWup
-# js0AqUphK748W/n3rHueXg0vCwve5yzfX8rgrwSeCuUs/DG7fPz787Z80zzBrTPb
-# OzV3Ds7se+EPlhFh1Etn/W7VttlG+L80amsWzy8FcWXZnkKqc5ei/MGNtf4A58KF
-# kuL+FOszVGU+dhdHT7oxbk29wMu+vM8B9EkcH+tHfLlu+DOi7XluqtMSBTYpOEmT
-# WONWpm7ebr5I8JRMqUlf621ba/JuviZyPiBg/SRAZZV2wHh501suKb4G1nPjIifM
-# xK1RmN6y7jraJXpiaItBOIt9rl4gjDFU6Uwp61iN/yHDqW8pE+izVg9mcox9w8DH
-# 8Q+cej4zYA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# NDJaMC8GCSqGSIb3DQEJBDEiBCC1kX/z0/WQ8UkM/VRyxo2owMF2/gyDdh432LqW
+# AfV/EDANBgkqhkiG9w0BAQEFAASCAgBbcB9ooGx2gFp++82m24ymCUmzSnLHMKUj
+# LqsvJPJ3vv0j8aUfG8lcjPtrpL9vU20+cT9MEVaZiRS/pvpwK9UnBDa+gS5UYrjb
+# CgVYQ7WPX2QGhxrMV/fms/+wJ9ARn/dsrYkoqJG0iVude4z8F45yacCzhcIlvGBQ
+# 8+2mHXRdcd0HLJeDzEZh9oT1SOR+HYfpIa8rv3ry2y0JnLqSod1okalMHDskyGWC
+# ldm3z+Pz5VxKeHRBtaWqkBAufucuumG7dU50jioZ1XnOkXWH6ps9XntECx3KMpff
+# e/x0NcuNs6rtb6T5mWRwl7bAjyFLwKI/12fdN7JxqnEloK1ikm3JX6+zdHi9EmGY
+# gTPJD13zzM9WQTx0tb8PSAFOxCiZGvD8cbvkCPdgcg30n8GuReaQZc2RzeUgLGfV
+# asXuLqik034XdFyCdoVnhKdD5tVxYc+lwPB7DwIzAVhOfsyztf2wZLYnW9nT9gK3
+# 13Riqr7IGwf/8GMUo41iXZJ7UDRZFOZdaCXW2oK0KlZzVurBX8upZ5F0DAYFS6N6
+# V1Fydsv8SfsaZ789d1vRaofhg66dE9TTymUkWaqAyysm4q9qJGn0zbC+jSCjn6Mt
+# L42MHOzHXmByZTFhL+ppkHtwyLGduW9sgcwKn1Qh32UHQTplOFPVjdDQNMhwMI9e
+# sHzLR1poEw==
 # SIG # End signature block

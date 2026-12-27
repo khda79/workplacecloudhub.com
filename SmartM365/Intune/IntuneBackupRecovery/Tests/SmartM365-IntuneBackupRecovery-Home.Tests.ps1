@@ -6,13 +6,13 @@
     home window has no engine, no sign-in and no writing.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:Pwsh = (Get-Process -Id $PID).Path
-    $script:HomeScript = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Home.ps1'
+    $script:HomeScript = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Home.ps1'
     $script:HomeText = [IO.File]::ReadAllText($script:HomeScript)
     # A space in the folder: the path must reach the tools in one piece.
     $script:Work = Join-Path $TestDrive 'home work'
@@ -48,13 +48,13 @@ Describe 'Home window: limits' {
 
     It 'is the only window with the start screen of six seconds' {
         $script:HomeText | Should -Match 'MinimumDurationMs 6000'
-        foreach ($name in 'GUI', 'Viewer') { [IO.File]::ReadAllText((Join-Path $script:AppRoot "SmartM365-IntuneBackupRecovery-$name.ps1")) | Should -Not -Match 'GuiSplash' }
+        foreach ($name in 'GUI', 'Viewer') { [IO.File]::ReadAllText((Join-Path $script:AppRoot "UI\SmartM365-IntuneBackupRecovery-$name.ps1")) | Should -Not -Match 'GuiSplash' }
     }
 }
 
 Describe 'Home window: start' {
     It 'stops with a clear message when the shared theme is missing' {
-        $copy = Join-Path $script:Work 'copy'
+        $copy = Join-Path $script:Work 'copy\UI'
         [void][IO.Directory]::CreateDirectory($copy)
         Copy-Item -LiteralPath $script:HomeScript -Destination $copy
         $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy (Split-Path $script:HomeScript -Leaf)) -ValidateOnly 2>&1 | Out-String
@@ -89,8 +89,8 @@ Describe 'Home window: opened tools' {
         [IO.File]::WriteAllText($driver, @'
 param($AppFolder, $Tool, $Failing, $Config, $Result)
 $ConfigPath = ''; $Demo = [switch]$true; $ValidateOnly = [switch]$false; $SmokeTest = [switch]$false; $CaptureFolder = ''; $CaptureWidth = 0; $CaptureHeight = 0; $CaptureScale = 100
-$text = [IO.File]::ReadAllText((Join-Path $AppFolder 'SmartM365-IntuneBackupRecovery-Home.ps1'))
-$text = $text.Substring(0, $text.IndexOf('try { Start-IbrHome }')).Replace('$script:AppRoot = $PSScriptRoot', '$script:AppRoot = $AppFolder')
+$text = [IO.File]::ReadAllText((Join-Path $AppFolder 'UI\SmartM365-IntuneBackupRecovery-Home.ps1'))
+$text = $text.Substring(0, $text.IndexOf('try { Start-IbrHome }')).Replace('$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent', '$script:AppRoot = $AppFolder')
 . ([scriptblock]::Create($text.Substring($text.IndexOf('Set-StrictMode'))))
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $window = Show-IbrHomeSplash -Build { Initialize-IbrHomeWindow }
@@ -147,10 +147,8 @@ $seen.ToolStillRunning = -not $script:State.Opened[0].Process.HasExited
 
 Describe 'Launchers' {
     It '<File> starts <Script>' -ForEach @(
-        @{ File = 'Start-SmartM365-IntuneBackupRecovery.cmd'; Script = 'SmartM365-IntuneBackupRecovery-Home.ps1' }
-        @{ File = 'Start-SmartM365-IntuneBackupRecovery-Viewer.cmd'; Script = 'SmartM365-IntuneBackupRecovery-Viewer.ps1' }
-        @{ File = 'Start-SmartM365-IntuneBackupRecovery-GUI.cmd'; Script = 'SmartM365-IntuneBackupRecovery-GUI.ps1' }
-        @{ File = 'Start-SmartM365-IntuneBackupRecovery-Demo.cmd'; Script = 'SmartM365-IntuneBackupRecovery-GUI.ps1' }
+        @{ File = 'Start-SmartM365-IntuneBackupRecovery.cmd'; Script = 'UI\SmartM365-IntuneBackupRecovery-Home.ps1' }
+        @{ File = 'Start-SmartM365-IntuneBackupRecovery-Demo.cmd'; Script = 'UI\SmartM365-IntuneBackupRecovery-Home.ps1' }
     ) {
         $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $File))
         $text | Should -Match ([regex]::Escape("%~dp0$Script"))
@@ -158,21 +156,18 @@ Describe 'Launchers' {
         Test-Path -LiteralPath (Join-Path $script:AppRoot $Script) | Should -BeTrue
     }
 
-    It 'the viewer launcher starts the viewer with its arguments' {
-        $config = Join-Path $script:Work 'launcher.json'
-        $logs = Join-Path $script:Work 'launcher-logs'
-        [IO.File]::WriteAllText($config, (@{ Paths = @{ LogDirectory = $logs } } | ConvertTo-Json))
-        & (Join-Path $script:AppRoot 'Start-SmartM365-IntuneBackupRecovery-Viewer.cmd') -ValidateOnly -ConfigPath $config
-        $LASTEXITCODE | Should -Be 0
-        Wait-TestFile (Join-Path $logs 'SmartM365-IntuneBackupRecovery-Viewer.log') 'Viewer validation completed' | Should -BeTrue
+    It 'only two launchers exist, and only the demonstration one asks for fictional data' {
+        @(Get-ChildItem -LiteralPath $script:AppRoot -Filter '*.cmd').Name | Sort-Object | Should -Be @('Start-SmartM365-IntuneBackupRecovery-Demo.cmd', 'Start-SmartM365-IntuneBackupRecovery.cmd')
+        [IO.File]::ReadAllText((Join-Path $script:AppRoot 'Start-SmartM365-IntuneBackupRecovery-Demo.cmd')) | Should -Match 'Home\.ps1" -Demo %\*'
+        [IO.File]::ReadAllText((Join-Path $script:AppRoot 'Start-SmartM365-IntuneBackupRecovery.cmd')) | Should -Not -Match '-Demo'
     }
 }
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAfVL+9yz/WCcWg
-# 61WwVfMC4/fWDA7M50VkZdFeFmdEIKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCtc0PlStOESC1l
+# CgGaLOY7Q1qGMkUxK38K3tTvKqXyq6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -305,31 +300,31 @@ Describe 'Launchers' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIL2sF/irONi2oOfvSj8neUhm+jZ29DnVVxA8QTChnVcyMA0GCSqG
-# SIb3DQEBAQUABIIBgAXAku3FOq1XXoR6LoLf9WyUfvpENN/JnxOYjcKcMCzGCWuK
-# jSMRwpInsYy+T8oQSsYwmZkZ/IYiE3m3HoQ9NzAOHYXfAxFSCyw3HqQnqJqo01hs
-# f4Ebb1LgO/nN8mZTL1wkJADGvIiPFGPjEz7MR54qVukCBeB3P8bcU0CwKxW7IIX0
-# bgEDg00abrct3AJlQryxyOWhqDngszE1FB6y4s/n8AWxPWJktNMZXido8J6kmEv4
-# lFhCF6qwdyzKzW9RpNeavJOSPCKTcAsKQI24MH5LoO5VmF2PVHIuOvDvaJ3Zu4MA
-# fRNttE8ii4eTPoaL6fPr7zhfAe9DiQ83zFUOPdzMYR95Sib1X3hUyPwBiiHO7Yji
-# aeqrz/kK57974M9SgJmFoF55hFFnXhptMu7ctXEhvoJ76pVJ7msaLk5v8AYO76LB
-# pdonAVPzzwt+p/xN3YfEl2axOMMHIsGZGDB3uw69Gg1RByN+YXWa++59j7ROS3LX
-# 5kA4SNYm0Hp0jYJOI6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIO0iENfAU0uCKRpvt5QYXbFNB0ZtvnIkEp4kKWRniG0cMA0GCSqG
+# SIb3DQEBAQUABIIBgAzqN3UXzPrTk24rzkOJqNmMbBW9pnnbXDfsdTryXFeMhFaJ
+# KZhdwCBT5+GIgSKhAynBlUDwXA8BtItcnQXYmA893E5Qp8PlKsUE7HtNjXgt42S9
+# WLR1xPJGCMXTK+xqS6ooGcUpMphmFKEzq3HRrg8I056Ec/w/GZhi6ZIjZDPgOOkh
+# oIbJha5zbqQYQM4RQ5Z0R/UIguU0AsZ8iOWHi/VGEGU82O2AlZWtBeBoJ2X2Qf1z
+# um8YepP3ATumewIoG9b0LzyHYZSRa1M1+LnJFe/O5bygHlKXJxMMo0qGcJOBF3kn
+# Aki4w89acKz5JvRi1hUcdwnKvBcgz8QQCUXpq/50WMmdJkh12o+CSKczYn3XJ2Yh
+# A9ry05rSiBAEzxOWaSpvKi82uyaPa1iThUQbSzlsWzp5pnud/Exldb4M34p78rOf
+# e6E3J9aa6tRyvAKGJ9RRBbfjt027p5EaBr+gPNvZRLVLoATONQ/QvK8Ulmxbro0Y
+# Jl85u8+JpAhMRcX7HaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTZaMC8GCSqGSIb3DQEJBDEiBCDZBdnScmBYitwNE88ueW+c9e5LTbZYAr32Unv+
-# sWqNjjANBgkqhkiG9w0BAQEFAASCAgCPpxVChSrtnbUyYuOvcGHOkvDawvEwpJEP
-# YRj8Ehvk3G3aJd3SNBJVzdW3ShIIbHm5F050nURzVmFVsEfRuAq3GczH0R+9+YJZ
-# Cb0fHM+lvTOPc8VL1jYhQ4bM9n3izRlmXTzUPYFQuKtpjeM4RLYJRTSUO39TPZk0
-# o2Q9pHcpraPm7HOteYVMKlsm/bWeuEYbO5L3a4H8SwPx8KbwSM5LTAJN/g+CiEMo
-# T5CI2QV967Ti6rO3f4nMhRgvT3CuHaUbnWuek01maAwALEKmc9ttSFN35zFPotnX
-# VIE3gYTEGDwH0xhvtcbAQkgijT+EQsQDHGSc6lTcZnSLqhcaJzQi1PyTEv0/mOwR
-# wUvraULEe/sxgqCwbiFAQFjbMTWdWJWvKDDtdLep8j6XQANfY/uVOzH3WmS+Kqhp
-# yQ78nnbYdPzmz08KYUknZhUpSmy2rGPZZJP3m6ePM+SKYlr9IRSL2Ska3qArQcXF
-# dGFTttcVN1TLlGSbqTEKzclGazahGjyxQHQNQU47UfWlfVYBaFkLRyJC7vYM0ztt
-# UeaDxyGJ3+nfIuqQwmOiFqjJdbznOLizj8uz7SvQJsLvRKttPfGPiRfjttQhQywm
-# TB1k+B9xHlH4lEwRQG+iZpR1nSk7eWI2JwC+YoEaMCu7CI8MEeaccEOGQo4tNS5s
-# FaOimsHY9A==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjZaMC8GCSqGSIb3DQEJBDEiBCAzzmssMq71+xOjeUYFEkcHKEYgd+RMX9t+OXj0
+# v73ueTANBgkqhkiG9w0BAQEFAASCAgBTKrq3W1UjkjrzpvQrUCyPSFTQCV1LgQw7
+# 5FeZoP/iS9gaWHTsPFaeMPonCJW0BVq2gf+7rGPMW6CZ5zN2+vuCGx+5L8Y1ROFc
+# xixfnzV3smM1ixURRkZDdl3rrb2g4bbgteQzH3oUDG5vp0JBdonoBmuO+r5O/zBX
+# YKqhpmKMZPZ5i1241eFjwX4q/lYmaTSEiq5/TWptxo4foRdaf4Va0cRzewtVCdQD
+# AAZczRvO3mo7naxgFoNx3R5Y5Afzw4xOhO1UQNoAu2AcEmKmEWNyF8L58t0cKhIK
+# 4LC0Knlp+1rzDlTWOowZ8Bw0UfdKNJpRy9oHkWudypXlXyaEA8NQzoqCDlKHNiYZ
+# 6Bhw83/ACv3Aivzvkcjo82T8+Ai2V3J9olvkYnskiZsaF9/5VNYxzbdDVZ4d8EN0
+# I2Smydnbas+7YQ/RRGGS39QUjp4vHtOUbWk+2G37NlntQ6Jbnb25lI5z52R/RRSD
+# rnH7Unk2rPqALHghrkuwrCDIm+eNuDGGYb9Rbv2b6r58XTxck1yR+xxyTICyUpJS
+# UGm/eM3n+kVLF4uLKGyTr7H5fxMVFmSLW3uZS6vdoakruRaIrdvYwiur70nG7+ck
+# mwXA1tdIsyeHLWpVc7X4xhFSz2LGgarEswT0UGqBgYkw1PUkNFb343DDTypD5AJo
+# FyfUbMnUYg==
 # SIG # End signature block

@@ -10,7 +10,7 @@
     validationEvidence.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -47,7 +47,7 @@ function Get-IbrCatalogProperty {
 function Get-IbrContentAppType {
     <#
     .SYNOPSIS
-        Returns the Graph types of the apps whose content is not backed up.
+        Returns the Graph types of the apps with content (package).
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
@@ -58,7 +58,7 @@ function Get-IbrContentAppType {
 function Test-IbrAppContentNotBackedUp {
     <#
     .SYNOPSIS
-        Returns $true when the catalog type claims at least one app whose content is not backed up. The apps it
+        Returns $true when the catalog type claims at least one app with content (package). The apps it
         claims decide, not its name nor its support levels; a partition that does not select apps by their Graph
         type could claim them, so it counts as claiming them.
     #>
@@ -80,14 +80,14 @@ function Test-IbrAppContentNotBackedUp {
 function Test-IbrContentAppRestoreSpec {
     <#
     .SYNOPSIS
-        Returns the problems of the restore block of a type whose app content is not backed up: only the assignments
+        Returns the problems of the restore block of a type with app content: only the assignments
         may be written. The app is never created, updated or deleted, whatever supportTarget and supportValidated are.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter(Mandatory = $true)][psobject]$Spec)
 
-    $rule = 'app content is not backed up, only its assignments may be restored'
+    $rule = 'the catalog may restore only the assignments of an app with content'
     $allowed = @(Get-IbrCatalogProperty $Spec 'allowedActions' @())
     if ($allowed.Count -ne 1 -or [string]$allowed[0] -cne 'AssignOnly') { "${rule}: restore.allowedActions must be AssignOnly alone." }
     $update = [string](Get-IbrCatalogProperty $Spec 'update' '')
@@ -593,8 +593,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDZr4kQvWmFt2LZ
-# nYM1yePwC9b/pDXYL/Y5YhX15tRDHKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAfLMIA2xRkzHq1
+# +Ngnx7hTUrjjwPWSAOiSUlVFtY0+06CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -727,31 +727,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIHdGEEqSBbC7U3rzR0zuBU5Pr6K5+HRE8z7BlXgWkv05MA0GCSqG
-# SIb3DQEBAQUABIIBgGTVjtPBpCE6Ux7S4//Z/u3vYyJQjFvvt87fF1agmhLvQaI8
-# 5oYSavstmuuR1VHJWKh+lyZ+zHIqdGJ1OnbFVxmorZ9Ve2hR/FxSElXliUxHmMox
-# wYgai5P4E+azOSgzThJT+N1XWPBlM23uKlHhfxUzV1o2uFLStBDZ7boAz34CL13K
-# +//OxOmjuNuWE2F5qeg1/t+9WvM+/JZDTxZ6CI02UAbJAGCmzQrH6lwY5zlQn67t
-# xomKdu4mI/hcqZG52NbhCFsn38Vqoi7c7ff8mSv6RdI6BiJLNXH+ZBUJUfovdZxS
-# rbjGBRc6MavC5zBo7ZzWPW37xiKWUBxvXuHnn3NEOfR+EGf+ddZcEiw8ew0dpRMp
-# /R6Ig3oBtUCAvkAcduNdcBs679m6D78G3zDab1nhtMuJH9k8XX9hkvhvj973FP6G
-# nj/grEIV1iDnSFytofCjMBqHoRtWZlFpsp+kcgK4Baw2fqztZA6sRvHfCO3BwM46
-# 5kNGCCze8vDoeTfkK6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIAmDqrplwDqyoUVGTQhKjvEkk0BXcWtVWaVtbpIUmXIzMA0GCSqG
+# SIb3DQEBAQUABIIBgCrNx/s4wqPaoqKGewCxop8pzzKJ9itWYOHGNFZ4Sklxtij6
+# cJz5w6+NnzCf6W9a0W/lWzjbv5PN6p2ba8LBFh7EV2QPo5AenBjzzwTrfXZa1f2R
+# 0VbzY0V8Ln5f7NWMGIOidkCbdUR8C1RiLpuNHMUx2pS5DlcaEWShcfII8zhrm4cg
+# fTp0St7ZkehYclk9NbuIflYrDpv2QDS80BV1jdxsjziaUD/B42AkuLTLEo3HtV90
+# 93Md1UdUw1u+h5fPi913q5r/2UoIbkSjINEn+07f8DBVH3FMJUF+tI6zh9zKJnwh
+# 8crSFBG8KwCWbwHqDjTbWMNCArw5ck2kZxF0P4ZkiRmglLsvTW917QzgksW+DtUD
+# 1eqSGjV8dBXOt9UCdtrJhDYpQsg5+KJNiOjSoQBbQadjoxRqPcu7GMaUoFBmNqM0
+# uuTJNBKMujm3u+IYeS4/5K0iw2VcW1cZVjn6ia8Mtib4AV46YBkiGu1n3dOaUm4H
+# ZO3FezX8llZSjmAzsqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTBaMC8GCSqGSIb3DQEJBDEiBCAVwWY1TR4xz3XQSzPiKeW8u4JfXFx7Yg3cHlk1
-# ETNqfDANBgkqhkiG9w0BAQEFAASCAgBxZ9YLuRh/j+rEjuXLXaG23GECcIstANAH
-# hfC8/5ZT7cPtWg5RoQBlCAXH/rqI9ls9R1TM3bCMsp7rLlx27PJ0V9qppSCNM8YE
-# KixMwDMNoqq/r7W6zMQ4jAfhjngLsBat8y8e+osvseJJUT2knecRTA8B3ZVpVeX/
-# 1b+UERpcq0xLJF+nmHuJXs3VVi1VnleDLn8TdDvmc5/VgalhNZULYVo+a0atlD1B
-# CgPkT94RF0qQFYoCHV60EbWP0QkDp9zsOlmbIXEOYyL966GyTL/5nd7mk0xbSzO4
-# ctyfqf3k8xos05oeS/V5cO73ebdpDWsJ8gPiaPqs+jzBBy0hqX25sIoJvVFu7Bcu
-# 2Gi24Du9fLjXNp+cJAGRtL1TzMeMd/5hry5j9YsnytBxhUcqT1Tdn7hwRBPiShfb
-# FYKPGjcZ68vqqcDL6eR381cUtwfYdz+xouncw4hAoyJvDaxGVMgmGCVYMZCDJH44
-# N9nVin1sPDl9LMAK/kPTtf7OdxPjE/vS5o/Z50NL8Ql0bjld3ch/W+6G9158lNjG
-# TF3qS78XeQ22yWS9LbQdAv6GwRMB9sfEQHA86WHWbNTAPoz0uxGd+vvwCJ+Hbm6L
-# yyo0nk0XGjj2ezQg7F3s5oGYgqBJj9DZvsD4MP9aaT2A9+BuiujlORvIoe1bWKZo
-# 2u19arxTaw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MTlaMC8GCSqGSIb3DQEJBDEiBCDJPGtxKAUUXlKwOsbrk+na0lknZUJ8+7JVnNhs
+# e2TosTANBgkqhkiG9w0BAQEFAASCAgAG/3SUtHOtt9d3Tijm0iERoq4ONp5DQJ7i
+# uYCe1bS1R3Qvge4RpeCx3KlzdoTwCx+QtOoocPusQ+MbdUxuYIWCDMIPSCZeOWx9
+# GwfERhy38QQ9C/7IK3Bfaih4XbZ6I+NKDjAMdSfvy5YESG9Yr36ir/rcFCQzE43W
+# tQJgdTseROQCHaKzbqbp6EG+TopGL418hgoBiY3QNQjy6m+/syLzw5yxDKKc2o8k
+# V7fWRKNptlmDStZIDACX+ARo9DrJ62Xao1qyJjRnQqONhr9yVrsUTN0SFccDkS9L
+# nAWCmZEgiJ78t65/Z+gekYK2VX6nkzsBLR3pF0gWq+dMwqm08A9eLSr5kqCPSO9A
+# OQleRkxfdxApPfWnqhAHR2r6Ey7voDzw/FwsMqqJ6t8tXAyW/wHWe/MGZaQHqI5w
+# 3IIpOm+sxrCuJbKUEoQtMSKOrOm7VnsgkaI6iYaJH2hYxRc8eZlJ/TaaEWOv/9Zo
+# 8ROZ6amwPGJ2Fsff6EDjpEYw5DP8TTAUGnP46CAqiaXxJ7+5Q1zzr7wl/EEvWhqL
+# T0iH9DUb5cz5m3ByZQwuaT4/yP2qnsoQWWK/whQ3rdy2mp2FhgW5gbrukGUUpjMp
+# KfDgXb0syiwv3vSgVhVRSpQrd/PbXdaeH1hJ0UTyp3rnUT4A0Azd3RkrFlZKg8/D
+# jixW+J18wA==
 # SIG # End signature block

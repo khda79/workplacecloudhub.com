@@ -19,7 +19,7 @@
     Placeholders let a step use the result of an earlier step of the same campaign:
     {{runFolder:<scenario>}}, {{journalSha256:<scenario>}} (journal of that run folder, taken when
     that step ended), {{summary:<scenario>}} (summary.json of that step) and
-    {{targetId:<scenario>[:<type>]}} (id of the object the step created or wrote).
+    {{targetId:<scenario>[:<type>[:<n>]]}} (id of the object, or of the n-th one, the step wrote).
 
     Probe campaigns ("probe": true) diagnose a create that Graph refuses: a restore step that
     writes may accept a refusal (acceptRefusal: an HTTP 4xx status other than 408 and 429). The
@@ -29,20 +29,20 @@
     Final phase (read only), which still run. Any other failure stops the campaign as usual.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 Set-StrictMode -Version Latest
 
 $script:IbrLiveCampaignParameter = @{
-    Restore  = @('BackupPath', 'Mode', 'AssignmentMode', 'IncludeType', 'IncludeKey', 'MappingFile', 'ExpectedAction', 'ExpectedBlocked', 'ExpectedWrite', 'MaxWrites', 'PrerequisiteInventory', 'Execute', 'AcceptPartial', 'SkipIdempotence', 'IdempotenceAttempts', 'IdempotenceDelaySeconds', 'ExpectedNotSent', 'ResumeRunFolder')
+    Restore  = @('BackupPath', 'Mode', 'AssignmentMode', 'IncludeType', 'IncludeKey', 'MappingFile', 'ExpectedAction', 'ExpectedBlocked', 'ExpectedWrite', 'MaxWrites', 'PrerequisiteInventory', 'Execute', 'AcceptPartial', 'SkipIdempotence', 'IdempotenceAttempts', 'IdempotenceDelaySeconds', 'ExpectedNotSent', 'ResumeRunFolder', 'Packages')
     Rollback = @('RunFolder', 'Seq', 'ExpectedOperation', 'ExpectedWrite', 'MaxWrites', 'ExpectedJournalSha256', 'PrerequisiteInventory', 'Execute', 'VerifyAttempts', 'VerifyDelaySeconds')
     Verify   = @('RunFolder', 'RefSeq', 'PrerequisiteInventory', 'PrerequisiteBaseline', 'AppendReconciliation')
-    Backup   = @('IncludeType', 'ExpectPresent', 'ExpectAbsentPrefix', 'CompareWith', 'PrerequisiteInventory')
+    Backup   = @('IncludeType', 'ExpectPresent', 'ExpectAbsentPrefix', 'CompareWith', 'PrerequisiteInventory', 'PackageSource', 'ExpectPackage')
 }
-$script:IbrLiveCampaignArray = @('IncludeType', 'IncludeKey', 'ExpectedAction', 'ExpectedBlocked', 'ExpectedWrite', 'ExpectedNotSent', 'ExpectedOperation', 'Seq', 'RefSeq', 'ExpectPresent')
-$script:IbrLiveCampaignSwitch = @('Execute', 'AcceptPartial', 'SkipIdempotence', 'AppendReconciliation')
-$script:IbrLiveCampaignPlaceholder = '\{\{(runFolder|journalSha256|summary|targetId|backupPath):([A-Za-z0-9-]{1,40})(?::([A-Za-z0-9]+))?\}\}'
+$script:IbrLiveCampaignArray = @('IncludeType', 'IncludeKey', 'ExpectedAction', 'ExpectedBlocked', 'ExpectedWrite', 'ExpectedNotSent', 'ExpectedOperation', 'Seq', 'RefSeq', 'ExpectPresent', 'ExpectPackage')
+$script:IbrLiveCampaignSwitch = @('Execute', 'AcceptPartial', 'SkipIdempotence', 'AppendReconciliation', 'Packages')
+$script:IbrLiveCampaignPlaceholder = '\{\{(runFolder|journalSha256|summary|targetId|backupPath):([A-Za-z0-9-]{1,40})(?::([A-Za-z0-9]+)(?::([0-9]{1,2}))?)?\}\}'
 # Step properties that describe the step (report, plan) and are not tool parameters.
 $script:IbrLiveCampaignMeta = @('tool', 'scenario', 'afterDryRun', 'phase', 'typeKey', 'purpose', 'sideWrite', 'acceptRefusal')
 $script:IbrLiveCampaignMaxSteps = 600
@@ -282,7 +282,7 @@ function Test-IbrLiveCampaign {
                 elseif ($seen.ContainsKey($resumed.Groups[1].Value)) {
                     $interrupted = $seen[$resumed.Groups[1].Value]
                     if (@($interrupted.Parameters['ExpectedNotSent'] | Where-Object { $_ }).Count -eq 0) { $problems.Add("${label}: the step it resumes ($($interrupted.Scenario)) is not an interrupted restore (ExpectedNotSent).") }
-                    foreach ($name in @('BackupPath', 'IncludeType', 'IncludeKey', 'MappingFile', 'AssignmentMode')) { if ((ConvertTo-Json -InputObject $interrupted.Parameters[$name] -Compress -Depth 5) -ne (ConvertTo-Json -InputObject $p[$name] -Compress -Depth 5)) { $problems.Add("${label}: the resume differs from the interrupted step on $name.") } }
+                    foreach ($name in @('BackupPath', 'IncludeType', 'IncludeKey', 'MappingFile', 'AssignmentMode', 'Packages')) { if ((ConvertTo-Json -InputObject $interrupted.Parameters[$name] -Compress -Depth 5) -ne (ConvertTo-Json -InputObject $p[$name] -Compress -Depth 5)) { $problems.Add("${label}: the resume differs from the interrupted step on $name.") } }
                 }
             }
             if ($step.Tool -eq 'Verify') { $problems.Add("${label}: a verification never writes.") }
@@ -365,6 +365,8 @@ function Resolve-IbrLiveCampaignParameter {
                     'journalSha256' { if (-not $result.JournalSha256) { throw "Step '$scenario' left no journal." }; return [string]$result.JournalSha256 }
                     'targetId' {
                         $ids = @($result.Targets | Where-Object { $_.targetId -and (-not $typeKey -or $_.typeKey -eq $typeKey) } | ForEach-Object { [string]$_.targetId } | Select-Object -Unique)
+                        # {{targetId:<scenario>:<type>:<n>}}: the n-th object that step wrote.
+                        if ($match.Groups[4].Success) { $n = [int]$match.Groups[4].Value; if ($n -lt 1 -or $n -gt $ids.Count) { throw ("Step '{0}' wrote {1} object(s) of type {2}: no number {3}." -f $scenario, $ids.Count, $typeKey, $n) }; return $ids[$n - 1] }
                         if ($ids.Count -ne 1) { throw ("Step '{0}' wrote {1} object(s){2}: {{targetId}} needs exactly one." -f $scenario, $ids.Count, $(if ($typeKey) { " of type $typeKey" } else { '' })) }
                         return $ids[0]
                     }
@@ -640,7 +642,7 @@ function Invoke-IbrLiveCampaignStep {
         'Backup' {
             Add-IbrLiveStep -Run $tool.Run -Step 'OfflineChecks' -Status Succeeded -Data @{ campaign = $Campaign.Name; scopes = @($prepared.Scopes) }
             $backup = @{ Run = $tool.Run; Catalog = $tool.Catalog; TargetTenantId = $TargetTenantId; IncludeType = [string[]]@($Parameters['IncludeType']) }
-            foreach ($name in @('ExpectPresent', 'ExpectAbsentPrefix', 'CompareWith', 'PrerequisiteInventory')) { if ($Parameters.Contains($name)) { $backup[$name] = $Parameters[$name] } }
+            foreach ($name in @('ExpectPresent', 'ExpectAbsentPrefix', 'CompareWith', 'PrerequisiteInventory', 'PackageSource', 'ExpectPackage')) { if ($Parameters.Contains($name)) { $backup[$name] = $Parameters[$name] } }
             # Objects created by restores (journals) and by this campaign (state Present): checked by their id if the list lags.
             $registry = Get-IbrRegistryExpectedObject -RunRoot ([string]$tool.RunRoot) -TenantId $TargetTenantId
             $registry.Source = 'Journal, campaign registry'
@@ -1476,8 +1478,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCByqgd5f1cY6Bt2
-# m+dBIWa7uhfOLEA9u4DcvN7W8zBer6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAHCgDn8ic6flD3
+# nuKcJ7jNFuR8c3hVnOCUVCzmAj6MWqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1610,31 +1612,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIBX9MczFd3jnrfWp4bGTeQNwS3dzsd8EncJx8QD9xf25MA0GCSqG
-# SIb3DQEBAQUABIIBgBsWMXId8KObxD4I2Wke8Amt0SN7HBDkDfa8YyvNkRb3tz+O
-# gdZ6tBJhIKFmlErjg5bElOOnDORxl1GTboc12jZSLOLGQ2zZ1e9A1Hno0RyDk/ag
-# UMWMPsHwJdUF1kBEk7dn95SyenJSRuA0xK/pVqMNziF6iNln2Ek5NPwHMws7DZQt
-# FEejzVWh0OYeeoQuRT8lxhP5F7iCA8KRjU4fuKqj3VrNWVFwh/6Xa4S1V7tZxfWT
-# 2DdAP0I+jYMQBQCyj71kb5dFsgNS4IsUdQZ2twJJo00N9PXz840MepOKlW94G2HO
-# Um4Idzqve5YSK+umuVauAdspGR3LJgBmpFj414oVJ6kjj4iUnVzWIKSFP/JXs4Sr
-# hFlQTVgEOR+/TVGLkzknI7DPfaBQteYsWurem5gpXHQPzlsrut1LOCsrDahFif03
-# kvST/zoL+6V0bLYjJUiK9q1gVXYHZ0xc0Wh1nkbmh//j18uzVLG6nzUNorvRWzSR
-# E174CX59veVN8nYGjaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIHcZ+Uks2JquV+X9a6st4i/DDgnPs169VUErbe/UG2icMA0GCSqG
+# SIb3DQEBAQUABIIBgIoTPPJiDNkOC7RwisN5KEDkynJHXosb6lnyCtumCZd6iqs+
+# 1PElpMVEdCetnDXvz66CjwzAIj6839GHoAt/Vsss4nRssBLBbL5XYRby4TUu/Js7
+# HNQGHhC/BTwuog1wfTpCNS88mV4gQXfTQ34I1dE7A7DotzFgNt+4TTAXm3EaYF2C
+# MSSUjmpp0rRdcVso3JhwmeHM0TSGgkJ/N+iR2Hj4D37v30S1GjEhCHng8A/B3/6T
+# RmVhMhSZXtHbjNk95qPnYeA8KlEWLjsgUIQsnN+L55bkNCOYLw3AlMq+40pzu1nP
+# 2xO2Ch6ntInG57QVt0dXlw/S1xUdP91aqSAuvO9ADh9kAILHHjZF+N0NwRUEE8jf
+# yp7uev6vZlrWJpZ+uaFHUoDJfgHzmUUdMzbIrqiF9e/csfUc0BiaI/ugQ50IWCAA
+# yfGo/CMNmscJiCyWa9zGO7MFVmKvJwcU5GZBqUVO0C+xI5FihlcgtHsHj+BiOjag
+# o4pPfwC1p8R6oOt8maGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjUxOTU1
-# MDVaMC8GCSqGSIb3DQEJBDEiBCBQ/GYdITJp2mHiklSz3kP3XD1DM7H0c5GWFaVu
-# 8EPtizANBgkqhkiG9w0BAQEFAASCAgCdyeBHQ+8krZpzD1T5ipASsGt4BhnLXOh4
-# E+FumFCG+WkeTjTRcNa8YJPVOcgG9j1750aeY/z+rrj/Hm+SGopXZ5St9ZGtD0iN
-# ouluHXiRJz0PF+hx3B8Sheo6bZEp2P8pokTI1+x6ikWU66PpAXyytSUYCS2CmoWn
-# ZA/t6hmdw5tjzMYAVIXhVL3T/bOtzXIWMmlZ47QMNWV4gco256bUiXCzvqsO+FX5
-# AhmP2tt16olqq1XDAI1ox0Wx9Rpn7P3edNR0vKq0UAR6oN1R7bSL4LimkQa4jE6y
-# PQrUakERibOBxYpfMf1zyIH0IhbykwXvXUy9zgiwBEa9n+GJqtvHJK4EZWtEoE00
-# i4NNIfTG+enIH5lspA8cCcjodY4jQmn/NjiRn5gbwQWr1Hs0H/o+1OTSKa4lyUBK
-# VIkN2BLGAsxXKM2PgJsLiICVCAhuMSm3P7Z28D+utAhJdv4qK7aV60YxthphDkYY
-# NN25f5NnPM2TpGSoI1wkpvm2RhcAHRqdF3MprQ9s/r2Oqb7xV8hLI5cwkHE2doyQ
-# nJguLsgJ17Fup3ZErR3w63Txtm9r3GgP5+3P1QGfyRhOwUjekD7xKp5IeGhkV5bS
-# C0msOI5jBu3W+SJ7RcGQ4KC5c5p1tP9bSSmBS1yVFBwY4jKMBomMLAwmYPiW4gPQ
-# YvmgWMrFBQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzlaMC8GCSqGSIb3DQEJBDEiBCDKpEmRsXDr0ip57gW0O+95RuMdEVbJ4WsgYz+d
+# RPWZMzANBgkqhkiG9w0BAQEFAASCAgA03qTaHk7/lV99XhjerRPaXkhkVt0ecJrT
+# XpEEJRsmKogcrOitOhcxpU7cmdlC2SnfJCEkBxnM7pqukfbx73Dtb99fMv/MrOif
+# UjRqoWhsjaf7cQ7morcxrbtHFbLONw79BaOicJMADIjtLJpLnXXzB0i6jSXMY9gu
+# Mg/oSTo5CrHBlMacg7xysbZiC4jSWGm+UniTEM3iB4t4GGks3JXUDW+RahsDQceU
+# 97haJ8KCUCqKV5LZ3If2fX6HwEkSCJLixAv9+DXU/ayFdi60XGLGwgc7tNWc+e3G
+# PaX9ZlI0xcXmy/DhkuwGfrcuB9HN1sOyEE8fcdYckC+U8GPZshw6ym6SNtOruDw4
+# gisSlGPj8DT82THKkZdymRmpU8VbmHMDuFSVdtxPeHl5MBSYTi8UvNxIvCwuwrsj
+# GMsPX9TPU0Dsm017nsKFDcAh5xICb25e8rRZGdIl1xPHZdHEB2dv+WXmBJ8hxgfi
+# ORJa/h3Yt8kBz0U8ETAUZkohbB4fXsEKz4VJu7FB7V0jAZ7UwHpiwfN8yQBLd7Gc
+# tG2wMPFjJN9ASxwf8UYTV96zhfudKf/lPNbZeqVPaniG9Z7xfkiZsoQel1pwnFow
+# lA9z2dpf5SHode6hYjtsQE0F3uqpJJsgwatizEYc/ohkal3pODGPzS5hc4voWaMn
+# ewGwoT+u2w==
 # SIG # End signature block

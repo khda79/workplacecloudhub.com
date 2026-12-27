@@ -12,13 +12,13 @@
     No request leaves the computer and nothing is written outside the demo folders.
 
 .VERSION
-    0.3.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 
-. (Join-Path $PSScriptRoot 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
+. (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
 
 $script:IbrDemoTenants = [ordered]@{
     'Demo-Contoso'  = [pscustomobject]@{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; DisplayName = 'Contoso (demo)'; Store = $null }
@@ -54,6 +54,26 @@ function Initialize-IbrDemoTenant {
     $script:IbrDemoTenants['Demo-Fabrikam'].Store = $script:IbrFakeStore
 }
 
+function Initialize-IbrDemoPackage {
+    <#
+    .SYNOPSIS
+        Gives the Win32 app of Demo-Contoso a published package: writes the fictional .intunewin file in
+        the folder, and simulates the content service of Intune. Nothing leaves this computer.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Folder)
+    $id = 'a0000002-c8d9-4e0f-b1a2-b3c4d5e6f702'
+    $package = New-TestIntuneWin -Path (Join-Path $Folder 'ContosoTool.intunewin') -Size 200000
+    Enable-TestContentUpload
+    $app = $script:IbrDemoTenants['Demo-Contoso'].Store.Collections['beta /deviceAppManagement/mobileApps'][$id]
+    $app['committedContentVersion'] = '1'
+    $app['publishingState'] = 'published'
+    $app['setupFilePath'] = 'setup.exe'
+    $script:Cloud['Version'] = 1
+    $script:Cloud["V$id"] = @('1')
+    $script:Cloud.Files['demo-file'] = @{ id = 'demo-file'; app = $id; version = '1'; name = 'IntunePackage.intunewin'; size = 200000; sizeEncrypted = $package.Content.Length; isCommitted = $true; uploadState = 'commitFileSuccess'; address = ($script:CloudSas -f 'demo-file', 0) }
+    $script:Cloud.Blobs['demo-file'] = [byte[]]$package.Content
+}
+
 function Connect-IbrDemoTenant {
     <#
     .SYNOPSIS
@@ -72,8 +92,8 @@ function Connect-IbrDemoTenant {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAHtb2keE39h9D5
-# L9zVES5iPcyV3cuAHECJ+jSm7/gq3qCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDnpRpT0qhs4I6w
+# clYqdK0YhxR3SAQk3ioCd/H70BF/lqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -206,31 +226,31 @@ function Connect-IbrDemoTenant {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIK6FObRmUnQCE98GLUV+I6wXjv3CuayTFowpZxpRleR6MA0GCSqG
-# SIb3DQEBAQUABIIBgDxl1xrAaCXyZHzIPbtLEHFnY5fIvykL5asrSH0VGQvtzPLP
-# cUESdmlZhYaY0hTi3dFx9C4LZFGWja4sZO5HsHt2P81unr9USDoY51C5HXZ9k4Gl
-# R4Xwq+YSbEJIbJe/VTG3HdG3o/ZiLAlrVQwFoeWVbnZWSxNno0pa6lPi5Xe0CC8H
-# qhTvmTLJmCW8usCR64RChlFvwlsPm0JxykONGkDQ8pVfxvPpoHP1Nv/YrNMpcAiO
-# F961/Qpa/yXrThMHq4GDRozkf216WcUyFJFb7vTFS4J8yWoJyeilzVzIDMvmHFm8
-# DVnl4dOCSopjkf6E/5JzmqTsS4h8L/e3W0eqdJgwAd8wxaEA7elzRnCovKVMELFd
-# 6mAwB8/3NfVx0i2mHCoHWdS6S2aASLTSWPP/KwKUjIBeNhfU73GnMY2KIeAHrc7S
-# kz3JfdnwfR7VeVXWa0jHxaPpDC2xRS+0kr0BjEuBzRcCfZ66CEQqLNfjEJ208DGf
-# UZOpLhPKSMTJt2BVeaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIN0r6pKcbzCOqUmMHwruRbAOibPXsjmRbIWnlKtUMwAyMA0GCSqG
+# SIb3DQEBAQUABIIBgHSG2Ha4qKb/GiNJbSyKxk+PLGv8sL6uFqqG9PBb8RL4U/Gl
+# rPPhLx/yvThsMD+PjoOPwFgMUvL2eqQ/QzS2rkusds1Bi1hbGGEDtQJ2UQ3W7893
+# ehhIBtiVzaIOuGP3zWy5Kteb0ohZaB/pepSYs4E7M8ZQUY7wihr4UtYI7gmgCIAn
+# F8H03nTMWQjDvOCsln/lk/xb6itkI27vQF+CMBxxVPQFzOdAp7JexGtVaJKDpTlg
+# DkysHXDZDRP6sXsCe7S/bk3wliiDWr0ZXekyFOzb0dQDOxFM5r+Lz5kozhkKmStK
+# M+Gsz7JTOrTB85qQnjNGx45P/oPKHkuZ6WCVH33GWdl42ho8qMfRnYCrhG+KQKTJ
+# P08FKU2136yBPxii+HByV2VfF9de2pwKIGINKH/WhFfVCT+a5HCAQuBbbx6c7VUT
+# EPcbSd1WvhU43JgCjH2tcQnIfCepGf/3bV/wxsWkV3D0UoDUHnVD+DSN/2y8iH4f
+# 04WRmwkxYurea1DeAqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDdaMC8GCSqGSIb3DQEJBDEiBCCi/cgp8Se8cqsrz35Qs/6B1V782bOzB/CNtQZC
-# JAE7hTANBgkqhkiG9w0BAQEFAASCAgCrAh+f8b+rB1TIVX2CNekMLHsDUQ79uw9U
-# e1dibjVOB/YnHih2qpzqYAi0r09WwRIzJW+unX7hJlu+LQc9kY0VsKWkJ86BDoOX
-# YISYSdmafSkUagWwFsoJsTgFAPlnNZQXXANCLT6KTkLzw11w3Gx4O5SXxLBWaLcJ
-# 9VGMDztb9PNQ2C1kzBhooBENIOmn5f53gCvFz3NfArssZDAaxnP0r+ObOYUEQwJn
-# i6N1nTL7icNUYePpebOMCrgJYm3G363f3S9jRu7AN7SHjLGc/mDQ6GDUYp1+Wzcr
-# kj3VUpSwaARP/8NjFR6cs6HkXan4ufAtTbXfICn8kBAotumEVy+m0R5DvGDpwhLK
-# WxnfodNIR5c96hXAUY6uF7m8nb+OXN5tU6CkvrW0MxHTaXk2yg8zWKSvgv1uApbc
-# XWsXqnpd3+2wWt5L12YTpgWfRfoGFVuh7i8pKZdln6Q/LiHNjgxnQYBTWkSbIQz+
-# ol6uilSxLMAVrR+iEzLwNyK07KligeEz9it/JK8umZ5Hkfb0+CkYvZOOtgJYOT2n
-# UYxJmoTAvjjO9Dy2/OYW+BrqiZ99WrwaAF91r+gwOaxOyBNLmVBnjrogscP6Xu1M
-# l9SHiXLjtcUXbCaYA/QbIZhHiIvUhhcy268Ad2PDmHIS9F8ShRxGw9YmrewSeGWL
-# FhohbGqH7g==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# NDJaMC8GCSqGSIb3DQEJBDEiBCDRzG/4pO9gM68bLm/5f3PZvIVe22djcwsUjvsJ
+# YF0iwTANBgkqhkiG9w0BAQEFAASCAgChW4qApxWo8WZJIJXefRlEV68WLVJ9MWe2
+# e+UwNVW2OB/xk2PQJBJQos+YDJdq/Eb2XpbGbfJa0PHLRGgNIfwOL93ZsNALQNxM
+# VsjJZmlyfdO6AwzZM8dYbrWq2WTK9y+ehe/X0xYioe7QNBI3vX8aPN1Zbea1sfKa
+# q0JxROe2yJmqiS6t+VxHf+OjHUYBdh/MwS6JlZJBmlWh601pQnghnnOjOHR6Z/+9
+# cngYhK+izyxD5fqdGv5jonu0yK/2enKPnnMnX2GYUYJkKTUFNWh2AzHsCVMTKRof
+# 0p5hI6C995Kl7tFWtUNv/Mu3Ns/V3+aIx9PPxTqjx/Er2nuUYFZe3araLEA1WLhg
+# 6BMP5YwaBMDyVghOfH1ERIRzzBAwuhWLspCIzBE6uFMiae4PGp9eZMerIAklic5f
+# udmWokt1kJaMSC6kB2EHkQr/OAmr2AXAGB2W2A76ymHZyOTc2VC2MH3Fhik6q8W0
+# R+0Yu7IBg7tgcAdb6gmJvmHt4Hha/W7QC9aDJmSAwaHc7KAETqmjxzHSjuy5EJHZ
+# EOtPyjIaslcyUmU/IqzbnzIAgHprt4s0+rOlLEFwxDqgpydPn0bj84/V1/T0x4tx
+# Grq7/VVaWSIEFFoGg7ampDywq8WzXAdDUdbW+1EiPkI22wqtPx7O0NZZCa/wlrhv
+# a6w4IJYh1A==
 # SIG # End signature block

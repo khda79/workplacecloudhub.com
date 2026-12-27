@@ -10,6 +10,12 @@
                       AES-256-GCM archive (.ibrenc); -IncludeSecrets also stores the secret values
                       that Graph returns (encrypted OMA-URI values), only in an encrypted backup.
                       Backup.Retention removes the old backups of the tenant after a usable backup.
+                      With -IncludePackages, the packages of the apps (.intunewin, MSI, MSIX, PKG, DMG, IPA, APK) are kept in an
+                      encrypted library (-PackageStore); -PackageSource is the folder with these files.
+                      Each file is proved to be the one published in Intune; packages.json of the
+                      backup lists what is saved and what is missing.
+      VerifyPackages  Checks that the packages saved with a backup (-BackupPath) are in the library and
+                      are not damaged (every file is read completely). No Graph connection.
       Verify          Checks the integrity of a backup folder or archive (authentication of every
                       archive chunk, manifest, SHA256, schema version).
       Compare         Compares a backup with another backup (-CompareWith) or with the live
@@ -50,14 +56,19 @@
     CertificateExpiryWarningDays). Use Backup.Encryption=Certificate: no password is stored.
     An interactive run can use Password encryption: the password is asked twice.
 
+    -InteractiveSignIn signs in with your account (Microsoft sign-in window, or -UseDeviceCode) even
+    when the tenant profile has an app registration, which is then not used. The other rules of the
+    profile do not change: a BackupOnly tenant stays read only.
+
     Source tenants: a tenant profile with Usage=BackupOnly is never written. Its Graph session
     is read only whatever the sign-in mode, write permissions are never requested, and Plan,
     Restore and Rollback refuse it.
 
-    Encryption: backups of a profile with Environment=Production (or RequireEncryption=true)
-    are always encrypted; -Encryption None is refused for them. Other profiles use
-    -Encryption, else their BackupEncryption, else Backup.Encryption (None by default, so a
-    test tenant can be backed up without a password). Passwords are never stored.
+    Encryption: -Encryption, else the BackupEncryption of the profile, else Backup.Encryption
+    (None by default, so a test tenant can be backed up without a password). Backups of a
+    profile with Environment=Production are encrypted by default: -Encryption None also needs
+    -AcceptUnencryptedBackup, which says that you read the risks and accept them. A profile with
+    RequireEncryption=true never gets an unencrypted backup. Passwords are never stored.
 
     Exit codes: 0 success (Complete or CompletedWithWarnings), 2 backup Incomplete, verification
     failed, differences found by Compare, or restore/rollback with errors, 3 sign-in or
@@ -65,7 +76,7 @@
     archive), 1 any other error.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant test
@@ -81,6 +92,12 @@
     pwsh -NoProfile -NonInteractive -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant scheduled -Encryption Certificate -EncryptionCertificateThumbprint <thumbprint>
 
 .EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant test -Encryption Password -IncludePackages -PackageSource 'D:\Packages'
+
+.EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action VerifyPackages -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc'
+
+.EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Compare -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc'
 
 .EXAMPLE
@@ -91,6 +108,10 @@
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Plan -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -Mode MissingOnly
+
+.EXAMPLE
+    pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Plan -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc' -Type AppWithContent -IncludePackages
+    Also plans the creation of the missing apps, each with its package of the library.
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -ConfirmTenant <target tenant id> -AcceptTermsOfUse -AllowUnvalidatedTypes
@@ -106,7 +127,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Backup', 'Verify', 'ListTypes', 'ValidateCatalog', 'Plan', 'Restore', 'Rollback', 'Compare', 'ExportRegister', 'ImportRegister')][string]$Action = 'Backup',
+    [ValidateSet('Backup', 'Verify', 'ListTypes', 'ValidateCatalog', 'Plan', 'Restore', 'Rollback', 'Compare', 'ExportRegister', 'ImportRegister', 'VerifyPackages')][string]$Action = 'Backup',
     [string]$Tenant = 'test',
     [string[]]$Type = @(),
     [string[]]$Domain = @(),
@@ -133,11 +154,20 @@ param(
     [switch]$Force,
     [ValidateSet('', 'None', 'Password', 'Certificate')][string]$Encryption = '',
     [string]$EncryptionCertificateThumbprint = '',
+    # Backup without encryption of a Production tenant: its risks were read and are accepted for this run.
+    [switch]$AcceptUnencryptedBackup,
     [switch]$IncludeSecrets,
+    # Backup: keeps the .intunewin and original files of the apps. Plan and Restore: creates the missing apps with
+    # the packages kept by the backup. '' for a folder = the configuration value.
+    [switch]$IncludePackages,
+    [string]$PackageSource = '',
+    [string]$PackageStore = '',
     # Archive password for scripts; interactive runs are prompted instead. Never stored.
     [Security.SecureString]$ArchivePassword,
     [string]$CompareWith = '',
     [switch]$UseDeviceCode,
+    # Signs in with your account even when the tenant profile has an app registration (which is then not used).
+    [switch]$InteractiveSignIn,
     # Rollback only: read only dry run of the rollback.
     [switch]$DryRun,
     [switch]$ValidateOnly,
@@ -153,22 +183,30 @@ $appRoot = $PSScriptRoot
 $exitCode = 0
 
 try {
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Seal.psm1') -Force
-    Import-Module (Join-Path $appRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Backup.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Validate.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Mapping.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Protection.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Register.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Packages.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Register.psm1') -Force
 
-    . (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Terms.ps1')
+    . (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1')
     # New runs are sealed, and the seal of a run is checked before its resume or its rollback.
     Initialize-IbrRunSeal
+
+    function Get-IbrCliTenantProfile {
+        $selected = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+        if (-not $InteractiveSignIn) { return $selected }
+        Write-IbrLog ("Interactive sign-in asked: the app registration of tenant profile {0} is not used. Its other rules apply." -f $selected.Name)
+        return (ConvertTo-IbrInteractiveProfile -TenantProfile $selected)
+    }
 
     function Read-IbrCliPassword([string]$Prompt) {
         try { return (Read-Host -Prompt $Prompt -AsSecureString) }
@@ -218,6 +256,14 @@ try {
         }
     }
 
+    # Library of the app packages, from -PackageStore or Paths.PackageStore.
+    function Get-IbrCliPackageStore {
+        $store = if ($PackageStore) { Resolve-IbrPath -Path $PackageStore -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string](Get-IbrObjectPropertyOrDefault $config.Paths 'PackageStore' '')) -BaseDirectory $appRoot }
+        if (-not $store) { throw 'Configuration error: Paths.PackageStore is empty.' }
+        if (Test-IbrPathInside -Path $store -Parent $appRoot) { throw "PackageStore '$store' is inside the application folder. Choose a folder outside it." }
+        return $store
+    }
+
     $tool = Get-IbrToolInfo
     if (-not $ConfigPath) { $ConfigPath = Join-Path $appRoot 'SmartM365-IntuneBackupRecovery.config.json' }
     $config = Import-IbrConfiguration -ConfigPath $ConfigPath -TemplatePath (Join-Path $appRoot 'SmartM365-IntuneBackupRecovery.config.json.template')
@@ -250,8 +296,24 @@ try {
             if ($check.Valid) { Write-IbrLog ("Backup is valid: {0}" -f $BackupPath) }
             else { Write-IbrLog ("Backup is NOT valid: {0}" -f $BackupPath) -Level ERROR; $exitCode = 2 }
         }
+        'VerifyPackages' {
+            if (-not $BackupPath) { throw '-BackupPath is required for -Action VerifyPackages.' }
+            $store = Get-IbrCliPackageStore
+            $readProtection = Get-IbrCliReadProtection -Path $BackupPath
+            $check = Test-IbrBackupPathIntegrity -Path $BackupPath -Protection $readProtection
+            foreach ($message in $check.Errors) { Write-IbrLog $message -Level ERROR }
+            if (-not $check.Valid) { Write-IbrLog ("Backup is NOT valid: {0}" -f $BackupPath) -Level ERROR; $exitCode = 2; break }
+            if ($null -eq $check.Packages) { Write-IbrLog 'This backup was made without the app packages: nothing to check.' -Level WARN; break }
+            foreach ($entry in @($check.Packages | Where-Object { $_.status -notin @('Saved', 'NoContent') })) { Write-IbrLog ('Not saved with this backup: {0} [{1}] {2}' -f $entry.displayName, $entry.status, $entry.message) -Level WARN }
+            $lines = @(Test-IbrPackageLibrary -Entry @($check.Packages) -StoreRoot $store -TenantId ([string]$check.Manifest.tenantId) -Protection $readProtection)
+            foreach ($line in $lines) {
+                if ($line.Valid) { Write-IbrLog ('Package valid: {0} ({1})' -f ($line.Apps -join ', '), $line.Path) }
+                else { Write-IbrLog ('Package NOT valid: {0} ({1}): {2}' -f ($line.Apps -join ', '), $line.PackageId, $line.Error) -Level ERROR; $exitCode = 2 }
+            }
+            Write-IbrLog ('App packages: {0} valid, {1} not valid. Library: {2}' -f @($lines | Where-Object Valid).Count, @($lines | Where-Object { -not $_.Valid }).Count, $store)
+        }
         'Backup' {
-            $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+            $tenantProfile = Get-IbrCliTenantProfile
             $types = @(Select-IbrCatalogType -Catalog $catalog -Key $Type -Domain $Domain)
             $root = if ($BackupRoot) { Resolve-IbrPath -Path $BackupRoot -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string]$config.Paths.BackupRoot) -BaseDirectory $appRoot }
             if (-not $root) { throw 'Configuration error: Paths.BackupRoot is empty.' }
@@ -259,13 +321,24 @@ try {
             if (Test-IbrPathInside -Path $root -Parent $appRoot) { throw "BackupRoot '$root' is inside the application folder. Choose a folder outside it." }
             $scopes = Get-IbrRequiredReadPermission -Types $types
             $includeSecretValues = $IncludeSecrets -or [bool](Get-IbrObjectPropertyOrDefault $config.Backup 'IncludeSecrets' $false)
-            # Production and RequireEncryption profiles are always encrypted; other profiles follow
-            # -Encryption, then their BackupEncryption, then Backup.Encryption.
+            # -Encryption, then the BackupEncryption of the profile, then Backup.Encryption.
             $encryptionKind = (Resolve-IbrBackupEncryption -Config $config -TenantProfile $tenantProfile -Requested $Encryption).Kind
+            # Checked here too: nothing is asked and no sign-in opens before a refusal.
+            if ($encryptionKind -eq 'None') { Assert-IbrUnencryptedBackup -TenantProfile $tenantProfile -Accepted:$AcceptUnencryptedBackup }
             if ($includeSecretValues -and $encryptionKind -eq 'None') { throw 'Include secrets needs an encrypted backup: set Backup.Encryption (or -Encryption) to Password or Certificate.' }
             Write-IbrLog ("Tenant profile={0}; Environment={1}; Usage={2}; AuthMode={3}; Types={4}; BackupRoot={5}; Encryption={6}; IncludeSecrets={7}" -f $tenantProfile.Name, $tenantProfile.Environment, $tenantProfile.Usage, $tenantProfile.AuthMode, (($types | ForEach-Object key) -join ', '), $root, $encryptionKind, $includeSecretValues)
             Write-IbrLog ("Read permissions: {0}" -f ($scopes -join ', '))
+            $store = ''
+            $packageFolder = ''
+            if ($IncludePackages -or [bool](Get-IbrObjectPropertyOrDefault $config.Backup 'IncludePackages' $false)) {
+                if ($encryptionKind -eq 'None') { throw 'Saving the app packages needs an encrypted backup: set Backup.Encryption (or -Encryption) to Password or Certificate.' }
+                $store = Get-IbrCliPackageStore
+                $packageFolder = if ($PackageSource) { Resolve-IbrPath -Path $PackageSource -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string](Get-IbrObjectPropertyOrDefault $config.Backup 'PackageSource' '')) -BaseDirectory $appRoot }
+                Write-IbrLog ('App packages: library={0}; package folder={1}' -f $store, $(if ($packageFolder) { $packageFolder } else { '(none)' }))
+            }
+            elseif ($PackageSource -or $PackageStore) { throw '-PackageSource and -PackageStore need -IncludePackages for -Action Backup.' }
             if ($ValidateOnly) {
+                if ($packageFolder -and -not (Test-Path -LiteralPath $packageFolder -PathType Container)) { throw "Package folder not found: $packageFolder" }
                 if ($tenantProfile.AuthMode -eq 'Certificate') { [void](Test-IbrAuthCertificate -Thumbprint $tenantProfile.CertificateThumbprint -WarningDays $tenantProfile.CertificateExpiryWarningDays) }
                 if ($encryptionKind -eq 'Certificate') { [void](Get-IbrCliWriteProtection -TenantProfile $tenantProfile) }
                 Write-IbrLog 'ValidateOnly: configuration, tenant profile, certificates and catalog are valid. No Graph connection.'
@@ -275,12 +348,12 @@ try {
             # Objects that restores created recently are checked by their id when the list does not show them yet.
             $registryRuns = if ($RunRoot) { Resolve-IbrPath -Path $RunRoot -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string]$config.Paths.RunRoot) -BaseDirectory $appRoot }
             $registryProvider = { param($ConnectedTenantId) Get-IbrRegistryExpectedObject -RunRoot ([string]$registryRuns) -TenantId $ConnectedTenantId }.GetNewClosure()
-            $job = Invoke-IbrBackupJob -Config $config -TenantProfile $tenantProfile -Catalog $catalog -Types $types -BackupRoot $root -Protection $protection -IncludeSecrets:$includeSecretValues -UseDeviceCode:$UseDeviceCode -RegistryProvider $registryProvider -IntuneServiceRelease $IntuneServiceRelease
+            $job = Invoke-IbrBackupJob -Config $config -TenantProfile $tenantProfile -Catalog $catalog -Types $types -BackupRoot $root -Protection $protection -IncludeSecrets:$includeSecretValues -UseDeviceCode:$UseDeviceCode -RegistryProvider $registryProvider -IntuneServiceRelease $IntuneServiceRelease -PackageStore $store -PackageSource $packageFolder -AcceptUnencryptedBackup:$AcceptUnencryptedBackup
             $exitCode = $job.ExitCode
         }
         { $_ -in @('ExportRegister', 'ImportRegister') } {
             if (-not $RegisterPath) { throw "-RegisterPath is required for -Action $Action." }
-            $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+            $tenantProfile = Get-IbrCliTenantProfile
             $registerFile = Resolve-IbrPath -Path $RegisterPath -BaseDirectory (Get-Location).Path
             # The runs are kept by tenant id: a profile with a domain needs -ConfirmTenant.
             $isId = $tenantProfile.TenantId -match '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
@@ -317,7 +390,7 @@ try {
             }
             else {
                 # Live tenant: a temporary, unencrypted read of the same types, removed after the comparison.
-                $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+                $tenantProfile = Get-IbrCliTenantProfile
                 $liveTypes = @($catalog.types | Where-Object { $_.key -in @($reference.Items.TypeKey) -and ($selected.Count -eq 0 -or $_.key -in $selected) })
                 if ($liveTypes.Count -eq 0) { throw 'The backup has no object of the selected types.' }
                 $scopes = Get-IbrRequiredReadPermission -Types $liveTypes
@@ -344,7 +417,7 @@ try {
             if (($comparison.summary.Changed + $comparison.summary.OnlyInReference + $comparison.summary.OnlyInDifference + $comparison.summary.NotCompared) -gt 0) { $exitCode = 2 }
         }
         { $_ -in @('Plan', 'Restore', 'Rollback') } {
-            $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+            $tenantProfile = Get-IbrCliTenantProfile
             $runs = if ($RunRoot) { Resolve-IbrPath -Path $RunRoot -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string]$config.Paths.RunRoot) -BaseDirectory $appRoot }
             if (-not $runs) { throw 'Configuration error: Paths.RunRoot is empty.' }
             # Run folders hold snapshots of the tenant configuration: never inside the tool folder.
@@ -371,6 +444,9 @@ try {
                 elseif (-not $DryRun -and -not $AcceptUnsealedRun) { throw ('The run {0} has no seal that can be checked: {1} Check that nobody changed its folder, then give -AcceptUnsealedRun. Nothing was written.' -f $runSeal.RunId, $runSeal.Message) }
                 elseif (-not $DryRun) { Approve-IbrUnsealedRun -RunFolder $usedRunFolder }
             }
+            if ($PackageSource) { throw '-PackageSource applies to -Action Backup only: a restore uses the package library (-PackageStore).' }
+            if ($Action -eq 'Rollback' -and ($IncludePackages -or $PackageStore)) { throw '-IncludePackages and -PackageStore do not apply to -Action Rollback.' }
+            if ($PackageStore -and -not $IncludePackages -and -not $ResumeRunFolder) { throw ('-PackageStore needs -IncludePackages for -Action {0}.' -f $Action) }
             $resumePlan = $null
             if ($Action -eq 'Restore' -and $ResumeRunFolder) {
                 $resumePlan = Read-IbrJsonFile -Path (Join-Path $ResumeRunFolder 'plan.json')
@@ -380,7 +456,13 @@ try {
             }
             if ($Action -ne 'Rollback') {
                 if (-not $BackupPath) { throw "-BackupPath is required for -Action $Action." }
-                $source = Open-IbrBackupSource -Path $BackupPath -Catalog $catalog -Protection (Get-IbrCliReadProtection -Path $BackupPath)
+                $readProtection = Get-IbrCliReadProtection -Path $BackupPath
+                $source = Open-IbrBackupSource -Path $BackupPath -Catalog $catalog -Protection $readProtection
+                # A resume of a plan with packages needs them again.
+                if ($IncludePackages -or ($null -ne $resumePlan -and @($resumePlan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0)) {
+                    $store = Get-IbrCliPackageStore
+                    Write-IbrLog ('Package library={0}; apps with a saved package: {1}' -f $store, (Enable-IbrPackageRestore -Source $source -StoreRoot $store -Protection $readProtection))
+                }
                 $selected = @(Select-IbrCatalogType -Catalog $catalog -Key $Type -Domain $Domain)
                 $restoreTypes = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) })
                 $referencedKinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
@@ -553,8 +635,8 @@ exit $exitCode
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBnJpOuv5BrE6hg
-# hmjteA9oSxQ06k6egokKGcAObDJ7rqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD4N3q05CHuvDaB
+# D5IOH/BtXelKqDgSxWIO919M1QVtO6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -687,31 +769,31 @@ exit $exitCode
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIDd0LqFiUs0B0+IYkfcHW/vWR+MKXkaQc4pkS6S9CJmxMA0GCSqG
-# SIb3DQEBAQUABIIBgH7C6jpF+z6gclZSfOf2FRo7pLeVaDlAvw4zTquTkVeHoX/y
-# NCXN2DYEoVh7x2YecZPzOW5r6WksCx7bN3r4C1/d44mMFXZ4ODELAV7HsJa6m5xW
-# lGIadX/QZrN0iiBDHRmZbwZIJ9GEHwg4x+p2qpa2iL2hiZj7P6IHtcqAcf0b43oz
-# c31wsT0JjnweYkXG1rIHC8xtAS9f3cSXkMgGjgpzW3Azw2OnKsMv3jhXl0AqHTgN
-# QpwenX0bOAIYA06Qjjzmr58ePAgGOGVAyQ9stxAnqXUUJt1e/D4XzDn5M6eXvvJF
-# P3rI2y0MnhQgCa/p89NFD7V47cp8i4rm2fapEkK+fAfdafVNP4mV+p2NpxjT6//d
-# SA++5ijN9PIaFgmXhRnRpxZEB0lkzpWaWfxWZvGiCC0EzmyFRcB6wwWj7bAUgvzN
-# HxUJzD22jZ+8pcR3Q71qSe+69bREpIqjh0qa6YcJ1Nwg8wBzaKBYAxF+t1RWWJAE
-# FZxNMJXeRcMdmrG74aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIMwCJ0wLKTIzfIz9cM3GhK4u9Fvvk/UDzahF745UT3Q0MA0GCSqG
+# SIb3DQEBAQUABIIBgJpMYlynkV/JOdk5KPi81R6KhTW2JCirsmnrlLy2dx8L/kNS
+# FC5NSGtZOTvkciTTGYBKnJiGZ/7H7XSEvUqnmgLOvLpjgHUK1Cjf1Fj2PjEBll+7
+# 4Ew0InxAoNE6wOByc6SGRWgLO9UvR1c08yT8qjh+383WmILEmkixWmJg1ASR2MrC
+# VREUKaasyqO+al4QWcKuUoIDYmMypjQvRJ6zDuUBn+nPtBGZARzw7phvFhGV8I8q
+# r6NKQeGsLuCpbcVQC0jRl5z2vFyQt6Vyaub0eMQXDc2fFEqg6Ruge+3MCXvLRxaU
+# BNJ9DySSMPPPHJL+xSwujQ6qj1CVd9K7R+r8Jy4EI1McECLddKP/8GwdJ7Pg1Mzo
+# BDOPd5IbjVkKJzU6lEbs8Gwr9EPmc0DBxafRTGEMYARCAQhNRMKmUWoobJ3/Gjgt
+# DnjjuXUmKrgFgA3I/W+Qu9dhMQKXQmB/RxuAjZs3xpg8QTdWFIXP301MwPGbs9CK
+# 0XXYkKRHPdgj0JCB16GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTBaMC8GCSqGSIb3DQEJBDEiBCCcBJdLHJLJhcvdbPkeyQvDxjhGpf0e1XInESE2
-# bWDNrDANBgkqhkiG9w0BAQEFAASCAgAZyu9l05C9i0kAXXXtD9e+lbe8tC7Isgv/
-# EUcbycIIMvqH8JJLnSTBcJzHlCHcxBJWUFvq2NerzXmuAI5ooR8GjNWM/GOkfZr5
-# Yam7HVu5fwvfIkWnBmlHR0ylTuAd0ovLMwdzKgPin/Bjo6moL1gUoK5Xxz+cYxj3
-# LB6s3k9cUbfb2N1UNWZqJ5yA+scBiH/V49iPWDQrGBBBjaR1pV/DzpinwqMeZcOR
-# IFj6SZh1qPEjYhe/4jRe03Y+iy3ftOd/d72OO94dQfhgdrn3jBdoCNbvMLItW7ER
-# uzBKYb0tD1sTziqewv06m61FaTyzTktV/Zpxlb4YwEIw+RFs9/3jbNwRu+ojC4fw
-# 4zVkngk5/sdOs1Kmqk2loJfSFB0eWgL5cMzYc+D6/5FPfVYHpzK3Ss81dGdgmqNK
-# Qr5TUWYrOL8eK0gUb3/PyJXqveVQVArBdYEbYQuXW2Apk9Gu8dzcByj+b8+m4ej9
-# +lCmiuR9SSSFhnaKg1sntUTXZdTIKOFbIRWc2t32FNzWQVkRQdLBjAA/dRfCw3JF
-# g9nvPuGMGqgO3FCpD5edN8SmtmE5qqj7Nh6BOpUJGrhsxPtN11SZnnS7gH4Aznky
-# 5v5gqP19Di8dzzVMrP2iZbDbYbPwd5rEfbrZLSRy2lvuy5eAIC0YC3UTF6wc8/4K
-# rCAppTUmUQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# MzZaMC8GCSqGSIb3DQEJBDEiBCBtoHJojXQWMiHHTNqK1lMdX6EVAwHS/4GXPZof
+# ofnCtjANBgkqhkiG9w0BAQEFAASCAgB32+iNW9tWYGIIwvVLP9QB1gtFBn+ZDONU
+# YKxnmL0Z6Ram2bcARrHtFkampcRUCfzpjqFXDfvkL28SNxWjF11/2lrv7HGuZROs
+# zesKyCBb7/5gy+D2DSbtpRDHCf55tZOyChwManKjTifwAcnQgdRauonGb5EYHqKL
+# uIcS56FjC3o1eyYnG7CkwJBw4nFi26N88zkYIpVIVoNJzwqFewM2+fGSgOTwgkvy
+# LGWQaQKh0EI0LU11Oi0TbhmiKSF5vDN9VdkS0Hx1EW6Ho6l/NGtUtnRoU9stL5JA
+# /HpDiwJ0Fkffq9Fg+vT+LPgr55kp8bsa7fLH5Eha1YfO5sbp4imanB89TiDEMVCo
+# LkqdUB7sDeHYAS+HoRSrWjLIq5i+VS3lrpcW6MRSywHirF4J0+jvc+3YHKC2E82z
+# 99FljjVRBYgjU1WpKb7LbcZAdKpIFXCqTNEsseU9cFfiNoDgRZxLY0r53DsIY966
+# 6QiX51mL0szzDb0zH11U++fdzbgxYBY0OusqDTUjYkkmOeMhGaIi7OQrpBSP7qh4
+# qKj8VTpHvlpLwwqOoEHXbkRroMHc/Eyw9qOK7WlrNrUaE/WUUr1xJ+u4Uub2L+tk
+# kX+6jDNpnsDpa7IREbKxPe6XYnvv7BjKBnioPG49UAxU8R7r2Q9Gb0HiMNZGawWA
+# M6Ll7DDRpA==
 # SIG # End signature block

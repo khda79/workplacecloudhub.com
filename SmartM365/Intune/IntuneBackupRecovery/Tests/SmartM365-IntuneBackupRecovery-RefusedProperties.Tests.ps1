@@ -11,12 +11,12 @@
     assigned (6.64). No network request is sent.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -497,8 +497,8 @@ Describe 'Autopilot profile: the rollback of a creation removes the assignments 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBEaQUm810Bp2FS
-# +AKSjKn/8TJVe2ZIT2l2NPJ1dLTY2aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD4dYTIqJhQ4KrB
+# NaNBb4Gzeyw1YaavHMXudfeW1VwaRaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -631,31 +631,31 @@ Describe 'Autopilot profile: the rollback of a creation removes the assignments 
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIBYg18th+bLoHJIvu5w8SqbyX0yTQKK/k9db1KNzI3ojMA0GCSqG
-# SIb3DQEBAQUABIIBgG1C7wkKyzQvbDCLkFF2O+vqmWaS3PkoeZ/effV51O2HYUjJ
-# /f7KAwZepvZHbUGULIBfoCwtYa/crcqh0ZanN1y5cXeDt1KmOUYu8Djbl9CO0zVJ
-# UX4joQKzcTUc1Gud8idQi2CJ5RU75fbI3mok9tspvA/yE1ENTHz2XWSFT8v+o6bK
-# K9LsHtvnW1vjDSteoYquVww/fJPe6bi4lMKcA8fyAHDlmhqVMYGNMvra6yPs2hL1
-# 83yIRFaMFkHFfBwvIDHQSvOYw3U6jaryl3uVOtNNL3rF1MPKD64qp35iCdu+AVcd
-# TktZJ3tBgDmtbqsqX/YoSTJgE+rgwQcngen1Cv6smG5vP1gxhtKU2k9kK12HVL0B
-# H0TS1QtLJrvxewWknSxbqcJHp9mMA0giRr35r4LxZ7hhUw6GMIVBG/a25rc+xD5e
-# j+ZO4+oBQNe3c/nKgA8ZxwIZn5DJ8ffn4HACiDFCoeb80puOKtoQ42UYaWAt+VTS
-# BpSZdSTAGs+WyjrVY6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEICaMkjN0M3XezGgaO+JY+fI9naqL+3WnUSeMVw3Edt8sMA0GCSqG
+# SIb3DQEBAQUABIIBgCEV6Xh8qj3+MRqN5YF/4UmOTMiGwR83oCLyQyazCvPh3l+f
+# IlNiBGN1iLcPnc9zdZBv2qNX0lUimem9XpzIN4mvX8qMR2hPZP/9Jw8FDGvokNbo
+# iilFP+XY6+3+9+8Oje7JkhSh6szCBiwb8B6c55wfRCb3FZx9CYdbTEi+oCaE6Ucc
+# EeCnqOMbf47HTn0FrTK0V3oVjAOMJsJJenQZP1qwxEsgQ/cc1hDMTz1WBbRAZGr+
+# pRIHat0rTziA4I9yeLYkT2f77cK4S+E5+IJRSXlOuWpJAfKbcZmcOTCiyB2EFAy1
+# 5UHxK/iWbd/YtpqBZaRIOkTCnNLZ5TOR0kkHyh8Jcx2vLgiSL4lVBCD0e/BSj9HG
+# mtqe13YDUj7DKfPTTWlQzogt1Rybgm08IxivUz3nRmwnK+NM8p1OBuoBSzSWuL7d
+# j2h0JYiNjSggXrE4eSuww1BTyv1rzyaWYqz7lv8ZTR68/p2W5QexjwwF7SH0b7FE
+# Q1oHBLPUya3Hf4OPZaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjUxMTEx
-# MTFaMC8GCSqGSIb3DQEJBDEiBCCc9CqonUkUgwKwylLQD1ZVATpxWpp9AoHR2Rpk
-# JsB/NDANBgkqhkiG9w0BAQEFAASCAgAbKh0a6bPO+I1l3SK1QiJjifnfTBkfpjik
-# XGK/xD44p121bsubDxdnFia6sLO4cg9oXFRvWMUik3uWxsLrOBrWEHlC7Y1gET4Z
-# sxMeQNPHQB/xObNjl0yfFBOAOaGfsEqlfPbQNg1NN56KdF+1u5uYQPnONO3FJtSp
-# A3OUkuDpg3lVAxajkjRUK/cAHNCSP9p1JruJs+iKOmPsxj48PBiZbWtol1tE8C6j
-# +Knq9DPG+AV562Pp0Wz2Z+edDU6K5Mgp3t/rPvbez8nWEmFhE2QJe6JS3dS8MdqX
-# b9T42T3UtvnPQPYx+MNGw7+A0SBssOOS0lFm8yaKq2v956Vbtu6GGMYDKrLns5H0
-# DRWF0+E1eSo9J3JSHACr2oAK5Q9S47zbvxB06DtqQ/9DRqHjeboyQ7I0u7O8Sq++
-# NT3dTTAzwOuyZU1JgG9MM1Vs3dZ7v7kxp3jyDeQSGNNj+dTF3wrIg2ZjTlIbkivs
-# K0cj3LMGyaPk7zx26UhxX5RyRBlmK8iC1G+tZtgP0NVj9K/f+Y36RTp7Q4uCwuCO
-# MdD3NfY5gX2ZB6Q/x/pbTb9JlhnJDBNqAKOpLCGRTxbJmBhMHzr956WdCGrLD1bd
-# o6kbhpB7lx1jiaTM6/VUforfrHqIpSVKzdXZxEDhHVPX3FgKQs3hUyLyIwu3aeC2
-# KYt68kWKEw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzFaMC8GCSqGSIb3DQEJBDEiBCBnsHPtaTL0L24Q4ntVJd3OYWvB+XrqWt0vsf26
+# h4qiozANBgkqhkiG9w0BAQEFAASCAgCjctGzOL7Le5zwLjzHpVle7RUeGRN62tp4
+# On3+v/KuvxCFZB7ioGDKsgXCHpjeXBBXrgUCv5CAKnYStRfGkWRmWNDx7jSuGEY/
+# PN5BmlWIo1vd/qfxgrnsUcdGrLGLpGQXxrsEOgGcJ/hTcLuxwyybsbQF5ZUuLCsy
+# +QrJG6RB9mn3UKConflCRZfF2NmEyoUAOUhmd2Oad4+w9DijMcgvGct1hIGo4j9v
+# o4QySRRo8NwemE63PGL/bg5vvCQeBlTrLOHbwAknbXLsv+4WOXjRArAlWClaTCU4
+# 4uPHqu4xFtjAXa4CJdFBgk7pEl3vAnEsDT+EhApu9l1qJL7u/AVLrr8EKQEZh50J
+# IaQjynDOY4j5ozeKGro8+4L0agz4xNXaiMq0s+vaHc+nGAgDvlFOjf6gnr7XDjTr
+# yTBfbkLLnaKf5y9a93+bCL2XR5FThl9dufOhK8/w9QhuqLTa3urF1g4zOJacTZaf
+# hSelOwTZdntdyICZMXr73Fh6VUbD+VFziIbbbWGwwlYcdjZuUjcpJoqZrRAcdwWJ
+# t+o6mYBxbeAa/lqbmcpsrxsxc3Otr+weTk8W7MvxTynJZpfuPyG9H28BnvgDGCUq
+# H9zD7smNTEQc/TbcS1Q8JcNmRTgalLD5KO8tZArkXQKgknSlBliYmKzzkiG7vAb3
+# Tzi4ESg9NA==
 # SIG # End signature block

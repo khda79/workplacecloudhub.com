@@ -6,14 +6,14 @@
     partitions, exclusions and flags.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     Set-IbrLogSink -Sink $null -Console $false
     $script:CatalogPath = Get-IbrTestCatalogPath
@@ -41,11 +41,11 @@ Describe 'Shipped catalog' {
         @($exportOnly.key | Sort-Object) | Should -Be @('AppStoreSynced', 'ImportedAdmxFile', 'WindowsInformationProtection')
         foreach ($type in $exportOnly) { if ($type.key -eq 'AppStoreSynced') { $type.restore.allowedActions | Should -Be @('AssignOnly') } elseif ($type.key -in 'ImportedAdmxFile', 'WindowsInformationProtection') { $type.restore | Should -BeNullOrEmpty -Because $type.key } }
         foreach ($type in @($validated | Where-Object supportValidated -eq 'Full')) { [string]$type.validationEvidence | Should -Match 'F1:.*F2:.*F3:.*F4:.*F5:.*F6:' -Because "$($type.key): a Full level records each F criterion" }
-        foreach ($type in $validated) { [string]$type.validationEvidence | Should -Match '^2026-12-\d\d, tool (0\.3\.0|0\.4\.0 with the engine prepared for 1\.0\.0|1\.0\.0),' -Because $type.key }
+        foreach ($type in $validated) { [string]$type.validationEvidence | Should -Match '^2026-12-\d\d, tool (0\.3\.0|0\.4\.0 with the engine prepared for 1\.0\.0|1\.0\.0|1\.1\.0),' -Because $type.key }
     }
 
     It 'matches the summary table of COVERAGE-MATRIX.md (type id, adapter, target level)' {
-        $matrix = Get-Content -LiteralPath (Join-Path $script:AppRoot 'COVERAGE-MATRIX.md')
+        $matrix = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\COVERAGE-MATRIX.md')
         $rows = @($matrix | Where-Object { $_ -match '^\| (\d+) \| [^|]+ \| [^|]+ \| [^|]+ \| ([^|]+) \| ([^|]+) \| (-|ExportOnly|Partial|Full) \| (Doc|Endpoint|Gap|Read) \|$' })
         $rows.Count | Should -Be 41
         foreach ($row in $rows) {
@@ -59,8 +59,8 @@ Describe 'Shipped catalog' {
     }
 
     It 'writes the accepted limitations of the preview in the catalog, the release notes and the coverage matrix' {
-        $notes = Get-Content -LiteralPath (Join-Path $script:AppRoot 'RELEASE-NOTES-1.0.0.md') -Raw
-        $coverage = Get-Content -LiteralPath (Join-Path $script:AppRoot 'COVERAGE-MATRIX.md') -Raw
+        $notes = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\RELEASE-NOTES-1.1.0.md') -Raw
+        $coverage = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\COVERAGE-MATRIX.md') -Raw
         $limits = { param([string]$Key) @(($script:Catalog.types | Where-Object key -eq $Key).knownLimitations) -join ' ' }
         foreach ($key in @('SettingsCatalogPolicy', 'AdministrativeTemplate', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'Restore risk: .*missing in the target' -Because $key }
         foreach ($key in @('SettingsCatalogPolicy', 'SettingsCatalogCompliancePolicy', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'uses a reusable setting .*blocked before any write' -Because $key }
@@ -79,7 +79,7 @@ Describe 'Shipped catalog' {
         @($script:Catalog.generalLimitations) -join ' ' | Should -Match 'letter case.*ambiguous'
         # Type 20 is Full on the condition that this limitation stays written everywhere.
         @(($script:Catalog.types | Where-Object key -eq 'Remediation').knownLimitations) -join ' ' | Should -Match 'runRemediationScript.*ends Failed.*never ignored'
-        foreach ($file in 'RELEASE-NOTES-1.0.0.md', 'COVERAGE-MATRIX.md') { Get-Content -LiteralPath (Join-Path $script:AppRoot $file) -Raw | Should -Match 'runRemediationScript' -Because $file }
+        foreach ($file in 'Docs\RELEASE-NOTES-1.1.0.md', 'Docs\COVERAGE-MATRIX.md') { Get-Content -LiteralPath (Join-Path $script:AppRoot $file) -Raw | Should -Match 'runRemediationScript' -Because $file }
         foreach ($text in @($notes, $coverage)) {
             foreach ($pattern in @('Restore risk', 'letter case', '[Rr]eference.* inside', '[Ii]mported ADMX', '[Nn]otification', '[Ee]xclusion', 'published')) { $text | Should -Match $pattern }
         }
@@ -94,11 +94,11 @@ Describe 'Shipped catalog' {
         foreach ($text in @((& $limits 'AutopilotProfile'), $notes, $coverage)) {
             foreach ($pattern in @('hyphen', 'preprovisioningAllowed', 'a device that receives the profile, several profiles in one run, resume after an interruption .tested offline')) { $text | Should -Match $pattern }
         }
-        # Type 27 is Partial for its assignments only, on the condition that these limitations stay written everywhere.
+        # Type 27 is Partial, on the condition that these limitations stay written everywhere.
         foreach ($text in @((& $limits 'AppWithContent'), $notes, $coverage)) {
-            foreach ($pattern in @('app package is never backed up nor restored', '(catalog check refuses any other operation|catalog check rejects a catalog that allows anything else)', 'app must be published', 'restart settings', 'restart settings on an app that allows them, install and deadline times, the uninstall intent, an exclude filter, app types other than Win32, several apps in one run, resume after an interruption')) { $text | Should -Match $pattern }
+            foreach ($pattern in @('Without a saved package, the app is never created|without a saved package, the app is never created', 'content is never changed', 'catalog check refuses any other operation', 'app must be published', 'restart settings', 'file name and exact size only', 'restart settings on an app that allows them, install and deadline times, the uninstall intent, an exclude filter, genuine files of publishers .*installation of the app on a device')) { $text | Should -Match $pattern }
         }
-        Get-Content -LiteralPath (Join-Path $script:AppRoot 'README.md') -Raw | Should -Match 'app package is never backed up nor restored'
+        Get-Content -LiteralPath (Join-Path $script:AppRoot 'README.md') -Raw | Should -Match 'Without a saved package, the app is never created'
         & $limits 'AutopilotProfile' | Should -Match 'managementServiceAppId in an update'
         & $limits 'AutopilotProfile' | Should -Match 'hyphen'
         & $limits 'NotificationMessageTemplate' | Should -Match 'defaultLocale'
@@ -109,7 +109,7 @@ Describe 'Shipped catalog' {
         foreach ($type in @($script:Catalog.types | Where-Object supportValidated -eq 'None')) { $notes.Substring($notes.IndexOf('**Not validated, not operational**'), 900) | Should -Match ('\({0}[,)]' -f $type.matrixId) -Because $type.key }
     }
 
-    It 'keeps store-synced apps export only and apps with content Partial for their assignments only' {
+    It 'keeps store-synced apps export only and apps with content Partial' {
         $content = $script:Catalog.types | Where-Object key -eq 'AppWithContent'
         $content.supportTarget | Should -Be 'Partial'
         $content.supportValidated | Should -Be 'Partial'
@@ -159,9 +159,9 @@ Describe 'Catalog validation rules' {
     }
 }
 
-Describe 'Apps whose content is not backed up: assignments only, whatever the level' {
+Describe 'Apps with content: the catalog restores their assignments only, whatever the level' {
     BeforeAll {
-        $script:ContentRule = '*app content is not backed up*'
+        $script:ContentRule = '*the catalog may restore only the assignments of an app with content*'
         function Get-ContentCatalog([string]$Target = 'Partial', [string]$Validated = 'Partial') {
             $catalog = Get-BrokenCatalog
             $type = $catalog.types | Where-Object key -eq 'AppWithContent'
@@ -226,7 +226,7 @@ Describe 'Apps whose content is not backed up: assignments only, whatever the le
         (Get-ContentError $catalog) -join "`n" | Should -BeLike "*Type ${Key}: $($script:ContentRule.Trim('*'))*"
     }
 
-    It 'knows every app type of the catalog whose content is not backed up' {
+    It 'knows every app type with content of the catalog' {
         $include = @(($script:Catalog.types | Where-Object key -eq 'AppWithContent').partition.include)
         @(Get-IbrContentAppType | Sort-Object) | Should -Be @($include | Sort-Object)
     }
@@ -319,8 +319,8 @@ Describe 'Catalog rules on objects' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCB52HPpMfwI60fC
-# FAKB6CZvO6IHtdhic5NYxQ1w3T7hdaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAQL9Y8Rq8hKnlQ
+# BR13J+QBorYy7mDbNxqGKXqlyMeYlaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -453,31 +453,31 @@ Describe 'Catalog rules on objects' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIL+rPJrmmxNKS4PyZ/232YNMEsZpzcXKv1zCGDFkG/fzMA0GCSqG
-# SIb3DQEBAQUABIIBgEP3rz6G31NGXeSwB3cXGmrG5uO0vModaZZFU8+fVlt5oBeN
-# hHjou/WJqYMTtT/LEDT/WbZd5ccbpOWvliPtBykI+YGXg/BjipJlGZGraMaMaypU
-# YfIvh5B6bdHR3ymIRkT2F4GSmxzBKmYyCHBuNLz3eJfXFGFnR7yDIKOmIwtu6IQr
-# C/u2PMPPrr4hrKFCfMWLwTFMgEkNayyHuWeyNuAWuJfCJ9YBPpkAy+scyGiM34c2
-# iAh9Nc6+ebV4qUJJr7KqGxHATqH+SNwzs8qMfmJtCLTtEpK5RUlgZ/87udYOTisC
-# G4x3tqEWWq/tvcPD3BW7e6+uvnCzZ5DqgnjnvMVydwCCIeG8coBKAQTZXk9rIm1a
-# 3IoEzcdJChQ0a8OA0SoTTlgq/xgFhXU3Ll8UfR5lU1oRdrs1G94J/TQqtObO+ZBm
-# 8hioeRGycTMPpmFc1sjW4IRe0m4J4KJiud2U2HMnGCGi+s4ALjvHohVVYsJqkYQk
-# cFCpNlCy5VY1ySEBcaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIBcdxzOAFbt13o+gePYvIawOeO/eKx6T5LfvPLU/On4FMA0GCSqG
+# SIb3DQEBAQUABIIBgK/fDM3bMMqSe+9SzcPW+7nOQy6XOe+4tfndRZCjK4KI+Q4C
+# rG1Zk+RbFVoJtwq97lMz7e6RocU7S4LAfRdMCIVrP6vz9YzXvpvtYoMbF1w8Ffr6
+# kIX5Omr9W563YHzdbA+42I5TIkqBS7IJy2kHTSetNsU+kKfjw6zt+/AvsgN+W7Wg
+# AJkfYHoi4LHiN23Y3wVnug7KXyL0l69D8vhZ6ZQHEjbu0kzeCkDeRBW4U4GaiIQX
+# czBGUh9qWnLuF6YbTZXy1v3pEFVGAxqEN7p0RdhripBTIeBzjsiq/qXoQNYaDfqR
+# Ld6BWlcmWTXl7WOdElRyzawuq252SWcojW2aUIq9pGVEAsmL7iMq7Su2jssItzqO
+# Zn0HgfKjfmMvtyjbsjBSLUCMM88oiJgNH0j7Mv4oW1h7QGEFECXY+N7/9lB4O+lG
+# 4VUPOEuj+rA89aeGRUNl04Kv0higsQTl4/mCtJQwOgVDJaqopRKn0fkOpceiQo9q
+# byRfM9loN2rJUH/eCKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTVaMC8GCSqGSIb3DQEJBDEiBCCTaJkVglb8EbphfxXNAnkz099tuHx7TB7zUfmX
-# FDbZTjANBgkqhkiG9w0BAQEFAASCAgCtwfFqwL9CGnxW0BWpquNU58tYs89ISDiY
-# KNcD1cW00bToi6sXGd3mC9pFvSdY0k3bvZFxdXY2YEu3PxN9KCc3NWgGksA6kYB5
-# xPG4HCMF/j63YAC3eeSuZgcfRrIr30IMBP3zB/NYFOWRMYal0CZcs9U+dl6Si1IZ
-# kuDUWLS6tK+2HnNQZcdjszp6ljnxT5F6YyK1zKpVo+3nS8XIMSy0p4R6x9uOGtca
-# CyEYs0P7y1QzQ2O5wdM4l4ZoAmsSs8Z09SCUFZ3Qymnqwy5EU15HkrRKDvLA+ZkP
-# SiYc0TeyasF/ZACAzMTnzNzLFupPoOyDhqc5yllINEWNMGcRy2SyRB4FXFeHUvPM
-# ijDtOdScxm1vts5YHV8HfZ2f2CxG5AqgfJkojjYcnyAgRGp3K0tOqNdwh0eouZdX
-# kqINYheLB4YAMlAUWtOdKI3e2MvvYoOjx0WikZe080QWM6OTR0Z9ji98ZyEv4z06
-# mZHb6qag3zdPGUrrAf4Ffld3jcsptGmGkeEAg7Q2Do1hH7A+nJ0ruLSsNgoVi6SJ
-# PgLEvz51mnjz2Op+953DUCjxIWhGMj038jrCxJYaJ6/UoVcRAEz0rQXcgWW1424q
-# D27yQJivl8wY105IHltdX726NUJ0gjLvpbv6HTd3kB0jOKrNiPr7h4F/WFqEUKbX
-# ty6eC+NY7A==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjNaMC8GCSqGSIb3DQEJBDEiBCB61qGSM1nwsCYQZ4NbGQL0eIKBf9Xjitb3pH6Y
+# VCSpSDANBgkqhkiG9w0BAQEFAASCAgAFRpRZ1JblFXcuyuVv04wQ5BALfC6vne4N
+# SP0w9EgTkFGuNj4PfBSOUGmnfPKhzZ8qWVIXi3MPXlzpDDTPlj2caA1HR8yFQ/Zh
+# piBpx6h9Vg98SzKQNq6ZGlxaZzr/9x5lIvY9AwYnYOZItWlONchXeilglRJKnzkf
+# 5t7z+3hpTn/vhKddDbWqNs2H6ppFPNGb/+2hV1zFSUcmzKsw1VSXIX4vJ0BXrT7F
+# 5B5eiZDpK4l/OszMuqLkwhhO4E9VMAWgwxhKoBa+ErzsRmiHAg4PS130mXrc5IGq
+# 4SyT2nyx5rCVLSD7hSW0oOOShrckcT5oSQB8Db+nVXZkrI4bJsMbd4S3jBwPv96o
+# DKNo/QIDes8xbxePQmKDKyG9v14nZKRxm7VCg1SgpiEW8YRX+o7gShzyvrRHtucn
+# f7YZitN1CxQv1U2OYU4jo4xHDo4GwA0OvtgGxMVajc9d9Pm0afKa2V8VPoim2rsK
+# wt+bQxTENkvssIRooX/57c+BFVWLab6mnj+qNOTgWe/zRv93xE479kMS+VieJKIp
+# wNzRuzlAPIRCFwwdBlFtlrwv4YK+T/D2Tf0UH/TLnW2GI3vb0pb44lDR9nA6jUkA
+# eYpgVqx7BWTMiGZ2zEU33Stqw+HlfKexd1hLvDGx97e62q5o+FvW+IMe0DG6Tqk0
+# w9T+eoSlUA==
 # SIG # End signature block

@@ -7,7 +7,7 @@
     Plan, Restore and Rollback actions only with -ValidateOnly or failing safety checks.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
@@ -81,7 +81,7 @@ Describe 'Command line' {
 
 Describe 'Restore command line safety' {
     BeforeAll {
-        foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1')) {
+        foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1')) {
             Import-Module (Join-Path $script:AppRoot $module) -Force
         }
         . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -118,7 +118,7 @@ Describe 'Restore command line safety' {
         if (-not (Test-Path -LiteralPath $copy)) {
             $null = New-Item -ItemType Directory -Path $copy
             Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in @('.ps1', '.psm1', '.template') } | Copy-Item -Destination $copy
-            foreach ($folder in @('Adapters', 'Catalog')) { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
+            foreach ($folder in @('Modules', 'Catalog')) { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
             $catalogPath = Join-Path $copy 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json'
             $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json -Depth 50 -DateKind String
             ($catalog.types | Where-Object key -eq 'AppWithContent').restore.allowedActions = @('Create', 'AssignOnly')
@@ -129,18 +129,31 @@ Describe 'Restore command line safety' {
         $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'SmartM365-IntuneBackupRecovery.ps1') @arguments 2>&1
         $LASTEXITCODE | Should -Be 1
         $text = ($output | ForEach-Object { [string]$_ }) -join "`n"
-        $text | Should -BeLike '*Type AppWithContent: app content is not backed up, only its assignments may be restored*'
+        $text | Should -BeLike '*Type AppWithContent: the catalog may restore only the assignments of an app with content*'
         $text | Should -Not -BeLike '*Connecting to Microsoft Graph*'
     }
 
+    It 'signs in interactively when it is asked, with the other rules of the profile' {
+        $config = New-TestConfig -Environment 'Production' -Usage 'BackupOnly' -RequireEncryption $true
+        $result = Invoke-Cli @('-Action', 'Backup', '-Tenant', 'lab', '-Domain', 'Scripts', '-InteractiveSignIn', '-ConfigPath', $config, '-ValidateOnly')
+        $result.ExitCode | Should -Be 0
+        $result.Text | Should -BeLike '*app registration of tenant profile lab is not used*Usage=BackupOnly; AuthMode=Delegated*'
+        $refused = Invoke-Cli @('-Action', 'Plan', '-Tenant', 'lab', '-InteractiveSignIn', '-ConfigPath', $config, '-BackupPath', $TestDrive, '-ValidateOnly')
+        $refused.ExitCode | Should -Be 1
+        $refused.Text | Should -BeLike '*BackupOnly*'
+    }
+
     It 'refuses an unencrypted backup of a <Case> profile and encrypts it by default' -ForEach @(
-        @{ Case = 'RequireEncryption'; Environment = 'Test'; RequireEncryption = $true }
-        @{ Case = 'Production'; Environment = 'Production'; RequireEncryption = $false }
+        @{ Case = 'RequireEncryption'; Environment = 'Test'; RequireEncryption = $true; Text = '*requires encrypted backups*' }
+        @{ Case = 'Production'; Environment = 'Production'; RequireEncryption = $false; Text = '*needs -AcceptUnencryptedBackup*Anyone who can open the backup folder*' }
     ) {
         $config = New-TestConfig -Environment $Environment -Usage 'BackupOnly' -RequireEncryption $RequireEncryption
         $result = Invoke-Cli @('-Action', 'Backup', '-Tenant', 'lab', '-Domain', 'Scripts', '-Encryption', 'None', '-ConfigPath', $config, '-ValidateOnly')
         $result.ExitCode | Should -Be 1
-        $result.Text | Should -BeLike '*requires encrypted backups*'
+        $result.Text | Should -BeLike $Text
+        $accepted = Invoke-Cli @('-Action', 'Backup', '-Tenant', 'lab', '-Domain', 'Scripts', '-Encryption', 'None', '-AcceptUnencryptedBackup', '-ConfigPath', $config, '-ValidateOnly')
+        $accepted.ExitCode | Should -Be $(if ($RequireEncryption) { 1 } else { 0 })
+        if (-not $RequireEncryption) { $accepted.Text | Should -BeLike '*risks accepted*Encryption=None*' }
         $default = Invoke-Cli @('-Action', 'Backup', '-Tenant', 'lab', '-Domain', 'Scripts', '-ConfigPath', $config, '-ValidateOnly')
         $default.ExitCode | Should -Be 0
         $default.Text | Should -BeLike '*Usage=BackupOnly*Encryption=Password*'
@@ -217,19 +230,19 @@ Describe 'Restore command line safety' {
 
 Describe 'GUI' {
     It 'builds the window without showing it (-ValidateOnly)' {
-        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (New-TestConfig) -ValidateOnly 2>&1
+        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (New-TestConfig) -ValidateOnly 2>&1
         $LASTEXITCODE | Should -Be 0 -Because (($output | ForEach-Object { [string]$_ }) -join "`n")
     }
 
     It 'builds the demonstration window without showing it' {
-        & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (New-TestConfig) -Demo -ValidateOnly 2>&1 | Out-Null
+        & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (New-TestConfig) -Demo -ValidateOnly 2>&1 | Out-Null
         $LASTEXITCODE | Should -Be 0
     }
 }
 
 Describe 'Encryption, certificates and exit codes (L5)' {
     BeforeAll {
-        foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1')) {
+        foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1')) {
             Import-Module (Join-Path $script:AppRoot $module) -Force
         }
         . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -289,8 +302,8 @@ Describe 'Encryption, certificates and exit codes (L5)' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAjrx/RRNjZMV0t
-# VaX3dcxWvMe6BUXmHfh6ciYXcMtr9qCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDePACFhqNlw/LQ
+# It043hgckoCkjs/vS13TtheDGDAAcaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -423,31 +436,31 @@ Describe 'Encryption, certificates and exit codes (L5)' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEINbrI9/Jt9LFStZ2VOD1u45nKR04ecqsu86vl2JublSwMA0GCSqG
-# SIb3DQEBAQUABIIBgFWqgKeUw9uccUsnjxPkNYUHMSQJi6EZpz1JepKXBJW3nYrW
-# gwVpsh1P3CbZBm+3QdU/9hPmhFlKWjtfaUKXKfCWKxDV80UdKbBrQ/8kHZKzKNd4
-# fNwvPGl2ZRQYvIkgXnH0yFgXceR/5wGVmT+vXhEkS8vS38K8eRZb3gfJveSROWpv
-# 8VH5re78yzDt4N1LGcVJnWXlKnI+0O0fSHho9yEiNE7WvyT53yC5wfUH9dGu5kDy
-# /MAt9GoSF5gB5lj87xPF/l3T9yiSsnKzBvxX2bEmfmkmX/D7EkApqGRI/IebEOFm
-# usWihoLtgm240TQVki15wJg3jeWRUidLJkiglHyMgsww1HyMbgIy2Yzu9jCOZ/w7
-# llturCi9zFwMkphWy53q3W6KVRmQfb/OcpqSvHiyBE7aIb/IqllS8NxFy9I61BQw
-# 3OGLwUMkNSa7l69MpRIHv6RsicRRoynbsZjcQi/IuK/GLPKAvoJBiikOvNLfsZpD
-# mw3jfgaXIlVs+VsDGaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIJcQCzNrmKLiqTGlpNEtiY9t6ME43Doh2JDY2+flDfUuMA0GCSqG
+# SIb3DQEBAQUABIIBgE1zQRQzAa91D5/wnu01cuT+dL8sX0pCHRhjndgSXgzAvgHe
+# /3tOdl2F5Qf0bdvsuyIWnlFYqlWfx5B1+h/nTHLeTVpDpFeSiTq81pYOcX1jpytT
+# gBQu+069SzMpDY3+/v/9XjwmFfvF9yE6gkU70tJlqcghlEaEB5Yi5paHk/WvR+b6
+# cugcjQR8clI8Np4vO9pE8S0racqUMMnMz070e3seu96afcHvTkl0eaWaTFD774ph
+# JjaqBYlpw3QsA/dGAsu3Zoe03r58+/JiyQjCszxPpIJGBzEw4y02bvgP8ervnlKw
+# 2h67i7gthauLBPJW3VMzx0Ey3nBHieaxDPXaZYte4T8ulJW2uaFdCj8c6r+IGV7h
+# WquY8JfbK8/S17Jsm4srHCTDxF/X2dN/sXvfDAQJJPwampZvX1p5HoZWTcuRJC8c
+# 58NW1o73d7WU+AqmcbkwdZMSQbSLWSEGnoxO1/dXYaDlyh6MnoIY/LfEqg7BhI/U
+# rZwaLfdzKhXJv27gVqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTVaMC8GCSqGSIb3DQEJBDEiBCD81jat8r1JgHOIxbul+OliychR/dJYSMklJNv9
-# mFrqoDANBgkqhkiG9w0BAQEFAASCAgAmdGQLF74fD8jIUOQ8X/3l/zprfkQ0BYxC
-# /5o0S0tbVZO4GDIC1NBDy7G2wvsXz4VEcJ8OFmrJvOxIJV7renCQFje/+R/sLyMB
-# PXQtZc4qA7Mdy6KZSdQ1Dn62oPFRYTfnWieUws4MiHiCfZeAcNmZLoDucRmiZbbj
-# tlaY2iDfnL1ugSQEDt5K2WxLILIO52aj/JMLR77jo68GjsIgsN4cq4HT/PKigryx
-# fvzMcKN1RbPTMvMYqWlyJWx2E0Y5btfLjOsxqEDW1EkdMiVqjPNYvPo3zOxhuUfV
-# vEHKzfE+1msElnomb5cNBRWlYVPG9nqoLie7tu2b++ARXkrBRuq+OcbbNGSbo2Pk
-# 80vKdkQtEDOdcMST09eT3E1C0nu2iaK1zLhA9SR/wWVNl9wGM5of3eMbvk8s2PhU
-# Kh6HswY3Q3voF7ZV3hFaLNsLLX4OeKi0Sn3eOUjWabRsBFi/6wSxuAj6sRNvkgeB
-# RC71TTrOTXk39+bjOL/YPNYc+bgA51oRBXoVqJiWVwYtrKqPA+FNmVg6leix5kkS
-# bao2qLQgWz/D+OowL65Yr7Ot310gbxhDgpk5WjmKEXPXtwIVm+HGhE2fStud7jH1
-# JtJetVzcm0jiFEgwlzD2JHGL5FDthUZ43jLfWfuiSSYDVw+vDe4B/Q6LTRxAi1+H
-# 3gHkCuqsLw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjRaMC8GCSqGSIb3DQEJBDEiBCC9tFD330S7s8Cn+/t88iVpSieZrByFAs88LR1n
+# 566KXjANBgkqhkiG9w0BAQEFAASCAgBQmk+HPBDmpYDt78HkOWCSDWq5copj021z
+# DjG1trROMXbCdzPRjWKunWPKFw4FJjV2Ysc85AIK0H7TKU6v3SekkDGTM6eYFMu4
+# TsLprd+n9HAMnSOF+QxTRBFyZqgs7vspHMC4yXTRU7vZ8Ct1lE8LTmmSSXVD+v5e
+# +uY7Of6nRJ/gXM6z7B3O6a2L4N/N+5YTkl6qzSjayDwSBX4kaY6ZSYnoWv1jHI+2
+# Ls2OzRCDm3sp9zuAEQj5cpFnZr55Di6nMqV/zuVcYShocDPCHmey2719MfYA5FAp
+# YuymvGys8wsAQmPX2LIUYghmLyRGc4XU4u5GM1uEFi0inka0+aeYwt0HcMntcLMF
+# 6GEqXYN0DyuGbvH5/oVjLpETJYLr8ErDLQJL7WkBa5XrVLlNVSmVqVUdDrVy1RgV
+# k2+Kj9Q84Zb+9HunTo+lZOA1dkT/dYcmKtFbs2ESOnwPoglntTtx8F04byU1Ajxp
+# 2U7zm2oXC1bQi4vrzGDozrCLZZEiKWOIfOGP5dIO3Oeg02ec9KiHw6RN+EnTcTqK
+# q4P8F9MCGjqDJ8JlOd85jpwVdFVC0b/lKg6f7pndipkexXGQNpDQ2rccEo+ljqFZ
+# ITNFOUXpV5XAWJCwDMNErQ9runqvNpyNDz47G+FVitfEnRvYbKsyI/8/HL2t0rgq
+# 6L1fGbMXXQ==
 # SIG # End signature block

@@ -5,7 +5,7 @@
     Offline tests for the masking of saved objects in the windows. Every secret below is invented.
 
 .VERSION
-    0.4.0
+    1.1.0
 #>
 
 BeforeDiscovery {
@@ -15,7 +15,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    . (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')
+    . (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')
     function New-MaskEnvelope {
         param([string]$Json, [string[]]$Included = @(), [string[]]$Missing = @())
         [pscustomobject]@{ ibr = [pscustomobject]@{ secretsIncluded = $Included; secretsNotExported = $Missing }; object = ($Json | ConvertFrom-Json) }
@@ -110,8 +110,8 @@ Describe 'Masking: the rest is shown as saved' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC8gYh33RSP18me
-# Mb7r2h5d17uyLWPtlOkHDIFjU2Y4KqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBkQ9Dfrst1RyEo
+# tMzkB1jhhZZbtpAc5jyfE1qHKsrhZqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -244,31 +244,31 @@ Describe 'Masking: the rest is shown as saved' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEINd49g12KvN/gYhWWfev3Z0xT391aM4xk10JNvm0WM+qMA0GCSqG
-# SIb3DQEBAQUABIIBgAOpk/61JeqEMrA3xF/y6+gLgoHttjr3WKq0MCRszVZRdTF2
-# r2ZYYQ7XGFlxOSZevbHoMMz1f+NMl6KBBUwhrzz8SlY6XZ71MyLYPzYqcX/jVSdH
-# Jc1aUzvBI6RIyoiBe2ORKN5mkA1KpTvkQ36+g/gwtlBfUMjrxh7yIAcYbzPcfNj5
-# HJ7xoea4z7ksASdPO6OcEwV4cLqdkaXu2kl7UKMcMpM/sWPGVh+SX5MzguSDFIp0
-# M6qZaFBnecrEXLwJct7dIDp2twkDDQtZ4+ZDmLTqkoDbOPkiAjFMz8tVqHW8WcBL
-# SIbkPccoOQ3PpBX9TXWR2Co41QuiEzLKSbb71awViQtM5YrZ35pHxBrO+TjKVqTr
-# P2ziXnjQPgws74Ifc6IeHUMtPwK08Psf9YCgtRrQHCLPGJIfrQmVBcpnsBRD86e8
-# tqKPJSQhrOgzFKXLftQuuhWwoKEk8MvadMR166W3eqlTLBFaobNxpT+JvF/BsLMJ
-# H4vn7HhsAJWcJp6AzaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIH7YdxfnWlppIjgcz5dNR+376P3IDR4yQ1OKTCdFBhBxMA0GCSqG
+# SIb3DQEBAQUABIIBgIwcX4QNyOzAhs+OlGctSitDMXnvE+g5pjORrraZSdlnj3oQ
+# IOBxWbMTvJcRUlx0q8W6e5c4Lc3SP8Din64mJTV2BAZ6LicPAXCDEHu4t247Hin9
+# 56lYTMwxDhl55xI6u9G95iwkwTWmMpwRSRQhADyuGGrR/oPsFdwoEZYkSqxz2Y1b
+# eiiyPVUwlreLrZ2Xua1p2g8z9tlgsUnqvFuPPAUV7opfY7wikB/ClcheGjOuMK3I
+# vgsnM5Tifq/XD/EoBXVi5K86DmcvvbQt7KGxDAufKYrGGaizKSEvOLXqKF2Zryrm
+# JlnfDxVkJZaND+foxvV9Xp63m6dUNLzh3g1VqSllra+UPAQK0yQoCw0M5FUS4Pzv
+# Ypo5U9V55wjrRQ4tBx3mo3KoO4usV/5uDwXxoCQLcUrgp/nIaXAhGrfecbHpu5lT
+# ljyxsNej5YtnpH5u8z7f8gUAozpe2RAg97S0pj4WQoRUrCb9tYe6IyCCnGIyTL28
+# 99FtPPSG6kwyI64C76GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTZaMC8GCSqGSIb3DQEJBDEiBCA7Wzfwc7TfkoSrbq5ilMtbnWUfa2qLfFIyGHB/
-# UzEggTANBgkqhkiG9w0BAQEFAASCAgAAwuyUhoJd4c1rQwAuo6WuJTRwIQTnBmPi
-# +1te8PATB6ZlVw1RIaIVSUG51NJf1vzWFxRO8fS2Y0B2bvmsofaA2YIniEmtPKF4
-# dudlfM3kkhqdXTVVeBu/whYaLjrZeaXMCeERtAhXhzMZQ8EXPVG/Kh2OCqFgzylH
-# hTeLDZq4JAhfjjb06WtFtoDuJYXXwEuTypX13FfdCRXxSRG1Qgbhzt9DzIGaq/QJ
-# qMMIs3n9yBS98pn6XiH+MdR+VPJfnP9qBmUi9N3DmojlYhiW2yn+A4lEmaJ1FwDi
-# GJUwfpsBeHgZlXdTQY+ppX7JlvlmtK2/AwDed4m6nHQNRBcUIkta8wN1aXmBa+tf
-# i7+5BJEadnP/CBz8y/cSXdmi3lIUFmB2dNU352HSb3tAWUv67cYLnAmzXzJXavPX
-# Hsi+OnjeYmVabFIX/sf7NvN+mtoBICvrvTg9UHlQQnl+LW4/e8w7ZMDaMvQblyoO
-# YDh8VJWY1Nfj/C4IgrdIrombj4Gx9OLHb9axKhw8Z4AQDnsoxLOj0FuqERnoShWA
-# uadGZ86CsjS5DC4ZIm0+/YEStSUipiOfFLKluTyHTa4dqwaZCLo+rgCd8L6OcTEX
-# gO3oxqF4X6Ix6TtigX8RV/6Xzdoxl3BcFf1eh72tatXPo5ux2slgg7XZ0dpW+3O6
-# ffHPFDhSOA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjhaMC8GCSqGSIb3DQEJBDEiBCCZQGeOVccWLV2D8HzhDrefJG4V/JzWW1En1hKQ
+# 1dB3pTANBgkqhkiG9w0BAQEFAASCAgCmD5QjbLG8/SumNk5CYTfHGimbb2S9B5nB
+# s1mV7/WyeUYOWozRLnKvOTzSoAwLAVbEdsvKArQlc/BYYkhNG4EEak20qFTpYKnI
+# wCathQygqyFTCeJxgOnV9VxFqO9Sqw7ziKCjuamyc/fyScYZTkfxbE1+CmQ2QLIa
+# Bi1DZi+2Z1eFx0PUHoksBgMvYwY5yFQy6dg3Dv7jr6t6Sa4/aAINZZW8Xyut6zue
+# pstOLG1eK6WHZTJyGgaOmGRr7Eb35hCp7v1p9kWHkQdivn3K3wmuObU64p6FUo8P
+# m3zeVxwVb7FjSrDJImZMLGp5Jo5LHvNPceFHOv2nTW7KGZvVROMDpj5eGBFYvuAa
+# c4cofUJ1ZdAPLjWtXhex3u2BFs5IRaZ8yFUG9OoC0Ms0Pi02j93Y6Bd2jZ5UOT/A
+# i+wVs8RdWqlACiyVorphl0CvtI3+zoO3bzZBde0Fq0aMuhF2co8rceXuXzS0rGzC
+# M3LzItYO9yq9JlN+o87MmAfoUoCNX/+EGl8sdQYnb439kQEpAfS93mLazwM7S8vf
+# MJ/TlZKmgXipuJfC1ZN8k5mv89LoM7lIyUznfrB6+kVFszP7HhJ4rzmbhRc+r2l5
+# hfWgh3OsSAH2/P+RL0h/cZk8GisAy0FHMjs7NoYBafQiFCVAV2K8WrpQuun9nhhW
+# 5OM0c4jACQ==
 # SIG # End signature block

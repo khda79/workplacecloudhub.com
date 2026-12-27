@@ -8,12 +8,12 @@
     No network request is sent.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     $script:ToolFolder = Join-Path $script:AppRoot 'Tools\LiveValidation'
@@ -560,8 +560,8 @@ Describe 'Live validation scripts' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCq0895MfE2kN77
-# 7KstH4yrvzYIR1aFZKQd04PiqvTW4qCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCXJ648BeFsfeJi
+# p+WLUAJ/yfrWbgz0lQ7c3HkhGRY2SKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -694,31 +694,31 @@ Describe 'Live validation scripts' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEICIeY1ikrjGcHYAVEjek9MbXAWpRAz3b1L64Km1z3+3XMA0GCSqG
-# SIb3DQEBAQUABIIBgA+1DfWPFE4Sjih0e3th2RIVjA6BkF30RfehmhA+oL/+qRqW
-# sTnOSUofUxlDedrLt1DBIB5aNFDk+UVANXsBQq0gXuEf67qGO6qexyfkFps9quas
-# h2IYuTIH6WAT/Xo/9tFRpTSQQ1EZdCQ7PR+L+EG5DtWJ+BflNTbifCO6qOe8aoZy
-# +wbFZVe8g9pXqJaWqVtVOtm5rY3X0nVQVSgEmwYLddyidARtg22GIR8QVU6MiiFt
-# SnNupB7ghCirECKx1WC0Gt3N+A+WPloxcfsDzgHKkCuH3zKMWGniNyCrzk9cZXFq
-# 8gd55t0/4OGejY5kJnom9Qov/CuTZ9//8WAafDdqn9zshHQpEKXhOFSy1iha3gqV
-# U+NOTxpimnyyvgUWGFvRIb0hMCqhWwpjAOlpM3y8yHHcsvaU0F3yCchqbhFLXW65
-# TWWQgoRaLXA6bzsjWvrxfSCUXQK/poarGcnawYSGSIX0GMQXFQBJShGn6dZvBhJk
-# LW0ZJklg+RjVsEsrhqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIKdrlioX+oYoM++FHHncZmMerAM7HJdbhXPgiP8qla8yMA0GCSqG
+# SIb3DQEBAQUABIIBgCbSOZlJBDca+s+nxFm19pLlq+YsZOSFZOS6QG04l6x3P1bb
+# nFvtaHZ1Gbr4YZR5csRvwxvtMTlmxCBN9Uwkzyg/4nD5HeKO7imKebEcu/ulL23O
+# JK4mMp93RQBhZKw1n6C5MjESRT3h6rm5V/hoc31qax+eQUPvO0tfexae/ZjVy/lU
+# q4IlPIK3wNFDniQMmbKXrNrhpy625YCy7QHxX1lpRtESQgNmd7ZpNwmk2r1+153a
+# /WzO4GVMykqfuNBvntf1MJZqEUASEjIb8bXBO1HrT33fIuQV9RlKJrYeNTBDHp15
+# Ri9w6p596kvcyRWOE42w9+6M+eay9wRYIAFUDmeJOmrH8APnPwq9nsMLt6qxKm/E
+# 2Wrt1HdpWIAK9Z7uyu5AJelz7P5HHYrSuflX46m+wTR7LQPnInbpxwoK47Uflm3x
+# W5hiATcej9IAJs6qFLewZgrarcgNdC6GIRISJkX3sXl2qmMk77Gjipnt7z4mwTKo
+# xyyCUOluNLi0hJAwGaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MTJaMC8GCSqGSIb3DQEJBDEiBCA+pPG+DhIIun63zzfaZlhEG8SINcLtbL5Z3wCw
-# dAaaAzANBgkqhkiG9w0BAQEFAASCAgBOjRGC+cdsAJIlpgvpZ7GJGtZ0Xxx1t+N7
-# ealaVXqxy1FjB5wf2twPlWaSsZrKDf5ZzY4tOyrw6gN5yy7aKpDLNNdL+cMcAOF+
-# 0J1Q2oWnflMvbwNPO0XvxXXx37NcDt+mvcxpeOI8YzfL1UCEaLZMwcF+NB81JtDh
-# JpPhV2hrWk7CDCINWscYW20ZHYVVG9XdRyPTtN+WOyy/QD3eqycc89uMGRtTRd10
-# Fyte11fVU02x1QHNaZYa91RIt8+/7ZJHuM31I/dvwCv0hsJmwCs02RkRoX7LbwNM
-# hxC5eQqJe2uBeCDS87TbCkOHEj8oeoFM5A/x4RSmNVAc3uZG1042RzYA0mP8s7PV
-# gOfWGkY2/HIEDkwWJQAnvvcVIhPh9CRnwuf7Y9WFi6xS34i37Iz/bE7thnmGdpbK
-# aZ3iKkgEmsl7+OzcBJ513EKpQu4M/S0Sb7aR7inTRUx/f6xwiJ9aIZo/EiZ4cjgN
-# 6jNu2aQsKC6Blf9FLQjtH/LKQJoHyzaIwFuwcSDulFbPo8ICHelD8aQIumXTB5vV
-# Zc9tuKMOOl9uz88k7cZhj4vnccBOyAKDFfRH+sE4hN7uJIGKjJkVTtQlNGAW3CMJ
-# kc0j3yXaNVG0ETOI9MvP89tN/GG3IupnB/Yu+gEc3FmjfswTxSoL0RgfUqqV7Raw
-# /iqZos7TOA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjhaMC8GCSqGSIb3DQEJBDEiBCB4rJmhGgddfLtB2KBHtdu/5zAD+AjPC+jUJEa0
+# OV/gAjANBgkqhkiG9w0BAQEFAASCAgCG2cjBWL9aL8ZXcpyH23I3A/T5BV/z3ZwJ
+# VfcHaI9TI+D/SWZxUTKFot243Zfx071hWfruUlaFtbvZtIwAVMlgWiMD5UnvetHa
+# v2DOy0U8Uls93UHmlbfHjqszlYdBk5u3RhLyQ6kStAseTmqlvR8rICkHj2BfdHFC
+# xR9BVhL4Nldc3HtPtDJta2sKou/w707rSgQGsr4iSGKDFF1f5cKAbKH6U7fw847l
+# E2bFDQ1aabJaGczRLeqrh7lntCvi/44mYkm1yIuD8yaH52OM6YcJbCxy3uuKzxHl
+# Yx+VJE9QIAuDOH2pAetpi+ks6NGS04yOyyNOHTlA0j2mdkYlUAq8MtoiTGkVJsmp
+# nIZ40oeXBy26hdaFoeOhgjOGncTgmnnLK/33uuaQaZrrEWFHy/9k7zTUSYvwzjhi
+# RGHp3kiTol/KKwMhWVwlw9xXZx7YcVtlwWIpLMUfVDYl0teUiwUQCfPdcfQBdoZe
+# KHSpYEiZ4QWLaoZFvnKjDQQUhYu1rGrrfMS37+xzN+DeHFbqijutp1a1Sf1vpYTi
+# nXGwaffwt/9XcesK0CJG/CtdbxiYZqNqAbdZRqJ42NLVJM8gzeHc02CPtY6pWXYe
+# 6deqAFmUjd4FiwJavydibyFtRn24N51FANuVbQlxSGAVh2EjNRaG7KigNAB2O+6x
+# Dra6FjQKhA==
 # SIG # End signature block

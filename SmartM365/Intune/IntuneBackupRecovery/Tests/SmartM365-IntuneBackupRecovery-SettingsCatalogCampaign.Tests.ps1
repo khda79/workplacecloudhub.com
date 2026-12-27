@@ -16,12 +16,12 @@
     fictitious source ids of the backups.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     Import-Module (Join-Path $script:AppRoot 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1') -Force
@@ -414,6 +414,10 @@ Describe 'Rollback selection model and GUI rules (offline, journal only)' {
         @((Get-Row $model 5).requiresSeq) | Should -Be @(6)
         @((Get-Row $model 6).requiresSeq).Count | Should -Be 0
         (Get-Row $model 4).coveredBySeq | Should -Be 0 -Because 'B was not created by the run'
+        $app = @(Get-IbrRollbackSelectionModel -RunFolder (New-SelectionRun -Extra @(
+                    '{"seq":8,"operation":"CREATE","status":"Succeeded","typeKey":"MobileApp","targetId":"obj-d","displayName":"IBR-TEST - D"}'
+                    '{"seq":9,"operation":"RELATIONSHIP","status":"Succeeded","typeKey":"MobileApp","targetId":"obj-d","displayName":"IBR-TEST - D"}')))
+        @((Get-Row $app 8).covers) | Should -Be @(9) -Because 'the deletion of the app covers its relationships'
         (Get-Row $model 7).selectable | Should -BeFalse
         (Get-Row $model 7).state | Should -Be 'Manual check'
         @($model | Where-Object { $_.operation -ne 'RELATIONSHIP' } | Where-Object { -not $_.selectable }).Count | Should -Be 0
@@ -468,7 +472,7 @@ Describe 'Rollback selection model and GUI rules (offline, journal only)' {
     }
 
     It 'the GUI runs a dry run before the rollback and limits the writes to it' {
-        $gui = Get-Content -Raw -LiteralPath (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1')
+        $gui = Get-Content -Raw -LiteralPath (Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1')
         $gui | Should -Match 'x:Name="PreviewRollbackButton"'
         $gui | Should -Match 'x:Name="RollbackSelectionText"'
         $gui | Should -Match '<Setter Property="IsEnabled" Value="\{Binding Selectable\}"/>'
@@ -589,8 +593,8 @@ Describe 'Settings Catalog campaign: Graph permissions of a live restore' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCB8UVCC4STpOCXU
-# HrlSpDtXvhsmbAGEvayOiyA7YuHyY6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAIaFmH+YggBUps
+# hrPPbW4UG4fh/wBU9YD87IhOIMUXZaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -723,31 +727,31 @@ Describe 'Settings Catalog campaign: Graph permissions of a live restore' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIIcT/SIsK/EjHkULr695xqrkE7xR+4pFkvQc81DvmGxKMA0GCSqG
-# SIb3DQEBAQUABIIBgKmDK0x+Gw1+tShCdiQ1pOQCMreIGWmBL9BVQn1t8ELOZ6FY
-# 3WmXg/Ou9h7p5Ffrci4iR71PDfT+pcGLDFcDWZfB0m4HMro6uJoJrDDv/Vg09x/2
-# UMaGsW6iQPPZc3re9zlGaPbiLR9jym1VRl2AqXN3++o5kL/u7WGITDdoJq+2VapJ
-# 1iweNROOgShTgmnE/7PcooS6n8Ce7TWBPfABraEIf9rclnTd/YxLMM/9zLVI8Gj+
-# 7oQv1TmKu3zU8yXkh8ppsMQVyzEM7l9GrQ3nj8pDlPNT/+NW+eiBHV5CTzIWk91I
-# CtOJVez5ifyKuYM8k4ycIxeNS7ffpPDNXaUVduSqsZrUatbiwus2J/0r7GuVfIbn
-# IgOYAwbKloI+SLTYjZm1vYaVFppKS/mafLscgRmOqdYVOeDULsS6finaSp2oR18b
-# Unz7idvpIjXuDkJXtfthR6rBDxtm+ep3hXY4PpqsgBjRxy6Hn7HSPbOr9VvM4wEV
-# q0hu9HBWYIfT9/0oUqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIDuSHAga6CrtAf+QwXmtW3Upem3aCiZipHt7RaW45dxzMA0GCSqG
+# SIb3DQEBAQUABIIBgG/AlCe1g4EPDc++TLC0K7LEnHPoh/nppfFGcdOJbz0dgqfO
+# 1X7MlByvTJx8fmglujrwdURq0dUd+njQ6peGg0VzxYKrRSn9lvR6iW7TmewPPaJg
+# yfEx1h+A6ZqW6hfYJxtWv824W28H5hosdiA3J7rKu+JxfX4BBKJ1PltuPFpJ+2QM
+# 2FSR6L5M0MNgM+BiQ3OEj1Q4zFQPf8/zGHaEK4R5w5BcASICybq0kZLoJqSRJJol
+# ELnx9CzaZzlWWfUTvq9DTAKfPsSPyHW4Doo9UMWiWYe/txfehaVWs4GtGVsAjup/
+# 6EGBrjznyfpIa0Z4xqEhwDa+WYI1Gu03Vgx6USXBARReuiwy34UBkIk41/Fi9SGe
+# ClQF+HxWWMS5aldPWQRWb+jGrpH19xdL55jhKjepoMs4/6+0KXjTHwBpB26R/q6h
+# OcjfSxZhgO3cnKV5FddKSjsORFimtA7AudXBGErFPnxvSXPajr4hEEFgje5bHwZq
+# HY2JOmgRIuK1Ox2YCKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQxMTEw
-# MTVaMC8GCSqGSIb3DQEJBDEiBCDM67NwC9udU/gnGoCvy04juMMf0bB1CBNyhdO/
-# z4a+UTANBgkqhkiG9w0BAQEFAASCAgA1FkWp7NgmAdFwSnu/Q2NcWKsH8ePSoGCH
-# mV+xK9kMEvgJ0/w9M5vnAb0wunUR7EM5L1W+3v3bwvZflj2OUWq8ITvf7qRkCk9d
-# OJkUqp5tGZJfP29ZiJwo3Lc6if1rJJ0T2ZrQg7xjkfNeoH2PHWBB82KXaeesOIf3
-# yM775ZPozbpjWS3djtyvU03M6LTnVmgfmMw+eph5Z84BnuBTmQK2p0trcOlzVe4s
-# Y6xbg/T+NYVRdEclvXTQy6qOdckZ9E9g4eKWytlv/k1P/rcn1u6s8FoCNiIqJCZU
-# Cd/9tmFNqTgjDuQyJFdBQEJ8/9qadt/niK1AZzSrHfhgT/7RVcDTUm/z8R2Jy1nn
-# jNxcIgky6OhnMmN3aEHZL77J1FECYt7OqLmhuf82e2xad/OJFL9mU9jwMhxkz1HW
-# D+D2z8jjWqzgY2380QnL7NNGodqvi/d4GNtnebIB03Ha86Zw07HcwHTFVpsSYHEJ
-# cfTRIzr8S+38IE66NgkLSZI24eqdz0JkQEuuQCXf1uE/kQaACTAZCAqN9zlTY7wk
-# +wrjd946cN3fYSkOHOs9JJ5/DbLfLVYRvXrrwxEz3pKV7OAUoPW3Lqs3aIIKHsLY
-# uhLCQVItVctNXWQegT9/uqmYwR2XWM+2Y+WoAn6RfGmiHZBOQMRhxNhnqkTUDFR0
-# fIIsDIjtDg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# MzlaMC8GCSqGSIb3DQEJBDEiBCDVPIDRckrT4XeeTG8FrlyxcqD0Q8qgBhd/EJem
+# iNROwzANBgkqhkiG9w0BAQEFAASCAgChAljqOWhCI1upehDlAGRZQWkM669urnE1
+# V76atblPXWtTwlP+ZclsH30GZ6NbrmpnexyoywRVP7b915xPCKubKFNk7kNL3aqd
+# oNiW8H29yEfNhMUwJ6WaXigFd7u9KXFeoIgR5Pt92yq7NvY3+fq0sFfSSHh3wL9x
+# kvaQPqrSEJ8kpTznOcs+HVaj6n9f3gEYOh/7jIEUebQC6MAZTvImU4Et51ygUOqq
+# qwAMaAFkErMSYAd22UW6+iNgdd1N3WTyWHUAGBAxGYEcK3y+ThgxWbwy/zMTzBcp
+# 95OzzsKii4ME8qJuJF3H6juIF4qJPukjFAbIyRSmh6zk0y4QVWZEKOkdFoPZRHcy
+# k9/8Z7wj+SVRGD8dNWj5637GYr6km9P5zdXY5T113SLrGu/dNYlloDDqKoBV2wkh
+# H4k/l87aXrOp9JpAwJQQLIbHYpxf8bbcZ1/SdG2XipfMAzBT2s6mrAyq2sEUpXQw
+# AHxGyCSpZ986r+WSe6+I9nOQeaROLTyi/46ezNIXvOm7/kjzfnBhCAIVx3agSbgl
+# dBhApPJW3ie4VABIkF/NDdPRFJl1EuXDNkBzdQySqaM2zWLZ90bt8Nyz2TuQPTkA
+# LNgPlOq18XHGcBrg9USXjO1mt3Fh5Eh977OftXP4dRmweQMslLkAh85Z7ZNBL+L7
+# Mchh8rAy7g==
 # SIG # End signature block

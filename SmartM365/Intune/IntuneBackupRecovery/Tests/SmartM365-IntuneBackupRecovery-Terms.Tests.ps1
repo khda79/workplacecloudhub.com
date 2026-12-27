@@ -5,13 +5,13 @@
     Offline tests for the terms of use: text, recorded acceptance, window and command line.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    . (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Terms.ps1')
-    $script:GuiText = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'))
+    . (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1')
+    $script:GuiText = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'))
 }
 
 Describe 'Terms of use: text' {
@@ -51,7 +51,7 @@ Describe 'Terms of use: window' {
         [IO.File]::WriteAllText($driver, @'
 param($App, $Result)
 try {
-    . (Join-Path $App 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+    . (Join-Path $App 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
     $first = New-IbrGuiTermsWindow -Text 'Some terms'
     $again = New-IbrGuiTermsWindow -Text 'Some terms' -ReadOnly
     $text = 'text={0} default={1} cancel={2} again={3} close={4}' -f $first.FindName('TermsBox').Text, $first.FindName('AcceptButton').IsDefault, $first.FindName('DeclineButton').IsCancel, $again.FindName('AcceptButton').Visibility, $again.FindName('DeclineButton').Content
@@ -64,8 +64,47 @@ catch { $text = "$_" }
         Get-Content -LiteralPath $result -Raw | Should -Be 'text=Some terms default=False cancel=True again=Collapsed close=Close'
     }
 
+    It 'starts a backup without encryption only once the box is ticked; Enter and Escape cancel' {
+        $driver = Join-Path $TestDrive 'risk window.ps1'
+        $result = Join-Path $TestDrive 'risk window.txt'
+        [IO.File]::WriteAllText($driver, @'
+param($App, $Result)
+try {
+    . (Join-Path $App 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+    $click = { param($Control) $Control.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent)) }
+    $lines = foreach ($case in 'untouched', 'ticked', 'unticked', 'canceled') {
+        $window = New-IbrGuiUnencryptedWindow -Tenant 'lab' -Environment 'Production' -Folder 'C:\Backups' -Risk 'First risk', 'Second risk'
+        $window.ShowActivated = $false; $window.WindowStartupLocation = 'Manual'; $window.Left = -20000
+        $accept = $window.FindName('AcceptButton'); $check = $window.FindName('RiskCheck'); $cancel = $window.FindName('DeclineButton')
+        $window.Add_ContentRendered({
+                if ($case -ne 'untouched') { $check.IsChecked = $true; & $click $check }
+                if ($case -eq 'unticked') { $check.IsChecked = $false; & $click $check }
+                $script:Enabled = $accept.IsEnabled
+                if ($case -ne 'canceled') { & $click $accept }
+                if ($window.IsVisible) { $window.Close() }
+            }.GetNewClosure())
+        '{0}={1}' -f $case, [bool]$window.ShowDialog()
+    }
+    $text = '{0} default={1} escape={2} risks={3} folder={4}' -f ($lines -join ' '), $cancel.IsDefault, $cancel.IsCancel, $window.FindName('RiskText').Text.Contains('Second risk'), $window.FindName('TenantText').Text.Contains('C:\Backups')
+}
+catch { $text = "$_" }
+[IO.File]::WriteAllText($Result, $text)
+'@)
+        $process = Start-Process -FilePath (Get-Process -Id $PID).Path -WindowStyle Hidden -PassThru -ArgumentList ('-NoProfile -STA -ExecutionPolicy Bypass -File "{0}" -App "{1}" -Result "{2}"' -f $driver, $script:AppRoot, $result)
+        $process.WaitForExit(60000) | Should -BeTrue
+        Get-Content -LiteralPath $result -Raw | Should -Be 'untouched=False ticked=True unticked=False canceled=False default=True escape=True risks=True folder=True'
+    }
+
+    It 'asks about the risks in the window before the backup starts' {
+        $start = $script:GuiText.IndexOf('function Invoke-IbrGuiBackup {')
+        $function = $script:GuiText.Substring($start, $script:GuiText.IndexOf('#region Backups tab') - $start)
+        $ask = $function.IndexOf('if (-not (Confirm-IbrGuiUnencryptedBackup -Folder $root)) { return }')
+        $ask | Should -BeGreaterThan 0
+        $ask | Should -BeLessThan $function.IndexOf('Start-IbrGuiJob')
+    }
+
     It 'loads WPF with the shared file: this window is the first one of the application' {
-        $theme = Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
+        $theme = Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
         $loaded = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command ". '$theme'; @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { `$_.GetName().Name -eq 'PresentationFramework' }).Count"
         $loaded | Should -Be 1
     }
@@ -78,8 +117,8 @@ catch { $text = "$_" }
         [IO.File]::WriteAllText($driver, @'
 param($App, $Result)
 try {
-    . (Join-Path $App 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
-    . (Join-Path $App 'SmartM365.IntuneBackupRecovery.Terms.ps1')
+    . (Join-Path $App 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+    . (Join-Path $App 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1')
     $script:AppRoot = $App
     $script:Shown = 0
     function Get-IbrTermsAcceptancePath { return "$Result.json" }
@@ -126,12 +165,20 @@ catch { $text = "$_" }
 
 Describe 'Terms of use: home' {
     It 'opens the file of each document' {
-        $code = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Home.ps1'))
+        $code = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Home.ps1'))
         $start = $code.IndexOf('function Get-IbrHomeDocument {')
         . ([scriptblock]::Create($code.Substring($start, $code.IndexOf('function Open-IbrHomeDocument {') - $start)))
         Split-Path -Path (Get-IbrHomeDocument -Name TermsOfUse) -Leaf | Should -Be 'TERMS-OF-USE.md'
         Split-Path -Path (Get-IbrHomeDocument -Name Documentation) -Leaf | Should -Be 'README.md'
         Split-Path -Path (Get-IbrHomeDocument -Name ReleaseNotes) -Leaf | Should -BeLike 'RELEASE-NOTES-*.md'
+        $saved = $script:AppRoot
+        try {
+            $script:AppRoot = Join-Path $TestDrive 'app [1]'
+            [void][IO.Directory]::CreateDirectory((Join-Path $script:AppRoot 'Docs'))
+            foreach ($version in '1.9.0', '1.10.0') { [IO.File]::WriteAllText((Join-Path $script:AppRoot "Docs\RELEASE-NOTES-$version.md"), 'x') }
+            Split-Path -Path (Get-IbrHomeDocument -Name ReleaseNotes) -Leaf | Should -Be 'RELEASE-NOTES-1.10.0.md' -Because 'brackets in the folder name are not a pattern'
+        }
+        finally { $script:AppRoot = $saved }
     }
 }
 
@@ -139,7 +186,7 @@ Describe 'Terms of use: home' {
 Describe 'Terms of use: restore from the window' {
     BeforeAll {
         $ast = [Management.Automation.Language.Parser]::ParseInput($script:GuiText, [ref]$null, [ref]$null)
-        . ([scriptblock]::Create(@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Confirm-IbrGuiRestore', 'Test-IbrGuiTermsCheck' }, $false) | ForEach-Object { $_.Extent.Text }) -join "`n"))
+        . ([scriptblock]::Create(@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Confirm-IbrGuiRestore', 'Get-IbrGuiPlanPackageText', 'Test-IbrGuiTermsCheck' }, $false) | ForEach-Object { $_.Extent.Text }) -join "`n"))
         function Show-IbrGuiMessage { param($Text, $Icon, $Buttons) [void]$Icon; $script:Messages += $Text; if ($Buttons) { 'Yes' } }
         function Write-IbrLog { param($Message) [void]$Message }
     }
@@ -164,8 +211,8 @@ Describe 'Terms of use: restore from the window' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAQYDDY4A/Dpm/e
-# qEHMc88Bdzq9vWa2QnYkqVI17/TCn6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAxbA89ehPmGo1e
+# 9F0eiPC8guCCipQarBndAn8uG+ZCK6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -298,31 +345,31 @@ Describe 'Terms of use: restore from the window' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIK0l0J3NdjvAbbRW++uGpo7YhmfK4fYmYCgMIwItKEMyMA0GCSqG
-# SIb3DQEBAQUABIIBgG6CYFJ/jyQXyGySk/w/iLfezQmnQ7q/Fc9dJnHlc3MuI2bp
-# 8/5zF3v+/33r1olAtoVj7ONCMutMKTyPGb33kZGZp6qy+uzwKlAv3bTmnEhFt5Z3
-# pyukzHm0CKCDDozou1XSDsYk66N2Kz/yPGfoxyzIv9utiGW+MqwfMA7jtnRWPGJm
-# rqucw81IXxseK45aoaRPAsVpZbDalGB/gVmapvrVi58Hp5D6AqdLkpJSI48MmJBW
-# KExZqxyp0UJUjtaTuTYeUvgR5p3Tzah2rDxxdReVQoMzA2VHqgdfKoN6NSSUM1WM
-# 8Boich8Xxe/dTP/Hb6uiNvhP6+rbCQSQK42NWDuk3N3n8VSNrf0y1nuNq7u1gDYo
-# r6WtwCy9sXQMKxsccynmWwUUTIr/00UUh/aNWs9R8RBj0AiQdfHDunwGDKLu5qUe
-# XamTwK6Nn79ZG97o8NStfdUHn9J32OQ4ltRPaiPINAps4Jro+/FK8UoVAbyzV53U
-# ww3Av2sPfrq9sUaLA6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEII7uez2TgDI7s1HIsESugzBUH+MWEbaZFiBjYB0j/uP9MA0GCSqG
+# SIb3DQEBAQUABIIBgIban72J7X7NhNsSkfEeuFzL8XEE22QOX4uwnO/Nio/Hjq7B
+# 5izRNwYAp9f5etzQIY4BUsts02XpLDZNfJ146ay2emeWhZ0PaS2ph7NhWESpv4e/
+# zUKWxetahrPum6HD5XZ6jPCpBsG7+Pj3CD/oaCoaXJwupWUpFbKAdHiNgm7NGC0s
+# Pn8+fQs7RNBLXtdypSXIR7xyV5R8aEVYQ+hwIy4QiLeiA+81FM4EZ7XNaBG0ReRm
+# Dm2Y+fzzH3NLjY+nFrBzXNMdsYB4mA5PnVHDRjHXILsfvjo3pg7RIeZzh1n4hqp8
+# P5nRQvr6PaeBYeeh4glOAxG2119+zLkXk0FCot6qL8bbRmzF0KYga1+rRPOvSyUL
+# e2BIqY0x0bzPTB1HkElGk7S5DoxRrL23rcVIXAS8IyhkTTVHH/at5L/NP60MWiUh
+# rIiI6fo4+hPXKynSVNamzBPe/FSwFGe3mJedzp2ZLBee61BD4GFmej1TqQ/x2Dmr
+# cN2/R2sSKvb0Cqq0daGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTlaMC8GCSqGSIb3DQEJBDEiBCBL7RPO9ph3Jo+kUf631DDJHiBX9/NJn/10kcPR
-# qvZE9DANBgkqhkiG9w0BAQEFAASCAgAmtUO/4NwtSnpO8LakraYsD4813xbLOoNo
-# Ou7BPOZeCXOJ/kb+2XeP00u1RGpNy/PLwNVHomBLJPxEEdxKFqVwZRnKvTNBfNWD
-# /rs/MmufDixYRVEpLNVLsUZQoMUOketnQn1dy76/RYbvT/MNF6+n0V7vfLvl0UB5
-# xHhnpUFkhTQ+aa/DHFicrLndGwyhwNocokzATOXX19sKS32/OmQ27jXTMNZXgL/P
-# zon9G2J+x7VTTfsgPXylSw8FjkNJGsGJoMLkGz7glZfnErzXp7dW2+8E7HTIt8Mi
-# f7QI4GnjDmMpBeCtRWNjgJ5lQXfXf/QXWsTkEslbyyX03trxqGXLw/l0YkLVpNI2
-# eONZ3/QnzB5Zv8VwtwM5WdhGoSRF8i/qOKXpCnW4vGOHiC9N6q2fn6nbqpMUx6vK
-# NW6qq99TMFE7RR5qPfwa0mIdu2/mzWkwzXKeh9xpKxPhpAWSsZK6jexdtTb7Hik0
-# yZw3Bivj8w9VgxByHJsIGBE8tdRA8NPR8/ggdSZVVxh1VkIfcsg7tpL0MOluh+WC
-# /85Mhm2CX6JXM7c/pCrFI4ZXXQcu+979fclxQrW54H5FY34o6qoL4tfRS9TKhklS
-# f8eZ//Na3Pt2XdhX0xr8ZczAQF1jcVrXd0pLa6ObwY4WbSdobL87IeXkLZUjwGMl
-# +L86wmVWpQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# MzlaMC8GCSqGSIb3DQEJBDEiBCBAcr6IMCGuBwll1ocOI0DA0yIu+W4xUVPX22VH
+# hlDZJTANBgkqhkiG9w0BAQEFAASCAgAbTIN/ZgXU5RgtI2y/GBYSoyY0CeEQV0pq
+# AFDKF2S1Rj1gWnytjFde9wb9ZG1qQnj+gCIKkWuOcSk19C8G/bHRLFTdAtx6Bdg3
+# uFjrJJsyocpMbbCVahK5cViGqSAsk4aU7Yeli85hNSqPm7u4Vkm0t0B9NdPvZqy4
+# PdKT5hKjFPggCq1COgix97wzXQoLgyXOE/omKgfuIZX56GEZwVvqxRNoFr2GPbs1
+# JA7YReC+rjC79XcMpHyJFzoN/Tm9Puak0Z2+ZiTl3gBAzQRE0N4pTb/KUs2Kwmy8
+# jfpxBU928qJSiDG1chntk96Di0mgi1N66Abpoz5jIJhXCiCgS0pSp0bI75KKH9wx
+# pVs8RQiohF+aq1kB6D3YHNKTYXV50JwGqQj7zUnbPie42jH7Uq3npOFf1sWPPn+6
+# cg2dm6iPlFEkhwxA0/329VwSdvzhdtX7IbdQrKhbEL11CRUg+V2e4iwRMhdhT3MM
+# ML3MKsFfqyctCzWJPNQRc9SJCDtcvXhChXOPwYIrgbqzxJSJd8Ta7IGjFM8o7Ynt
+# 5O88D5XV0VDRpzOBoilYWnSWGrt/MjQoQ1SEHQrciDuvrgM84Yhvxd4uCwtjoerr
+# TpULsYHypYk3oSJDkoB+H60++N+auLNTVIgpQQ/u9JKT4MIw/RO7pkobDiaudMqS
+# yMaklk13Bg==
 # SIG # End signature block

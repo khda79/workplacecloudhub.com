@@ -5,7 +5,7 @@
     Offline tests for the shared window theme (SmartM365.IntuneBackupRecovery.Gui.Theme.ps1).
 
 .VERSION
-    0.4.0
+    1.1.0
 #>
 
 BeforeDiscovery {
@@ -25,7 +25,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    $script:ThemePath = Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
+    $script:ThemePath = Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     . $script:ThemePath
     $script:Head = '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">'
@@ -228,8 +228,8 @@ Describe 'Shared theme: field errors and messages' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBV2F7hDPsD3QXc
-# 52cpRRbCMrZ1Cz+5682g8aJ2KGYfQqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC83D754wzbeiin
+# GaDx6ZJOyRH1c/pwT28XFGCCLIMKXKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -362,31 +362,31 @@ Describe 'Shared theme: field errors and messages' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIPOSoQUemxDKqrTDGgDyERpFo9kFfj9VouXIKOYUIle8MA0GCSqG
-# SIb3DQEBAQUABIIBgGv/j2pMUrorh3wBuPBfTyD5E1Guwhu50AVzesqHAaSda6w+
-# H1CO8BxPWnTW12meHv6tud7SORRpgM5MQCTU2vLUI5cY0d1kCwRBMzasE3mY2zxR
-# XHXOWKkkEStRz4YJf5U6QYcFZGb5EAG8rog/8UHTW+7bJ8ty/abWWRakxVBWHs10
-# tyQYb2hVYwArMVWNT/Y2TpK+j8pW/8VBdxfqwAjueBqBMlg0DKqTKQvyfaY/vDZO
-# KlKDHFDFzTpiO41d3YvnemB5c2vSk/Y5lQgGm+bAY62QgMt1LAvCdzIlPKVOnmvi
-# YYIQPYP1ofgbuVWCeEcCAj1SHVamx0a8hyixSOVAeCmh5eZCx25iSPL+Pdijk60k
-# DVZ5d24li+5bL4aRP1zEmE0dps9V5CveLkrV9ac4WeIJ7/YigBuPWPBmlZgKoQmo
-# Wz492HrFB9bMig0LnrdL9n7FCPiDBRFZjOvOosFK65oszKL2VFRxE9yql5FLAbXy
-# oVXIthGuCa/ni7RND6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIP/YINmPkZNL6KDEB5NAFPbKt8wCQoWFJmbpZ1i2op2UMA0GCSqG
+# SIb3DQEBAQUABIIBgEeFBmh4L2qj0L3AEQuEJ+3+8ZHqW4WQuGoccOExALxcFz5b
+# aHEoJvW1D1P82pPi+454dYA3OApCOdtzFUSP6Eo11VnsWXLV8at9K7N2uU2f5MCJ
+# iquog4jczXiZCqVPhcXy1LeqhNHOJrIftses7ErfInuRApl4coShV1tFVFnIEcm2
+# uDX+hhY126vBhZRmOJPAVZEt9/jUtPl6JtDOhm9E+FU8BD1aWMCVbq1e7OWF+7CU
+# OBt9yxlywEH3l2VDSt5BknZ3ucFQdYyhe8NT7XuvHB34FF72XRc11N1GmEIT+xrN
+# NhC26XA1cS7+aUigmYfxPqQ8f+a6tuvS57ASlrKZAwKhzAheGTcHB7cUFjxNyzyZ
+# /bkrin+jwQsKmS0+C/zuDHpQordpoBHqEom9Q6QvBU5e71vuwzudo5YgbC/GITVU
+# TAr0OwckGigY/YMNxf0cUNYNvDFjBwkfxnvQAOugNmPJngjoaqN/vXxNf23sEVwO
+# 6o/cdOo0X48ZfyVkk6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQyMDQ5
-# MDBaMC8GCSqGSIb3DQEJBDEiBCDv9eJd8XoP1du7vc93Sn/oLyTFKsd/l0RWr43p
-# 9aqngjANBgkqhkiG9w0BAQEFAASCAgAQz4NV0UWk8s8HM7Cv5W+8Fozwy+RR7QwN
-# pkhnUmKNgJ1WcGlSaNm68M3vKayBjLDKZE1X5a7tfdZSQgjla7tSyvh+Bv60d8Yo
-# vXY6u9mEUiDjflFDbr748vsGVoOAfxsnnXyv2q6I+QgeKaroJ+TlRvEItvbrj0T0
-# 4WNsYKd3m6xVRJfP0WIHcmh3gDfRAFaezCy7H3qjqvKv0rgL9TrDdNRo3xBQ6GLQ
-# M9o1r2t3EB0YE34gWRe5XHht3YIt2EIZqDqR9xlMyNxRdN/9E/XoI6FxBlM2cRvn
-# RIJ6LriyrMgOsPUYlTjteQ0glvm2viFt0jTCekSwqS+LTq5HwoSANf/q2kXYhmns
-# sg3iNriMZ/GcyygdudCKuVP8E8M21Sf1MQJEMbgZBCfuNd8mFph1rzf/7ZcX9ooa
-# TdWKBIv5sLVKfCqKl3X/pQIWt/Sk8zT19X8O2Mz8GXnhX2r4nio4zriVuI5Uxu/i
-# 8zSnLszRodPJZmKB2eIa97MQGOxXvKjXfQp7qR7JbZSh6nUfjC6K/cbEnZG9llJs
-# b2yYSpKr1SBufBWxPsYb00xdo7n6ldavw/E9Zby2LsuasibOsFp2DTgImdzVMzoE
-# 4pYo6FuZzf9j7xiEgjVJfqp673MqQ5NQmiKz15WLRUDOjJrokR+WnTicQipDCh2E
-# vEc7lCKsaA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzVaMC8GCSqGSIb3DQEJBDEiBCDDe1TueEA4pIK42mMkpm3QrUEUYA6z94P63mtJ
+# 6in1sTANBgkqhkiG9w0BAQEFAASCAgCMNL6LH8LI4I0qhp96N38DyVsC3pVsm2BP
+# vNdHSNKaJ8tZaiLxiOT0tiH3S6dZFprdSo3oQeGqtmqnxKkSPQIOmnQhhCs8oO3T
+# XvYjD7OnWLEPY2ZqtHV0X12eaisZcQxDD+jaO1Ge5yvnxqcZbDIgflXYsntPl+Gw
+# CDdmCfEVJIjYlDf0P9tlnhwcft0XRQgCseTho7q8YDKkElVwh4JZIwk3z4kxXLou
+# cZv2ahwpow5bY5HYFd8G4QMFNRSaj8gq2gBKGgbAZfgD15h5d7HMiGI9pmMjlfLz
+# wpq9xUUe50j1DzJIq0ZplZCS7wvQw0tg9dqKsfeDNQgFpazBZEijhsA0ls6KYUJj
+# fun+kbHB9J03KMBafoB6B7XFpqaAvHRYZ0enF7AoCo/ilq1VmV+3x5gId4foKE7y
+# UxIUY6DP+AwOcvk+UX7kSfdpj/iUGhSFDrks81/XGHU73hZ06Ifu6Znw472ytWM7
+# R7+COe82E9uy8nthi+d7DPSinxbmVDs37jfsDa8TM8yUum3zvYjvoNPi/6H9aHoa
+# nk3ACs2pVNrWiu3x9uL9vdrDMfMpku6dOkytg1Raxv83JBzTDl1texAeDLqnJl/O
+# 4128+BiMkb7CZthLRuXpDZeOcE2jnBYKOZOoJIK5y4H+oNP2JgfuypD6MfmBJzJw
+# gxHDtBu3BQ==
 # SIG # End signature block

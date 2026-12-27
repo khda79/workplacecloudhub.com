@@ -16,9 +16,10 @@
     }
   },
   "Paths": {
-    "LogDirectory": "Logs",
-    "BackupRoot": "%LOCALAPPDATA%\\SmartM365\\IntuneBackupRecovery\\Backups",
-    "RunRoot": "%LOCALAPPDATA%\\SmartM365\\IntuneBackupRecovery\\Runs"
+    "LogDirectory": "{{MyDocuments}}\\SmartM365\\IntuneBackupRecovery\\Logs",
+    "BackupRoot": "{{MyDocuments}}\\SmartM365\\IntuneBackupRecovery\\Backups",
+    "RunRoot": "{{MyDocuments}}\\SmartM365\\IntuneBackupRecovery\\Runs",
+    "PackageStore": "{{MyDocuments}}\\SmartM365\\IntuneBackupRecovery\\Packages"
   },
   "Logging": {
     "MaxLogFiles": 10
@@ -34,6 +35,8 @@
     "Encryption": "None",
     "EncryptionCertificateThumbprint": "",
     "IncludeSecrets": false,
+    "IncludePackages": false,
+    "PackageSource": "",
     "Retention": {
       "KeepLast": 0,
       "KeepDays": 0

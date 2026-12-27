@@ -27,7 +27,7 @@
       archive that fails authentication.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -298,11 +298,67 @@ function Test-IbrArchivePath {
     return ($Path -and $Path.EndsWith($script:IbrArchiveExtension, [StringComparison]::OrdinalIgnoreCase))
 }
 
+function Write-IbrArchive {
+    <#
+    .SYNOPSIS
+        Encrypts a stream, from its position to its end, into a new archive file. The caller checks
+        the file written and clears the key.
+    #>
+    param([Parameter(Mandatory = $true)][IO.Stream]$InputStream, [Parameter(Mandatory = $true)][psobject]$Key, [Parameter(Mandatory = $true)][string]$Path, [Collections.IDictionary]$Metadata = @{})
+    $noncePrefix = [Security.Cryptography.RandomNumberGenerator]::GetBytes(8)
+    $header = [ordered]@{
+        format = 1; cipher = 'AES-256-GCM'; chunkSize = $script:IbrArchiveChunkSize; noncePrefix = [Convert]::ToBase64String($noncePrefix)
+        protection = $Key.Header; metadata = $Metadata
+    }
+    $headerBytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $header -Depth 10 -Compress))
+    $headerHash = [Security.Cryptography.SHA256]::HashData($headerBytes)
+    $aes = [Security.Cryptography.AesGcm]::new([ArraySegment[byte]]::new($Key.Material, 0, 32).ToArray(), 16)
+    $output = [IO.File]::Create($Path)
+    try {
+        $output.Write($script:IbrArchiveMagic, 0, 8)
+        $output.Write([BitConverter]::GetBytes([uint32]$headerBytes.Length), 0, 4)
+        $output.Write($headerBytes, 0, $headerBytes.Length)
+        $remaining = $InputStream.Length - $InputStream.Position
+        [uint32]$counter = 0
+        $buffer = [byte[]]::new($script:IbrArchiveChunkSize)
+        do {
+            $size = [int][Math]::Min([int64]$script:IbrArchiveChunkSize, $remaining)
+            $offset = 0
+            while ($offset -lt $size) {
+                $read = $InputStream.Read($buffer, $offset, $size - $offset)
+                if ($read -le 0) { throw 'The file to encrypt became shorter while it was read.' }
+                $offset += $read
+            }
+            $remaining -= $size
+            $final = $remaining -le 0
+            $plain = [byte[]]::new($size)
+            [Array]::Copy($buffer, $plain, $size)
+            $cipher = [byte[]]::new($size)
+            $tag = [byte[]]::new(16)
+            $aes.Encrypt((Get-IbrChunkNonce -Prefix $noncePrefix -Counter $counter), $plain, $cipher, $tag, (Get-IbrChunkData -HeaderHash $headerHash -Counter $counter -Final $final))
+            [Security.Cryptography.CryptographicOperations]::ZeroMemory($plain)
+            $output.Write([BitConverter]::GetBytes([uint32]$size), 0, 4)
+            $output.Write($cipher, 0, $size)
+            $output.Write($tag, 0, 16)
+            $counter++
+        } while (-not $final)
+        [Security.Cryptography.CryptographicOperations]::ZeroMemory($buffer)
+    }
+    finally { $output.Dispose(); $aes.Dispose() }
+}
+
+function New-IbrPlainWorkPath {
+    # New folder name for clear working files, in the temporary folder of the user: on this computer only.
+    # The viewer and the backup retention know this name when a killed program leaves the folder behind.
+    return (Join-Path ([IO.Path]::GetTempPath()) ('SmartM365-IBR-Backup-' + [guid]::NewGuid().ToString('N')))
+}
+
 function Protect-IbrBackupFolder {
     <#
     .SYNOPSIS
         Zips and encrypts a backup folder into <folder>.ibrenc. The plaintext folder is removed
-        only after the archive has been written and authenticated again.
+        only after the archive has been written and authenticated again. The clear zip is written in the
+        temporary folder of the user, never beside the archive.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -313,57 +369,25 @@ function Protect-IbrBackupFolder {
         [switch]$RemoveSource
     )
     if (-not $PSCmdlet.ShouldProcess($DestinationPath, 'Write encrypted backup archive')) { return $null }
-    $zipPath = $DestinationPath + '.zip.tmp'
+    $zipFolder = New-IbrPlainWorkPath
+    $zipPath = Join-Path $zipFolder 'backup.zip'
     $workPath = $DestinationPath + '.partial'
     $key = New-IbrArchiveKey -Protection $Protection
     try {
-        if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+        [void][IO.Directory]::CreateDirectory($zipFolder)
         [IO.Compression.ZipFile]::CreateFromDirectory($Path, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
-        $noncePrefix = [Security.Cryptography.RandomNumberGenerator]::GetBytes(8)
-        $header = [ordered]@{
-            format = 1; cipher = 'AES-256-GCM'; chunkSize = $script:IbrArchiveChunkSize; noncePrefix = [Convert]::ToBase64String($noncePrefix)
-            protection = $key.Header; metadata = $Metadata
-        }
-        $headerBytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $header -Depth 10 -Compress))
-        $headerHash = [Security.Cryptography.SHA256]::HashData($headerBytes)
-        $aes = [Security.Cryptography.AesGcm]::new([ArraySegment[byte]]::new($key.Material, 0, 32).ToArray(), 16)
         $plainStream = [IO.File]::OpenRead($zipPath)
-        $output = [IO.File]::Create($workPath)
-        try {
-            $output.Write($script:IbrArchiveMagic, 0, 8)
-            $output.Write([BitConverter]::GetBytes([uint32]$headerBytes.Length), 0, 4)
-            $output.Write($headerBytes, 0, $headerBytes.Length)
-            $remaining = $plainStream.Length
-            [uint32]$counter = 0
-            $buffer = [byte[]]::new($script:IbrArchiveChunkSize)
-            do {
-                $size = [int][Math]::Min([int64]$script:IbrArchiveChunkSize, $remaining)
-                $offset = 0
-                while ($offset -lt $size) { $offset += $plainStream.Read($buffer, $offset, $size - $offset) }
-                $remaining -= $size
-                $final = $remaining -le 0
-                $plain = [byte[]]::new($size)
-                [Array]::Copy($buffer, $plain, $size)
-                $cipher = [byte[]]::new($size)
-                $tag = [byte[]]::new(16)
-                $aes.Encrypt((Get-IbrChunkNonce -Prefix $noncePrefix -Counter $counter), $plain, $cipher, $tag, (Get-IbrChunkData -HeaderHash $headerHash -Counter $counter -Final $final))
-                [Security.Cryptography.CryptographicOperations]::ZeroMemory($plain)
-                $output.Write([BitConverter]::GetBytes([uint32]$size), 0, 4)
-                $output.Write($cipher, 0, $size)
-                $output.Write($tag, 0, 16)
-                $counter++
-            } while (-not $final)
-            [Security.Cryptography.CryptographicOperations]::ZeroMemory($buffer)
-        }
-        finally { $plainStream.Dispose(); $output.Dispose(); $aes.Dispose() }
+        try { Write-IbrArchive -InputStream $plainStream -Key $key -Path $workPath -Metadata $Metadata }
+        finally { $plainStream.Dispose() }
     }
     finally {
         [Security.Cryptography.CryptographicOperations]::ZeroMemory($key.Material)
-        if (Test-Path -LiteralPath $zipPath) { Remove-IbrPlainFile -Path $zipPath }
+        Remove-IbrPlainFolder -Path $zipFolder
     }
     $check = Test-IbrEncryptedBackup -Path $workPath -Protection $Protection
     if (-not $check.Valid) { Remove-Item -LiteralPath $workPath -Force; throw (New-IbrProtectionException -Message ('The archive written could not be read back: ' + $check.Error) -Reason Corrupted) }
-    Move-Item -LiteralPath $workPath -Destination $DestinationPath
+    # Never reports an archive that is not the one just written.
+    Move-Item -LiteralPath $workPath -Destination $DestinationPath -ErrorAction Stop
     if ($RemoveSource) { Remove-IbrPlainFolder -Path $Path }
     Write-IbrLog ("Encrypted archive written: {0} ({1}, {2})" -f $DestinationPath, $key.Header.kind, $(if ($key.Header.kind -eq 'Password') { 'PBKDF2-HMAC-SHA256 ' + $key.Header.iterations } else { 'RSA-OAEP-SHA256 ' + $key.Header.thumbprint }))
     return [pscustomobject]@{ Path = $DestinationPath; Kind = [string]$key.Header.kind }
@@ -433,6 +457,204 @@ function Test-IbrEncryptedBackup {
     catch {
         $reason = if ($_.Exception.Data.Contains('IbrProtection')) { [string]$_.Exception.Data['IbrProtection'] } else { 'Corrupted' }
         return [pscustomobject]@{ Valid = $false; Reason = $reason; Error = $_.Exception.Message; Header = $null }
+    }
+}
+
+function Protect-IbrFile {
+    <#
+    .SYNOPSIS
+        Encrypts one file, given as an open stream, into an archive: same format and same read-back
+        check as a backup, without a zip and without a plaintext copy. The metadata gets the plaintext
+        length (plainLength). A file that cannot be written or read back is removed.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][IO.Stream]$InputStream,
+        [Parameter(Mandatory = $true)][psobject]$Protection,
+        [Parameter(Mandatory = $true)][string]$DestinationPath,
+        [Collections.IDictionary]$Metadata = @{}
+    )
+    if (-not $PSCmdlet.ShouldProcess($DestinationPath, 'Write encrypted file')) { return }
+    if (Test-Path -LiteralPath $DestinationPath) { throw "File $DestinationPath already exists." }
+    $workPath = $DestinationPath + '.partial'
+    $InputStream.Position = 0
+    $values = [ordered]@{}
+    foreach ($name in $Metadata.Keys) { $values[$name] = $Metadata[$name] }
+    $values['plainLength'] = [int64]$InputStream.Length
+    $key = New-IbrArchiveKey -Protection $Protection
+    # Opened first: the partial file of another run is never removed.
+    $mine = $false
+    try {
+        [IO.File]::Open($workPath, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None).Dispose()
+        $mine = $true
+        Write-IbrArchive -InputStream $InputStream -Key $key -Path $workPath -Metadata $values
+        $check = Test-IbrEncryptedBackup -Path $workPath -Protection $Protection
+        if (-not $check.Valid) { throw (New-IbrProtectionException -Message ('The file written could not be read back: ' + $check.Error) -Reason Corrupted) }
+        [IO.File]::Move($workPath, $DestinationPath)
+        $mine = $false
+    }
+    finally {
+        [Security.Cryptography.CryptographicOperations]::ZeroMemory($key.Material)
+        if ($mine) { Remove-Item -LiteralPath $workPath -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Test-IbrProtectedFile {
+    <#
+    .SYNOPSIS
+        Checks a file of Protect-IbrFile. Quick: the key opens it and its length is the expected one.
+        Otherwise every chunk is authenticated and the SHA-256 of the plaintext is returned; no
+        plaintext is written. Returns Valid, Reason, Error, Metadata and Sha256.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection, [switch]$Quick)
+    $result = [pscustomobject]@{ Valid = $false; Reason = ''; Error = ''; Metadata = $null; Sha256 = '' }
+    try {
+        if ($Quick) {
+            $stream = [IO.File]::OpenRead($Path)
+            try {
+                $header = (Read-IbrArchiveHeaderBlock -Stream $stream).Header
+                $start = $stream.Position
+                $length = $stream.Length
+            }
+            finally { $stream.Dispose() }
+            $material = Open-IbrArchiveKey -ProtectionHeader $header.protection -Protection $Protection
+            [Security.Cryptography.CryptographicOperations]::ZeroMemory($material)
+            $plain = [int64]$header.metadata.plainLength
+            $chunks = [Math]::Max([int64]1, [int64][Math]::Ceiling([decimal]$plain / [int]$header.chunkSize))
+            if ($length -ne $start + $plain + 20 * $chunks) { throw (New-IbrProtectionException -Message 'The file is truncated or has a wrong length.' -Reason Corrupted) }
+        }
+        else {
+            $sha = [Security.Cryptography.SHA256]::Create()
+            $output = [Security.Cryptography.CryptoStream]::new([IO.Stream]::Null, $sha, [Security.Cryptography.CryptoStreamMode]::Write)
+            try {
+                $header = Invoke-IbrArchiveDecryption -Path $Path -Protection $Protection -OutputStream $output
+                $output.FlushFinalBlock()
+                $result.Sha256 = [Convert]::ToHexString($sha.Hash)
+            }
+            finally { $output.Dispose(); $sha.Dispose() }
+        }
+        $result.Metadata = $header.metadata
+        $result.Valid = $true
+    }
+    catch {
+        $result.Reason = if ($_.Exception.Data.Contains('IbrProtection')) { [string]$_.Exception.Data['IbrProtection'] } else { 'Corrupted' }
+        $result.Error = $_.Exception.Message
+    }
+    return $result
+}
+
+class IbrArchiveStream : IO.Stream {
+    # Plaintext of an archive, read only and seekable: one chunk at a time is authenticated, then kept in
+    # memory. No plaintext file, whatever the size.
+    hidden [IO.Stream]$Source
+    hidden [Security.Cryptography.AesGcm]$Aes
+    hidden [byte[]]$NoncePrefix
+    hidden [byte[]]$HeaderHash
+    hidden [int]$ChunkSize
+    hidden [int64]$Start
+    hidden [int64]$Size
+    hidden [int64]$At = 0
+    hidden [int64]$Loaded = -1
+    hidden [byte[]]$Plain = [byte[]]::new(0)
+
+    IbrArchiveStream([IO.Stream]$source, [Security.Cryptography.AesGcm]$aes, [byte[]]$noncePrefix, [byte[]]$headerHash, [int]$chunkSize, [int64]$start, [int64]$size) {
+        $this.Source = $source; $this.Aes = $aes; $this.NoncePrefix = $noncePrefix; $this.HeaderHash = $headerHash
+        $this.ChunkSize = $chunkSize; $this.Start = $start; $this.Size = $size
+    }
+    [bool] get_CanRead() { return $true }
+    [bool] get_CanSeek() { return $true }
+    [bool] get_CanWrite() { return $false }
+    [int64] get_Length() { return $this.Size }
+    [int64] get_Position() { return $this.At }
+    [void] set_Position([int64]$value) { [void]$this.Seek($value, [IO.SeekOrigin]::Begin) }
+    [int64] Seek([int64]$offset, [IO.SeekOrigin]$origin) {
+        $wanted = $offset
+        if ($origin -eq [IO.SeekOrigin]::Current) { $wanted += $this.At } elseif ($origin -eq [IO.SeekOrigin]::End) { $wanted += $this.Size }
+        if ($wanted -lt 0) { throw [IO.IOException]::new('Position before the start of the file.') }
+        $this.At = $wanted
+        return $wanted
+    }
+    hidden [void] Load([int64]$index) {
+        if ($index -eq $this.Loaded) { return }
+        [Security.Cryptography.CryptographicOperations]::ZeroMemory($this.Plain)
+        $this.Loaded = -1
+        $this.Plain = Read-IbrArchiveChunk -Stream $this.Source -Aes $this.Aes -NoncePrefix $this.NoncePrefix -HeaderHash $this.HeaderHash -ChunkSize $this.ChunkSize -Start $this.Start -Size $this.Size -Index $index
+        $this.Loaded = $index
+    }
+    [int] Read([byte[]]$buffer, [int]$offset, [int]$count) {
+        $done = 0
+        while ($done -lt $count -and $this.At -lt $this.Size) {
+            $index = [int64][Math]::Floor([decimal]$this.At / $this.ChunkSize)
+            $this.Load($index)
+            $from = [int]($this.At - $index * $this.ChunkSize)
+            $copied = [Math]::Min($count - $done, $this.Plain.Length - $from)
+            [Array]::Copy($this.Plain, $from, $buffer, $offset + $done, $copied)
+            $done += $copied
+            $this.At += $copied
+        }
+        return $done
+    }
+    [void] Flush() { }
+    [void] SetLength([int64]$value) { throw [NotSupportedException]::new() }
+    [void] Write([byte[]]$buffer, [int]$offset, [int]$count) { throw [NotSupportedException]::new() }
+    [void] Dispose([bool]$disposing) {
+        if ($disposing -and $null -ne $this.Source) {
+            [Security.Cryptography.CryptographicOperations]::ZeroMemory($this.Plain)
+            $this.Aes.Dispose()
+            $this.Source.Dispose()
+            $this.Source = $null
+        }
+    }
+}
+
+function Read-IbrArchiveChunk {
+    # One authenticated chunk of a file of Protect-IbrFile, whose chunks all have the same size but the last one.
+    param([IO.Stream]$Stream, [Security.Cryptography.AesGcm]$Aes, [byte[]]$NoncePrefix, [byte[]]$HeaderHash, [int]$ChunkSize, [int64]$Start, [int64]$Size, [int64]$Index)
+    $expected = [int][Math]::Min([int64]$ChunkSize, $Size - $Index * $ChunkSize)
+    $Stream.Position = $Start + $Index * ([int64]$ChunkSize + 20)
+    $length = [BitConverter]::ToUInt32((Read-IbrStreamBlock -Stream $Stream -Count 4), 0)
+    if ($length -ne $expected) { throw (New-IbrProtectionException -Message 'The archive is damaged (chunk length).' -Reason Corrupted) }
+    $cipher = Read-IbrStreamBlock -Stream $Stream -Count $expected
+    $tag = Read-IbrStreamBlock -Stream $Stream -Count 16
+    $plain = [byte[]]::new($expected)
+    try { $Aes.Decrypt((Get-IbrChunkNonce -Prefix $NoncePrefix -Counter ([uint32]$Index)), $cipher, $tag, $plain, (Get-IbrChunkData -HeaderHash $HeaderHash -Counter ([uint64]$Index) -Final ($Stream.Position -ge $Stream.Length))) }
+    catch { throw (New-IbrProtectionException -Message ("The archive is damaged or was changed: chunk {0} fails authentication." -f $Index) -Reason Corrupted) }
+    return , $plain
+}
+
+function Open-IbrProtectedFile {
+    <#
+    .SYNOPSIS
+        Opens a file of Protect-IbrFile as a read-only stream of its plaintext, without writing any
+        plaintext. The file cannot be changed while the stream is open. The caller closes the stream.
+        Returns Stream and Metadata; the metadata are authenticated with the first chunk read.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection)
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    $material = $null
+    $opened = $false
+    try {
+        $block = Read-IbrArchiveHeaderBlock -Stream $stream
+        $header = $block.Header
+        $start = $stream.Position
+        $chunkSize = [int]$header.chunkSize
+        $noncePrefix = [Convert]::FromBase64String([string]$header.noncePrefix)
+        if ($chunkSize -lt 1024 -or $chunkSize -gt 67108864 -or $noncePrefix.Length -ne 8) { throw (New-IbrProtectionException -Message 'The archive header is damaged.' -Reason Corrupted) }
+        if ($null -eq $header.metadata.PSObject.Properties['plainLength']) { throw (New-IbrProtectionException -Message 'This archive does not hold a single file.' -Reason Unsupported) }
+        $size = [int64]$header.metadata.plainLength
+        $chunks = [Math]::Max([int64]1, [int64][Math]::Ceiling([decimal]$size / $chunkSize))
+        if ($size -lt 0 -or $stream.Length -ne $start + $size + 20 * $chunks) { throw (New-IbrProtectionException -Message 'The file is truncated or has a wrong length.' -Reason Corrupted) }
+        $material = Open-IbrArchiveKey -ProtectionHeader $header.protection -Protection $Protection
+        $aes = [Security.Cryptography.AesGcm]::new([ArraySegment[byte]]::new($material, 0, 32).ToArray(), 16)
+        $plain = [IbrArchiveStream]::new($stream, $aes, $noncePrefix, $block.Hash, $chunkSize, $start, $size)
+        $opened = $true
+        return [pscustomobject]@{ Stream = $plain; Metadata = $header.metadata }
+    }
+    finally {
+        if ($null -ne $material) { [Security.Cryptography.CryptographicOperations]::ZeroMemory($material) }
+        if (-not $opened) { $stream.Dispose() }
     }
 }
 
@@ -550,14 +772,14 @@ function Remove-IbrPlainFolder {
 
 Export-ModuleMember -Function @(
     'New-IbrProtectionException', 'New-IbrPasswordProtection', 'Test-IbrSecureStringEqual', 'New-IbrCertificateProtection', 'Find-IbrCertificate', 'Read-IbrArchiveHeader', 'Test-IbrArchivePath',
-    'Protect-IbrBackupFolder', 'Test-IbrEncryptedBackup', 'Expand-IbrEncryptedBackup', 'Open-IbrArchiveContent', 'Remove-IbrPlainFolder', 'Remove-IbrPlainFile'
+    'Protect-IbrBackupFolder', 'Protect-IbrFile', 'Test-IbrProtectedFile', 'Open-IbrProtectedFile', 'Test-IbrEncryptedBackup', 'Expand-IbrEncryptedBackup', 'Open-IbrArchiveContent', 'New-IbrPlainWorkPath', 'Remove-IbrPlainFolder', 'Remove-IbrPlainFile'
 )
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAll2ncyrBTN3Xw
-# zf4CCHWRXlFiz/QCrabl5N1l98zI/aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAPNijAi8bDLeSv
+# mBSNz36OY+clxStpUKt/pYABhoHiE6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -690,31 +912,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIBXhVw1RimvYPD9r2ongBpoXmugdiwuAYLS9aj3nTyuBMA0GCSqG
-# SIb3DQEBAQUABIIBgKi7CM/xOujcFIS1bGK08WJhzd35cUXn/16/phpoB8MJzwdh
-# FEwrXzHMCRgjeiplfrxF9DXml/oFvW5VYGtmP2gU8rbMDKlZN577eKI5VQLZ5fiJ
-# /91n3fSW+yxn4s8kAwMTLq6WAJwmCfzOVRQX1St0gdi5bcAquTWvcb8BH4ubj/9Q
-# jKmhUsaRa5PXnS3GyRsO6tLA/XsWJdJD0gAjOqf10w9ch68vnGifKQ1IjxwIVfc0
-# wj9pJ16clv3EikDuNHQkVDI2rP5LkQtlrSQiT7LqBnq/VnJC6vS8Z5cjPtgn+PR+
-# BudQzC3i5rtUP/mKkhiUO63U5+OdlM0lOPiUkRimOe32GX6UGYI/fNmbV1wNQJxY
-# H9tKmLLohMPzBUsqeWfm/Vnj1VItxbm4uCePHHNvCwO08JfCKFTs6SqeVMjVW3NQ
-# 4VNTZ0jKBX7D1iQqADIFIRM8q1rHLnEiKdyt7pfUM6j2KKPNd9Qjn8DskgsO/nSc
-# ZLCYyNNUcqxFObWmmqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIPkJIQKLIUl16uusogLD7p6zSD7OzdhEeamStWln63K5MA0GCSqG
+# SIb3DQEBAQUABIIBgKWIlgrzP4i3eIEdYH+reaBkrPg8kTRuYFFMkb1PXU0NKwr2
+# gMqTsca0t14GgmtnARZXphl4UJ9x7u/wmtI/TX+auaPFBNciVV7iYABFoHe0zjHp
+# SKigxlQ/noah3++Eqcqt2bISkTN3BVWM2qXomOjnS3K7dt203fotFzvFzcKBWi0b
+# xtr9nk+qeQrwrBmkUH16m0ahChqH3vppc2lTLczRDX7RihFSeLBLFUuxHLOcO0VK
+# MyJC/ZyNgr1pcXbf4Kga4c3lrr8o2OQybfrBgHsPFwsTcA1Q5ZM0KJUhBB+FFsF3
+# wMUuP8ziQc8q9ZrKtXr/XA2iHRqlce2xkq+WW0HpRM3ZofYOxHGBTYSajThnqYKw
+# yJv2hyxDLiv59l2yClpIcG1VadTdWiw5OaVTdaoHn4CbT/KsZxihzQpadWaCYLZs
+# HQk9V7nCzGSdMfDCqGw0MtT3tKTa5bKTEP62WUuOWH0a80m8ulazY3JcNRpzHtE5
+# pWmY5CwksTXEdYkSDKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjUxMTEx
-# MDhaMC8GCSqGSIb3DQEJBDEiBCBqx5f45n15uw4lUmVG+BhdZr4Q9s6RIjfQz4Fr
-# J/Nl4jANBgkqhkiG9w0BAQEFAASCAgCQoLi5vORMGp+CR+LE+APHZc+aL8EdElWM
-# Jq/7vSXGfvLzN4sKsGqZAoVXxel37QzsDoaI9Irw8IZnms4rK4Hu9/5sojeUZDfW
-# kZoDXCv0jhLIWghzo4c3FJfBz1AjdzA+LoRLWFQcbpy7jDNZ6McblW5Hg9+ZfpG0
-# +iS0B5Iakmgz1tHuUb6oV8EpOCjuuzOWSpm1LyIHy06PZ14OUXhSsfPU0vtN/2/5
-# dQj8i1eQCUe68e2jWYfqEN56dB4hN09DmSX/0LF9XI3RXsvvXEbms/KYbr5jrIwg
-# ydNZ338HxkVNpwqkWtjvdMzvPwS0hdskPID6qGHh/eT5V0wnxaYMvo1OzCuhSzAu
-# 1RAZcbpH2xTcvQAfPRhak1GXyjwrA+TTlqrVrVqcZQlWTRUGi65vA87mUm/3NluO
-# g8MneejUmSDhWmpNRUibu1Fp0s0zO+9vgPDBM3LY95vvWSfK3a/WOOY30GBbKk5z
-# SmOX5KysqYahCAXi3x2dhXsNxvkuuQO3oJOvJ0tN1t3GUAoQIVHvJqc8RqG85y3C
-# p0tpUbueb5DUgvBFui+yq5Hzuqpop7buCX6u8eUIHyZbQYkFl6smYmfSg3aE2ceJ
-# IkiYkstFip1VQfFrc7SeBdJGT/hP8NqiV8agCdICgDQA9zF/AgLSgx5qRX47txlH
-# T7GEbwJP/A==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MjZaMC8GCSqGSIb3DQEJBDEiBCBCISfj5pk8LFxvX32bW+5zYwb9VsDq7FsXXHLu
+# iENC6jANBgkqhkiG9w0BAQEFAASCAgAfFE0YYx6M4EmMFqe8i+lUVL4UoXO38lOc
+# 0qTJ3FBMvQpFkWzCsAtm3EchgVRwUcarfP2p13V01P4ovFAoNnr4Aic99zrSIBtt
+# dCS26+w1PkwarqN3WWeCvlrLYoOsE8cNIUWeFZRTawwLiXHDqYOF+k+2sfNMY4Ku
+# Pldf0U8C+vq6lM0YeTEDfk2u4KB3dUhGPBxfoEXfoVwcbdNoHA/7IkQscYoAiqvX
+# IoU3uIDiC5jLp4AnMfdhJLbRarh/pivzfw2aVjqKP+sTEmUi0kOFAKBqO1YGB7+9
+# hnp76cCU3nwLGKZeooT4ri6z9+9S19htt7pcMGMEG15wLdTGlqGYdf8gnyK9YoBN
+# Ly+xSr7hQ9sCXBDPhBeqdU0D83I7mF1hMjzw5BwIy5alLOMulYYiy9BsgX/yoYM9
+# s7eDqRYvjeh1/gL9u3sM0kiJ4cTxhvvAWrRu22PAAhmjfjzTs3jhh6cbEPYz+Ctp
+# jFePZo8+U9snvekEm98ucTjR9cMGpGXXldjZm2aunRbT9/ztWbf4KvIjUVXh6xOC
+# 40zeMqRyx9hveu5P1iWQYDRjHz6N80KYwUrpMdY3Ku+8TaAxO3b4q1FOE8BRvKxW
+# BHsYxI2n8j5uejsD6Za/HSRdrgyeCIkVP6tKyitnJBT//C9QEdQf4fhJeI4HQ7yz
+# S9hv+E3c0Q==
 # SIG # End signature block

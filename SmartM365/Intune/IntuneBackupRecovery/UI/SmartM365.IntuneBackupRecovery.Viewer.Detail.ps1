@@ -10,7 +10,7 @@
     "Show content" is asked for. Nothing here reads or writes a file.
 
 .VERSION
-    0.4.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -320,6 +320,16 @@ function Get-IbrViewerReferenceRow {
     if ($Links.UsedBy.ContainsKey($own)) { foreach ($user in $Links.UsedBy[$own]) { [pscustomobject]@{ Direction = 'Used by'; Kind = $Backup.Rows[$user].TypeName; Name = $Backup.Rows[$user].Name; Id = $Backup.Rows[$user].Id; Where = ''; Index = [int]$user } } }
 }
 
+function Get-IbrViewerPackageText {
+    # 'Saved in the package library when the backup was made (12.5 MB)' or 'Not saved, Missing: ...'.
+    param([Parameter(Mandatory = $true)]$Package)
+    $status = [string](Get-IbrObjectPropertyOrDefault $Package 'status' '')
+    $message = [string](Get-IbrObjectPropertyOrDefault $Package 'message' '')
+    if ($status -eq 'NoContent') { return $message }
+    if ($status -ne 'Saved') { return ('Not saved, {0}: {1}' -f (ConvertTo-IbrViewerLabel -Name $status), $message) }
+    return ('Saved in the package library when the backup was made ({0:N1} MB)' -f ([int64](Get-IbrObjectPropertyOrDefault $Package 'sizeEncrypted' 0) / 1MB))
+}
+
 function Get-IbrViewerOverviewRow {
     <#
     .SYNOPSIS
@@ -340,6 +350,7 @@ function Get-IbrViewerOverviewRow {
         'Modified (UTC)'            = $Row.Modified
         'Version'                   = [string](Get-IbrObjectPropertyOrDefault $object 'version' '')
         'Assignments'               = [string]$Row.Assignments
+        'App package'               = $(if ($null -ne $Detail.Package) { Get-IbrViewerPackageText -Package $Detail.Package } else { '' })
         'Restore support validated' = $(if ($null -ne $type) { [string]$type.supportValidated } else { 'Unknown type' })
         'File'                      = $Detail.File
     }
@@ -408,6 +419,7 @@ function Get-IbrViewerBackupRow {
         'Objects'                = [string]$Backup.Rows.Count
         'Encrypted'              = $(if ($Backup.Encrypted) { 'Yes' } else { 'No' })
         'Secret values included' = [string]$Backup.SecretValues
+        'App packages'           = $(if ($Backup.Packages.Count) { '{0} saved, {1} not saved' -f @($Backup.Packages | Where-Object status -eq 'Saved').Count, @($Backup.Packages | Where-Object status -notin 'Saved', 'NoContent').Count } else { 'Not included' })
         'Intune service release' = $Backup.IntuneRelease
         'Tool version'           = $Backup.ToolVersion
         'Location'               = $Backup.Path
@@ -448,6 +460,7 @@ function Get-IbrViewerHealthRow {
         foreach ($row in $Backup.Rows) {
             $detail = $Backup.Details[$row.Index]
             foreach ($secret in $detail.Secrets) { if ($secret.State -ne 'Not in the backup') { continue }; [pscustomobject]@{ Level = 'Warning'; Category = 'Secret not in the backup'; Item = $row.Name; Detail = $secret.Path; Index = $row.Index } }
+            if ($null -ne $detail.Package -and $detail.Package.status -notin 'Saved', 'NoContent') { [pscustomobject]@{ Level = 'Warning'; Category = 'App package not saved'; Item = $row.Name; Detail = (Get-IbrViewerPackageText -Package $detail.Package); Index = $row.Index } }
             if ($null -eq $detail.Envelope) { continue }
             foreach ($note in @(Get-IbrObjectPropertyOrDefault $detail.Envelope.ibr 'limitations' @())) { if (-not $note) { continue }; [pscustomobject]@{ Level = 'Warning'; Category = 'Known limitation'; Item = $row.Name; Detail = [string]$note; Index = $row.Index } }
             foreach ($note in @(Get-IbrObjectPropertyOrDefault $detail.Envelope.ibr 'warnings' @())) { if (-not $note) { continue }; [pscustomobject]@{ Level = 'Information'; Category = 'Note'; Item = $row.Name; Detail = [string]$note; Index = $row.Index } }
@@ -463,8 +476,8 @@ function Get-IbrViewerHealthRow {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCZSq8sp4PejlAb
-# AWSqQnx9KPC5BsI38d78HuKXu0vDJqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDunGtrscOXl7Wl
+# z9HO4smb5Cf3zQ8GD1XuiuaaRq+GxKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -597,31 +610,31 @@ function Get-IbrViewerHealthRow {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIFGG2KBL9xUyoxs/NZWma/xKghr8XeRLVAmFTHmfxoVVMA0GCSqG
-# SIb3DQEBAQUABIIBgIIAYH9JDOXcxVRypGZybXX7oURNr/4757E8q6AAmESJzgV9
-# Ioqloj8OLOD0rLzGlD0mR/2xL04VKMqaVwJNLq7eOxPMlvZDvewp2fBLGoSXiQXI
-# 2Q4H5j4elt6dMN/qvI2U9M0858pZj5hf8yNy9J3R2VvxrTl8DMzu7HGQ3+ZnYsa9
-# 2CZBePAcSw4S5HFOM46z9VwQ5porLgdAiVxJ1GzQ/lJnvQW7hsVe91BCeVHMRkRK
-# dyFNG67oTnZjdDri5GyvWBl+zQNOpelOt7mEo+sIizNn9OmTA1kJ0zhEf8Q3qV7+
-# qwwKd2tf17RSf5jlL7bMsH9Nvjl2wcZP9XnjsBdMoLLNq4V3Je5iFTPUTMmqFz8z
-# oujy5d1aPgwtBPbtO/FqbchEeST/S6FIUbwUSMpjI5bRxqCH/Lk8F6ranA7r+Qhd
-# Jo6rEv/sHZQ5slTskp/7u6/ubFWu6dTI03GKib88qEsMv7udZqeIEznDHZo5hpuO
-# MXV2qabyQuLAiH2eF6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIAT3sy8qsEgFFjfu1NKRY7qVzWzg3L1HG1ohXCeKwlgWMA0GCSqG
+# SIb3DQEBAQUABIIBgI2+Wz3N06lIQwG4Njn+l8DZ1mpa6KIJDBGmnQx9SsQNeo8M
+# 9XeKdUcDT96E0GZF+uuU2H1moEEDEFtf2nR5nrnNWNNNP8lmokVBVRB0jchR66rt
+# FoEU1QZZkR9BrhUyTJwY8EZWXXs/r7GhLBJ+Zb6Yr8usgkqeTizSz+ZwR9Hnb2Ij
+# CmXsRR5G6poZJ25yHGAeDSSJVQSsWrmlxGGrEUPkfYhdhDMO0uuKBD7s7pn+HAfg
+# 1fXKxY7xs4ZO5HrweMFnHWRl/iAtcUYF2L3YnmxjOzZtd84omy6zsj0UTYeYi0Rt
+# hODSIC3mix6+IcwqDP/Q707KeoqrrqRVdeTboYL+CndGAQLign2pGtgqtHbPsIl+
+# koaPuFOY2CUFGhkoqLrqQ21pixAEchSQa7Bqh7NEiaSb8KnLOzHcyfnU6wugO/af
+# jud+9xCCAFjmLkNkPV3E+vhImONWNn/mkxqX4hQoftiXNJ/pZV3WAKxUBdXgQw4f
+# qJK0M7SukikESJUWSaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTRaMC8GCSqGSIb3DQEJBDEiBCDXT7X5/WZYKz8j7nsbzHfNvWa1P2iOYOC4mK+X
-# aHRAaTANBgkqhkiG9w0BAQEFAASCAgByuRQjgY5DJQufUsu5eCgPdOQx1Srw+wv+
-# rNBP2WZG1QIbexP4qmglxQBLmY8Q8fz2ruURfEgyQIQxjE8Z8nuCI12S2uuVRqzX
-# I5IEmPEJfngu5GHDgmNY6yeQ4R6sL1ijbEf+Gxg159la8GEVoRPSCm7DUeAWioXS
-# 4a88TnqdMB7An3qlmET5wYrSZfcq5AsM0mJ28MP9gdVXkcsx6jvUJp8WXPuXO7/w
-# lXXyepe8lSWn81KO6SCriMz0KuueMdYKmKXEhW0uIC+wJNYc1Mz7iRBaICnm1Rx5
-# wDJsGRYN+CIrbtsmFp5XNPv2J5cNkH8h4HVjcAtZiYX2uxnXPxlY2mnCzD0P7EZS
-# Hb+RvfFAlUGt7DKBpaBEVFgjhXD09MErhwX4+/Iz0ZJvB0BUl2+nNCjiX6toQpnt
-# RCnq003M5VWnqqr1payXlMsaOLPQbcKyEolIqndyzKV1IFiDNBBFqE2F/WGnquiW
-# bApb0Dfv3UoyV/RXyWbNH+2ZupukSsM35AmxjOMBfif5gZzYJqSS4PkI32a38u4C
-# 5f5VKBuA5sHDKc5+PC+g943ZsGsyn5tVqD8lsZdloPX5zqfeI70HtlUkj3KXUVju
-# pAkSTIuJW01f+ivMFaqfUExTyF9e6GvAvp2yunAbrHRbodAemOm+DNfXEhRfzTKD
-# tGnP7Z0SyQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# NDNaMC8GCSqGSIb3DQEJBDEiBCCTERxqZhqE5AmBJgILrXX+eBwGmuV63dSmyzck
+# TBazKTANBgkqhkiG9w0BAQEFAASCAgB/hsrkzN/MunsANdVPBCoUZGPwxHz7R1Km
+# HJ78+x8XDNRCTOzcd2NrezMVszetxnaK+XHcKqx7Vc8/2XNYXOmP5/bCjr7LDvFX
+# PtKMY4PwtVI4HMEGtwr41C0iHbxNpbwLyIGLUrBZmnrKlFlB55Sq7ob6ljcKdYw/
+# 6aLNuPh3ldIvjJvSH9bl6MrDy9oSdpvrkuxQoVY1k5DtckMkiTJm3OSmFMs2k6/7
+# SJWPSSJFvkhke8kMwAK5tWkQyzg6g+JcVEYL1e/MOF+zBH7vUMfSPo2B20iDRMXW
+# 5+8uL1atISwyLP8jgC+KAYZXrJW7anjGuHL66dxPrOJJCat05DhL9TvUKpV1ypU2
+# PLFtogeMTtbtdGP4RFSq0OxSYpU1NO4IeT2zhaqzl2Kl31EjMkz/gwlU2A+vSDvS
+# STTtLcp3jcHQG7mnCkTzGfy7t7BpsSrUjnQK4LxhdJIzst4ryaZyMa0gTmjcZhux
+# 8qb1YcNqRnzt6hTMrArTes3op78DoUNluJdbyVMdjYzo5Q07EIMFTYla1lyxpiiV
+# HIrlRnCPVfSWIRxDm6Ggr8fX8du/NOvb24FGgRNNdgnQlCY2GumOijwUzTlkxbfP
+# Sb/JyRo5DtdASPdA+VwvxqSMcep2NQZ8eHZuD/0KYO5IAofROwI+BqZSoNBQ2dXw
+# 32gj4RjHyQ==
 # SIG # End signature block

@@ -15,19 +15,19 @@
       Scripts and custom values stay in memory, hidden until "Show content" is asked for.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 
 $script:IbrViewerModuleFiles = @(
-    'SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'SmartM365.IntuneBackupRecovery.Seal.psm1',
-    'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1',
-    'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1',
-    'SmartM365.IntuneBackupRecovery.Compare.psm1'
+    'Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1',
+    'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1',
+    'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1',
+    'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1'
 )
-$script:IbrViewerTempName = '^SmartM365-IBR-(Open|Verify)-[0-9a-f]{32}$'
+$script:IbrViewerTempName = '^SmartM365-IBR-(Open|Verify|Backup)-[0-9a-f]{32}$'
 
 function Disable-IbrViewerNetwork {
     <#
@@ -96,6 +96,10 @@ function ConvertTo-IbrViewerBackup {
     $empty = [pscustomobject]@{}
     $rows = [Collections.Generic.List[object]]::new()
     $details = [Collections.Generic.List[object]]::new()
+    # State of the app packages when the backup was made; nothing for a backup made without them. The library is not read.
+    $packages = @($Source.Integrity.Packages | Where-Object { $null -ne $_ })
+    $packageOf = @{}
+    foreach ($entry in $packages) { $packageOf[[string](Get-IbrObjectPropertyOrDefault $entry 'appId' '')] = $entry }
     foreach ($item in @($Source.Items)) {
         $problems = [Collections.Generic.List[string]]::new()
         foreach ($problem in @($item.Problems)) { $problems.Add([string]$problem) }
@@ -145,6 +149,7 @@ function ConvertTo-IbrViewerBackup {
                 Assignments = $assignments
                 Secrets     = $secrets
                 Problems    = $problems.ToArray()
+                Package     = $(if ($typeKey -eq 'AppWithContent') { $packageOf[[string]$item.SourceId] })
             })
     }
     $manifest = $Source.Manifest
@@ -163,6 +168,7 @@ function ConvertTo-IbrViewerBackup {
         Unclassified  = @(Get-IbrObjectPropertyOrDefault $manifest 'unclassified' @())
         Integrity     = [pscustomobject]@{ Valid = [bool]$Source.Integrity.Valid; Errors = @($Source.Integrity.Errors); Warnings = @($Source.Integrity.Warnings); Note = [string]$Source.Integrity.Note }
         References    = $Source.References
+        Packages      = $packages
         Rows          = $rows.ToArray()
         Details       = $details.ToArray()
     }
@@ -186,8 +192,8 @@ function Open-IbrViewerBackup {
 function Get-IbrViewerLeftoverFolder {
     <#
     .SYNOPSIS
-        Decrypted folders left in the temporary folder by a process that was killed while it opened
-        an archive. Removable tells that the folder is old enough (24 hours) not to be in use.
+        Clear folders left in the temporary folder by a process that was killed while it opened or
+        wrote an archive. Removable tells that the folder is old enough (24 hours) not to be in use.
     #>
     param([string]$TempPath = [IO.Path]::GetTempPath(), [int]$MinimumHours = 24)
     foreach ($folder in @(Get-ChildItem -LiteralPath $TempPath -Directory -Filter 'SmartM365-IBR-*' -ErrorAction SilentlyContinue)) {
@@ -215,8 +221,8 @@ function Remove-IbrViewerLeftoverFolder {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCATQovCaOacua+c
-# SThByf90TJebmCpzxJ6XkZIwGLPSbKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBzO2U/gwsqlJ2f
+# eO+j9Gxcz0VxELIKo4LGUnfP1oT19KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -349,31 +355,31 @@ function Remove-IbrViewerLeftoverFolder {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIC1mT56wQpNXgdfor8PP+dEYW0SXMsM7uVBI2dt0Y9KKMA0GCSqG
-# SIb3DQEBAQUABIIBgEDp6sG8C6yP40m6ZMoruYPK+8YXRE03BmYwM4QKiwBHNJHx
-# n8gbQbJFjl/3p6WxIMwdH39N2DaIP0WLF/MM11vk2wywGK6L8k4bAWlj4IcSo61R
-# L4tGgS85g2vbehsfjR/0clUS+RRpKMK7hS8LNKQuB3ljzsXRM7anp4rHaCWNMLdZ
-# Nmqv2eSxxJFAjJqtTBAXPXPahiw4oNBUfEu64WPphZvusG2gw5IjTRoDd2jLaQgx
-# DIQ+OQa67PriYZip38CS76XTRJ1Et/FGuOuLYSNseAoR5+HuEWJw0JcPaCOEV9N9
-# WpxjY0TOeCcI71xJ/an6irICFiiQ0CU/hBV0IHzaSnV3H9zbUTRZzCDRZpB1jYKz
-# 4y6cQc+sxinTkQodghLegTedkXVkHdAfvFw/KCmoiVdMtw23KJdWncDIDgZGeFWK
-# lDXhx8PEVfX4Hkifaka7MVM07isSoD/hB6NPneNJA21cCcAfnVq9yRy6pOkVgivn
-# Vm+/Uou0cV7ZPkfjgKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIDlqNOBX6+oI4i10tiWIsX8t0zKrDGgS910DogzGCpH0MA0GCSqG
+# SIb3DQEBAQUABIIBgAXWkuXzRHYPoXVhJMjqVfCm6p5nSXxAHXKLuKxDYg5o7S/P
+# yk/XS08k01RR03qw8JJnBS2vJPjnupCMIGK9acfPlL0mziAqt/XsfKYK3Sz5pyYl
+# vlgxVXkWAapw/MxrdKB9ff9yep5A6KkwNQdIgk0+EzQN/eph1Qq7MYo1SdXGT6Dc
+# FCWaW89rGDajKWpnH+ovYGHh1gUHyM4+mj/JgZgscXXXqxsvjpKxTzzpytsICC4C
+# /5s43XxlGEirZ+APKrRv1qd27n+bbvgV2xTVDlOGj7n0XlzfnuLV+j6VrwrwRAyk
+# kgQ1/kpotDNux+Txs4kaK9ljl8p/fUzcMZc9evOFTc75CrRxkpwqwidi1+HkuIqB
+# 33OZZl1faPM7XEyQ9bYAVjad5mpdzKJ6RLca3f/O7rAuxwocxyhVxagCiqaWQvA/
+# 0jMqFdTnd8k8ZH6JoVVGyuDtgpDAQF/C8UZuqVBLlxJv4vVhlnFEi3kLXs/A9zN+
+# bOggb2NoBmYYNX9+IqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTNaMC8GCSqGSIb3DQEJBDEiBCAjFIpHY8yQDgRO8zOwtCTp/glb/VQltKGDrNyk
-# r+efuzANBgkqhkiG9w0BAQEFAASCAgAga39tcxM/wcohHhb9QfdbGOPClOePV8PT
-# Q9L6aE1CjQld35fX5bX96vrgwXUi6IGIFwiD3rWI/8397YqX+oNKrUzA+Xi00C2C
-# nOxnl9W4AcBluU2ymHMH8OOfadu8AgqD3v2Zj57qAYwqXDtQ8GX0aMeV+rCv/07b
-# gp96G/vg15lS5Nqq+SV5gM1sz/XyJdCb5znl7eP5yjrk5ZKyl35M/cIbGXI0Kp0Z
-# Ql0agMMoyILyTKAm2BeyRhe0EFHPKRyynTN2kRGhjyRw12Fn6IyXMeWst92s0WnL
-# JzO9tBydLa8haK9jI0NOabPqmJabD5wHAls4GsLEAgYh8DI8KNXFZzU7Y1k4BHfe
-# 9QRkQ5gIARbYzd1ZFwYWmdjiTT51yb4+NsjvX1l/aO6WS/nqawHNC5Tj5VA0nMze
-# 5a51VWtREHIbgHb0lLYnJaKeQ/CM2Ah7nt5ezm425gpcwIYCdPW4z15Uiz4MHQPY
-# rvk3SP/OS9SLULYW0hgvsVJzOBza5EkstGK7Al4I1/yO9N2Ha0bSXmvYerR1u07k
-# axxHYBVnN6N9szNAwADozJJ+AcC+DSUm5lYkKSZ7fBAwCfsSArMqD06y68kV60pp
-# tywaoMk5YTBFgVjTYEORSHHfPRLKxC5nD0WfIclC29KccSKDDlGNyvpyCVWWe8As
-# BrcRtpz7DQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MzFaMC8GCSqGSIb3DQEJBDEiBCCNjzVimW+BQS9xdu3C3EGjTfyHnyO9pT9SIKlc
+# BR5BjjANBgkqhkiG9w0BAQEFAASCAgBojIAx0TWg2hRv18VTAWrjed6mrolorq+I
+# FPgWLOb6XD6isr+w9QH6H3eW03aYoPMxac5n9Eh4lo0EmtMuocKnmc4J6r3kQMgn
+# 2sTjIrisoOXDfaiXaYgnOWDi8RORyrt+8tzVoMLFGxq25FFAfl5L+uLTI3B2TnpH
+# FxCKU+Z6DlKTGUdxSd839oEb+Q8BwC82snitQLyZOI6Bvi2W2yUfAe54TFzsBDI5
+# XCHrTZZb7b63SOAtl5I05YFBTciUr88E6xdnfPKseZ2JLh5kU4jjcsQ0I4e4AmTn
+# cmcBR+Dbfe8W57pQ0f+7pIeBM9/z35iKBfsUrQ3qeZG5LxZs3SNIw+bw+yKNJMCe
+# ui1/a0ykfMdJ0di0tw6uiFzpFvm8NgusN5xWdW+N+WdC0/9Nt6wXhKiizjfzY5+W
+# p/v/ARLwZYndbo3ZDiz9PFsRRPhhXn7nCzbKEinwkfuSSMoKbd24drhHW58FBuf7
+# xDhLqilDLdqW0Hx4Una3ocfvz/KJ6Y4P89UyBDBjckAuHy2ytlXwIrPMhXFMkBh2
+# Z62Q45Z6353rEq4s3n2ykap5Vy2vfsiDTBVi8weNcrLDGku51XKLwuSlQAfxdXkD
+# mV0ybrCxAl4A9N2WWZJ78uOUg7EdukGzrsMie3al8BIKYtdr8sG4HXqpcRCjUa09
+# BKycnYybww==
 # SIG # End signature block

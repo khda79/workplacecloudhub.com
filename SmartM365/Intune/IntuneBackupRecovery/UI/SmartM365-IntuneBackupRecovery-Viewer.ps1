@@ -27,19 +27,19 @@
     of these pictures.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Viewer.ps1
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Demo
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Demo
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Compare
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Compare
 #>
 [CmdletBinding()]
 param(
@@ -56,7 +56,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:AppRoot = $PSScriptRoot
+$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
 $script:Title = 'Smart Intune Backup & Recovery - Viewer'
 
 if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) {
@@ -73,7 +73,7 @@ if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState(
     return
 }
 
-$script:SharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "SmartM365.IntuneBackupRecovery.$_.ps1" })
+$script:SharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "UI\SmartM365.IntuneBackupRecovery.$_.ps1" })
 foreach ($sharedFile in $script:SharedFiles) {
     try { . (Join-Path $script:AppRoot $sharedFile) }
     catch {
@@ -611,7 +611,7 @@ function Update-IbrViewerLeftoverBanner {
     $count = $script:State.Leftovers.Count
     $removable = @($script:State.Leftovers | Where-Object Removable).Count
     $script:Ui.LeftoverBanner.Visibility = $(if ($count) { 'Visible' } else { 'Collapsed' })
-    $script:Ui.LeftoverText.Text = '{0} temporary folder(s) of an opening that did not end can hold decrypted files. {1} can be removed (older than 24 hours).' -f $count, $removable
+    $script:Ui.LeftoverText.Text = '{0} temporary folder(s) of an opening or a backup that did not end can hold clear files. {1} can be removed (older than 24 hours).' -f $count, $removable
     $script:Ui.RemoveLeftoverButton.IsEnabled = $removable -gt 0
 }
 
@@ -661,7 +661,8 @@ $script:ViewerXaml = @'
                     <WrapPanel>
                         <Border Style="{StaticResource Pill}" Margin="0,0,10,0"><TextBlock Text="Backup viewer"/></Border>
                         <TextBlock Text="Smart Intune Backup &amp; Recovery" Style="{StaticResource AppTitle}" FontSize="20" Margin="0,0,10,0"/>
-                        <Border Style="{StaticResource PillSuccess}"><TextBlock Text="Offline, read only"/></Border>
+                        <Border Style="{StaticResource PillSuccess}" Margin="0,0,10,0"><TextBlock Text="Offline, read only"/></Border>
+                        <TextBlock x:Name="VersionText" Foreground="{StaticResource Ibr.Muted}" VerticalAlignment="Center"/>
                     </WrapPanel>
                     <TextBlock x:Name="HeaderSubtitle" Text="Browse a saved Intune configuration" Foreground="{StaticResource Ibr.Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                 </StackPanel>
@@ -1088,8 +1089,9 @@ function Initialize-IbrViewerWindow {
     $u = $script:Ui
     foreach ($control in @($u.Values)) { if ($control -is [Windows.Controls.DataGrid]) { Initialize-IbrGuiGrid -Grid $control } }
     foreach ($name in 'CompareGrid', 'ComparePropertiesGrid', 'CompareAssignmentsGrid') { $u[$name].Columns[0].ElementStyle = $window.FindResource('CompareState') }
-    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub.ico'))
-    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub-lockup-WPF.png'))
+    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'UI\WorkplaceCloudHub.ico'))
+    $u.VersionText.Text = 'Version ' + (Get-IbrToolInfo).ToolVersion
+    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'UI\WorkplaceCloudHub-lockup-WPF.png'))
     $area = [Windows.SystemParameters]::WorkArea
     $window.Width = [math]::Max($window.MinWidth, [math]::Min($window.Width, $area.Width))
     $window.Height = [math]::Max($window.MinHeight, [math]::Min($window.Height, $area.Height))
@@ -1266,6 +1268,11 @@ function Initialize-IbrViewerSmokeTest {
                     Assert-IbrViewerSmoke ($script:Ui.JsonBox.Text.Length -gt 100 -and $script:Ui.JsonBox.Text -notmatch 'FakeOmaSecret') 'a secret value is shown'
                 }
                 Save-IbrViewerCapture '09-content-shown'
+                (Find-IbrViewerMenuItem -Menu '').IsSelected = $true
+                $script:Ui.ObjectsGrid.SelectedItem = @($script:Ui.ObjectsGrid.Items | Where-Object Name -EQ 'Contoso LOB tool')[0]
+                Select-IbrViewerSmokeTab 'Overview'
+                Assert-IbrViewerSmoke (@($script:Ui.SheetOverviewGrid.Items | Where-Object { $_.Property -eq 'App package' -and $_.Value -like 'Saved*' }).Count -eq 1) 'the package of the app must be saved'
+                Save-IbrViewerCapture '18-app-package'
             })
         $steps.Add({
                 (Find-IbrViewerMenuItem -Menu '').IsSelected = $true
@@ -1358,7 +1365,7 @@ function Start-IbrViewer {
     if ($Demo) {
         [void][IO.Directory]::CreateDirectory($script:State.BackupRoot)
         $script:Ui.BackupRootText.Text = $script:State.BackupRoot
-        [void](Start-IbrViewerJob -Title 'Prepare the fictional backups' -Arguments @((Get-Process -Id $PID).Path, (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1'), $script:State.BackupRoot, $script:State.DemoText) -Script {
+        [void](Start-IbrViewerJob -Title 'Prepare the fictional backups' -Arguments @((Get-Process -Id $PID).Path, (Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1'), $script:State.BackupRoot, $script:State.DemoText) -Script {
                 param($Shell, $File, $Folder, $DemoText)
                 $output = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $File -Folder $Folder -DemoText $DemoText *>&1 | Out-String
                 if ($LASTEXITCODE -ne 0) { throw "The fictional backups were not written. $output" }
@@ -1409,8 +1416,8 @@ exit $exitCode
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDG0EgBbxZjEpZC
-# PjT3TwwcphUdMh+/lGvWNVSKzQjO56CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAOeTxygKQpuAek
+# 3GrzlcDXpC20dngIib/4uG8+GTSEJ6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1543,31 +1550,31 @@ exit $exitCode
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIMwA93anDnYAiUeUSIU4lvfgrBeDFSdfHsYn3WKHi+N1MA0GCSqG
-# SIb3DQEBAQUABIIBgCN5w5HlPHQiEgMI9z+vzGiVJXwYCIRo9bkBRW65POM7OUIJ
-# W+2T6MBVpVhW3OdP+bM6hb5rHXwfDj96uxkV0zY455PW68002GdTCKGA2Lskgs5L
-# owkDQ2QgdQgphvbbPB0UTCMpoDrUhjFe7a6iHbpNGKRnrBgh/RuEfqE7A8Gg+uQB
-# Svi5tKVUQeMnyat7vGaa5shZMreWdbS6pA9WJKPUodGJv849hdRKVu6O7fQv21bQ
-# LwZQDLfBaJgi2oEZF36Q6VAd4t+UzfaAop6lgzO/ZwHNwb9ga5ILDQpD/lVSMttn
-# lidikjXNnlp9C4dw1Zn3GQANmlabKZSyHsdk/2Vr1FgZ01rnRByAW8mHr6asLYgc
-# kNKKF0eTWI+Ptn5EAo9GgNlgwLd0Jp3Bwbx1I+Yx2afbzIShdDmpeYQ3vQSGKqbz
-# FFf407cfbwXNlB9MH/FY8eJwT9gp+qWEAzCyGFvVsJt7Nqnq9R6lsVitvVsHlp07
-# BZ5NecPHB7QH/5dh9aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIBuylhR5xbIIRKp1xeC2EaW7egGwedFN2FuiZdgSbnA0MA0GCSqG
+# SIb3DQEBAQUABIIBgEQiaC4SsMc9fQh3InWrjk/gC0nHIG/MrR6QnXfGb9jv1Yjk
+# iBLTJJA1WDyOV1BaH5GEg54snivOFEPANR5dfE0/hz/vVn+MYJaAj8wYPriFQK13
+# v0qDGOfgArBVt4OFNJLoNpjxRyiMJBZ89X/5cDMAEqRtOgkAYWta/UVfkwQETdVO
+# YsfJKJGSgtOrZb0b9W3n15hgM/qQfmv0gPvkpD9XCVbntOts+ofACU2GytFsIOY9
+# Htz2nuCpFSIF0lJZtcAZRXSKjMPwY9GZz2UNTpy4PiCQdFuXsREFp1fdXNe+M1bS
+# qWrvf5Eq6wLV79OwxOaS4br0Xk08bP6GRoWe+rwa9IBofpAQ8HMmdQzZ8d1maaWv
+# WHvAZsIm3HydkFI7me2YvNGw+IX+Deb/MzXGuTkMfFb9PRp+bxZSOy3UJM/lYuYD
+# KODThHnYt1YdI+aGtw+6U5snBj/3tYC88xlzhPyHf7/4MpkMpYCEhz/edNP0ow5j
+# 965z2OAwE8xK6YF7T6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTBaMC8GCSqGSIb3DQEJBDEiBCAS4bDo0E1hcD9v2JQJiCZmPlGuzVsqsOB9Hgl+
-# 5iVoejANBgkqhkiG9w0BAQEFAASCAgCxCM0bYR/KokhG+VB6dkICfo94m363CPWd
-# FJ4HZlISE8zvYZo2vW3v5E99e0Umxeyn0OoWwhMQqifyy6b2LyNmcy9gGxVO3PpN
-# hbOtFCOx0OJ3U6ADjc5gPBAv1CfE1Mg9gKwilodBV3zNnaLUAWfcwhurKXx1l3jx
-# OA3CijbUaU/CQdBNrpRu0EmIOcdQfhfri9rMf7nqUVdn8VftID1Gu/pNVHlM/TwE
-# +3AprYuU40SySdUcMR3SsRBUpJsbHxuiERGyWWBJdCabFLCujnkhvxE7W3TyZi+k
-# pnWRV0thQqC5v5+Z6nmIp72GxD82ArsGmq8j+L20GJwgM+39IhPEUSGxpJdoBsnJ
-# rkxChedHQZKf43zGfE+dUk4+MS2uVHXokZ0dku0X2E8o+5bUYMudOwlpKTj7IVHE
-# xikDcA4+BhJf3XL8++TP33DWgou39cNx3dCXoubP3g1J7Y5gl41RQJb0eKXykYME
-# ajMZuNjbhDdipTR7Cq0dAEBJau4JaJrJ6ihiLX6AYRqZSDsWRYpkd3ABHYwZ0TUj
-# xQki9A7RLxw/9vHWxN5df+3/bbIyl3JgnS4UwLoi2Cj3fxkfti5NVSoO91cNpYe3
-# dc3OkwA5ZrGSuazM7TXTVaWNamZ9DPGN3zm6R2/aBCa8tf1uUmrmbNLI93LK6pCN
-# Q1XDFECcuw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MzBaMC8GCSqGSIb3DQEJBDEiBCD7328IrzEvyj8P+obXiw+eXUk/T0oQrD23kFrR
+# b+vRpTANBgkqhkiG9w0BAQEFAASCAgA+uwA7CltJxAxJP3T2LYDOdZ4jN+AcVBob
+# 4EpQmYPxwtBVR6xWtYO5+cEMgkWFZeo5WXPt8nPMpy9ydMIrAkjuhWqmzYGJRij6
+# 11U5qVGd1DaY0w0yuXbIraQpCTazF8AD19V+aUA1awRd1fLHPAXKDJa4vtwhQhuv
+# uFHIer6iWxuLBI+V9VaWDsXw3DillBkh0MEnzP6sFYmtcFRfuLDxEz7cDfAebmU5
+# wX8kfjm5k6yCb4Eitx5lizozghbGTknfjcuRnsYyVoTuwx7wRJvwsdldtdRfu/mC
+# jtWSANHDM/aLmsXMCegKGqTvaUgDV5mC6jLzGVxvAH6KujoKUwsAeupTSPkl0MOr
+# oNpemSGgyGLJ3J9eHdOkuQjY3SMGld4/RdL7hLVda75nRSz4FzXAQAfEnrRxUO+t
+# UV9DujNoptFmtVQ0X2uq146mJmmKYcpj35qwVkNwG+eDNe73yK8Mimn41art1sX/
+# iMTfyEK9YV5qPmU8RzgTe32sNfhqI8uV/tY5QFw1xpCPg/Wo1DkvaxP0BDOBc7/0
+# tOmJHdozEm0S+pOVAq8Tzk1P5U/vZGl8aNxMB7lc7jFycW93213dMXHgxFubbrjs
+# nEiGR+MlXm4vj1cp/xyD1MZvTA4nq72qWcX8Ihe8DYwYI0+UABvzkXX7JfCk676R
+# 1IrCk9lIYA==
 # SIG # End signature block

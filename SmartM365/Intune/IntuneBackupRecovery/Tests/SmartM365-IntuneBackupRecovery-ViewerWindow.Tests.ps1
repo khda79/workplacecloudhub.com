@@ -6,19 +6,19 @@
     read only. Backups and secrets are invented.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeDiscovery {
-    $viewerFiles = @('SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Compare.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.CompareWindow.ps1')
-    $sharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "SmartM365.IntuneBackupRecovery.$_.ps1" })
+    $viewerFiles = @('UI\SmartM365-IntuneBackupRecovery-Viewer.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Compare.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.CompareWindow.ps1')
+    $sharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "UI\SmartM365.IntuneBackupRecovery.$_.ps1" })
 }
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:Pwsh = (Get-Process -Id $PID).Path
-    $script:Viewer = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1'
-    foreach ($file in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail') { . (Join-Path $script:AppRoot "SmartM365.IntuneBackupRecovery.$file.ps1") }
+    $script:Viewer = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1'
+    foreach ($file in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail') { . (Join-Path $script:AppRoot "UI\SmartM365.IntuneBackupRecovery.$file.ps1") }
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
     Set-IbrLogSink -Sink { param($Line) [void]$Line } -Console $false
     Set-IbrLogPath -Path ''
@@ -32,7 +32,7 @@ BeforeAll {
     $env:TEMP = $script:Temp; $env:TMP = $script:Temp
     function Get-TestHash([string]$Path) { @(Get-ChildItem -LiteralPath $Path -Recurse -Force -File | Sort-Object FullName | ForEach-Object { '{0}|{1}|{2:o}' -f $_.FullName, (Get-FileHash -LiteralPath $_.FullName).Hash, $_.LastWriteTimeUtc }) -join "`n" }
 
-    $script:DemoOutput = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1') -Folder $script:Backups -DemoText $script:DemoText *>&1 | Out-String
+    $script:DemoOutput = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1') -Folder $script:Backups -DemoText $script:DemoText *>&1 | Out-String
     $script:DemoExit = $LASTEXITCODE
     $script:HashBefore = Get-TestHash $script:Backups
     $resultPath = Join-Path $script:Work 'result.json'
@@ -53,9 +53,9 @@ Describe 'Viewer window: start' {
     It 'stops with a clear message when <_> is missing' -ForEach $sharedFiles {
         $copy = Join-Path $TestDrive ('app-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
         [void][IO.Directory]::CreateDirectory($copy)
-        Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.template' } | Copy-Item -Destination $copy
+        foreach ($folder in 'Modules', 'UI') { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
         Remove-Item -LiteralPath (Join-Path $copy $_)
-        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'SmartM365-IntuneBackupRecovery-Viewer.ps1') -ValidateOnly 2>&1 | Out-String
+        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1') -ValidateOnly 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 1
         ($output -replace '\s+', ' ') | Should -Match 'missing or damaged'
     }
@@ -294,8 +294,8 @@ Describe 'Viewer sheet: texts' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDpEfo+zold5BFC
-# JVaoa2r8CjzflynSRkbF6z4i/fzaDKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD9pMfRj3GXid/Q
+# Eju2d/GF/H8/B3MifcYpLTIhpzfVVaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -428,31 +428,31 @@ Describe 'Viewer sheet: texts' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIGk/U1PDrQQJ0zmr3Z56NnLgOKxDRMgKnj6K3IkkRGwkMA0GCSqG
-# SIb3DQEBAQUABIIBgDBzzbUpeU21bIFu1LrZn3IOn8ZMZ+8CK54232qUh847dGfd
-# agcKTBR4wmhuP3hRGMtdEB/5FEwMCC4BjPaNR4q2e6Zt9wt/BvYwUA5kwbG183Aq
-# bmxHf0NBCj7ve+lr+I0bBQV2hA8moAQWrVd/NpXHBiWc9QE5tOgnhsM7mJ1mYn2e
-# Vzxwck4eBeGYvSVTiWF0JmaUuKs82qbbR9fWtcqxKVoeaC58DvJkttpOVsOZRa+i
-# 9auLFE1YW7ts7IWXZ+7c6fuPaBylM2yiHhWztTmtGL/lzMaV+LyQVCrBt8yDHLj3
-# HE8ZT1H9QlTPzNyDdcVkzwP9vIGRv2GPAKrpNOA3mgjerpkhXGn4Vzo8ok2zaW/O
-# K6GsZPt8HRKlhJN6RfPdW5iZJCOPx1ZQ07dxbzjdX7dSOn1DRMagg+XdPj8+aF6h
-# FEf1VYurs3jrs7sk6Kmzr6jHGP9X4HisVHJWe8bHqpShzC9vYHnE51BKaSD6y8FJ
-# gI0YijPBK6ODuZe5oKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIIwAP/jVUSGwcIfMr3s7SXupp9RIL3aE9ud3miV0T67fMA0GCSqG
+# SIb3DQEBAQUABIIBgBLys6xMEyKPqtmw6tv2SyWztWnA4D44HWCfM3KXkgBJYAL9
+# nX3axG/+DSmQy/geGPlZBF99ijIawSBUjwt4UMwbcSvON5Y4pMKiKkRbksh1Obvp
+# ysOJ0IAnPr3pfPq9MReiI/vkCWL4TEeTqxQWcPKjNIKTX2dpNQ3TpKtuv2MQIW80
+# zlA0eRI5t/D4o6LIITWLn6V1uR1U85qVXpwsfM3Pvnm7R8LAfjNi4seMLVHvlkZO
+# WQvmc60GM8ANkdTOx2AY4w7AJmdjzvnmdJ+bnLlLRwCIfJpYv+LprtgmEVyoX2hD
+# JziGrEg53+aSCJZdTk1Apb3XewtZDPna0HvZUN+XrJFU+5ljBXPwVC+eAHlnRocH
+# acVAMzxo1+zzAT/L9QUyEX2Vwo2ejNL7lwGTJx4HS5N4UXnzEMjwptYsVSTJrmpt
+# t1U556JiixJawXmIXa2bal0BDgmj9H7hhnG1hzAhXUOulOuyTbvLufrZDYn23c+U
+# jrImK/YacAs6Rv2m0aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MjBaMC8GCSqGSIb3DQEJBDEiBCCIjQ7BOfiF1AMdcEW6bRAkKZKSoUNwpBKvK6c2
-# XDLepTANBgkqhkiG9w0BAQEFAASCAgBFmfzY0zy+c+Fx2KRklXo//jJPXYhWW7nx
-# 9joqHX1fAS03imN2Zbp3DB6Dr1epjj5evuVeA75U+X73tHxUzcqIfo37M2VTG7Dn
-# TsRDRCr3D7nq2Lb6VM8dr46607+XedxstwfjJAxVhE50R9CFtrqT+5OA+o98HVx8
-# gNahSGJgLSsTA52rSN2HxbTkWGFZQO8g+YBs1Zd/ZcRMhPuVvQbTAp8LouS1510K
-# FgKII9rdoII198tENIce/ER2MU5BBP6T7IOIa8W1iFzOcAUSpaIO7A/yyXbsrsl2
-# NLMmwjDXe9U1I06cXTIVEjOIq2nmxXsWYMTtxy+D4P8DOT/Ag3I6xRBeAMzwjS3N
-# GjzNFfDJxC0qSDEEk6ZIIGzuAbrEizo+aef+nXaBJBBgVbQlCNJbTkLisFvnveXs
-# rDw/qTIUAm3tAPte5Sb0OhjPAbXb58R5grP5dkwFzhVrstff279loX+UYSTeCyGX
-# z7F9xs6tgx8zzVpemZI4i/9SmXtu9fHBktYcfUI7VcZ08iAAR0zi/+rK4o0hM3r2
-# Nr7kzpSH7h/0O0NbBILaD4Ju1gD5gOVKa214c4PD2RmBJ8/Gdal6g09Q0EBuqI0m
-# geVfQ4MsR/IzVvb57F958wi1Fr7AvArORxYVSz3DFfkJ7o9//kQz7hrjAaEXB2ne
-# qbKNASRntw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzdaMC8GCSqGSIb3DQEJBDEiBCBpTrvVvJWtR+5jDIj08AVSH8Knf5z+3aWTWb2D
+# UcHYoTANBgkqhkiG9w0BAQEFAASCAgAv/DuafgCbXWVuz5R58MF7Ax+IbvM05T7q
+# M0XqsGD+/xK1yJ8ccP7rytqJy95sMhGYkAXWUmC6xroCkbyKbD+EK/rUESRKCIsz
+# TekIjsPC+mz1uhkFNhIdpo8ImD0t58H82fNEKusHt88Icr7mRO+GlYoM+NbGGJ6p
+# YNZl7aivwYz81v53qMnzwop1ru5isU574KgbmjV0FHFr+wxswTolV4Yu1q3MRr0n
+# ZlydXwuqx+VXzzJb8dwKXVfeO5gyvYvhPKtXUx3bIiRmcarJc2FJ240KHHkfTv6s
+# utQOmQIcw/cKL7lMW5YdAOrJqA1zYmHIHOkJbvqITTKP7m9nHZ0ihfUp6OjiiMwD
+# sTa1sDqt6H8De5W1YcchrOgcwSAHIH0A6qE8ZOdySp2DwFwr0ejbrb9w7SRdM57A
+# jgvMrxaTilV3dNkgwf6Qzu3y9IAY9Ht0xW79CLFLg17LjWnqrb9C+ZT1umKnmfnF
+# gyz1F4jC37Yv7NnMiQy5Rqc353Gs/C1RMf6uPly54hQcCbW+adF+1ovTwJxWirHp
+# J4CXgVoa8epF7BWPN3xuY52wZwnZ65f80iwypoYE5fWHuA91NeelQqvmQCUvov2u
+# oRpdlVQMZ/0e2vy+JqOohBMUq98nWIkzeXs9OijoqOQZ8sXx9rFC+IAoczO46b+4
+# Z6Xa2QFg9A==
 # SIG # End signature block

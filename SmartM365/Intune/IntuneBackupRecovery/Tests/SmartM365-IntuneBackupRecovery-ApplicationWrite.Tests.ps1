@@ -8,13 +8,13 @@
     request is sent. All ids are fictitious.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     foreach ($module in @('Core', 'Catalog', 'Graph', 'Adapters\Adapters', 'Backup', 'Validate', 'Mapping', 'Restore')) {
-        $relative = if ($module -like 'Adapters\*') { 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1' } else { 'SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
+        $relative = if ($module -like 'Adapters\*') { 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1' } else { 'Modules\SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
         Import-Module (Join-Path $script:AppRoot $relative) -Force
     }
     Import-Module (Join-Path $script:AppRoot 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1') -Force
@@ -72,6 +72,33 @@ AfterAll {
     Set-IbrGraphWritePolicy -AllowedPattern $null -Confirm:$false
     Set-IbrLogPath -Path ''
     Clear-IbrFakeGraph
+}
+
+Describe 'Interactive sign-in of a profile that has an app registration' {
+    BeforeEach { Initialize-SignInMock; $script:Context = [pscustomobject]@{ TenantId = $script:Target; Account = 'admin@contoso.example'; ClientId = $script:OtherId; AuthType = 'Delegated'; Scopes = @('DeviceManagementApps.Read.All') } }
+
+    It 'sends neither the application id nor the certificate' {
+        $connection = Connect-IbrGraph -TenantProfile (ConvertTo-IbrInteractiveProfile -TenantProfile (Get-IbrTenantProfile -Config (New-AppConfig) -Tenant 'app')) -Scopes @('DeviceManagementApps.Read.All')
+        $connection.AuthType | Should -Be 'Delegated'
+        $connection.Identity | Should -Be 'admin@contoso.example'
+        Should -Invoke -ModuleName SmartM365.IntuneBackupRecovery.Graph Connect-MgGraph -Times 1 -Exactly -ParameterFilter { -not $ClientId -and -not $CertificateThumbprint -and $TenantId -eq $script:Target -and 'DeviceManagementApps.Read.All' -in $Scopes }
+        Should -Invoke -ModuleName SmartM365.IntuneBackupRecovery.Graph Test-IbrAuthCertificate -Times 0 -Exactly
+        Get-IbrGraphSessionMode | Should -Be 'ReadWrite'
+    }
+
+    It 'keeps a BackupOnly tenant read only and never asks for write permissions' {
+        $script:Context.TenantId = $script:Production
+        $interactive = ConvertTo-IbrInteractiveProfile -TenantProfile (Get-IbrTenantProfile -Config (New-AppConfig) -Tenant 'prod')
+        { Connect-IbrGraph -TenantProfile $interactive -Scopes @('DeviceManagementApps.ReadWrite.All') } | Should -Throw '*write permissions are never requested*'
+        [void](Connect-IbrGraph -TenantProfile $interactive -Scopes @('DeviceManagementApps.Read.All'))
+        Get-IbrGraphSessionMode | Should -Be 'ReadOnly'
+        { Set-IbrGraphSessionMode -Mode ReadWrite -Confirm:$false } | Should -Throw
+    }
+
+    It 'refuses the account of another tenant' {
+        $script:Context.TenantId = $script:Production
+        { Connect-IbrGraph -TenantProfile (ConvertTo-IbrInteractiveProfile -TenantProfile (Get-IbrTenantProfile -Config (New-AppConfig) -Tenant 'app')) -Scopes @('DeviceManagementApps.Read.All') } | Should -Throw '*does not match the tenant profile*'
+    }
 }
 
 Describe 'Application write: tenant profile' {
@@ -325,8 +352,8 @@ Describe 'Application write: campaign' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBzpf1NpaBKSkBj
-# Z65AHa1EsLQaycXiRiuUjGefuEbCB6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCYJOUX72l/PpUs
+# edvUJeFfWy/TKywJC+VhtlL0KjEIFqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -459,31 +486,31 @@ Describe 'Application write: campaign' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEICBhBg1ixVs6JjuOYLAJvAB9Ny32mdE3HdSQbwjpF/0uMA0GCSqG
-# SIb3DQEBAQUABIIBgJP2quTy8NkaoDVJ3nDAUFVddwZLN2UB30Hl2lGGgSLMPKac
-# tMsLXVtfOUEXb+veYIMp6vqAywC1esrUGYNN74PyGFAssULRosp5ub3pCpIW/cf0
-# 0Il7DHW3lNQFzqrnY+NncxD7coWmEOWwv4w/Lm2fr5LOEzZt2gSSPO85FGBCSU/O
-# lUP3/5Q55cQb4OFWh63dKW5lJO8UTcv2/aBKhOFhWd1mbg9rX9hYH2+kCtwDc2Xo
-# VDvSoISJAeigMXvxf7Q0nITqt+UHxeQrYvh6S6NXJgtv92BF+hCXUY5qNq+39jHz
-# YcDDfiUWHa0URCqV65V/BPoBV8jKCzpU+v9Ws/FVzoxCeovOoM0o6V63xIhYkYg8
-# XUU2PxszCCGLzRY/4DFfHK1DZFZ1AlnKns8JMYBqyVqgLfHe5CZbWnkAmFopP0rx
-# ippnYRxizak9LRAGRqXknlG1Zu2lzyu6IzYXEqKGgU/0wEM0PXFQSR/5b3u25loS
-# Rr6EcaKXsDzHbdssnKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEILp8av/q9ovKuajfBMGSkcqavAfDAFhHY/s9brOkum0SMA0GCSqG
+# SIb3DQEBAQUABIIBgDEOpCx0A9ynYPBasDarj+87Cwg8dkwPLTaOCQdLXDQ1mO1s
+# NqdS7NNScdJhystiM2SVa3r3JwiPCk3W5LzGA4vVOPH8osGviEUv5Mgcj0k6gW0I
+# lItW+3nj+iHC5/SrloDlsHGmeN3KfVVDJOneG/03H6CTJJtjEuVvmSJmB/D3zkrn
+# NMh6D30tMUOGNS/l4ae7KChc5Zm4dDavUptz0vAhQ9aS12fMzkKylYnCNdFRm4UZ
+# 1Sf6sWrd/jZvXlNcEwBnMIHGuh0yTyIKlywv2nCYnYgOBlJRcat2vMMF5zK7OWW3
+# /w0Z3FIkd0l5bK0jLDS7E8dtAjLFBmJlqYICANlM41/hC+lpyQec43uRsT6/O4y9
+# imeownCw616OQQbC8R4IVzhpqIYpsXzBRdVtVRpIzAtyBq1zctcJMpqGt+0IOjaT
+# ZtjyxmGuTJFF8TSyuGXP9Z7ec0OLXbhuiNLGOVNwYoTV4vOyNam9cQeDMtgyrl8k
+# CXRn1jpryadUvOxb5aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MDhaMC8GCSqGSIb3DQEJBDEiBCB0lKQJlZbgOpJAKjxJNQvfdTCFlW3YUpZ1gkBu
-# RmaTOzANBgkqhkiG9w0BAQEFAASCAgCP36QjPqk5jPCeh1EM+StLz2+DzMvUctf5
-# ecRXW20KRRH4u/s3ZNHHGWorOeQV1Xmm4H078RvSwADy1XMsZOfzTAwGkmcPer6c
-# qPIRMirRgvPhZ60WxX+Yd4cROPzkwdP5DvT4K6aonZ5G4e0c8TL5JMUyGR5HXL1m
-# D0rTDua/JsZjgrQvpeEhymI8gHe99TmfC+41hGlpB/gHXjGBiYL+CAqq9GGlIt2N
-# PO87mRdbAvjb71+nJEkm2qhRQdzb7kB9pkOzulUSF+eT0TF3yT4SvEfp/OxfCOXL
-# 2B2EtHFDnJa/VfucmdKzcy1mxzvmOAydvxaKrUjvwa5TiyPi67koFKUS1zv1VQqG
-# 4uc7cCIQAzsL/aJpfP90xBO0njKFfJso0A6TbpCzBi9FKoroDH1x56A4Zos4D3CQ
-# qL67wZnzPDkJWrXxX4AAMajOms0c4Xp4W734gf1y7g24odM3kw6wHbzvLYEFTy9I
-# YJRIUBDvVsbjBszvoGQtx29fx0JcFgmzVRK4K/u/L8fwPRrpEbEf5u3LTdvFpg3/
-# RiXWAB1AvdcRhPe8D6nHN7AihtjfiLqgzvIi0+A1eZK9J7fTue2mE/sIYM5SHAby
-# Jqnw6eBR3YvPMmwdfNCOEiK9H7LDCCu6tgOJ02qFWDgBgC87bVmkgxyJRu/yrW5v
-# pNpLMdfVkg==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjJaMC8GCSqGSIb3DQEJBDEiBCAV7C5u5a+5ShRhOSNKfPZuyUY7766gc7HwLHzk
+# zerT2DANBgkqhkiG9w0BAQEFAASCAgCU56IRmBhtLOJtEzj0FRzdTjeKScSRhBOG
+# +dTYan2BJmzhn6CHx8lsNgcwMgIdB9uKvKUvi2y3Ow+YWHL/SSTPQHXHkmv7c80o
+# r+ljb+W0saQXpDTtsd8i+xJUpevcUipNJS7zOauC1izElmIhH6LnAqRa0ctzx0u2
+# RHeoHQ08mcqmkJ73HqZ2/87C7M2evYgeH7/TfEnutyXXsGdYdpYhBY6nUOvxz7Ol
+# 4xdXwpOBbhDl+2YJRYQZG+LCEBFfd9AcM8dsPj4SzTdxWzsM80bItIbrzLcZSxQi
+# tKLFhA3GAnYl48gwVstuKzF5qAb9b+LWhArtpQH2Wrin8Zq0Bs8sxP8AlvSLcxIT
+# MOGjwB/2gg9EB5fU/a6UgpwvrGj5aTo/9RysOAvt4Dra0bndcgLQo8wp32GlysGZ
+# 0zgxpXXZMHIFFLu/SMkUJ2y8VYp9WPBvRg+N2UYjRzbhLREu9hvEO8Yqm42Qw1V9
+# clyGlkSy2zbvkj3CuKVWNVAdeLV+PH8zBzZWCpiPd2Xn7wFH0ei2Nq4ovet0EB6r
+# Zy6clgiYwjt5bO9QZKR2PxDHGMN2zFHJX9uTeeey7zBvC1K/BkSLWLFeC3G4INnG
+# bfo4VGygFUOIz8XtgwkK/9qH+aFu59DdOZ0AU1eG6556gogka0T7IqcKdtptGsuh
+# HnfWn5slAg==
 # SIG # End signature block

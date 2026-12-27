@@ -8,12 +8,12 @@
     policy, cleanup12 of global-run11); any other HTTP 400 stays an error.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Compare.psm1', 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1', 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveCampaign.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1', 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1', 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveCampaign.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -57,8 +57,8 @@ Describe 'Campaign registry state: deleted objects' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBVgW7G/CFdYUEK
-# X3PDofF2bQE9yKTiZCW972GcDXY10aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCEngBi6QuFoMIp
+# HEGG2GF4FocCmL9B+6oXospI7aSRVaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -191,31 +191,31 @@ Describe 'Campaign registry state: deleted objects' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIBudLOjAViSL0YrVIy/icBmTIdzR5Sj4//wMMTTQqaKtMA0GCSqG
-# SIb3DQEBAQUABIIBgBSf1OTUF3bDCRgXtW786lfF1b8R+XUGOBa4KIOZxsTCb03G
-# gLRDobodqe/8hA3jJgVLGNSH2Dhr8WU5Rk//LF1wcgHpDQLEYYp8M513vi5QGniV
-# Bw4EykQyXQsbC2hUWsr6Vsh0WNDQrFd2V4n51HjX1YuJKXAiYSWEEH18H02nOHE9
-# zgIMBqwwYcU+3M4LuEsuUshYAEvELnECdwQXmY6iFoKr6kI2Uh3L6JyX3YkmL5Jm
-# MpOKsFEUncv0sBs94mvoHhEOIPjRYXY2HwCpwGv5mV7J+sxCp8+3BeL31XMIt/KU
-# AeQ6bwfljPhh22rJeK+BhKdiO8vS0/Tnc01n5aFqi2WthnKNPAQrLGUEMA4OmQvY
-# gnzmj11CMo4wIMoPIoN0pziZildxCEr0W3g0XV6lYYvDYBJdxCEuzF7t+LIeCJna
-# bpXeQCIDyXOsf3YUWV0HWmwSWcROHJSQ3dOHdMWT7GakiJ+oXWzU8vKBU+7By3HP
-# jl9vxnhpZZx7NBIJRaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIK6ihDaqgX9imFu3iFsNcBJb9CgKRtdBCA/ulgRo7FkRMA0GCSqG
+# SIb3DQEBAQUABIIBgDWl/3mr9RQJ6HhARKACZhqgIhPXEYF6HnRnHGyYACE6vJ1u
+# ejFjwb2R8cn98Sa+LgzT2q04xJNFRiLJ1ZxIcVhfCPq7LTXGWNjfV6QPoHQwp78k
+# Irqw762DTj1AS3w2UIpZ+VuCx/gcfBAZ/lI8QYouiJHiimSnsCUY2r1mpVMcPR/H
+# 6mEDeaSUiFlik8lhG0PbWhTRJTJH6CqsyFqz+s6hq3Tgv+pdLJE6JZXdKwpYX7ak
+# CYIZa5bjQ85cWymiRstZHExYYtJA4AYC0o3adpJMWng1hOzHA+LSMDro4bPSpnZl
+# bKx3wTS0bBwrgSmzYSS2/1M/41cUJljVzZTWLJSPoXnbVA9u0OqUtkWGx40SS4L5
+# EpqcFW+MSE5NrFwYziLKGwRY5RxxwOKSksNF6oH4pj4aCqqa5ssw/GOhfCZjfQaJ
+# wJ42JCszcJewFt/ki5Xiv1Ei9lkc2c/UO4PX9OfmcqO2y8PdhPkVvtLZb62rkI1r
+# Y5kEVR/7hhpWTeVXnKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MTRaMC8GCSqGSIb3DQEJBDEiBCAtO75vuhKsmF2MBHrQsutfEQ35UdeMerA0GLVT
-# g9UmszANBgkqhkiG9w0BAQEFAASCAgA0bwSJI0eqSAbd2umPnFiG/AHiLrOJTBon
-# 3KdgnuhL+xiaB0nmKMYwoAmdnrQeBzaB60zQktVJJC1qe5AkMI086RTfFMMMaD7Z
-# SddL/e4sJm//9qaEWrmtn5D8FEMvPTiq67oYCcR/QOktS3d1B+6a58/CPPIJs7G4
-# 9awo5jgqezplWKSSs4D+Gr7eRB4OP1XpJlF5785cs3QtjPgkJ4EQ8DidMorm5YNp
-# /J7SkZbAjvzx1ryuuQJzKjhzyjUPc1OBqmLuX+Il32sFcu6dQlZ8+WiEYU393VYw
-# WMEub/zCcBKoN+nzEaSXmYSQTvGmluCQofb+eHd47t7nmW73ujseFkd88TmeGIQM
-# ZOz7Y8KH0Ygk83rGzfsyeVE8nSdHNwiDj3AL8PIYmYNJAox357Cxlavaa6uRFQAk
-# o9LxSAaRyVVwG10IJHMzIZS96GBlKMDxkoTYKez+jPEQfMNi7FgijqiV3t5DRQNA
-# sHui3zcUGyjSPcqe46BEmGHkVMW+r4Bnt6cCZuIxCyiWLteLh9bqGMfb9EI24vvv
-# Q2hDMBMoyNfaodX3c5jnFuIhND0gI4EpbEdRGUhEwRzAZVVSXi12c4aQ5lZLsbhg
-# wr1zgf2b6KfyO8eRSTze4gBYzi8L+d7/epyUIdcJ2gLJ0GDXevQ7tsC/zNndOvXW
-# 8kcv9/LpdQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzFaMC8GCSqGSIb3DQEJBDEiBCCil7I5+46+SLS4HDteD6vD4B/tYRGxhppXQKgk
+# UWTfsjANBgkqhkiG9w0BAQEFAASCAgAB1tYnhLzHqw1niJdNIKkQCIZwLp0MzCrs
+# gyhh3YXHEW+WrT6a2O8LtqnQm2Y4DBKIWftjcOtUlSJRS4pGSscFQqAj5B1SiJIP
+# 1ZBQO4NIauiN7emVPEobHgRgMjWlHsxCFnzLutld/tsNzxZGhPAfa4IaseIQbNIx
+# 2ZmyEg/oqmOEyXcAXh/LXkV1kMTkJN7faBa3CkKNipe3nwqK+uRnH8Wl5Tpi+mcx
+# u8ynhQwrSlSbYJrTXxbOzSrDXddGcDSVtvz2iAGAGg3yjheoDiqk2TJ76lnQD9Ho
+# gpcb9wy43P3S5Ei1AI0jCXs5n6O8l1+etdfR2WOFeJ0dsrL+1zJg9zynZJEKB9eQ
+# qqvRitDB6aEYLWFPfP8nWW8RK5Y8M95nOrOwuWJ/ztgddM0llJg0OWxP23Qaj+od
+# /ckyG34sioCF1uBUvqo1AdFBaSgvadE5nP7IKu96VyLxaXK/3lkvRrAVjpfqSvZ8
+# KGLS1Kcb1YOUuKd/K43Q5/cLLuAiiK2TLNwnkqwzMkvKNu5gGZASoujIoldbzeBz
+# F9lUJsmn3YPUgOVgqLg8AJps9idIaLKalUXYCIJL3WWEKseQtIe7jFxr84dY7Ka0
+# HRFROiPqlpoHi66gNqfFdKnlLF11Yrtnhao7vaRy5m5IVBzAXk7vebDJ2+HwAQ2T
+# /T4Gsb61BQ==
 # SIG # End signature block

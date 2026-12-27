@@ -8,12 +8,12 @@
     store, no network request.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Compare.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -66,6 +66,17 @@ Describe 'Encrypted archives (AES-256-GCM)' {
         $out = Expand-IbrEncryptedBackup -Path $archive -Protection (New-TestProtection) -Destination (Join-Path $TestDrive 'roundtrip-out') -Confirm:$false
         (Get-Item (Join-Path $out 'Type\big.bin')).Length | Should -Be 2500000
         [IO.File]::ReadAllText((Join-Path $out 'manifest.json')) | Should -BeLike '*PlainMarker-Visible-Text*'
+    }
+
+    It 'gives its own file to each of two encrypted backups made in the same second' {
+        Initialize-IbrFakeGraph
+        $arguments = @{ Catalog = $script:Catalog; Types = @($script:AllTypes | Where-Object key -eq 'ScopeTag'); BackupRoot = (Join-Path $TestDrive 'same-second'); TenantId = $script:SourceTenant; Timestamp = ([datetime]::new(2026, 12, 18, 9, 0, 0, [DateTimeKind]::Utc)) }
+        $one = Invoke-IbrBackup @arguments -Protection (New-TestProtection)
+        $two = Invoke-IbrBackup @arguments -Protection (New-TestProtection 'Another-Password-2027')  # secret-scan:allow
+        Clear-IbrFakeGraph
+        $two.Path | Should -Not -Be $one.Path
+        (Test-IbrEncryptedBackup -Path $two.Path -Protection (New-TestProtection 'Another-Password-2027')).Valid | Should -BeTrue  # secret-scan:allow
+        @(Get-ChildItem -LiteralPath (Split-Path $one.Path -Parent)).Count | Should -Be 2 -Because 'nothing partial is left'
     }
 
     It 'stores no password and no plaintext in the archive file' {
@@ -201,6 +212,28 @@ Describe 'Encrypted backups and Include secrets' {
         $list[0].Secrets | Should -BeTrue
         $list[0].Objects | Should -Be 42
         (Test-IbrBackupPathIntegrity -Path $script:SecretBackup.Path -Protection (New-TestProtection)).Valid | Should -BeTrue
+    }
+
+    It 'writes nothing in clear text in the backup folder, which can be synchronized' {
+        $before = $env:TMP
+        $script:ClearRoot = Join-Path $TestDrive 'synchronized'
+        $script:ClearTemp = Join-Path $TestDrive 'clear-temp'
+        [void][IO.Directory]::CreateDirectory($script:ClearTemp)
+        Mock -ModuleName SmartM365.IntuneBackupRecovery.Protection Write-IbrArchive {
+            $script:ClearSeen = @(Get-ChildItem -LiteralPath $script:ClearRoot -Recurse -File -Force | ForEach-Object FullName)
+            $script:ClearWork = @(Get-ChildItem -LiteralPath $script:ClearTemp -Recurse -File -Force | ForEach-Object Name)
+            throw 'Stopped (simulated).'
+        }
+        try {
+            $env:TMP = $script:ClearTemp
+            { Invoke-IbrBackup -Catalog $script:Catalog -Types $script:AllTypes -BackupRoot $script:ClearRoot -TenantId $script:SourceTenant -Protection (New-TestProtection) -IncludeSecrets } | Should -Throw '*Stopped*'
+        }
+        finally { $env:TMP = $before }
+        $script:ClearSeen | Should -BeNullOrEmpty
+        $script:ClearWork | Should -Contain 'secrets.json'
+        $script:ClearWork | Should -Contain 'manifest.json'
+        @(Get-ChildItem -LiteralPath $script:ClearTemp -Force).Count | Should -Be 0 -Because 'the clear files are removed when the backup fails'
+        @(Get-ChildItem -LiteralPath $script:ClearRoot -Recurse -Filter '*.partial').Count | Should -Be 0
     }
 
     It 'removes the plaintext working folder when an encrypted backup fails' {
@@ -481,6 +514,24 @@ Describe 'Scheduled backup jobs and retention' {
         Get-IbrGraphSessionMode | Should -Be 'ReadWrite' -Because 'the session is closed after the job'
     }
 
+    It 'backs up a Production tenant without encryption only when the risks are accepted' {
+        $root = Join-Path $TestDrive 'job-plain'
+        $arguments = @{ Config = (New-JobConfig); TenantProfile = $script:JobProfile; Catalog = $script:Catalog; Types = $script:AllTypes; BackupRoot = $root }
+        { Invoke-IbrBackupJob @arguments } | Should -Throw '*needs -AcceptUnencryptedBackup*'
+        Should -Invoke -ModuleName SmartM365.IntuneBackupRecovery.Backup Connect-IbrGraph -Times 0 -Exactly
+        Test-Path $root | Should -BeFalse
+        { Invoke-IbrBackupJob @arguments -AcceptUnencryptedBackup -IncludeSecrets } | Should -Throw '*needs an encrypted backup*'
+        $job = Invoke-IbrBackupJob @arguments -AcceptUnencryptedBackup
+        $job.ExitCode | Should -Be 0
+        $job.Check.Valid | Should -BeTrue
+        Test-Path (Join-Path $job.Result.Path 'manifest.json') | Should -BeTrue
+        $job.Result.Manifest.encryption | Should -BeNullOrEmpty
+        $strict = $script:JobProfile.PSObject.Copy()
+        $strict | Add-Member -NotePropertyName RequireEncryption -NotePropertyValue $true
+        $arguments.TenantProfile = $strict
+        { Invoke-IbrBackupJob @arguments -AcceptUnencryptedBackup } | Should -Throw '*requires encrypted backups*'
+    }
+
     It 'applies the retention after a usable backup' {
         $root = Join-Path $TestDrive 'job-retention'
         $old1 = New-OldBackup -Root $root -Name '20261201-010000' -Status 'Complete' -Created ([datetime]::UtcNow.AddDays(-17))
@@ -528,6 +579,25 @@ Describe 'Scheduled backup jobs and retention' {
         Test-Path $partialNew | Should -BeTrue -Because 'a running or recent interrupted backup is left alone'
         $removed = @(Invoke-IbrBackupRetention -BackupRoot $root -TenantId $script:SourceTenant -KeepDays 1 -Confirm:$false)
         Test-Path $recent | Should -BeTrue -Because 'the newest usable backup is never removed'
+    }
+
+    It 'removes the clear working folder of a backup stopped more than one day ago' {
+        $before = $env:TMP
+        $temp = Join-Path $TestDrive 'retention-temp'
+        $root = Join-Path $TestDrive 'retention-clear'
+        [void](New-OldBackup -Root $root -Name 'a' -Status 'Complete' -Created ([datetime]::UtcNow.AddDays(-2)))
+        $paths = foreach ($line in @(@('a', 30), @('b', 2))) {
+            $path = Join-Path $temp ('SmartM365-IBR-Backup-' + $line[0] * 32)
+            [void][IO.Directory]::CreateDirectory($path)
+            [IO.File]::WriteAllText((Join-Path $path 'secrets.json'), 'plain')
+            $time = [datetime]::UtcNow.AddHours(-$line[1])
+            [IO.Directory]::SetCreationTimeUtc($path, $time); [IO.Directory]::SetLastWriteTimeUtc($path, $time)
+            $path
+        }
+        try { $env:TMP = $temp; $removed = @(Invoke-IbrBackupRetention -BackupRoot $root -TenantId $script:SourceTenant -KeepLast 5 -Confirm:$false) } finally { $env:TMP = $before }
+        $removed.Path | Should -Be $paths[0]
+        Test-Path -LiteralPath $paths[0] | Should -BeFalse
+        Test-Path -LiteralPath $paths[1] | Should -BeTrue
     }
 
     It 'removes nothing when retention is off or with -WhatIf' {
@@ -663,7 +733,7 @@ Describe 'Password typed twice' {
     }
 
     It 'no longer converts passwords to plain text in the command line or the window' {
-        foreach ($file in @('SmartM365-IntuneBackupRecovery.ps1', 'SmartM365-IntuneBackupRecovery-GUI.ps1')) {
+        foreach ($file in @('SmartM365-IntuneBackupRecovery.ps1', 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1')) {
             $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $file))
             $text | Should -Not -Match 'ConvertFrom-SecureString[^\r\n]*-AsPlainText' -Because $file
             $text | Should -Match 'Test-IbrSecureStringEqual' -Because $file
@@ -673,8 +743,8 @@ Describe 'Password typed twice' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDVgHFaZHcHRENz
-# 73ZlpDFeh9h2Hw7Mtd1ULUuTEBoMy6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCwmk0F+mh6L+Aq
+# by/o/Ph6fl27QTe0gp4ktCu4gPsrjaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -807,31 +877,31 @@ Describe 'Password typed twice' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIFtKeOOAvO6YzEdHP+lg5Na8BChQ2LI6TjDMFD4vmXUoMA0GCSqG
-# SIb3DQEBAQUABIIBgIkrHn6hnbOWD/uxxAbhBA9LzzYzyVzMtWxnEw3Wba5qIRbF
-# 9dvbtRTJ8wy5pv3UzR2KOMmAphxVAfWgKoG+8/1W4t+s6mj7Prhcqct8O4w1xrVp
-# GuIqSZ3PqArLCd2laBPYE9CX8rz1XhzxWUWUg1o6TxDte7YlrCs6m/lClxTMtqId
-# ThLsGJ/366xVgLysvas7FPSsWxAzwYGGuUq10/IBrHvv+tSTU5fpQ/y/IABK/gLk
-# gXq9/UfRka3s2IhdQEJ8N/iqly2im6FsIYrbnZPsMSYGC8d4JjMN9NkVrN6sT/Ga
-# nQcuPR6bL836TWL1BAmaVlmq1rVz7TuIwFM3fTxtVaQPmNDlRCupFnKmKEeqOZ5t
-# EEVpSnGepYfx3BhhlNg11GQ2+lGgCvBARkCFYnT2qJbPI/au1OHOyvsqaXHZAwLT
-# tZRpLtUDb5J7RXrCnHK5NW9vHJZob+B/3PRqvSczouxQAgi7IbfU28e05P82yTaf
-# soxwATASleazGuoVAqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIDFsmcuoGXPHe+PbdSqpG7DVqpe7MOoUzyjfFwmE29GGMA0GCSqG
+# SIb3DQEBAQUABIIBgKzrQBNzmG/K/RpIXJy61VyPPvok3JgkW9hHR5Ov06hBC2Il
+# DsmhxtcYos3CcGuqxFMRFUkCYQJ0RzWYBfBGmJPS35vxNohNG6fZiOhl2bMrG1lw
+# NwYmmy2exr6t9NvqzQHrhHMRMc/i2TYRZf/uFRAEgZNImTdmL0nFe+Hih17G7F+u
+# ck9O73N77TLt+ECNV/g6QLgnVMLo+VnzB7MuJ9dqYhTzd68YfbJMS9UOb0lPBVoS
+# KVScQPzNcyjO0XkpulNDUll2BZr7EJ2gkAWUVeRHBt2dM7Y/AoNvjKPv2fl8HQjC
+# ZA+J+5lLsZpgnhx3Gk6nwGBrlt7FUcdyuXCUqmpJdhvbsMLp9rpJEDS7xUVE5aBU
+# DQJ5zR1eYjLTMW53hJ37vOj8fYcmYe2NDfVgMXihrqyYKWcVv1s7ewww9NzWF4Is
+# hCmDgio+zW8f5SqIYszCDjnhTbFLASp6go30EEpAz+kgCMGTf8HOpc6ZNgzHJE/y
+# Mh4oE7p31kTru444yKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTZaMC8GCSqGSIb3DQEJBDEiBCDP5DJb9cJ2fm7UOQJ0wliTzt3UeM6bfQdjAsWm
-# dQfXuDANBgkqhkiG9w0BAQEFAASCAgBXjTSYURQu8+iI3nU+yCVUGLS/rEPQcOIv
-# elkAT4Kh3V0Ii8ZZP+MeMumktbNfyRgGhyVycRIlyKlnDtMgYsS/Ju35oR14tnIQ
-# pt6JvmTlMzdMZ8BpVQyvHQ7PDd1IfDQSKQJ17aOX1LNhIXIgdy1u+8X+oO3dUvwL
-# Ied5eD9ynOeh0lL7yJR9kk/i1oZ/1gCswjERCdp6Vq54ggrweb4YCu6VwQAPti/n
-# houeeNmsKq/l+4vnoQf0piNok3BbXJAYvUjwv9N2J0I8TyWrzN5Y2JKeNeym/65W
-# PO87cExSjHs0GX1Mj3TIPyziJuekird5nmXpS/4uoFf5GRmOeNENHUCwO1/7oJb+
-# /nAGKQGZNWpzLcE8i64STKbUK8mKC2aJ6bF8TknJLcu8klpf82O0iQXFlXHkTiUU
-# /Du/xy/qZlwgqMzcQWLX+CZNRtHQIJpLGRL8NsNypdECu8vMY2C89JRj0XutMbfF
-# WqBm8gSMO6HbtoUr+X5kQjCkykD23TnSvdraoKd0c5eS6pDsTX1cv4FEj9Sm0Ke3
-# GIh97LOLTlM7ksuFSZqk6RvYPbUUhR+l/H+TNFIOR1vF1gjrC+vuzfN4lJAcwzGJ
-# C49DFOg20USIHX6CcSo+eEXBApfBV/7wttNym3cu1YvksKiUTb/SidibPx2MmjAq
-# fKKZpx8hNQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MjhaMC8GCSqGSIb3DQEJBDEiBCA1jsh2vI4scuWu3xdZUhEztESvLSp+lsu22RVs
+# AyxtrDANBgkqhkiG9w0BAQEFAASCAgCOrVhszojTPaMd5++6TfSJgUPrJDKMRyvj
+# zuJawYv4Ve6xu4wLS81I0NPEEwyC7DqpRdRW0/BMtUVxnfgFFbn6ODff7vfzX0yU
+# 5v9+qTtaH+2Mg2c6ftCX/W9DkI+LEEDZLLjnwWh7uSsMWjZYWBzZ7U6JNYATvqM7
+# T9LeKX7EXScLMx9UKmjbpg2S6EIzI0rO2N0zDf3RljrzVRiTy1RFHRGk6gaxx44v
+# YThWy9twMfFKpOqD5MyRaBCWwHYIHNEDd1SX7YIq+GLE4f9AFoNF7hiYuU/eeZGz
+# JPfqWv+UJI852sku8p5mv2RFVgx6tp00xe9wmG5Nxn06DOMRrQIsoXM3gEIOc81V
+# T9E7fYqG1Ekgy2c0ykxT4IWHxs8XuiN9DLdt0xzwllFgnRr6gtgUmnOMN6+L1aR5
+# lOduTXc//tPtQm/sQ/VaHJ7KLpEhZqEn5WaBhUmjnPMqezxL6wyRwy0sffaqlzEQ
+# 2j4mRGy86mX0Ecl+YQEoh1MiOOLsfmDlBeKwg/iXzdL2a/IpxE6MEMnX3SWchcRH
+# ya0HRHjOCsb/q86cDcLBA8Y4qf+33JvTp4s7Z7GoRwWpST5/rd5XBgiIOkyuAYdY
+# T+8VoGXj+fW2h9O9TqUWQLWKwPTTG6iQcon2eoMBwMXpls50QDaDwGdK44jz8J2/
+# 9NmcafSmag==
 # SIG # End signature block

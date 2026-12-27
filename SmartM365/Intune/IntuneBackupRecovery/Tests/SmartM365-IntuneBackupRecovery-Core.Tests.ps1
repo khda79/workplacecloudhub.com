@@ -5,12 +5,12 @@
     Offline tests for SmartM365.IntuneBackupRecovery.Core.psm1.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
     Set-IbrLogSink -Sink $null -Console $false
     Set-IbrLogPath -Path ''
 }
@@ -130,15 +130,34 @@ Describe 'Tenant profiles' {
         Test-IbrTenantProfileWritable -TenantProfile $certificate | Should -BeLike '*read only*'
     }
 
+    It 'signs in interactively without the app registration and keeps every other rule' {
+        $app = @{ TenantId = $script:TenantGuid; AuthMode = 'Certificate'; ClientId = '7c2e9b14-5a3d-4f8e-b6c1-0d9a8e7f6b53'; CertificateThumbprint = ('AB' * 20); RequireEncryption = $true }
+        $profileApp = Get-IbrTenantProfile -Config (New-Config $app) -Tenant 'lab'
+        $interactive = ConvertTo-IbrInteractiveProfile -TenantProfile $profileApp
+        @($interactive.AuthMode, $interactive.DelegatedSignIn, $interactive.ClientId, $interactive.CertificateThumbprint) | Should -Be @('Delegated', 'Wam', '', '')
+        foreach ($name in 'Name', 'TenantId', 'TenantIdKind', 'Environment', 'Usage', 'RequireEncryption', 'BackupEncryption') { $interactive.$name | Should -Be $profileApp.$name -Because $name }
+        $interactive.Environment | Should -Be 'Production'
+        Test-IbrTenantProfileEncryptionRequired -TenantProfile $interactive | Should -BeTrue
+        Test-IbrTenantProfileWritable -TenantProfile $interactive | Should -BeNullOrEmpty
+        $profileApp.AuthMode | Should -Be 'Certificate' -Because 'the profile itself does not change'
+        $backupOnly = Get-IbrTenantProfile -Config (New-Config ($app + @{ Usage = 'BackupOnly' })) -Tenant 'lab'
+        Test-IbrTenantProfileWritable -TenantProfile (ConvertTo-IbrInteractiveProfile -TenantProfile $backupOnly) | Should -BeLike '*BackupOnly*'
+        $optIn = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Certificate'; ClientId = $app.ClientId; CertificateThumbprint = $app.CertificateThumbprint; Environment = 'Test'; AllowCertificateWrite = $true }) -Tenant 'lab'
+        (ConvertTo-IbrInteractiveProfile -TenantProfile $optIn).AllowCertificateWrite | Should -BeFalse
+    }
+
     It 'treats a profile without Environment as Production' {
         (Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated' }) -Tenant 'lab').Environment | Should -Be 'Production'
     }
 
-    It 'always requires encrypted backups for a Production profile' {
+    It 'encrypts a Production profile by default, and forbids None only with RequireEncryption' {
         $production = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Production'; RequireEncryption = $false }) -Tenant 'lab'
-        $production.RequireEncryption | Should -BeTrue
-        Test-IbrTenantProfileEncryptionRequired -TenantProfile $production | Should -BeTrue
-        Test-IbrTenantProfileEncryptionRequired -TenantProfile ([pscustomobject]@{ Name = 'x'; Environment = 'Production' }) | Should -BeTrue
+        Test-IbrTenantProfileEncryptionRequired -TenantProfile $production | Should -BeFalse
+        (Resolve-IbrBackupEncryption -Config $null -TenantProfile $production).Kind | Should -Be 'Password'
+        $strict = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Production'; RequireEncryption = $true }) -Tenant 'lab'
+        Test-IbrTenantProfileEncryptionRequired -TenantProfile $strict | Should -BeTrue
+        { Resolve-IbrBackupEncryption -Config $null -TenantProfile $strict -Requested 'None' } | Should -Throw '*requires encrypted backups*'
+        { Assert-IbrUnencryptedBackup -TenantProfile $strict -Accepted } | Should -Throw '*requires encrypted backups*'
     }
 
     It 'resolves the backup encryption: request, profile, configuration, then None' {
@@ -151,12 +170,32 @@ Describe 'Tenant profiles' {
         (Resolve-IbrBackupEncryption -Config $config -TenantProfile $quiet -Requested 'Password').Kind | Should -Be 'Password'
     }
 
-    It 'never resolves a Production backup to None' {
+    It 'gives None to a Production backup only when it is asked, and only once the risks are accepted' {
         $production = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Production' }) -Tenant 'lab'
         $resolved = Resolve-IbrBackupEncryption -Config ([pscustomobject]@{ Backup = [pscustomobject]@{ Encryption = 'None' } }) -TenantProfile $production
         $resolved.Kind | Should -Be 'Password'
         $resolved.Source | Should -Be 'Required'
-        { Resolve-IbrBackupEncryption -Config $null -TenantProfile $production -Requested 'None' } | Should -Throw '*requires encrypted backups*'
+        (Resolve-IbrBackupEncryption -Config $null -TenantProfile $production -Requested 'None').Kind | Should -Be 'None'
+        { Assert-IbrUnencryptedBackup -TenantProfile $production } | Should -Throw '*-AcceptUnencryptedBackup*Anyone who can open*'
+        { Assert-IbrUnencryptedBackup -TenantProfile ([pscustomobject]@{ Name = 'x' }) } | Should -Throw '*-AcceptUnencryptedBackup*' -Because 'a profile without an environment counts as Production'
+        { Assert-IbrUnencryptedBackup -TenantProfile $production -Accepted } | Should -Not -Throw
+        $chosen = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Production'; BackupEncryption = 'None' }) -Tenant 'lab'
+        (Resolve-IbrBackupEncryption -Config $null -TenantProfile $chosen).Kind | Should -Be 'None'
+        { Assert-IbrUnencryptedBackup -TenantProfile (Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Test' }) -Tenant 'lab') } | Should -Not -Throw
+    }
+
+    It 'puts every folder in Documents by default, and keeps the folders of an existing configuration' {
+        $template = Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'SmartM365-IntuneBackupRecovery.config.json.template'
+        $paths = (Get-Content -LiteralPath $template -Raw | ConvertFrom-Json).Paths
+        $documents = [Environment]::GetFolderPath('MyDocuments')
+        foreach ($name in @{ BackupRoot = 'Backups'; RunRoot = 'Runs'; PackageStore = 'Packages'; LogDirectory = 'Logs' }.GetEnumerator()) {
+            Resolve-IbrPath -Path $paths.($name.Key) -BaseDirectory 'C:\Tool' | Should -Be (Join-Path $documents ('SmartM365\IntuneBackupRecovery\' + $name.Value))
+        }
+        $own = Join-Path $TestDrive 'own-config.json'
+        [IO.File]::WriteAllText($own, '{ "Paths": { "BackupRoot": "D:\\Mine", "RunRoot": "D:\\Runs" } }')
+        $config = Import-IbrConfiguration -ConfigPath $own -TemplatePath $template
+        $config.Paths.BackupRoot | Should -Be 'D:\Mine'
+        $config.Paths.RunRoot | Should -Be 'D:\Runs'
     }
 
     It 'rejects <Case>' -ForEach @(
@@ -170,7 +209,7 @@ Describe 'Tenant profiles' {
         @{ Case = 'an unknown Usage'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; Usage = 'RestoreOnly' } }
         @{ Case = 'a RequireEncryption that is not a boolean'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; RequireEncryption = 'yes' } }
         @{ Case = 'an unknown BackupEncryption'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; Environment = 'Test'; BackupEncryption = 'Zip' } }
-        @{ Case = 'BackupEncryption None on a Production profile'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; Environment = 'Production'; BackupEncryption = 'None' } }
+        @{ Case = 'BackupEncryption None with RequireEncryption'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; Environment = 'Production'; RequireEncryption = $true; BackupEncryption = 'None' } }
     ) {
         { Get-IbrTenantProfile -Config (New-Config $Settings) -Tenant 'lab' } | Should -Throw '*Configuration error*'
     }
@@ -186,8 +225,8 @@ Describe 'Logging' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD/VLqLjDUs1bhB
-# VQRcMJzk5npCDQIyD46gy9zV6YOX3aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBQdZ1nOtrOekkr
+# DgjEhdYl1fwnZUnz1rTF/PVczfdQM6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -320,31 +359,31 @@ Describe 'Logging' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIMQVmujh2+htiJfawH2lSVyqEIoRsgZM7NWZrqthCBD0MA0GCSqG
-# SIb3DQEBAQUABIIBgDuNwN2AlXIT32KcUiZWriSyYgUIXVF/XQsH+y7QsbapIR+j
-# eKZVO80oBZOYWIJx2CE5hku6dGXfjmDmfAGEenq36Nyc0mo3kVEF2pFSgtCMkNFJ
-# VnFrvN/2dXFTexzC+KMF9iQUA1wffPC948SUl2byxvdOHUFVtWgJCBk/HPu0whCu
-# zGlXLvZX2U95+09J8h5UhfMiUWXLCSGu5h7jSMiPB6NGOJ7hegneRwqpxdG3GL4p
-# hiRqJNJ7ZiSo7rimnCyTafigYIIsbEJNiBojvgYDD2oR0zRjQ8dLBLbypA1CBPF7
-# iP7a9siJcD3D9yzhW51D5cyFstU5WYM7/ta4cVxOuuR74a8F3w1dDOlwKZUFrFdS
-# jexiiKw0e2xMLdXi7xh5kxPyjHdWeiVkMiRtQRkb4TJ+u8X2l9ZIJ5YtUtC1RI5c
-# NoC4i5A6HtGeHsz3fO+pBoOmJnXU7I0Pvp2yj40sDl1bIieEmxZ2c39IYbzinK0M
-# pCgdnjZilrGE5iVJ3KGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIOFhhFq7eNxoV3f5sJS2M0roH3c1/t59m0o+2Zn66Us2MA0GCSqG
+# SIb3DQEBAQUABIIBgJP9geDVSUe7D/n3YjJ/QuA35cSnRMK45XTLzvMihzqxeLe/
+# XTH5f1VjhW0xaWO8wtCPz3Q9r5pkxDFERNoEj4JN7RcCdijfWfmOhy2PLTPAxo3x
+# taVJ6KXj3GTFqw80T83KW6bPWULYsQFdnTWK+aZTf3KWOkNG967/OJc9sQZrdxW5
+# qv+O8YfwlTv8/BUF9tsA9ysZXxrNOtGGjhou+OY5uJtBLY+0FF7spMG+qOz+ZFUE
+# j5U5JIMDkh/NSMjUMMcGyWqsaVs/zaqMy8aMlPm48DAbm/RRKqGUzThH9buNxHiw
+# ku3jUBq1G2flICIsMZaIDFllBfgVx2yG/2cOltCP5H+jrzUwnl8rDpjNgsnO7MJo
+# IGHm2Pp/X+R+Cp5VixFPmEQG7qdQ/ghoDTxm9HurJUptpgzi04FFuSyyCpf37ATt
+# p+AZXDuPi+4mKSnHPqcbVHjh+37XZ3eUCLqHoIRoxHzxwVOBOtCdtLVVV4e/hfCx
+# s7GK3lRGwRtfgtZgp6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjQwNzQ0
-# MTBaMC8GCSqGSIb3DQEJBDEiBCDVnYAM5lKv0OuM4QayY0drZB93WUL3Hw+VlucH
-# 6SQrRzANBgkqhkiG9w0BAQEFAASCAgBDky3DFRy9Map1qy03heHuXgjsnx/AAsSr
-# 2vxFZWeyYSs1BT2jzGKFix8x6Mg906vUKj5A8Ivsia0v23awsK4DEolN24T+PY8z
-# w9pvxqQbKDieMoPjjltWmn1UjW/pJgHrWMxPkARRdz1SChspVW7dzoCDAU1pwtzG
-# YMypCVKdxI6JjAFWYVQghbdz9j8FL07LSbIkWJQ4AuC//jak/G2FEu/bkBMDmoiD
-# K148BEivGflwdGQaqN5uGePnBOhx1da6nTXxbUav7q04L7n8sxlI1ukJPbShpdqe
-# hk8h49ViN1GH3Cs2DRjlo0gD1HuoiI7LmSlub3rl0+lJa7hDbk2cyUoICRsasqLi
-# mrCOE18TSDLIyJPrsreWspMVPuP4DVhDQtDa1Qj6u+VgZ1B7Xy4tqEEc4NbVziXf
-# HJQ69vBKBKa7rAfKtd7upKVr6p5/eZr9tCh0grdFOBpnYDDmKKE4k6NfR41E2nXh
-# Avoq9cECQe0nMu4jGuaMsCnU0ObrRJEh+Rd9OBlVOjkSgRl77oMa+yl7kflBLY2x
-# FP1lVRHpikJWI7A+FFdXt1XkFRLhzk4qA3uwD7j3eqMicXxI0K0FGpZzzA+6grHD
-# yrkCngMVpob4hviU60nTnP69Q5Zl/wa8eapFqxIW+DEc2nIwEF52oRZxi/3RVRJZ
-# X5H2qf1E/A==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjRaMC8GCSqGSIb3DQEJBDEiBCCYXpdGbpqfuPv8d3wMEKRExgUzQmHbxVatLPb1
+# TJ58jjANBgkqhkiG9w0BAQEFAASCAgBcvuFts/x2ANm4X1tmsG+mgMvZ3N2A6gbf
+# UQHmQHWuof9GddIL5GymET8Tw9A4a/dDeI2GNXAlom1cPXq3R8YVFgnNbWbgI6gd
+# FijjOyt7F60TnB6cW2tkP9jKvUNlAArG6jSmBHYS9N/nNjThhOmi1PnSxNsbi8vt
+# N6wsAkuwvlLZFggMUwVWf/IO898ElK9cur72Ao7+BBcgYNEy4BViQwwARIx2AHkq
+# MSOEOnJkvqy2lK5AN03YP2g3H7gt34vXGXKbMMJOk9TvCIHyA8kVgoRjPhnhHfM/
+# zWDI+E9Rp7map+6cyINm2BnbYpS0F/MZcXG2zj30wUkhQSPWDXm0vvonyHoRoXhb
+# CrmEm/YFtwm8MJMM1AyksTOHxDhu1otPrSfEFr1KKpBl+My324rlupTpvKTZSkm3
+# GxnVVS254rhGrnnDnLZAcksVeu1UK+hfRCcrnSczUFSKjKhIF76I22Y6MaTrINaB
+# I5Im4WOMv1KBPH6OyDfn5ouskPQxyxz0jPwnPHd+At8KX6Qac/Lum0Ii8VaFfih4
+# RXxULUUKqBZ7vm8sfK/DXwbFG8ZUOTesIdoI83Vqw0NDWpkxLPO8JaPWAA2gT/8q
+# UHerZLmZqBEcP2+DpOvbH55ox3igSa/W2PJBdIb5GoVCUmPNZr/iEYV1js3PGo+z
+# Qts+bxW5rQ==
 # SIG # End signature block

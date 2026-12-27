@@ -13,11 +13,13 @@
       5. Resume (-ResumeRunFolder) and rollback (Invoke-IbrRestoreRollback) from the journal.
     Modes: MissingOnly, MissingAndUpdate, Copy (new objects with a suffix, no assignments),
     AssignmentsOnly. Types whose real restore was not validated (None, ExportOnly) are
-    written only to a Test target with -AllowUnvalidatedTypes. Nothing in the journal, the
+    written only to a Test target with -AllowUnvalidatedTypes. An app with content is created only when
+    Enable-IbrPackageRestore was called and its package, checked completely, is in the package
+    library; an existing app and its content are never changed. Nothing in the journal, the
     report or the log contains object values.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -33,6 +35,8 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupR
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Seal.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Validate.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Protection.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Packages.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneBackupRecovery.Installers.psm1') -Scope Local
 
 $script:IbrPlanSchemaVersion = 1
 $script:IbrJournalName = 'journal.jsonl'
@@ -44,6 +48,8 @@ $script:IbrSnapshotFolder = 'snapshot'
 $script:IbrWriteActions = @('Create', 'Update', 'Assign')
 # Levels whose restore was never proved on a real tenant: validation mode on a Test tenant only.
 $script:IbrUnvalidatedLevels = @('None', 'ExportOnly')
+# Level of the creation of an app with its package, proved on a test tenant for each kind of file (2026-12-27).
+$script:IbrPackageCreateLevel = 'Partial'
 
 #region Source
 
@@ -269,6 +275,78 @@ function Open-IbrBackupSource {
 
 #region Plan
 
+function Enable-IbrPackageRestore {
+    <#
+    .SYNOPSIS
+        Allows a restore of this backup to create the apps (Win32, MSI, MSIX, macOS, iOS, Android) whose package is in the package library.
+        Without this call, an app with content is never created. Only the objects of the source in memory
+        change, never the catalog: each app gets the entry of its package (Package), or the reason why it
+        cannot be created. An app is created with its package or not at all; an existing app only gets its
+        assignments. The package itself is read and checked by the plan, then again before the creation.
+        Returns the number of apps that have a saved package.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory = $true)][psobject]$Source, [Parameter(Mandatory = $true)][string]$StoreRoot, [AllowNull()][psobject]$Protection)
+    $entries = @{}
+    foreach ($entry in @($Source.Integrity.Packages | Where-Object { $null -ne $_ })) { $entries[(Get-IbrPropertyText $entry 'appId')] = $entry }
+    $packageType = $null
+    $count = 0
+    foreach ($item in @($Source.Items | Where-Object { [string]$_.TypeKey -eq 'AppWithContent' -and $null -ne $_.Type -and $null -ne $_.Envelope })) {
+        $package = [pscustomobject]@{ Entry = $entries[[string]$item.SourceId]; StoreRoot = $StoreRoot; TenantId = [string]$Source.Manifest.tenantId; Protection = $Protection; Problem = '' }
+        if (-not (Get-IbrPackageKind -ODataType (Get-IbrPropertyText $item.Envelope.object '@odata.type'))) { $package.Problem = 'This type of app cannot be created with its package by this version.' }
+        elseif ($null -eq $Source.Integrity.Packages) { $package.Problem = 'The backup was made without the app packages: the app cannot be created.' }
+        elseif ($null -eq $package.Entry -or (Get-IbrPropertyText $package.Entry 'status') -ne 'Saved') { $package.Problem = ('The package of the app was not saved with the backup ({0}): the app cannot be created.' -f $(if ($null -eq $package.Entry) { 'not listed' } else { Get-IbrPropertyText $package.Entry 'status' })) }
+        elseif ((Get-IbrPropertyText $item.Envelope.object 'activeInstallScript.targetId') -or (Get-IbrPropertyText $item.Envelope.object 'activeUninstallScript.targetId')) { $package.Problem = 'The app is installed or removed by a script kept in Intune, which is not in the backup: the app cannot be created.' }
+        $item | Add-Member -NotePropertyName Package -NotePropertyValue $package -Force
+        if ($package.Problem) { continue }
+        if ($null -eq $packageType) {
+            $packageType = Copy-IbrJsonValue $item.Type
+            $packageType.restore.allowedActions = @('Create', 'AssignOnly')
+            $packageType.restore.removeOnWrite = @('categories', 'relationships', 'isAssigned', 'dependentAppCount', 'supersedingAppCount', 'supersededAppCount', 'uploadState', 'publishingState')
+            foreach ($rule in @(@('compareIgnore', @('uploadState', 'publishingState', 'dependentAppCount', 'supersedingAppCount', 'supersededAppCount', 'committedContentVersion', 'size')), @('deferredReferencePaths', @('relationships')), @('sideWritten', @('categories')))) {
+                $packageType.restore | Add-Member -NotePropertyName $rule[0] -NotePropertyValue $rule[1] -Force
+            }
+            $packageType.knownLimitations = @(
+                'An app that already exists in the target is never changed: only its assignments are applied, its content stays the one of the target.',
+                'Validated on a test tenant with fictitious files only: the installation on a device was not tested.')
+        }
+        $item.Type = $packageType
+        $count++
+    }
+    return $count
+}
+
+function Get-IbrRestorePackage {
+    # Package a restore can use to create this object (Enable-IbrPackageRestore), or nothing.
+    param([AllowNull()][psobject]$SourceItem)
+    $package = Get-IbrObjectPropertyOrDefault $SourceItem 'Package' $null
+    if ($null -ne $package -and -not $package.Problem) { return $package }
+}
+
+function Get-IbrRestoreLevel {
+    # Validated level that applies to one action on one object.
+    param([Parameter(Mandatory = $true)][psobject]$SourceItem, [Parameter(Mandatory = $true)][string]$Action)
+    if ($Action -eq 'Create' -and $null -ne (Get-IbrRestorePackage -SourceItem $SourceItem)) { return $script:IbrPackageCreateLevel }
+    return [string]$SourceItem.Type.supportValidated
+}
+
+function Open-IbrRestorePackage {
+    # Opens the package of an app after its complete check. The caller closes it.
+    param([Parameter(Mandatory = $true)][psobject]$Package)
+    return (Open-IbrBackupPackage -Entry $Package.Entry -StoreRoot $Package.StoreRoot -TenantId $Package.TenantId -Protection $Package.Protection)
+}
+
+function Get-IbrPackageWritePreview {
+    # Writes that send and publish the package of an app; Intune gives the ids between < and >.
+    # Unfinished: what an interrupted upload left (Get-IbrUnfinishedContent); it is not created again.
+    param([Parameter(Mandatory = $true)][string]$AppPath, [Parameter(Mandatory = $true)][string]$ODataType, [AllowNull()][psobject]$Unfinished)
+    $versions = Get-IbrContentVersionPath -AppPath $AppPath -ODataType $ODataType
+    if ($null -eq $Unfinished) { "POST $versions" }
+    if ($null -eq $Unfinished -or -not $Unfinished.FileId) { "POST $versions/<version>/files" }
+    return @("POST $versions/<version>/files/<file>/renewUpload", "POST $versions/<version>/files/<file>/commit", "PATCH $AppPath")
+}
+
 function New-IbrPlanItem {
     param($SourceItem, [int]$Order)
     return [pscustomobject][ordered]@{
@@ -468,6 +546,8 @@ function Get-IbrDeferredRequest {
         [Parameter(Mandatory = $true)][string]$TargetId,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$Limitations,
         [psobject]$Plan,
+        # Objects this run creates or updates: a link that one of them writes needs no manual check.
+        [AllowEmptyCollection()][object[]]$Written = @(),
         [switch]$New
     )
     $type = $SourceItem.Type
@@ -482,7 +562,16 @@ function Get-IbrDeferredRequest {
         $entry = Get-IbrMapEntry -Map $Map -Kind $Kind -Id $Id
         $null -ne $entry -and [string]$entry.status -eq 'PendingCreate' -and $toCreate.Contains([string]$Id)
     }.GetNewClosure()
-    $context = @{ MapId = $mapId; IsPending = $isPending; Limitations = $Limitations; EndpointPath = [string]$SourceItem.Envelope.ibr.endpoint; TargetId = $TargetId; Operation = $(if ($New) { 'Create' } else { 'Update' }) }
+    $sourceId = [string]$SourceItem.SourceId
+    $isWritten = {
+        param($Id)
+        foreach ($other in $Written) {
+            if ($null -eq $other -or [string]$other.SourceId -ne $Id -or $null -eq $other.Envelope) { continue }
+            foreach ($link in @(Get-IbrPathValue -InputObject $other.Envelope.object -Path 'relationships[]' | ForEach-Object Value)) { if ((Get-IbrPropertyText $link 'targetId') -eq $sourceId -and (Get-IbrPropertyText $link 'targetType') -ne 'parent') { return $true } }
+        }
+        return $false
+    }.GetNewClosure()
+    $context = @{ MapId = $mapId; IsPending = $isPending; IsWritten = $isWritten; Limitations = $Limitations; EndpointPath = [string]$SourceItem.Envelope.ibr.endpoint; TargetId = $TargetId; Operation = $(if ($New) { 'Create' } else { 'Update' }) }
     return (Invoke-IbrAdapterHook -Type $type -Hook 'Deferred' -Arguments @($SourceItem.Envelope, $type, $context))
 }
 
@@ -502,6 +591,8 @@ function Get-IbrPlanChangePreview {
     )
     $results = [Collections.Generic.List[object]]::new()
     $mapId = { param($Kind, $Id) Resolve-IbrMappedId -Map $Map -Kind $Kind -Id $Id }.GetNewClosure()
+    $writtenKeys = [Collections.Generic.HashSet[string]]::new([string[]]@($Plan.items | Where-Object { $_.action -in @('Create', 'Update') } | ForEach-Object { [string]$_.key }))
+    $written = @($Source.Items | Where-Object { $writtenKeys.Contains([string]$_.Key) })
     foreach ($item in @($Plan.items | Where-Object { $_.action -in $script:IbrWriteActions })) {
         $sourceItem = @($Source.Items | Where-Object { $_.Key -eq $item.key }) | Select-Object -First 1
         $preview = [pscustomobject][ordered]@{
@@ -521,7 +612,7 @@ function Get-IbrPlanChangePreview {
                 if ($null -ne $mapEntry -and $mapEntry.targetId) { $names[[string]$mapEntry.targetId] = $(if ($mapEntry.targetName) { [string]$mapEntry.targetName } else { [string]$mapEntry.sourceName }) }
             }
             $wanted = @()
-            if ($item.assign) { $wanted = @(Get-IbrMappedAssignment -Assignment @($sourceItem.Assignments) -Map $Map -Dropped @($item.droppedAssignments) -Limitations ([Collections.Generic.List[string]]::new())) }
+            if ($item.assign) { $wanted = @(Get-IbrMappedAssignment -Assignment @($sourceItem.Assignments) -Map $Map -Dropped @($item.droppedAssignments) -Limitations ([Collections.Generic.List[string]]::new()) -App $sourceItem.Envelope.object) }
             if ($item.action -eq 'Create') {
                 $createPath = [string](Get-IbrObjectPropertyOrDefault (Get-IbrRestoreSpec -Type $type) 'createPath' '')
                 $preview.writes.Add('POST ' + $(if ($createPath) { '/{0}{1}' -f [string]$type.api, $createPath } elseif ([string]$type.adapter -eq 'EndpointSecurityIntents') { '/{0}/deviceManagement/templates/{1}/createInstance' -f [string]$type.api, [Uri]::EscapeDataString([string](Get-IbrPropertyText $sourceItem.Envelope.object 'templateId')) } else { $root }))
@@ -532,11 +623,15 @@ function Get-IbrPlanChangePreview {
                 # Writes the adapter sends after the creation (target apps, categories, priority, definition values).
                 $createContext = @{ MapId = $mapId; Limitations = [Collections.Generic.List[string]]::new(); Object = $sourceItem.Envelope.object; CurrentObject = $null; EndpointPath = $endpoint; TargetId = '<new id>'; Operation = 'Create'; Secrets = $sourceItem.Secrets }
                 foreach ($extraWrite in @(Invoke-IbrAdapterHook -Type $type -Hook 'PreviewWrites' -Arguments @($sourceItem.Envelope.object, $root, '<new id>', $type, $createContext) | Where-Object { $_ })) { $preview.writes.Add([string]$extraWrite) }
+                if ($item.PSObject.Properties['package']) {
+                    foreach ($contentWrite in @(Get-IbrPackageWritePreview -AppPath "$root/<new id>" -ODataType (Get-IbrPropertyText $sourceItem.Envelope.object '@odata.type'))) { $preview.writes.Add($contentWrite) }
+                    $preview.message = 'Package {0} sent to Intune: {1:N0} bytes.' -f $item.package.setupFile, [int64]$item.package.sizeEncrypted
+                }
                 foreach ($assignment in $wanted) { $preview.assignmentsAdded.Add((Get-IbrAssignmentLabel -Assignment $assignment -Names $names)) }
                 $perAssignment = Get-IbrPerAssignmentPath -Type $type
                 if ($perAssignment) { foreach ($assignment in $wanted) { $preview.writes.Add(('POST {0}/<new id>/{1}' -f $root, $perAssignment)) } }
                 elseif ($wanted.Count -gt 0) { $preview.writes.Add('POST ' + $root + '/<new id>/' + (Get-IbrAssignSuffix -Type $type)) }
-                $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -Plan $Plan -TargetId '<new id>' -Limitations $preview.limitations -New
+                $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -Plan $Plan -TargetId '<new id>' -Limitations $preview.limitations -Written $written -New
                 if ($null -ne $deferred) { $preview.writes.Add(('POST {0}/<new id>/{1}' -f $root, $deferred.Suffix)) }
                 $preview.status = 'WillWrite'
                 continue
@@ -581,7 +676,7 @@ function Get-IbrPlanChangePreview {
                 elseif (($preview.assignmentsAdded.Count + $preview.assignmentsRemoved.Count + $preview.assignmentsChanged.Count) -gt 0) { $preview.writes.Add(('POST {0}/{1}/{2}' -f $root, $item.targetId, (Get-IbrAssignSuffix -Type $type))) }
             }
             if ($item.action -eq 'Update') {
-                $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -Plan $Plan -TargetId ([string]$item.targetId) -Limitations $preview.limitations
+                $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -Plan $Plan -TargetId ([string]$item.targetId) -Limitations $preview.limitations -Written $written
                 if ($null -ne $deferred) { $preview.writes.Add(('POST {0}/{1}/{2}' -f $root, $item.targetId, $deferred.Suffix)) }
             }
             $preview.status = if ($preview.writes.Count -gt 0) { 'WillWrite' } else { 'NoChange' }
@@ -618,14 +713,14 @@ function Get-IbrPlanAssignmentNote {
 function Get-IbrRollbackCoveringSeq {
     <#
     .SYNOPSIS
-        For an UPDATE or ASSIGN of an object created by the same run: the journal sequence of that
+        For an UPDATE, ASSIGN or RELATIONSHIP of an object created by the same run: the journal sequence of that
         CREATE when this rollback deletes the object (the CREATE is selected, or every operation
         is, or it was already rolled back). Returns 0 otherwise: the operation is not covered.
     #>
     [CmdletBinding()]
     [OutputType([int])]
     param([Parameter(Mandatory = $true)][psobject]$Entry, [Parameter(Mandatory = $true)][hashtable]$CreateSeqOf, [int[]]$SelectedSeq = @(), [Collections.Generic.HashSet[int]]$RolledBack)
-    if ([string]$Entry.operation -notin @('UPDATE', 'ASSIGN') -or -not $CreateSeqOf.ContainsKey([string]$Entry.targetId)) { return 0 }
+    if ([string]$Entry.operation -notin @('UPDATE', 'ASSIGN', 'RELATIONSHIP') -or -not $CreateSeqOf.ContainsKey([string]$Entry.targetId)) { return 0 }
     $createSeq = [int]$CreateSeqOf[[string]$Entry.targetId]
     if ($createSeq -ge [int]$Entry.seq) { return 0 }
     if (@($SelectedSeq).Count -eq 0 -or $createSeq -in @($SelectedSeq) -or ($null -ne $RolledBack -and $RolledBack.Contains($createSeq))) { return $createSeq }
@@ -707,6 +802,51 @@ function Remove-IbrRestoredAssignment {
             if ($attempt -lt @($ReadWait).Count) { Start-Sleep -Seconds $ReadWait[$attempt] }
         }
         if ($left.Count -gt 0) { throw ('{0} assignment(s) still returned after their removal: the object is not deleted. Run the rollback again later.' -f $left.Count) }
+    }
+    catch {
+        [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Failed'; message = $_.Exception.Message }))
+        throw
+    }
+    [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Succeeded' }))
+}
+
+function Get-IbrCreatedAppLink {
+    # Dependencies and supersedence that start from an app created by the run and for which the run wrote
+    # relationships: Intune refuses to delete the app while they exist (HTTP 400). A link that starts from
+    # another app is never returned: Intune then keeps the app, as it must. Throws when the app holds a
+    # relationship the journal does not say the run wrote (relationshipKeys): the rollback then writes nothing.
+    param([Parameter(Mandatory = $true)][psobject]$Type, [Parameter(Mandatory = $true)][string]$EndpointPath, [Parameter(Mandatory = $true)][string]$TargetId, [AllowEmptyCollection()][object[]]$Journal = @())
+    $entries = @($Journal | Where-Object { [string]$_.operation -eq 'RELATIONSHIP' -and [string](Get-IbrObjectPropertyOrDefault $_ 'targetId' '') -eq $TargetId })
+    if ($entries.Count -eq 0) { return }
+    $made = @($entries | ForEach-Object { @(Get-IbrObjectPropertyOrDefault $_ 'relationshipKeys' @()) } | Where-Object { $_ })
+    $links = @(Get-IbrGraphCollection -Uri (Get-IbrItemUri -EndpointPath $EndpointPath -Id $TargetId -Suffix 'relationships') -Api ([string]$Type.api) -Step ('Relationships {0} {1}' -f $Type.key, $TargetId) |
+        Where-Object { $null -ne $_ -and (Get-IbrPropertyText $_ 'targetType') -ne 'parent' })
+    $other = @($links | Where-Object { ('{0}|{1}' -f (Get-IbrPropertyText $_ '@odata.type'), (Get-IbrPropertyText $_ 'targetId')) -notin $made })
+    if ($other.Count -gt 0) { throw ('The app holds {0} relationship(s) not made by this restore, or that its journal does not record ({1}). The app is kept. Check them, remove them by hand, then run the rollback again.' -f $other.Count, (@($other | ForEach-Object { Get-IbrPropertyText $_ 'targetDisplayName' }) -join ', ')) }
+    return $links
+}
+
+function Remove-IbrCreatedAppLink {
+    <#
+    .SYNOPSIS
+        Removes the relationships of an app created by the run, then reads them again until none is left.
+        A refusal or a relationship still returned throws: the caller must not delete the app. One write.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Called by Invoke-IbrRestoreRollback after its own confirmation.')]
+    param([Parameter(Mandatory = $true)][psobject]$Type, [Parameter(Mandatory = $true)][string]$EndpointPath, [Parameter(Mandatory = $true)][string]$TargetId, [AllowEmptyCollection()][object[]]$Journal = @(), [Parameter(Mandatory = $true)][psobject]$Writer, [Parameter(Mandatory = $true)][hashtable]$Common, [int]$Attempts = 5, [int]$DelaySeconds = 3)
+    $read = @{ Type = $Type; EndpointPath = $EndpointPath; TargetId = $TargetId; Journal = $Journal }
+    $links = @(Get-IbrCreatedAppLink @read)
+    if ($links.Count -eq 0) { return }
+    $data = $Common + @{ operation = 'UNLINK'; linkedIds = [string[]]@($links | ForEach-Object { Get-IbrPropertyText $_ 'targetId' }) }
+    [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Started' }))
+    try {
+        [void](Invoke-IbrGraphRequest -Method POST -Uri (Get-IbrItemUri -EndpointPath $EndpointPath -Id $TargetId -Suffix 'updateRelationships') -Api ([string]$Type.api) -Body ([pscustomobject]@{ relationships = @() }) -Step ('Remove relationships {0} {1}' -f $Type.key, $TargetId))
+        for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+            $links = @(Get-IbrCreatedAppLink @read)
+            if ($links.Count -eq 0) { break }
+            if ($attempt -lt $Attempts) { Start-Sleep -Seconds $DelaySeconds }
+        }
+        if ($links.Count -gt 0) { throw ('{0} relationship(s) still returned after their removal: the app is not deleted. Run the rollback again later.' -f $links.Count) }
     }
     catch {
         [void](Add-IbrJournalEntry -Writer $Writer -Data ($data + @{ status = 'Failed'; message = $_.Exception.Message }))
@@ -969,6 +1109,11 @@ function Get-IbrRollbackPreview {
                         }
                     }
                     foreach ($linkedPath in @(Get-IbrCreatedLinkedChild -Type $type -Body $state.Body -KnownId @(Get-IbrObjectPropertyOrDefault $entry 'linkedIds' @()))) { $preview.writes.Add(('DELETE /{0}{1}' -f [string]$type.api, $linkedPath)) }
+                    $links = @(Get-IbrCreatedAppLink -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal)
+                    if ($links.Count -gt 0) {
+                        foreach ($link in $links) { $preview.changes.Add(('relationship removed: app {0}' -f (Get-IbrPropertyText $link 'targetDisplayName'))) }
+                        $preview.writes.Add('POST ' + $path + '/updateRelationships')
+                    }
                     $preview.changes.Add(('object deleted, with its {0} assignment(s)' -f @($state.Assignments | Where-Object { $null -ne $_ }).Count))
                     $preview.writes.Add('DELETE ' + $path)
                 }
@@ -1430,10 +1575,11 @@ function New-IbrRestorePlan {
             continue
         }
 
+        $packageProblem = [string](Get-IbrObjectPropertyOrDefault (Get-IbrObjectPropertyOrDefault $sourceItem 'Package' $null) 'Problem' '')
         switch ($Mode) {
             'Copy' {
                 if ($flags -contains 'Default') { $planItem.action = 'Skip'; $planItem.reasons.Add('Default object: it cannot be copied.') }
-                elseif ('Create' -notin $allowed) { Set-IbrPlanBlocked -PlanItem $planItem -Reason ("{0} objects cannot be created by the tool." -f $type.key) }
+                elseif ('Create' -notin $allowed) { Set-IbrPlanBlocked -PlanItem $planItem -Reason $(if ($packageProblem) { $packageProblem } else { "{0} objects cannot be created by the tool." -f $type.key }) }
                 else { $planItem.action = 'Create'; $planItem.targetId = ''; $planItem.match = 'None' }
             }
             'AssignmentsOnly' {
@@ -1457,6 +1603,7 @@ function New-IbrRestorePlan {
                     else { $planItem.action = 'Skip'; $planItem.reasons.Add('The object exists and the tool does not update this type.') }
                 }
                 elseif ($flags -contains 'Default') { Set-IbrPlanBlocked -PlanItem $planItem -Reason 'Default object not found in the target: it cannot be created.' }
+                elseif ('Create' -notin $allowed -and $packageProblem) { Set-IbrPlanBlocked -PlanItem $planItem -Reason $packageProblem }
                 elseif ('Create' -notin $allowed) { Set-IbrPlanBlocked -PlanItem $planItem -Reason (("The object is not in the target and {0} objects cannot be created by the tool: only the assignments of an object that already exists in the target are applied. {1}" -f $type.key, [string]@($type.knownLimitations)[0]).TrimEnd()) }
                 else {
                     $planItem.action = 'Create'; $planItem.assign = $canAssign -and $hasAssignments
@@ -1491,14 +1638,15 @@ function New-IbrRestorePlan {
             foreach ($message in @(Get-IbrRefusedCharacter -Type $type -Object $sourceItem.Envelope.object -NameSuffix $(if ($Mode -eq 'Copy') { $CopySuffix } else { '' }))) { Set-IbrPlanBlocked -PlanItem $planItem -Reason $message }
         }
 
-        $validated = [string]$type.supportValidated
+        $validated = Get-IbrRestoreLevel -SourceItem $sourceItem -Action ([string]$planItem.action)
+        $restorePackage = if ($planItem.action -eq 'Create') { Get-IbrRestorePackage -SourceItem $sourceItem } else { $null }
         if ($validated -in $script:IbrUnvalidatedLevels -and -not $AllowUnvalidatedTypes) {
-            Set-IbrPlanBlocked -PlanItem $planItem -Reason ("The restore of {0} has not been validated on a real tenant yet. Use validation mode (-AllowUnvalidatedTypes) on a Test tenant." -f $type.key)
+            Set-IbrPlanBlocked -PlanItem $planItem -Reason ("The restore of {0} has not been validated on a real tenant yet. Use validation mode (-AllowUnvalidatedTypes) on a Test tenant." -f $(if ($null -ne $restorePackage) { 'an app with its package' } else { $type.key }))
             continue
         }
         if ($validated -in $script:IbrUnvalidatedLevels) { $planItem.notes.Add('Validation mode: restore of this type not yet validated on a real tenant.') }
         if (Test-IbrAdapterHook -Type $type -Hook 'PlanCheck') {
-            foreach ($check in @(Invoke-IbrAdapterHook -Type $type -Hook 'PlanCheck' -Arguments @($sourceItem.Envelope, $type, @{ SameTenant = [bool]$Map.SameTenant; Action = [string]$planItem.action; Map = $Map }))) {
+            foreach ($check in @(Invoke-IbrAdapterHook -Type $type -Hook 'PlanCheck' -Arguments @($sourceItem.Envelope, $type, @{ SameTenant = [bool]$Map.SameTenant; Action = [string]$planItem.action; Map = $Map; Package = ($null -ne $restorePackage) }))) {
                 if ($null -eq $check) { continue }
                 if ([string]$check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) } elseif ([string]$check.kind -eq 'Note') { $planItem.notes.Add([string]$check.message) } else { $planItem.limitations.Add([string]$check.message) }
             }
@@ -1518,6 +1666,25 @@ function New-IbrRestorePlan {
                     if ($check.kind -eq 'Block') { Set-IbrPlanBlocked -PlanItem $planItem -Reason ([string]$check.message) } else { $planItem.limitations.Add([string]$check.message) }
                 }
             }
+        }
+        # Read and checked completely now: the plan never announces an app that its package would stop.
+        if ($null -ne $restorePackage -and $planItem.action -eq 'Create') {
+            $opened = $null
+            try {
+                $opened = Open-IbrRestorePackage -Package $restorePackage
+                $planItem | Add-Member -NotePropertyName package -NotePropertyValue ([pscustomobject][ordered]@{ packageId = (Get-IbrPropertyText $restorePackage.Entry 'packageId'); sha256 = $opened.Sha256; setupFile = $opened.SetupFile; size = [int64]$opened.Size; sizeEncrypted = [int64]$opened.Content.Length })
+                if ((Get-IbrPropertyText $restorePackage.Entry 'match') -eq 'Name') { $planItem.reasons.Add('The package was recognized by its file name and its exact size only: check that it is the published file.') }
+                switch (Get-IbrPropertyText $restorePackage.Entry 'signature') {
+                    'NotTrusted' { $planItem.reasons.Add('The computer that saved the package did not trust its signature: check the file.') }
+                    'None' { $planItem.reasons.Add('The package is not signed.') }
+                    'NotChecked' { $planItem.reasons.Add('The signature of the package is not checked by the tool.') }
+                    'Trusted' { }
+                    # A Win32 package is recognized by its content and has no signature; any other file must say it.
+                    default { if ((Get-IbrPropertyText $restorePackage.Entry 'match') -ne 'Content') { $planItem.reasons.Add('The backup does not say if the signature of the package was checked: check the file.') } }
+                }
+            }
+            catch { Set-IbrPlanBlocked -PlanItem $planItem -Reason ('The package of the app cannot be used, the app is not created: ' + $_.Exception.Message) }
+            finally { Close-IbrIntuneWin -Package $opened }
         }
     }
 
@@ -1544,6 +1711,8 @@ function New-IbrRestorePlan {
                 $isAssignment = $path.StartsWith('assignments[')
                 if ($isAssignment -and -not $planItem.assign) { continue }
                 if (-not $isAssignment -and -not $writesObject) { continue }
+                # Intune shows a dependency on both apps. Seen from the app that is used, it is never written: it gives no order.
+                if ($path -match '^relationships\[(\d+)\]' -and (Test-IbrDeferredReferencePath -Path $path -Type $type) -and (Get-IbrPropertyText @($pair.Source.Envelope.object.relationships)[[int]$Matches[1]] 'targetType') -eq 'parent') { continue }
                 $entry = Get-IbrMapEntry -Map $Map -Kind ([string]$reference.kind) -Id ([string]$reference.id)
                 $status = if ($null -ne $entry) { [string]$entry.status } elseif ($Map.SameTenant) { 'Mapped' } else { 'Missing' }
                 if ($status -eq 'PendingCreate') {
@@ -1692,7 +1861,7 @@ function Add-IbrJournalEntry {
     param([psobject]$Writer, [hashtable]$Data)
     $Writer.Seq++
     $entry = [ordered]@{ seq = $Writer.Seq; timeUtc = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture); runId = $Writer.RunId }
-    foreach ($name in @('itemKey', 'typeKey', 'sourceId', 'displayName', 'endpoint', 'operation', 'status', 'targetId', 'reversibility', 'snapshotFile', 'refSeq', 'reconciles', 'httpStatus', 'createResult', 'assignmentKeys', 'linkedIds', 'message')) {
+    foreach ($name in @('itemKey', 'typeKey', 'sourceId', 'displayName', 'endpoint', 'operation', 'status', 'targetId', 'reversibility', 'snapshotFile', 'refSeq', 'reconciles', 'httpStatus', 'createResult', 'assignmentKeys', 'contentPrefix', 'relationshipKeys', 'linkedIds', 'message')) {
         if ($Data.ContainsKey($name)) { $entry[$name] = $Data[$name] }
     }
     $line = ConvertTo-IbrJson -InputObject ([pscustomobject]$entry) -Compress
@@ -1736,8 +1905,10 @@ function Get-IbrMappedObject {
 }
 
 function Get-IbrMappedAssignment {
-    param([object[]]$Assignment, [psobject]$Map, [int[]]$Dropped = @(), [Collections.Generic.List[string]]$Limitations)
+    # App: the object the assignments belong to; some settings depend on it.
+    param([object[]]$Assignment, [psobject]$Map, [int[]]$Dropped = @(), [Collections.Generic.List[string]]$Limitations, [AllowNull()]$App = $null)
     $result = [Collections.Generic.List[object]]::new()
+    $notManaged = $null -ne $App -and (Get-IbrPropertyText $App '@odata.type') -eq '#microsoft.graph.macOSLobApp' -and (Get-IbrPropertyText $App 'installAsManaged') -ne 'true'
     $index = -1
     foreach ($entry in @($Assignment)) {
         $index++
@@ -1761,6 +1932,12 @@ function Get-IbrMappedAssignment {
             $mapped = Resolve-IbrMappedId -Map $Map -Kind 'DeviceConfiguration' -Id $vpnId
             if (-not $mapped) { $Limitations.Add(('Assignment {0} skipped: the VPN profile of its settings is not mapped.' -f $index)); continue }
             [void](Set-IbrPathValue -InputObject $copy -Path 'settings.vpnConfigurationId' -Value $mapped)
+        }
+        # Intune refuses uninstallOnDeviceRemoval, even false, for a macOS app that is not installed as managed (HTTP 400).
+        # Only that empty choice is left out: a true value is sent as it is, so that nothing is dropped silently.
+        if ($notManaged -and (Get-IbrPropertyText $copy 'settings.uninstallOnDeviceRemoval') -ne 'true') {
+            $settings = $copy.PSObject.Properties['settings']
+            if ($null -ne $settings -and $null -ne $settings.Value) { $settings.Value.PSObject.Properties.Remove('uninstallOnDeviceRemoval') }
         }
         $result.Add($copy)
     }
@@ -1874,6 +2051,14 @@ function Get-IbrSecretComparison {
     return $result
 }
 
+function Update-IbrPackageAppBody {
+    # Create request of an app with its package. Win32: Intune gives its rules twice (rules, and the older detectionRules and
+    # requirementRules), and gives null for what the app does not use. Each rule is sent once, null never.
+    param([Parameter(Mandatory = $true)]$Body)
+    if (@(Get-IbrObjectPropertyOrDefault $Body 'rules' @() | Where-Object { $null -ne $_ }).Count -gt 0) { foreach ($name in 'detectionRules', 'requirementRules') { $Body.PSObject.Properties.Remove($name) } }
+    foreach ($property in @($Body.PSObject.Properties | Where-Object { $null -eq $_.Value })) { $Body.PSObject.Properties.Remove($property.Name) }
+}
+
 function Get-IbrRestoreDifference {
     <#
     .SYNOPSIS
@@ -1895,7 +2080,9 @@ function Get-IbrRestoreDifference {
     # Service timestamps at any depth (expanded categories, apps...) are never written by the restore.
     return @(Compare-IbrObject -ReferenceObject $ExpectedObject -DifferenceObject $ActualObject -Type $Type -IgnorePath $ignore -Normalized $Normalized | Where-Object {
             $addedByService = $_.kind -eq 'Extra' -and $_.path -notmatch '[.\[]' -and ($null -eq $ExpectedObject -or $null -eq $ExpectedObject.PSObject.Properties[[string]$_.path])
-            -not $addedByService -and $_.path -notmatch '(^|\.)(createdDateTime|lastModifiedDateTime)$'
+            # Intune lists every system version it knows: one it added since the backup, and that is not the minimum (false), is no difference.
+            $newSystem = $_.kind -eq 'Extra' -and $_.path -match '^minimumSupportedOperatingSystem\.(?<version>v\d+(_\d+)*)$' -and $ActualObject.minimumSupportedOperatingSystem.($Matches.version) -eq $false
+            -not $addedByService -and -not $newSystem -and $_.path -notmatch '(^|\.)(createdDateTime|lastModifiedDateTime)$'
         })
 }
 
@@ -2047,6 +2234,12 @@ function Assert-IbrRestorableItem {
     if ($null -eq $SourceItem -or $null -eq $SourceItem.Type -or [string]$SourceItem.TypeKey -ne [string]$PlanItem.typeKey) { throw ('{0}: the object of the plan is not in the backup. Nothing was written.' -f $label) }
     if ($SourceItem.Problems.Count -gt 0) { throw ('{0}: the object does not pass the checks of the backup ({1}). Nothing was written.' -f $label, ($SourceItem.Problems -join ' ')) }
     Assert-IbrTypeEndpoint -Type $SourceItem.Type -Endpoint (Get-IbrPropertyText $SourceItem.Envelope 'ibr.endpoint')
+    # An app with content is created with the package the plan shows, or not at all.
+    if ([string]$PlanItem.action -eq 'Create' -and [string]$SourceItem.TypeKey -eq 'AppWithContent') {
+        $package = Get-IbrRestorePackage -SourceItem $SourceItem
+        if ($null -eq $package -or -not $PlanItem.PSObject.Properties['package']) { throw ('{0}: the app cannot be created without its package. Nothing was written.' -f $label) }
+        if ([string]$PlanItem.package.sha256 -ne (Get-IbrPropertyText $package.Entry 'sha256') -or [string]$PlanItem.package.packageId -cne (Get-IbrPropertyText $package.Entry 'packageId')) { throw ('{0}: the package of the plan is not the one of the backup. Nothing was written.' -f $label) }
+    }
 }
 
 function Find-IbrInterruptedCreate {
@@ -2088,7 +2281,7 @@ function Assert-IbrResumablePlan {
         $needed = if ([string]$item.action -eq 'Assign') { 'AssignOnly' } else { [string]$item.action }
         if ($needed -notin @(Get-IbrAllowedAction -Type $sourceItem.Type)) { & $stop ('{0}: the action {1} is not allowed for this type.' -f $label, $item.action) }
         if ([string]$item.action -ne 'Create' -and [string]$item.targetId -notmatch '^[A-Za-z0-9_.\-]+$') { & $stop ('{0}: the saved plan has no usable target id for the action {1}.' -f $label, $item.action) }
-        if ([string]$sourceItem.Type.supportValidated -in $script:IbrUnvalidatedLevels -and -not $validationMode) { & $stop ('the restore of {0} has not been validated on a real tenant yet.' -f $item.typeKey) }
+        if ((Get-IbrRestoreLevel -SourceItem $sourceItem -Action ([string]$item.action)) -in $script:IbrUnvalidatedLevels -and -not $validationMode) { & $stop ('the restore of {0} has not been validated on a real tenant yet.' -f $item.typeKey) }
     }
 }
 
@@ -2150,6 +2343,13 @@ function Get-IbrResumePreview {
         $type = $sourceItem.Type
         $succeeded = @($journal | Where-Object { [string]$_.itemKey -eq [string]$planItem.key -and [string]$_.status -eq 'Succeeded' } | ForEach-Object { [string]$_.operation })
         $item = $planItem.PSObject.Copy()
+        $restorePackage = if ([string]$planItem.action -eq 'Create' -and 'CONTENT' -notin $succeeded) { Get-IbrRestorePackage -SourceItem $sourceItem } else { $null }
+        if ($null -ne $restorePackage) {
+            $opened = $null
+            $problem = ''
+            try { $opened = Open-IbrRestorePackage -Package $restorePackage; $restoreFile = @{ FileName = $opened.FileName; SizeEncrypted = [int64]$opened.Content.Length } } catch { $problem = $_.Exception.Message } finally { Close-IbrIntuneWin -Package $opened }
+            if ($problem) { & $report $planItem 'Error' ('The package of the app cannot be used: ' + $problem); continue }
+        }
         if ([string]$planItem.action -eq 'Create') {
             $state = Get-IbrResumeCreateState -Journal $journal -Key ([string]$planItem.key)
             $targetId = [string]$state.TargetId
@@ -2175,6 +2375,22 @@ function Get-IbrResumePreview {
         if ('ASSIGN' -in $succeeded) { $item.assign = $false }
         if ([string]$item.action -ne 'Assign' -or $item.assign) { $remaining.Add($item) }
         $root = '/{0}{1}/{2}' -f [string]$type.api, [string]$sourceItem.Envelope.ibr.endpoint, [string]$item.targetId
+        # Created before the interruption without its content: what is left of it, the ids given by Intune aside.
+        if ($null -ne $restorePackage -and [string]$item.action -ne 'Create') {
+            # One app deleted by hand must not stop the preview of the others.
+            try { $unfinished = Get-IbrUnfinishedContent -AppId ([string]$item.targetId) -ODataType (Get-IbrPropertyText $sourceItem.Envelope.object '@odata.type') @restoreFile }
+            catch { [void]$remaining.Remove($item); & $report $planItem 'Error' ('The app created before the interruption cannot be read: ' + $_.Exception.Message); continue }
+            foreach ($write in @(Get-IbrPackageWritePreview -AppPath $root -ODataType (Get-IbrPropertyText $sourceItem.Envelope.object '@odata.type') -Unfinished $unfinished)) { $extra.Add([pscustomobject]@{ Item = $item; Write = $write }) }
+        }
+        # Category links that the interruption left out: sent after the creation, they have no entry of their own in the journal.
+        if ([string]$planItem.action -eq 'Create' -and [string]$item.action -eq 'Assign' -and [string]$type.adapter -eq 'Apps') {
+            try {
+                $object = Get-IbrMappedObject -Envelope $sourceItem.Envelope -Type $type -Map $Map
+                $context = @{ EndpointPath = [string]$sourceItem.Envelope.ibr.endpoint; TargetId = [string]$item.targetId; Operation = 'Update' }
+                foreach ($write in @(Invoke-IbrAdapterHook -Type $type -Hook 'PreviewWrites' -Arguments @($object, ('/{0}{1}' -f [string]$type.api, [string]$sourceItem.Envelope.ibr.endpoint), [string]$item.targetId, $type, $context) | Where-Object { $_ })) { $extra.Add([pscustomobject]@{ Item = $item; Write = [string]$write }) }
+            }
+            catch { [void]$remaining.Remove($item); & $report $planItem 'Error' ('The app created before the interruption cannot be read: ' + $_.Exception.Message); continue }
+        }
         # Assignments that name an object still to be created: the preview cannot compare them yet, their write is announced.
         if ($item.assign -and [string]$item.action -ne 'Create' -and @($planItem.dependsOn | Where-Object { $_ -and $toCreate.Contains([string]$_) }).Count -gt 0) {
             $perAssignment = Get-IbrPerAssignmentPath -Type $type
@@ -2187,7 +2403,14 @@ function Get-IbrResumePreview {
     $left.items = $remaining.ToArray()
     # Checked once every object created before the interruption is known.
     foreach ($entry in $relationships) {
-        $deferred = Get-IbrDeferredRequest -SourceItem $entry.SourceItem -Map $Map -Plan $left -TargetId ([string]$entry.Item.targetId) -Limitations ([Collections.Generic.List[string]]::new())
+        if ($stopped.Contains([string]$entry.Item.key)) { continue }
+        try { $deferred = Get-IbrDeferredRequest -SourceItem $entry.SourceItem -Map $Map -Plan $left -TargetId ([string]$entry.Item.targetId) -Limitations ([Collections.Generic.List[string]]::new()) }
+        catch {
+            [void]$remaining.Remove($entry.Item)
+            $left.items = $remaining.ToArray()
+            & $report $entry.Item 'Error' ('The relationships of the app cannot be read: ' + $_.Exception.Message)
+            continue
+        }
         if ($null -ne $deferred) { $extra.Add([pscustomobject]@{ Item = $entry.Item; Write = ('POST {0}/{1}' -f $entry.Root, $deferred.Suffix) }) }
     }
     $items = [Collections.Generic.List[object]]::new()
@@ -2195,6 +2418,7 @@ function Get-IbrResumePreview {
     $writes = Get-IbrPlanWritePattern -Plan $left -Source $Source -Preview $items.ToArray()
     $allowed = [Collections.Generic.List[string]]::new([string[]]@($writes.Allowed))
     foreach ($entry in $extra) {
+        if ($stopped.Contains([string]$entry.Item.key)) { continue }
         $shown = @($items | Where-Object { $_.key -eq [string]$entry.Item.key }) | Select-Object -First 1
         if ($null -eq $shown) {
             & $report $entry.Item 'WillWrite' ''
@@ -2205,7 +2429,7 @@ function Get-IbrResumePreview {
         if ($shown.status -in @('Error', 'TargetMissing')) { continue }
         if ($entry.Write -notin @($shown.writes)) { $shown.writes.Add($entry.Write) }
         $shown.status = 'WillWrite'
-        $allowed.Add('^' + [regex]::Escape($entry.Write) + '$')
+        $allowed.Add('^' + ([regex]::Escape($entry.Write) -replace '<(version|file)>', '[A-Za-z0-9-]+') + '$')
     }
     foreach ($entry in $notRun) { $items.Add($entry) }
     # Same last check as a first restore: every Settings Catalog setting still to write is known by the target tenant.
@@ -2239,6 +2463,8 @@ function Invoke-IbrRestorePlan {
         # Waits between the post-restore reads while only assignments differ (one more read per value); default of the types
         # without catalog restore.assignmentReads; given here, it applies to every type.
         [ValidateRange(0, 300)][int[]]$AssignmentVerifyDelaySeconds = @(5, 10, 15, 30, 60),
+        # Called after each block of a package sent: display name, bytes sent, bytes in all.
+        [AllowNull()][scriptblock]$PackageProgress,
         [datetime]$Timestamp = [datetime]::UtcNow
     )
 
@@ -2301,6 +2527,7 @@ function Invoke-IbrRestorePlan {
         $operation = ''; $createStartSeq = 0; $createWritesBefore = -1; $provenNotCreated = $false; $startedSeq = ''
         $snapshotState = $null
         $snapshotFile = ''
+        $package = $null
         try {
             $object = Get-IbrMappedObject -Envelope $envelope -Type $type -Map $Map
             if ($Plan.mode -eq 'Copy') {
@@ -2310,6 +2537,12 @@ function Invoke-IbrRestorePlan {
             $context.Object = $object
 
             if ($planItem.action -eq 'Create') {
+                # The package is checked again and kept open before anything is created: no app is left without its content for a package problem.
+                $restorePackage = Get-IbrRestorePackage -SourceItem $sourceItem
+                if ($null -ne $restorePackage -and -not $done.ContainsKey('CONTENT|Succeeded')) { $package = Open-IbrRestorePackage -Package $restorePackage }
+                # Intune refuses useDeviceContext, even false, for an MSI that is not a dual-mode one (HTTP 400 on its content file):
+                # it is neither sent nor expected.
+                if ($null -ne $restorePackage -and (Get-IbrPropertyText $object '@odata.type') -eq '#microsoft.graph.windowsMobileMSI' -and -not (Test-IbrDualModeManifest -Manifest (Get-IbrPropertyText $restorePackage.Entry 'manifest'))) { $object.PSObject.Properties.Remove('useDeviceContext') }
                 $operation = 'CREATE'
                 $targetId = ''
                 $createStartSeq = 0
@@ -2346,6 +2579,7 @@ function Invoke-IbrRestorePlan {
                     [void](Invoke-IbrAdapterHook -Type $type -Hook 'BeforeWrite' -Arguments @($object, $envelope, $type, $context))
                     $body = ConvertTo-IbrWriteBody -InputObject $object -Type $type -Operation Create -EndpointPath $endpoint
                     Remove-IbrMissingSecretProperty -Body $body -Envelope $envelope
+                    if ($null -ne $package) { Update-IbrPackageAppBody -Body $body }
                     $createWritesBefore = Get-IbrGraphWriteAnswerCount
                     $seq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'CREATE'; status = 'Started'; reversibility = 'ReversibleWithConfirmation' })
                     $createStartSeq = $seq
@@ -2360,10 +2594,32 @@ function Invoke-IbrRestorePlan {
                     # prepared as for the creation (adapter BeforeWrite, nothing sent), so the validation compares what was sent.
                     $context.Operation = 'Create'
                     [void](Invoke-IbrAdapterHook -Type $type -Hook 'BeforeWrite' -Arguments @($object, $envelope, $type, $context))
+                    if ([string]$type.adapter -eq 'Apps') {
+                        # Category links that the interruption left out: the ones already there are read first and not sent again.
+                        $operation = 'AFTER_CREATE'
+                        $result.targetId = $targetId
+                        $context.TargetId = $targetId
+                        $context.Operation = 'Update'
+                        [void](Invoke-IbrAdapterHook -Type $type -Hook 'AfterWrite' -Arguments @($object, $envelope, $type, $context))
+                        $context.Operation = 'Create'
+                        $operation = 'CREATE'
+                    }
                 }
                 $result.targetId = $targetId
                 if ($Plan.mode -ne 'Copy') { Set-IbrCreatedInRun -Map $Map -Kind ([string]$type.referenceKind) -SourceId $planItem.sourceId -TargetId $targetId -TargetName (Get-IbrObjectDisplayName $object) -TargetType ([string]$type.key) -Confirm:$false }
                 $result.expectedObject = $object
+                if ($null -ne $package) {
+                    $operation = 'CONTENT'
+                    $seq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'CONTENT'; status = 'Started'; targetId = $targetId; reversibility = 'NotApplicable'; contentPrefix = (Get-IbrPackagePrefix -Package $package) })
+                    # Contents that the interrupted runs sent to this app.
+                    $sent = @($previous | Where-Object { $_.itemKey -eq $planItem.key -and [string]$_.operation -eq 'CONTENT' -and [string](Get-IbrObjectPropertyOrDefault $_ 'targetId' '') -eq $targetId } | ForEach-Object { [string](Get-IbrObjectPropertyOrDefault $_ 'contentPrefix' '') } | Where-Object { $_ })
+                    $progress = if ($null -ne $PackageProgress) { $name = [string]$planItem.displayName; { param($Sent, $Total) & $PackageProgress $name $Sent $Total }.GetNewClosure() } else { $null }
+                    $content = Publish-IbrAppContent -AppId $targetId -ODataType (Get-IbrPropertyText $envelope.object '@odata.type') -Package $package -Label ([string]$planItem.displayName) -Resume:('CREATE' -notin @($result.operations)) -KnownPrefix $sent -Progress $progress -Confirm:$false
+                    if (-not $content.Verified) { $result.limitations.Add('The content published in Intune could not be read again: check that the app installs.') }
+                    [void](Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'CONTENT'; status = 'Succeeded'; targetId = $targetId; reversibility = 'NotApplicable'; refSeq = $seq; message = ('Content version {0}.' -f $content.ContentVersion) }))
+                    $result.operations.Add($(if ($content.Reused) { 'CONTENT (sent before resume)' } else { 'CONTENT' }))
+                }
+                elseif ($done.ContainsKey('CONTENT|Succeeded')) { $result.operations.Add('CONTENT (done before resume)') }
             }
             elseif ($planItem.action -eq 'Update') {
                 $operation = 'UPDATE'
@@ -2401,7 +2657,7 @@ function Invoke-IbrRestorePlan {
 
             if ($planItem.assign) {
                 $operation = 'ASSIGN'
-                $wanted = @(Get-IbrMappedAssignment -Assignment @($sourceItem.Assignments) -Map $Map -Dropped @($planItem.droppedAssignments) -Limitations $result.limitations)
+                $wanted = @(Get-IbrMappedAssignment -Assignment @($sourceItem.Assignments) -Map $Map -Dropped @($planItem.droppedAssignments) -Limitations $result.limitations -App $sourceItem.Envelope.object)
                 if ($done.ContainsKey('ASSIGN|Succeeded')) {
                     $result.operations.Add('ASSIGN (done before resume)')
                     $result.expectedAssignments = $wanted
@@ -2471,19 +2727,21 @@ function Invoke-IbrRestorePlan {
             [void](Add-IbrJournalEntry -Writer $writer -Data $failure)
             Write-IbrLog ("[{0}] {1} failed: {2}" -f $planItem.typeKey, $planItem.displayName, $_.Exception.Message) -Level ERROR
         }
+        finally { Close-IbrIntuneWin -Package $package }
     }
 
     # Deferred operations (app relationships) once every object exists.
+    $written = @($results.Values | Where-Object { $_.status -eq 'Succeeded' -and $_.action -in @('Create', 'Update') } | ForEach-Object { $sourceByKey[$_.key] })
     foreach ($result in @($results.Values | Where-Object { $_.status -eq 'Succeeded' -and $_.action -in @('Create', 'Update') })) {
         $sourceItem = $sourceByKey[$result.key]
         $alreadyDone = @($previous | Where-Object { $_.itemKey -eq $result.key -and $_.operation -eq 'RELATIONSHIP' -and $_.status -eq 'Succeeded' }).Count -gt 0
         if ($alreadyDone) { continue }
         $common = @{ itemKey = $result.key; typeKey = $result.typeKey; sourceId = $result.sourceId; displayName = $result.displayName; endpoint = $result.endpoint }
         # Same check as the preview: nothing is sent when the target already has the relationships.
-        try { $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -TargetId ([string]$result.targetId) -Limitations $result.limitations -New:('CREATE' -in @($result.operations)) }
+        try { $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -TargetId ([string]$result.targetId) -Limitations $result.limitations -Written $written -New:('CREATE' -in @($result.operations)) }
         catch { $result.limitations.Add('Relationships not restored: ' + $_.Exception.Message); continue }
         if ($null -eq $deferred) { continue }
-        $seq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'RELATIONSHIP'; status = 'Started'; targetId = $result.targetId; reversibility = 'ManualOnly' })
+        $seq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'RELATIONSHIP'; status = 'Started'; targetId = $result.targetId; reversibility = 'ManualOnly'; relationshipKeys = [string[]]@($deferred.Keys) })
         try {
             [void](Invoke-IbrGraphRequest -Method POST -Uri (Get-IbrItemUri -EndpointPath ([string]$result.endpoint) -Id ([string]$result.targetId) -Suffix ([string]$deferred.Suffix)) -Api ([string]$sourceItem.Type.api) -Body $deferred.Body -Step ('Relationships {0} {1}' -f $result.typeKey, $result.targetId))
             [void](Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'RELATIONSHIP'; status = 'Succeeded'; targetId = $result.targetId; reversibility = 'ManualOnly'; refSeq = $seq }))
@@ -2590,7 +2848,8 @@ function Invoke-IbrRestoreRollback {
         Rolls back a restore run from its journal, newest operation first: objects created by
         the run are deleted (confirmation per object, after a new read that proves the object is
         the one the run created: Assert-IbrCreatedObject), updated objects and assignments are put
-        back from their snapshots. Relationships are listed for a manual check.
+        back from their snapshots. The relationships of an app created by the run are removed before
+        the app; those of an app that already existed are listed for a manual check.
         Each rolled back operation is verified by reading the target again: a deleted object
         must be gone, a put back object must match its snapshot, put back assignments must
         match the snapshot assignments (verification Verified or Failed).
@@ -2670,11 +2929,14 @@ function Invoke-IbrRestoreRollback {
                     $real = Get-IbrTargetObjectState -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId)
                     if ($null -ne $real) {
                         Assert-IbrCreatedObject -Entry $entry -Journal $journal -Plan $plan -PlanItem $planItem -Type $type -State $real
+                        # Before the first write: an app with a relationship of someone else keeps its assignments too.
+                        [void]@(Get-IbrCreatedAppLink -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal)
                         if (Test-IbrUnassignBeforeDelete -Type $type) {
                             $unassignWaits = [int[]]@(for ($index = 1; $index -lt $VerifyAttempts; $index++) { $VerifyDelaySeconds })
                             Remove-IbrRestoredAssignment -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal -Writer $writer -Common $common -ReadWait $unassignWaits
                         }
                         Remove-IbrCreatedLinkedChild -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -KnownId @(Get-IbrObjectPropertyOrDefault $entry 'linkedIds' @()) -Body $real.Body -Writer $writer -Common $common -Attempts $VerifyAttempts -DelaySeconds $VerifyDelaySeconds
+                        Remove-IbrCreatedAppLink -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal -Writer $writer -Common $common -Attempts $VerifyAttempts -DelaySeconds $VerifyDelaySeconds
                         try { Remove-IbrTargetObject -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Confirm:$false }
                         catch { if ((Get-IbrGraphErrorStatus -ErrorRecord $_) -ne 404) { throw } }
                     }
@@ -2780,8 +3042,8 @@ function Get-IbrRollbackSelectionModel {
         $operation = [string]$entry.operation
         $target = [string]$entry.targetId
         $coveredBy = 0
-        if ($operation -in @('UPDATE', 'ASSIGN') -and $createSeqOf.ContainsKey($target) -and [int]$createSeqOf[$target] -lt $entrySeq) { $coveredBy = [int]$createSeqOf[$target] }
-        $covers = @(if ($operation -eq 'CREATE') { $operations | Where-Object { [string]$_.operation -in @('UPDATE', 'ASSIGN') -and [string]$_.targetId -eq $target -and [int]$_.seq -gt $entrySeq } | ForEach-Object { [int]$_.seq } })
+        if ($operation -in @('UPDATE', 'ASSIGN', 'RELATIONSHIP') -and $createSeqOf.ContainsKey($target) -and [int]$createSeqOf[$target] -lt $entrySeq) { $coveredBy = [int]$createSeqOf[$target] }
+        $covers = @(if ($operation -eq 'CREATE') { $operations | Where-Object { [string]$_.operation -in @('UPDATE', 'ASSIGN', 'RELATIONSHIP') -and [string]$_.targetId -eq $target -and [int]$_.seq -gt $entrySeq } | ForEach-Object { [int]$_.seq } })
         $requires = @(if ($operation -in @('UPDATE', 'ASSIGN')) { $operations | Where-Object { [string]$_.operation -eq $operation -and [string]$_.targetId -eq $target -and [int]$_.seq -gt $entrySeq -and -not $rolledBack.Contains([int]$_.seq) } | ForEach-Object { [int]$_.seq } })
         $already = $rolledBack.Contains($entrySeq)
         $objectGone = $coveredBy -gt 0 -and $rolledBack.Contains($coveredBy)
@@ -2975,6 +3237,7 @@ function Get-IbrRestoreRunList {
 #endregion
 
 Export-ModuleMember -Function @(
+    'Enable-IbrPackageRestore',
     'Get-IbrPlanWritePattern', 'Test-IbrSettingDefinitionAvailability', 'Assert-IbrSettingDefinition', 'Get-IbrDocumentedRestorePath',
     'Get-IbrPlanChangePreview', 'Get-IbrResumePreview', 'Get-IbrPlanAssignmentNote', 'Get-IbrRollbackPreview', 'Get-IbrRollbackFingerprint', 'Read-IbrRollbackSnapshot', 'Get-IbrRollbackWritePattern', 'Get-IbrRollbackSelectionModel', 'Test-IbrRollbackSelection',
     'Import-IbrRestoreSource', 'New-IbrRestorePlan', 'Invoke-IbrRestorePlan', 'Invoke-IbrRestoreRollback',
@@ -2985,8 +3248,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBta8y+5d1Fi90C
-# GMnl2prxDWdxfvI8Mz3CfXwcJDaphqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD/x4OBfgVg5PvK
+# HwDmNqkQ2cZ8Ls71JDwZ3cI3lLuHaqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -3119,31 +3382,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIOcounpSgAsU0jS7mkKJ1MwJstf/CK8s2T97rIeHqcF+MA0GCSqG
-# SIb3DQEBAQUABIIBgEW4NQFTTfXCxK4gMIWaWDe0rg8CaL7WJ0NLBW/pzKHmlQ5u
-# MexnvEjEg8aQN/OBq1MSQXprhQT2D49bjwPIbQO6kRidgrBECIfMKv3XQmqBl1bd
-# /CrxgTHtriJncFSTi2qK0tiIgjBxryvB4Nw94wSCbuSWvDH4DLEYK8CeR9w95v9f
-# BNCEPCMllefwOAes4kMDCtTIy0GnWcFllmylOiTwlwPqbDy2JF8tzuHkNMmu2m78
-# 9DIVzx6Rn8QctoG3jLDEalgpzyvYTnM77xbnJpGc4KYNo/Gt4Np8xE9brO2WqVQH
-# EtpJItDOLh/9h9SsrOYDBhcE4gyO4KTTlaqBiOJ4szis19mUPWm/IJ/n+bo6P0E0
-# XP+ccDAL//LygDUziPDBaVBqMQALSIQ4PCfp4f7FyvHUamGJ5Py8FwCQXeuljZ7N
-# +2Qoc15PnzQiYggexKs0jVt/S3KwgYR15klnCd+dNpw2Mw9/Z8ETdyTF1PZFznGY
-# /DkBTQqqRx6H3QQSAKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIAsarhcgH1Pqx70OBAyxuDDeWBKJt0/7Za63JNFX75CrMA0GCSqG
+# SIb3DQEBAQUABIIBgAUzxoI/YdquySriC9zM9U38tECF8i1TzgKlMiMJ9q1haEa5
+# 6jIf6K/rCxSGlazM0ie0uJc8auTq+wHGdfzDUJ9fKx14+E9S04BqiaZb9oZCL9JU
+# q/4LIKHEH7tLA3ZhO0YDYndX9FJwMEN1dbIvDomeqdvxXEPgQB1uN1cJUcr5BFft
+# v+XBhHu9+RXYtGTv6/6KQJCdknryNLdrcBw7USxt3tq0zGKAs0jfLWNXhGZIzCma
+# O+DIWp5I0uc5MKJoELYlyK3xw25L9lwwno1F93mlw9IW3RDa8L7G8jcPSVlUBjGE
+# 9x9hWu28zNP+z1rWAYtotN+xmgqS6MYg1Gnc8kXJVb6XHw8smsIiTJQs5JzJ4Rpv
+# KorkR6oZYJ2fn/83WBUI8zIc8r/mPBFmKUzkPs28DCV8N1M9aukmGlFpA6geosFk
+# YahMo73q9R1A+1lm7rmZ2yYx6i4SsYAX0qM+FMkd+oxdY3PycT8XD5Bb5xal2UDj
+# WR1jGuqrfN1j+3sj6aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDMz
-# NDRaMC8GCSqGSIb3DQEJBDEiBCDpJZzVysQsGNVute9+IgcHOpvcpKaIoiMpV7SQ
-# Uw34yzANBgkqhkiG9w0BAQEFAASCAgBc3mH3D7vg6jFJMXa5GrEK5PDW1TFokmdv
-# Bm4AQyv8L5QyxKC+xgRFw5EMNrGE0zI3Lm+xcRhjtY3rkm5ki0F5L7FcReuB8Wnk
-# ipWEDrA0ojpQvunGCg1tE5UIBI2U1zBpE3M21eA/Z3KfXowhoJeZDQUYAifr+upd
-# bVayNJVOVMS3Zxgmv4MUnQxAxY15bb0XWybCQ7+WWV97c5YKpJGPI2pgKZl/ZJrr
-# dfKuJggveYxi1B7JHb85tQfwlmp3YJ3ReeS/tmSmKzLIxUmB/sDL6Kr8X5zZRBns
-# PUGnoOAs1aoybG3juASF+d7l9UGbOGCSsee2gEMzF//IL9GYp9STYxQyhIbStGLv
-# JRQX5QUcv/sUuSECarl4VzuupUq9Nb8lskjIta04RZ3BSy8I41Vxn9PYGuYLpMqG
-# oJjm6wFl68Hyg9A/E9MRpmQ3C5PKrqyXH2SFtLKrN2pLbrbtvkEJXe7Xbk3QyD2u
-# VoSmhnj62A/H6nGtuCiB+HY1EnGRVK+36VO/G4S6jp0fGTeldLdkf8k+Qm83ZwE8
-# t9/ig6PoWN8vVofxDDMb2j/WvCxkG4hb/pEbvHBoekch2+wGGUWN8+v9rvIxtO0T
-# p3VrV62+XADbM0m8j3uc2ZKGzhaqU6UXUn2hpoUh7oE4pPJgbhEM8S8tRWxYxq2h
-# suRQCKoxrw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# MzZaMC8GCSqGSIb3DQEJBDEiBCB7kuwx1lhlVTpapSeTQULNMcK1k7CMSBBYEF2m
+# jeWHOjANBgkqhkiG9w0BAQEFAASCAgCc/hU3xuM7obSjKsM7qY4k5CZ3L9Qp/G0J
+# dDeP75+If/B50YO0TndWJqFY4hi4AwPhpM5RZz29Yd3ptb26/M52yKyWfqt940NU
+# KIBU8crtC4W+PyGdxCJ1STLB5+/VIfEB+0iKD05dB6Wk7mdUPTqpzNORBd1NlPPk
+# leTCndGKo+VUnoO9EASq0eqmDtEOzOMIIcaONvhC6Cht2QGYWUxD01uDg42qJBnM
+# f3Ah+XSFFGld/yA/v+lfeftiahDy0M2KNn/c81ZDP6mBhQyWlkmCOpkKqYcj1skt
+# rKFvk+ah5ZkFGwk7UFGqm6GlLxSRJ9no5pk+wyHR0bF0Zadc3iRJJjThqKzPeStd
+# rslXT1zAVsAg2Nf4AOLYK/t2Zp80IhLrDbAfxIIxPPCwSHLnVxHAxVZJ2ZTO71au
+# IFjLvgefwGhJbB4l5Gtm4i8ZV9h8LJRjBnTkBR7D1DRBIc3kOzZHZwvY0KnoRkEX
+# BQ+k89VwptWqsYSGIzfh21wbQ/D3cLQw2YxxRFcvNDVa0Ues+g4LrfTN1P10WhHN
+# oDq4NnNpBnn8kATQqbl+r6IcET+a/YUPK6/K2QLQslDP32Qf+iU/nWVVaLjLc+XO
+# /Bq6EKQiKvq6cAk71UXPK6FPRzUIsQXY3dSOR6yzVnG8NMxSvBZtztRmLlz5GyC/
+# qY0o+gVxlA==
 # SIG # End signature block

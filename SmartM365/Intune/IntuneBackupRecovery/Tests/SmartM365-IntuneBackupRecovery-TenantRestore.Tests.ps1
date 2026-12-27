@@ -9,9 +9,9 @@
 #>
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('Core', 'Graph', 'Catalog')) { Import-Module (Join-Path $script:AppRoot "SmartM365.IntuneBackupRecovery.$module.psm1") -Force -DisableNameChecking }
-    Import-Module (Join-Path $script:AppRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force -DisableNameChecking
-    foreach ($module in @('Backup', 'Mapping', 'Restore')) { Import-Module (Join-Path $script:AppRoot "SmartM365.IntuneBackupRecovery.$module.psm1") -Force -DisableNameChecking }
+    foreach ($module in @('Core', 'Graph', 'Catalog')) { Import-Module (Join-Path $script:AppRoot "Modules\SmartM365.IntuneBackupRecovery.$module.psm1") -Force -DisableNameChecking }
+    Import-Module (Join-Path $script:AppRoot 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force -DisableNameChecking
+    foreach ($module in @('Backup', 'Mapping', 'Restore')) { Import-Module (Join-Path $script:AppRoot "Modules\SmartM365.IntuneBackupRecovery.$module.psm1") -Force -DisableNameChecking }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     $script:Catalog = Import-IbrCatalog -Path (Get-IbrTestCatalogPath) -KnownAdapters (Get-IbrAdapterName)
     $script:SourceTenant = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'
@@ -423,8 +423,8 @@ Describe 'Restore of enrollment settings and tenant settings' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDRHDBjP5twgXBh
-# 7w9b1fAt1HVSvmy8FkADVJB3FVDxsqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDYo/rbzsjv1RDi
+# iHfmqIp+ueiMI5UMkGtsSuboO5sEFqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -557,31 +557,31 @@ Describe 'Restore of enrollment settings and tenant settings' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEINgYObrRssYDRyw+e19H3VM7uKaM+NcrdWdspIVus62rMA0GCSqG
-# SIb3DQEBAQUABIIBgIYp3hLSxVzluLzC6Uat626gPOnzSmsv3B8ba/JKBL5tRWpO
-# Rd7P6NY+nau//lCoE7Qoc3ZpQtgr7PoDV1/3Nyc5zyiIsZrlNIBI7KpSrrLHX4em
-# uMB0YOpDistzCdpeDDBcRdvAOXbNiSQL8zqD7jfaF9mZ43UkGCjKTd18ZgRdfkDL
-# 2jjW6cXfS65zVNhgtQws+vEc6GEDy5dMGjCPqWYstMKkNiFtUu3t7F1r1sITDKWe
-# 64lVdQcBQYMyvujlPSDt6uwtxryPOpshGIHqKvgf8rz0kXZ6fmfriakf+vtt1IDP
-# bcLOLWwMOjGv8DSbrfOgjlLQd+C5BhN/JyZ8EyFlLZ+ZqtVLvWSBYCGHsF7cGbWn
-# HJ8NY2Vd1wtXZYZtPFxCh1aShk+x77U7H3F9E2FjSqG5R1YbviUUZFI+mAXzWzHg
-# 304yLgxwWEn4FSn4GKNm6uGBgi5j64Y7q2IFjGilfu43jVSBjdX5dbfGe/1ot9s9
-# E5w/5Rhgdj6d141oPaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIFwC1kUkfzjEGaNx9aWUopReN9nnOFPrMDtPiR7Divf0MA0GCSqG
+# SIb3DQEBAQUABIIBgA+PwMgLK5q+wqMvDaRMKfvZtPfTjn09jKrSFzr2fnUU02Ea
+# W207mKr0en0CEVmWE2EplODYxkbu7X/m1ayg2yawvTSxPybnL+TjD2ROciBjW5oo
+# +PH5mnyRwqVb7yA9Sfmcxx1TZ/x5WDe97NMEwpeuu3vxqsX840Vc50pC+ElEDHDN
+# GH3oFR+1FxUzzziHc0Py3frGYEmAen6IpTbvj6ZtJDYRchGQiDjFcL/I2PJg0gE1
+# EGxPqISpeHFuMpJVyoBD1zu76+pTrzV0XGEe53IczDBysoHXQyNKhgXgdAV1tsqk
+# kMN5Wc3rhk7zjOnpTQz/EeuX8a1s2CgxGLsq28gnmW9txwvaUhHV+1hvSfBb0fWf
+# AFea3u6u1LIwXhI0+EYhJdmhFuNKmEPeEmbAEaM1rud+z2XmmJC0L9GzznJxxJAS
+# LZ32riMj6i+LCfDpkNYUgV7XSFkB/80CA97INeILmf0hhcIsOaM2R+S6xHV46RZk
+# qpbv4vDF6CpUWhOFtaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDMz
-# NDVaMC8GCSqGSIb3DQEJBDEiBCBeiQKaH2cfboe8r7TxpWLyTEQw4XQHm6CTOQHU
-# FYhkujANBgkqhkiG9w0BAQEFAASCAgBNrQUiB1HHZO2A4PdlrCt9NjP1pPu0bEHL
-# YDLDHjYNtfCqMt49ovBkOFCltk4sUtpz3uXoQc2BHHibVyMLUogzTpjafqH8TcX5
-# RlipsvMfRyCMLpUhspwBy37NaJPKztqsVrYf88D6tMHo7eN33AKRWfg579jZnoxZ
-# 1JW3BkjUdrBJPn1PBQ6eqtvOb/dlc3d3cvkh1Be3bAJbPUpS7rQhGw5Me7syYwb+
-# pVWFbm8f8SF+ANZdiI8RiBtDFIVIzrcBhgh/2JxhMGKywOwFm3wZY1QhEBw5Qb7p
-# W2k0pzAqgYIXHAqknh9Z4ccohdYQlGBBVHlZZuTMPqxXklI5IZkb3IN+aD1F+Wz9
-# iFnUkNzLCN6uU47PNKj3V0oxY76rRBNY6BTPfSS3PLAKa1p+betafiC3tWfZRmPg
-# V2q+7xv1oQOgfYEPjNzr+eEz/hYIgYyOUSMAg/GnOvK8RjVhr7SrPn3INCA7jnN4
-# z6n4UWcwCcOmZHGHd0wrlNIM0/1OplyDfNihlMKJk2b+fyRggtjfwhX/LfHu1CzN
-# pKps5VF6BLtaSiOcTS93wYZOa3AW6jQn0gHs1Vd0bl17I7CgwEvX+y/7mhbtOElz
-# VTl1UkS9QW2gmS5YlDq2fY4osT2BB4BKzPKifkB8wnfRqhWhtJnH/bnNkmWsngN1
-# NKyefZwEHA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MzRaMC8GCSqGSIb3DQEJBDEiBCCMwM+YHzqla2aD9JassutUzYbBulbYFNG7iYkJ
+# EB9+yTANBgkqhkiG9w0BAQEFAASCAgBlqqv/l73OxQF4iiY66oDJaW2X05dAqplM
+# 2HUtWDrHWbiClfjzxWqQwUOdtBrxURwDoIwDYayX7fgI4ZS3WRdZA5p7/qTECe3A
+# 5EoN3JyO6lU1tgfIvCdcNUnaNOqIR7kRAirliqthJePYoDsq+HcF63YpcSNc/bAo
+# Qk4azZHTPdMmCrpAMaSCCop1IKJOs0stYb0KoATI6j4gIyQCEgOnT2Uo672s/kXU
+# PnOQgG0OzYdgfM34yl15SAlG5AAjWqGwtcuyqIwV1Bgcr37liNRsvUuzbKBesBlp
+# QGhbcuvbId9qysE3zmvFmpRjH7FI8sHkXbTiFoGqqttvFotmqIwejAuIoYe0ZZ/Z
+# qhnU6v3vkIemGnxd6O6KBfLTYVC+YD0rLRuHzBMTGsV4cZuqDvJdQdLv9A9zeH6e
+# KLPzm1GD6BlbBbC58VssF022E7MaW9HMJ8kqIyEEAACWSUCs7hHbm1/pan/joipJ
+# mPQvtmc3gXdPbRRB7ZkEM3bStQALnmmf1SpLAI/Zps3W81xtheda5XlKhI0stbEa
+# lHl9yuiVsldCcXusYjM9Cc7s2Y56ImbCQyJY2N1tliPDbCayLk2m/E+pNI+g1pn0
+# badC7ibIOw19CpJg9064KM/EsHbyqdbfPhnpHaSIXWfIdiBVIX6WFyFkcR4oGG6x
+# 6KgipGVCqg==
 # SIG # End signature block

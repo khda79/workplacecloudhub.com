@@ -14,7 +14,7 @@
     Every request is recorded in $script:IbrFakeRequests. No network request is sent.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 function New-IbrFakeHttpException {
@@ -137,6 +137,26 @@ function Get-IbrFakeChildList {
         $children[$ItemKey][$Suffix] = [Collections.Generic.List[object]]::new()
     }
     return , $children[$ItemKey][$Suffix]
+}
+
+function Set-IbrFakeAppRelationship {
+    # As Intune: the app gets its links to the apps it uses, each of these apps shows the same link as "parent",
+    # and the links that start from another app do not change.
+    param($Owner, [object[]]$Values = @())
+    $prefix = $Owner.Collection
+    $links = { param($Key) @(Get-IbrFakeChildList -ItemKey $Key -Suffix 'relationships' | ForEach-Object { $_ } | Where-Object { $null -ne $_ }) }
+    $own = [Collections.Generic.List[object]]::new()
+    foreach ($link in @(& $links $Owner.ItemKey)) { if ([string]$link['targetType'] -eq 'parent') { $own.Add($link) } }
+    foreach ($value in $Values) { $copy = Copy-IbrFakeValue $value; $copy['id'] = '{0}_{1}' -f $Owner.Id, $copy['targetId']; $copy['targetType'] = 'child'; $own.Add($copy) }
+    foreach ($otherId in @($script:IbrFakeStore.Collections[$prefix].Keys)) {
+        if ($otherId -eq $Owner.Id) { continue }
+        $otherKey = "$prefix/$otherId"
+        $before = @(& $links $otherKey)
+        $kept = @($before | Where-Object { -not ([string]$_['targetType'] -eq 'parent' -and [string]$_['targetId'] -eq $Owner.Id) })
+        $added = @(foreach ($value in $Values) { if ([string]$value['targetId'] -eq $otherId) { $mirror = Copy-IbrFakeValue $value; $mirror['id'] = '{0}_{1}' -f $Owner.Id, $otherId; $mirror['targetId'] = $Owner.Id; $mirror['targetType'] = 'parent'; $mirror } })
+        if ($before.Count -gt 0 -or $added.Count -gt 0) { Set-IbrFakeChildList -ItemKey $otherKey -Suffix 'relationships' -Values @($kept + $added) }
+    }
+    Set-IbrFakeChildList -ItemKey $Owner.ItemKey -Suffix 'relationships' -Values $own.ToArray()
 }
 
 function Set-IbrFakeChildList {
@@ -481,7 +501,7 @@ function Initialize-IbrFakeWritableGraph {
                         'scheduleActionsForRules' { $item['scheduledActionsForRule'] = @($parsed['deviceComplianceScheduledActionForRules']); return '' }
                         'targetApps' { $item['apps'] = @($parsed['apps'] | ForEach-Object { $copy = Copy-IbrFakeValue $_; $copy['id'] = [guid]::NewGuid().ToString(); $copy }); return '' }
                         'setPriority' { $item['priority'] = $parsed['priority']; return '' }
-                        'updateRelationships' { Set-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'relationships' -Values @($parsed['relationships']); return '' }
+                        'updateRelationships' { Set-IbrFakeAppRelationship -Owner $owner -Values @($parsed['relationships'] | Where-Object { $null -ne $_ }); return '' }
                         'updateSettings' { Set-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'settings' -Values @($parsed['settings']); return '' }
                         'categories/$ref' {
                             $categoryId = ([string]$parsed['@odata.id']).Split('/')[-1]
@@ -557,6 +577,11 @@ function Initialize-IbrFakeWritableGraph {
             }
             'DELETE' {
                 if ($null -ne $owner -and -not $owner.Suffix) {
+                    if ($owner.Collection -eq 'beta /deviceAppManagement/mobileApps') {
+                        # As Intune: an app linked to another one, in either direction, is not deleted.
+                        if (@(Get-IbrFakeChildList -ItemKey $owner.ItemKey -Suffix 'relationships' | ForEach-Object { $_ } | Where-Object { $null -ne $_ }).Count -gt 0) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Cannot delete this app as it is the parent of another app') }
+                        foreach ($other in @($store.Collections[$owner.Collection].Keys)) { if (@(Get-IbrFakeChildList -ItemKey "$($owner.Collection)/$other" -Suffix 'relationships' | ForEach-Object { $_ } | Where-Object { $null -ne $_ -and [string]$_['targetId'] -eq $owner.Id }).Count -gt 0) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Cannot delete this app as it is the child of another app') } }
+                    }
                     $store.Collections[$owner.Collection].Remove($owner.Id)
                     $store.Children.Remove($owner.ItemKey)
                     return ''
@@ -574,6 +599,178 @@ function Initialize-IbrFakeWritableGraph {
     }
 }
 
+function New-TestProtection([string]$Text = 'Correct-Horse-Battery-42') {  # secret-scan:allow
+    $secure = [Security.SecureString]::new(); foreach ($character in $Text.ToCharArray()) { $secure.AppendChar($character) }
+    New-IbrPasswordProtection -Password $secure -Iterations 100000
+}
+
+function New-TestIntuneWin {
+    # A package as the Content Prep Tool writes it: content = HMAC | IV | AES-256-CBC data.
+    param([string]$Path, [int]$Size = 50000, [string]$Change = '', [string]$SetupFile = 'setup.exe')
+    $random = [Security.Cryptography.RandomNumberGenerator]
+    $plain = $random::GetBytes($Size)
+    # The content of a real package is a zip file.
+    if ($Change -ne 'NotZip') { [BitConverter]::GetBytes([uint32]0x04034B50).CopyTo($plain, 0) }
+    $aes = [Security.Cryptography.Aes]::Create()
+    $macKey = $random::GetBytes(32)
+    $cipher = $aes.EncryptCbc($plain, $aes.IV, [Security.Cryptography.PaddingMode]::PKCS7)
+    $mac = [Security.Cryptography.HMACSHA256]::HashData($macKey, [byte[]]($aes.IV + $cipher))
+    $digest = [Security.Cryptography.SHA256]::HashData($plain)
+    $key = $aes.Key
+    if ($Change -eq 'Digest') { $digest = $random::GetBytes(32) }
+    if ($Change -eq 'Key') { $key = $random::GetBytes(32) }
+    if ($Change -eq 'Size') { $Size++ }
+    if ($Change -eq 'Data') { $cipher[1000] = $cipher[1000] -bxor 1 }
+    $contentMac = if ($Change -eq 'Prefix') { $random::GetBytes(32) } else { $mac }
+    $content = [byte[]]($contentMac + $aes.IV + $cipher)
+    $base64 = { param($Bytes) [Convert]::ToBase64String($Bytes) }
+    $doctype = if ($Change -eq 'Dtd') { '<!DOCTYPE ApplicationInfo [<!ENTITY x "y">]>' } else { '' }
+    $xml = $doctype + '<ApplicationInfo xmlns:xsd="http://www.w3.org/2001/XMLSchema" ToolVersion="1.8.6.0"><Name>Contoso tool</Name><UnencryptedContentSize>' + $Size + '</UnencryptedContentSize><FileName>IntunePackage.intunewin</FileName><SetupFile>' + $SetupFile + '</SetupFile><EncryptionInfo><EncryptionKey>' + (& $base64 $key) + '</EncryptionKey><MacKey>' + (& $base64 $macKey) + '</MacKey><InitializationVector>' + (& $base64 $aes.IV) + '</InitializationVector><Mac>' + (& $base64 $mac) + '</Mac><ProfileIdentifier>ProfileVersion1</ProfileIdentifier><FileDigest>' + (& $base64 $digest) + '</FileDigest><FileDigestAlgorithm>SHA256</FileDigestAlgorithm></EncryptionInfo></ApplicationInfo>'
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($entry in @(@('IntuneWinPackage/Contents/IntunePackage.intunewin', $content), @('IntuneWinPackage/Metadata/Detection.xml', [Text.Encoding]::UTF8.GetBytes($xml)))) {
+            $stream = $zip.CreateEntry($entry[0], [IO.Compression.CompressionLevel]::NoCompression).Open()
+            try { $stream.Write([byte[]]$entry[1], 0, $entry[1].Length) } finally { $stream.Dispose() }
+        }
+    }
+    finally { $zip.Dispose() }
+    return [pscustomobject]@{ Path = $Path; Content = $content; PackageId = [Convert]::ToHexString($mac).ToLowerInvariant(); Key = (& $base64 $key) }
+}
+
+function New-TestMsi {
+    # A small MSI database: enough to be read, not to be installed. Padding changes its size, Mark its bytes.
+    param([string]$Path, [string]$ProductCode = '{5F0C3B2A-6D41-4E8B-9A57-2C1D7E3F9B10}', [string]$Version = '1.2.3', [string]$UpgradeCode = '{A3E1D6C4-2B7F-4A90-8C35-6E9F1B2D4C78}', [string]$AllUsers = '1', [string]$Mark = 'A', [switch]$Service)
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $call = { param($Object, [string]$Name, [object[]]$Argument) $Object.GetType().InvokeMember($Name, [Reflection.BindingFlags]::InvokeMethod, $null, $Object, $Argument) }
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = & $call $installer 'OpenDatabase' @($Path, 3)
+    try {
+        $rows = [ordered]@{ ProductCode = $ProductCode; ProductVersion = $Version; ProductName = 'Contoso MSI'; Manufacturer = 'Contoso Ltd'; UpgradeCode = $UpgradeCode; ProductLanguage = '1033'; Mark = $Mark; ALLUSERS = $AllUsers }
+        $queries = @('CREATE TABLE `Property` (`Property` CHAR(72) NOT NULL, `Value` CHAR(0) NOT NULL LOCALIZABLE PRIMARY KEY `Property`)') + @($rows.Keys | Where-Object { $rows[$_] } | ForEach-Object { "INSERT INTO ``Property`` (``Property``, ``Value``) VALUES ('{0}', '{1}')" -f $_, $rows[$_] })
+        if ($Service) { $queries += 'CREATE TABLE `ServiceInstall` (`ServiceInstall` CHAR(72) NOT NULL PRIMARY KEY `ServiceInstall`)', "INSERT INTO ``ServiceInstall`` (``ServiceInstall``) VALUES ('Contoso')" }
+        foreach ($query in $queries) {
+            $view = & $call $database 'OpenView' @($query)
+            [void](& $call $view 'Execute'); [void](& $call $view 'Close')
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)
+        }
+        [void](& $call $database 'Commit')
+    }
+    finally { foreach ($object in $database, $installer) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) } }
+    return (Get-Item -LiteralPath $Path)
+}
+
+function New-TestMsix {
+    # An unsigned MSIX (or bundle) with its manifest and random data: enough to be read, not to be installed.
+    param([string]$Path, [string]$Name = 'Contoso.TestApp', [string]$Publisher = 'CN=Contoso Test', [string]$Version = '1.0.0.0', [string]$Architecture = 'x64', [int]$Size = 60000, [switch]$Bundle, [string]$Doctype = '')
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $xml = $Doctype + $(if ($Bundle) { "<Bundle xmlns=`"http://schemas.microsoft.com/appx/2013/bundle`" SchemaVersion=`"6.0`"><Identity Name=`"$Name`" Publisher=`"$Publisher`" Version=`"$Version`"/><Packages><Package Type=`"application`" Version=`"$Version`" Architecture=`"$Architecture`" FileName=`"app.msix`"/><Package Type=`"resource`" Version=`"$Version`" FileName=`"fr.msix`"/><Package Version=`"$Version`" Architecture=`"x86`" FileName=`"de.msix`"/></Packages></Bundle>" }
+        else { "<Package xmlns=`"http://schemas.microsoft.com/appx/manifest/foundation/windows10`"><Identity Name=`"$Name`" Publisher=`"$Publisher`" Version=`"$Version`" ProcessorArchitecture=`"$Architecture`"/><Properties><DisplayName>Contoso test app</DisplayName><PublisherDisplayName>Contoso Ltd</PublisherDisplayName></Properties></Package>" })
+    $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($entry in @(@($(if ($Bundle) { 'AppxMetadata/AppxBundleManifest.xml' } else { 'AppxManifest.xml' }), [Text.Encoding]::UTF8.GetBytes($xml)), @('content.bin', [Security.Cryptography.RandomNumberGenerator]::GetBytes($Size)))) {
+            $stream = $zip.CreateEntry($entry[0], [IO.Compression.CompressionLevel]::NoCompression).Open()
+            try { $stream.Write([byte[]]$entry[1], 0, $entry[1].Length) } finally { $stream.Dispose() }
+        }
+    }
+    finally { $zip.Dispose() }
+    return (Get-Item -LiteralPath $Path)
+}
+
+function Get-TestBigEndian([int64]$Value, [int]$Size) { $bytes = [BitConverter]::GetBytes($Value); [array]::Reverse($bytes); return , [byte[]]$bytes[(8 - $Size)..7] }
+
+function New-TestZip([string]$Path, [Collections.IDictionary]$Entry) {
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    try { foreach ($name in $Entry.Keys) { $stream = $zip.CreateEntry($name, [IO.Compression.CompressionLevel]::NoCompression).Open(); try { $stream.Write([byte[]]$Entry[$name], 0, $Entry[$name].Length) } finally { $stream.Dispose() } } }
+    finally { $zip.Dispose() }
+    return (Get-Item -LiteralPath $Path)
+}
+
+function New-TestIpa {
+    # An iOS app file: Info.plist (binary, or XML) and random data. Not signed: never installable.
+    param([string]$Path, [string]$BundleId = 'com.contoso.ios', [string]$Version = '2.1.0', [string]$Build = '210', [string]$Title = 'Contoso iOS', [int]$Size = 60000, [switch]$Xml)
+    $values = [ordered]@{ CFBundleIdentifier = $BundleId; CFBundleShortVersionString = $Version; CFBundleVersion = $Build; CFBundleDisplayName = $Title; MinimumOSVersion = '15.0' }
+    if ($Xml) { $plist = [Text.Encoding]::UTF8.GetBytes('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIcons</key><dict><key>CFBundleIdentifier</key><string>wrong.level</string></dict>' + (@($values.Keys | ForEach-Object { "<key>$_</key><string>$([Security.SecurityElement]::Escape($values[$_]))</string>" }) -join '') + '</dict></plist>') }
+    else {
+        $texts = @($values.Keys) + @($values.Values)
+        $body = [Collections.Generic.List[byte]]::new([Text.Encoding]::ASCII.GetBytes('bplist00'))
+        $offsets = @(8)
+        $body.Add([byte](0xD0 + $values.Count)); foreach ($index in 1..$texts.Count) { $body.Add([byte]$index) }
+        foreach ($text in $texts) {
+            $offsets += $body.Count
+            $wide = $text -match '[^\x00-\x7F]'
+            $mark = if ($wide) { 0x60 } else { 0x50 }
+            if ($text.Length -lt 15) { $body.Add([byte]($mark + $text.Length)) } else { $body.AddRange([byte[]]@(($mark + 15), 0x10, $text.Length)) }
+            $body.AddRange([byte[]]$(if ($wide) { [Text.Encoding]::BigEndianUnicode.GetBytes($text) } else { [Text.Encoding]::ASCII.GetBytes($text) }))
+        }
+        $table = $body.Count
+        foreach ($offset in $offsets) { $body.AddRange((Get-TestBigEndian $offset 2)) }
+        $body.AddRange([byte[]]@(0, 0, 0, 0, 0, 0, 2, 1)); foreach ($number in $offsets.Count, 0, $table) { $body.AddRange((Get-TestBigEndian $number 8)) }
+        $plist = $body.ToArray()
+    }
+    return (New-TestZip $Path ([ordered]@{ 'Payload/Contoso.app/Info.plist' = $plist; 'Payload/Contoso.app/Contoso' = [Security.Cryptography.RandomNumberGenerator]::GetBytes($Size); 'Payload/Contoso.app/PlugIns/One.appex/Info.plist' = [byte[]]@(1, 2, 3) }))
+}
+
+function New-TestApk {
+    # An Android app file: compiled manifest (texts in UTF-8 or UTF-16) and random data. Not signed: never installable.
+    param([string]$Path, [string]$Package = 'com.contoso.android', [string]$VersionCode = '37', [string]$VersionName = '3.7', [int]$Size = 60000, [switch]$Utf16, [switch]$NoNames)
+    $u2 = { param($Value) [BitConverter]::GetBytes([uint16]$Value) }; $u4 = { param($Value) [BitConverter]::GetBytes([uint32]$Value) }
+    # The three first texts are the names that the number table describes.
+    $texts = @($(if ($NoNames) { '', '', '' } else { 'versionCode', 'versionName', 'minSdkVersion' })) + @('package', 'manifest', 'uses-sdk', $Package, $VersionName)
+    $data = [Collections.Generic.List[byte]]::new(); $offsets = [Collections.Generic.List[byte]]::new()
+    foreach ($text in $texts) {
+        $offsets.AddRange([byte[]](& $u4 $data.Count))
+        if ($Utf16) { $data.AddRange([byte[]](& $u2 $text.Length)); $data.AddRange([Text.Encoding]::Unicode.GetBytes($text)); $data.AddRange([byte[]]@(0, 0)) }
+        else { $bytes = [Text.Encoding]::UTF8.GetBytes($text); $data.AddRange([byte[]]@($text.Length, $bytes.Length)); $data.AddRange($bytes); $data.Add(0) }
+    }
+    while ($data.Count % 4) { $data.Add(0) }
+    $pool = [byte[]]((& $u2 1) + (& $u2 28) + (& $u4 (28 + $offsets.Count + $data.Count)) + (& $u4 $texts.Count) + (& $u4 0) + (& $u4 $(if ($Utf16) { 0 } else { 256 })) + (& $u4 (28 + $offsets.Count)) + (& $u4 0) + $offsets.ToArray() + $data.ToArray())
+    $map = [byte[]]((& $u2 0x180) + (& $u2 8) + (& $u4 20) + (& $u4 0x0101021b) + (& $u4 0x0101021c) + (& $u4 0x0101020c))
+    $none = [uint32]::MaxValue
+    $attribute = { param($Name, $Kind, $Value) (& $u4 $none) + (& $u4 $Name) + (& $u4 $none) + (& $u2 8) + @([byte]0, [byte]$Kind) + (& $u4 $Value) }
+    $element = { param($Name, [object[]]$List) $all = [byte[]]@($List | ForEach-Object { $_ }); (& $u2 0x102) + (& $u2 16) + (& $u4 (36 + $all.Length)) + (& $u4 1) + (& $u4 $none) + (& $u4 $none) + (& $u4 $Name) + (& $u2 20) + (& $u2 20) + (& $u2 ($all.Length / 20)) + (& $u2 0) + (& $u2 0) + (& $u2 0) + $all }
+    $body = [byte[]]($pool + $map + (& $element 4 @((& $attribute 0 16 $VersionCode), (& $attribute 1 3 7), (& $attribute 3 3 6))) + (& $element 5 @(, (& $attribute 2 16 26))))
+    return (New-TestZip $Path ([ordered]@{ 'AndroidManifest.xml' = [byte[]]((& $u2 3) + (& $u2 8) + (& $u4 (8 + $body.Length)) + $body); 'classes.dex' = [Security.Cryptography.RandomNumberGenerator]::GetBytes($Size) }))
+}
+
+function New-TestPkg {
+    # A macOS package: xar archive with its compressed index, one Distribution and random data. Not signed.
+    param([string]$Path, [string]$BundleId = 'com.contoso.mac', [string]$Version = '4.2.0', [string]$Build = '4200', [int]$Size = 60000, [switch]$Component, [switch]$Plain, [string]$Content = '')
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $pack = { param([byte[]]$Bytes) $out = [IO.MemoryStream]::new(); $zlib = [IO.Compression.ZLibStream]::new($out, [IO.Compression.CompressionLevel]::Optimal, $true); $zlib.Write($Bytes, 0, $Bytes.Length); $zlib.Dispose(); , $out.ToArray() }
+    $xml = [Text.Encoding]::UTF8.GetBytes($(if ($Content) { $Content } elseif ($Component) { "<pkg-info identifier=`"$BundleId.pkg`" version=`"$Version`"><bundle path=`"./Contoso.app`" id=`"$BundleId`" CFBundleShortVersionString=`"$Version`" CFBundleVersion=`"$Build`"/></pkg-info>" } else { "<installer-gui-script minSpecVersion=`"1`"><pkg-ref id=`"$BundleId.pkg`" version=`"$Version`"><bundle-version><bundle id=`"$BundleId`" CFBundleShortVersionString=`"$Version`" CFBundleVersion=`"$Build`"/></bundle-version></pkg-ref></installer-gui-script>" }))
+    $stored = if ($Plain) { $xml } else { & $pack $xml }
+    $index = [Text.Encoding]::UTF8.GetBytes(('<?xml version="1.0" encoding="UTF-8"?><xar><toc><file id="1"><name>{0}</name><type>file</type><data><length>{1}</length><offset>0</offset><size>{2}</size><encoding style="application/{3}"/></data></file><file id="2"><name>Payload</name><type>file</type><data><length>{4}</length><offset>{1}</offset><size>{4}</size><encoding style="application/octet-stream"/></data></file></toc></xar>' -f $(if ($Component) { 'PackageInfo' } else { 'Distribution' }), $stored.Length, $xml.Length, $(if ($Plain) { 'octet-stream' } else { 'x-gzip' }), $Size))
+    $packed = & $pack $index
+    [IO.File]::WriteAllBytes($Path, [byte[]]([Text.Encoding]::ASCII.GetBytes('xar!') + (Get-TestBigEndian 28 2) + (Get-TestBigEndian 1 2) + (Get-TestBigEndian $packed.Length 8) + (Get-TestBigEndian $index.Length 8) + (Get-TestBigEndian 1 4) + $packed + $stored + [Security.Cryptography.RandomNumberGenerator]::GetBytes($Size)))
+    return (Get-Item -LiteralPath $Path)
+}
+
+function New-TestDmg {
+    # A macOS disk image: random data and the end block of the format.
+    param([string]$Path, [int]$Size = 60000)
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    [IO.File]::WriteAllBytes($Path, [byte[]]([Security.Cryptography.RandomNumberGenerator]::GetBytes($Size) + [Text.Encoding]::ASCII.GetBytes('koly') + [byte[]]::new(508)))
+    return (Get-Item -LiteralPath $Path)
+}
+
+# What Intune returns for a macOS file, though none was sent.
+$script:FakeMacManifest = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('<Arguments><AppType>PKG</AppType></Arguments>'))
+
+function Publish-TestInstaller {
+    # Puts an original file in the simulated Intune as the portal does: encrypted with a key that nobody keeps.
+    param([string]$AppId, [string]$Path, [string]$Manifest = '', [string]$Version = '1', [switch]$Dependency)
+    $plain = [IO.File]::ReadAllBytes($Path)
+    $aes = [Security.Cryptography.Aes]::Create()
+    $cipher = $aes.EncryptCbc($plain, $aes.IV, [Security.Cryptography.PaddingMode]::PKCS7)
+    $content = [byte[]]([Security.Cryptography.HMACSHA256]::HashData([Security.Cryptography.RandomNumberGenerator]::GetBytes(32), [byte[]]($aes.IV + $cipher)) + $aes.IV + $cipher)
+    $id = 'file-' + ($script:Cloud.Files.Count + 1)
+    $script:Cloud["V$AppId"] = @($Version)
+    $script:Cloud.Files[$id] = @{ id = $id; app = $AppId; version = $Version; name = (Split-Path $Path -Leaf); size = $plain.Length; sizeEncrypted = $content.Length; manifest = $(if ($Path -match '\.(pkg|dmg)$') { $script:FakeMacManifest } else { $Manifest }); isDependency = [bool]$Dependency; isCommitted = $true; uploadState = 'commitFileSuccess'; address = ($script:CloudSas -f $id, 0) }
+    $script:Cloud.Blobs[$id] = $content
+}
+
 function Get-IbrFakeStoredItem {
     param([string]$CollectionPath, [string]$Api = 'beta')
     $key = '{0} {1}' -f $Api, $CollectionPath
@@ -589,11 +786,110 @@ function Get-IbrFakeChild {
 }
 
 #endregion
+
+function Enable-TestContentUpload {
+    # Simulated Intune content service on the current fake tenant: content versions, files, Azure blocks,
+    # commit checked with the key it receives. State in $script:Cloud.
+    $script:CloudSas = 'https://contosostorage.blob.core.windows.net/content/{0}?sv=1&sig=FakeSasSignature-NotReal{1}'  # secret-scan:allow
+    $script:Cloud = @{ Files = [ordered]@{}; Blobs = @{}; Blocks = @{}; Calls = [Collections.Generic.List[string]]::new(); Puts = [Collections.Generic.List[string]]::new(); Bodies = [Collections.Generic.List[object]]::new(); Fail = ''; Answers = [Collections.Generic.Queue[int]]::new(); CommitFails = $false; Renewed = 0 }
+    $script:Fake = Get-IbrGraphTransport
+    Set-IbrGraphSessionMode -Mode ReadWrite -Confirm:$false
+    Set-IbrGraphTransport -Transport {
+        param($Method, $Uri, $Body)
+        $cloud = $script:Cloud; $sas = $script:CloudSas
+        $path = ([Uri]$Uri).AbsolutePath
+        $call = "$Method $path"
+        $cloud.Calls.Add($call)
+        if ($cloud.Fail -and $call -match $cloud.Fail) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Injected fake error') }
+        $match = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)/microsoft\.graph\.(?<type>win32LobApp|windowsMobileMSI|windowsUniversalAppX|macOSPkgApp|macOSLobApp|macOSDmgApp|iosLobApp|androidLobApp)/contentVersions(/(?<version>[^/]+)/files(/(?<file>[^/]+)(/(?<action>commit|renewUpload))?)?)?$')
+        $value = if ($Body) { ConvertFrom-Json $Body -AsHashtable -Depth 50 } else { $null }
+        $withContent = @('#microsoft.graph.win32LobApp', '#microsoft.graph.windowsMobileMSI', '#microsoft.graph.windowsUniversalAppX', '#microsoft.graph.macOSPkgApp', '#microsoft.graph.macOSLobApp', '#microsoft.graph.macOSDmgApp', '#microsoft.graph.iosLobApp', '#microsoft.graph.androidLobApp')
+        if ($match.Success) {
+            # The address holds the type of the app.
+            $owner = Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($match.Groups['app'].Value)"
+            if ($null -ne $owner -and $owner.Item['@odata.type'] -ne ('#microsoft.graph.' + $match.Groups['type'].Value)) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Wrong type of app') }
+        }
+        if (-not $match.Success) {
+            $app = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)(/(?<suffix>.+))?$')
+            $found = if ($app.Success) { Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($app.Groups['app'].Value)" } else { $null }
+            $stored = if ($null -ne $found) { $found.Item } else { @{} }
+            if ($Method -eq 'POST' -and $app.Groups['suffix'].Value -eq 'assign' -and $stored['@odata.type'] -in $withContent -and $stored['publishingState'] -ne 'published') { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The app is not published') }
+            if ($Method -eq 'PATCH' -and $app.Success -and $stored['@odata.type'] -in $withContent) {
+                $cloud.Bodies.Add($value)
+                if (@($cloud.Files.Values | Where-Object { $_.app -eq $app.Groups['app'].Value -and $_.version -eq $value['committedContentVersion'] -and $_.isCommitted }).Count -ne 1) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'No committed content') }
+                $stored['publishingState'] = 'published'
+            }
+            if ($Method -eq 'POST' -and $path -eq '/beta/deviceAppManagement/mobileApps' -and $value['@odata.type'] -in $withContent) {
+                $cloud.Bodies.Add($value)
+                # Intune gives back the rules it receives in both forms.
+                $value = Copy-IbrFakeValue $value
+                if ($value['@odata.type'] -ne '#microsoft.graph.win32LobApp') { $value['publishingState'] = 'notPublished'; return (& $script:Fake $Method $Uri (ConvertTo-Json $value -Depth 50)) }
+                $value['detectionRules'] = @($value['rules'] | ForEach-Object { [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobAppFileSystemDetection'; path = $_['path']; fileOrFolderName = $_['fileOrFolderName']; detectionType = $_['operationType'] } }); $value['requirementRules'] = @(); $value['publishingState'] = 'notPublished'
+                return (& $script:Fake $Method $Uri (ConvertTo-Json $value -Depth 50))
+            }
+            return (& $script:Fake $Method $Uri $Body)
+        }
+        $json = { param($Object) ConvertTo-Json $Object -Depth 20 -Compress }
+        $app = $match.Groups['app'].Value; $version = $match.Groups['version'].Value; $id = $match.Groups['file'].Value
+        $view = { param($File, [switch]$Full) [ordered]@{ id = $File.id; name = $File.name; size = $File.size; sizeEncrypted = $File.sizeEncrypted; manifest = $File['manifest']; isDependency = [bool]$File['isDependency']; isCommitted = $File.isCommitted; uploadState = $File.uploadState; azureStorageUri = $(if ($Full) { $File.address }) } }
+        if (-not $version) {
+            # As the real service: no second content version before a first one is committed.
+            if ($Method -eq 'POST' -and @($cloud["V$app"] | Where-Object { $_ }).Count -gt 0 -and @($cloud.Files.Values | Where-Object { $_.app -eq $app -and $_.isCommitted }).Count -eq 0) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The mobile app content cannot be updated before the first content version is committed.') }
+            if ($Method -eq 'POST') { $cloud['Version'] = 1 + [int]$cloud['Version']; $cloud["V$app"] = @($cloud["V$app"]) + @([string]$cloud['Version']); return (& $json @{ id = [string]$cloud['Version'] }) }
+            return (& $json @{ value = @(@($cloud["V$app"]) | Where-Object { $_ } | ForEach-Object { @{ id = $_ } }) })
+        }
+        if (-not $id) {
+            if ($Method -eq 'GET') { return (& $json @{ value = @($cloud.Files.Values | Where-Object { $_.app -eq $app -and $_.version -eq $version } | ForEach-Object { & $view $_ }) }) }
+            # As the real service (test tenant, 2026-12-27): useDeviceContext, even false, only for a dual-mode MSI.
+            $stored = $script:IbrFakeStore.Collections['beta /deviceAppManagement/mobileApps'][$app]
+            if ($value['manifest'] -and $stored['@odata.type'] -eq '#microsoft.graph.windowsMobileMSI' -and $null -ne $stored['useDeviceContext'] -and [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$value['manifest'])) -notmatch 'MsiExecutionContext="Any"') { throw (New-IbrFakeHttpException -StatusCode 400 -Message "'UseDeviceContext' has been set on application, but MSI is not a dual-mode application.") }
+            $id = 'file-' + ($cloud.Files.Count + 1)
+            # macOS files: Intune writes the manifest itself and refuses the one it is given (seen on a real tenant).
+            $own = [string]$stored['@odata.type'] -like '#microsoft.graph.macOS*'
+            if ($own -and $value['manifest']) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Invalid manifest: must not be set in content file for the current app type.') }
+            $cloud.Files[$id] = @{ id = $id; app = $app; version = $version; name = $value['name']; size = $value['size']; sizeEncrypted = $value['sizeEncrypted']; manifest = $(if ($own) { $script:FakeMacManifest } else { $value['manifest'] }); isCommitted = $false; uploadState = 'azureStorageUriRequestPending'; address = '' }
+            return (& $json (& $view $cloud.Files[$id]))
+        }
+        $file = $cloud.Files[$id]
+        if ($Method -eq 'POST' -and $match.Groups['action'].Value -eq 'renewUpload') { $cloud.Renewed++; $file.uploadState = 'azureStorageUriRenewalPending'; return '' }
+        if ($Method -eq 'POST') {
+            $info = $value['fileEncryptionInfo']; $blob = $cloud.Blobs[$id]
+            $get = { param($Name) , [Convert]::FromBase64String([string]$info[$Name]) }
+            $good = $null -ne $blob -and -not $cloud.CommitFails -and $blob.Length -eq $file.sizeEncrypted -and [string]$info['profileIdentifier'] -eq 'ProfileVersion1'
+            if ($good) {
+                $aes = [Security.Cryptography.Aes]::Create(); $aes.Key = (& $get 'encryptionKey')
+                $plain = $aes.DecryptCbc([byte[]]$blob[48..($blob.Length - 1)], (& $get 'initializationVector'), [Security.Cryptography.PaddingMode]::PKCS7)
+                $mac = [Security.Cryptography.HMACSHA256]::HashData((& $get 'macKey'), [byte[]]$blob[32..($blob.Length - 1)])
+                $good = [Convert]::ToBase64String($mac) -eq $info['mac'] -and [Convert]::ToHexString([byte[]]$blob[0..31]) -eq [Convert]::ToHexString($mac) -and [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($plain)) -eq $info['fileDigest'] -and $plain.Length -eq $file.size
+            }
+            $file['next'] = if ($good) { 'commitFileSuccess' } else { 'commitFileFailed' }; $file.uploadState = 'commitFilePending'
+            return ''
+        }
+        $answer = & $json (& $view $file -Full)
+        # Each state is ready one read later.
+        if ($file.uploadState -eq 'azureStorageUriRequestPending') { $file.uploadState = 'azureStorageUriRequestSuccess'; $file.address = $sas -f $id, 0 }
+        elseif ($file.uploadState -eq 'azureStorageUriRenewalPending') { $file.uploadState = 'azureStorageUriRenewalSuccess'; $file.address = $sas -f $id, $cloud.Renewed }
+        elseif ($file.uploadState -eq 'commitFilePending') { $file.uploadState = $file['next']; $file.isCommitted = $file['next'] -eq 'commitFileSuccess' }
+        return $answer
+    }
+    Set-IbrContentTransport -Transport { param($Uri, $Count) , [byte[]]$script:Cloud.Blobs[([Uri]$Uri).Segments[-1]][0..($Count - 1)] } -UploadTransport {
+        param($Uri, $Bytes)
+        $cloud = $script:Cloud
+        $cloud.Puts.Add($Uri)
+        if ($cloud.Answers.Count -gt 0) { $status = $cloud.Answers.Dequeue(); if ($status -eq -1) { throw [Net.Http.HttpRequestException]::new("cut $Uri") }; if ($status -ne 201) { return $status } }
+        $id = ([Uri]$Uri).Segments[-1]
+        $block = [regex]::Match($Uri, 'comp=block&blockid=([^&]+)$')
+        if ($block.Success) { $cloud.Blocks["$id/" + [Uri]::UnescapeDataString($block.Groups[1].Value)] = $Bytes }
+        else { $cloud.Blobs[$id] = [byte[]]@([regex]::Matches([Text.Encoding]::UTF8.GetString($Bytes), '<Latest>([^<]+)</Latest>') | ForEach-Object { $cloud.Blocks["$id/" + $_.Groups[1].Value] }) }
+        return 201
+    } -Confirm:$false
+}
+
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCComfqxoz3wSuX0
-# QhBfalXiD2NPlIFEWsbomJ34KLl4ZaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBhmmcDpKQPr9BG
+# ON8oGZd5WEyLl+N9JVHY1pQDh68+rqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -726,31 +1022,31 @@ function Get-IbrFakeChild {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIF9A5EDiGXDAhlJTezVwmjX/dtdzRYb6b/dA7f4VcwYGMA0GCSqG
-# SIb3DQEBAQUABIIBgH3Gvb+2hSVjeP/jj2P7XxiQZJsCG3w9FUITeLpFz6m0OIBO
-# o5WtBrtZ1zHRCVRMckJ0ywmbTV5InPXPHwrogFq2JQgUJk02g2LexDkIiBiGLxks
-# yeZ/xhDvqY1keFQEtRzW6srhDhFpwhraHigQ4qz3/85qRFOC3S79XIdu2ko8TJft
-# ObnU7XAEYDEDPSfbDoyHmMIPqUMQ70SNV7EJRAw/cmW6rEUxXsTviZbeleShkt/V
-# 0fl1FSLatgNeVFJv1FEysSZoB0ySfUHHrtxmOxiTVVx4uHMtGT26dkmgCXkDjKqZ
-# FgLlAQlzsIg/sQhZMPqiQWCfxx0z5vFApGO+E4cwGETlUZOoKfwtLMNerJus4/hf
-# kumulydq9WuXK4LJQ/T2cbnoDGjTwksn+YfAv9EZO9rknVZ9xvsWjRO7ECtS0Q3D
-# iypmzL3LmZOhn3pgH8Vfg8yjjBP7Po40ysFE/giAwqOLtiM/xp5babyLQbQZb/zq
-# R0EXC0TmG8DyZj2dDaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIB6ImKFVSh+k7vLnB/SBPi7GB/LbxyN90CF0BfWfj1VSMA0GCSqG
+# SIb3DQEBAQUABIIBgFbPsxk0IErYHusqSz+HZmhGvB9UhEJ/Bst4nXh+3e1L4Luw
+# GlovAsqu9Gt8jPfzcaYoVHAfYvIBX1klR6QjhWO+PDAssQ2RGMGqOQ+PV7BGuZCn
+# s8YjRz+XH/DNhuSvQTwH0CDmXOV8ncIOVgqmT8kvYHn0b8W2j875/7+3demJpBOa
+# R+XluadurfoRc/KCXGXYcL++LHyFjs+Of9VGAJSHsiFe7guOWGweQoI6ax5yVA5L
+# h7lVaNYP6y5U6vyfhj411fyLU2+mh+lse1DbLibeD4eOrY3aJodf30W36tOeht/h
+# 1m/7jVdwV65sCGlhygsMkVdzHMkgGURRRWtUaaoU6e+j0R38/kcUw1AvMzTLnTwX
+# HqsfB6el2/X4TF7vbVswXNM/XIH3nF21TbsIsymBysnhKmC4Fy1QgyertVy+jMhv
+# g/3S8QKWRcF0jqbh430x/1/wt4SoeskDipuV5TvXhWG5ttGJrsJi4hRFNUmWzY4Y
+# 9ExRPKIUp0886aacy6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTlaMC8GCSqGSIb3DQEJBDEiBCAIvRnIRnxJi9RbMSUaKDwYJCal2WnLaRnU3d9J
-# YSOTGDANBgkqhkiG9w0BAQEFAASCAgBgMnox5X/z/k9/8UwxeanJYXShGtxKyeKm
-# 0f6YG/AcXQ8KEkxXgzBEcrSnvr5OpTvxGLZCAQlqT2fYu0+U4aJXDC7leZzf/e1O
-# FpnVKT2YPFFQBE++XeMK1Y/SqO/hWgSbpgOztWvN1AdcjBTdGo9nH/lglFpKMeCC
-# lHaV8EOAEa44FWeBVZbTiZavoSPUIuXeiTd9iFKt9W6nnOjvgLyFLes2X8Z+gDw2
-# jexTzpycJFVjiJOOGlV72DhFl6Eb77yAvexpZZNiyktdTR2CyAGM3eG4xqX/g9jf
-# 552fHp5m+wS0KIgCjXP/w/iO/0BrsJeHdrfwFRtYap3OYH7BvqbZtYY7xOPfrU99
-# iR5xSTQNgjAyVTF/XWdgz9QRwOJ86Of5BjP0JGbjD7dwKv0eFIzxoWJmd2eUCqYl
-# 01ev1JHGtPOqBK0SDb/D7Uts207babDA9X5XmduTzEAcsNGspgghEK/gA+bxBNfC
-# TTd/PH07kVI+JhPnABNpBg85gKsbvTVtIuyTYQE6eRmxvYOA4hfc9p8JFuHxbQSV
-# 2XVxsK3y5w1bKd91tpOmVvVEKEX25M8wFqIfxa5Z33O7fXoUrQpG5JdgbCx0iDYf
-# OWiG9smpacrwXg5jJHva8/JmJmmq96p4uSpj9X1rGm9jGfgJipM2hV+LPhzg8CVD
-# 35ixcygUig==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# NDBaMC8GCSqGSIb3DQEJBDEiBCCCZIdNtx7OELBAYJHWe6ZKh0Q6weXzAl6J62pa
+# wgXWQzANBgkqhkiG9w0BAQEFAASCAgBNW/DTqPy+LrldAuo+V9oSIHrqkkepWa21
+# JkydJ8R65QJ0BKlSKXOzmCnJvwHzaR4ft63+WdtsqteykQCtFZPJDg0hvVivKCC4
+# TpXlyP0A5Oebyslu8z64IY7jUllS4VOlZ1SENPH3prSYDro8FOrIrJq6uzz8HPHW
+# YnUcWHZyONIzDWqfbktTEx9uhI+SMcFxdHEH7PUXpIV2Z4OTv8xeKUJojKdOUpzS
+# W6Ma+Ky3wWRA7UjAz8c3ECxcHq5+cGocicaXEqsaFmLS0kNOd9rG0rhqQfLuKkm7
+# CuZJLRAlqZ9/OIMYqskODDEHx/4z+qKNKd/omQuf7sQUXJYxpkIEZtPTJKsGYoip
+# 6yYFDSJUlNZHl+ryXTyx7LOo87htx4f6TGjxBpq4r/b98YJ6wvU2EHeLrxqnlWuF
+# CY4yVrrAtFu4mIiaLBUgCNuAAHQ1kU15X6l3awA+rsBmHqFbuRbVNvj2/AIRseTM
+# 8dKcxcOuiSao0xry09y9qiPC1iEyd1XCiQ5nojhT2imLpNvQ7wW/yUa675Ayy2zb
+# 0GhN0C/spmEosvzX4HY4PRuLuZupd4XN0wR15DOPrKpqcXSfpBc2R2qcVKgpSO/P
+# miIqymWaKuoI/S5qmtwbn5ekS/6TGZ9XdN0rGqinZ03GEKcqYbe8dyOuFGJaDrpY
+# 5cTBh+aCRA==
 # SIG # End signature block

@@ -9,12 +9,12 @@
     The sign-in, the Graph context and the sign-out are test seams; no network request is sent.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Compare.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     Import-Module (Join-Path $script:AppRoot 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1') -Force
@@ -858,7 +858,7 @@ Describe 'Live campaign script: modules it loads' {
         $line = @(Get-Content -LiteralPath $script | Where-Object { $_ -match "^foreach \(\`$module in @\(" })[0]
         $loaded = @([regex]::Matches($line, "'([^']+)'") | ForEach-Object { Split-Path -Path $_.Groups[1].Value -Leaf })
         $live = Get-Content -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1') -Raw
-        foreach ($module in Get-ChildItem -LiteralPath (Split-Path -Path $PSScriptRoot -Parent) -Filter 'SmartM365.IntuneBackupRecovery.*.psm1') {
+        foreach ($module in Get-ChildItem -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'Modules') -Filter 'SmartM365.IntuneBackupRecovery.*.psm1') {
             $short = $module.BaseName -replace '^SmartM365\.IntuneBackupRecovery\.', ''
             $exports = @([regex]::Matches((Get-Content -LiteralPath $module.FullName -Raw), "'((?:Get|Set|New|Test|Invoke|Compare|Open|Save|Read|Write|Remove|Add|Import|Export|ConvertTo|ConvertFrom|Resolve|Start|Stop|Update|Assert|Format|Find|Select|Protect|Unprotect)-Ibr\w+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
             $used = @($exports | Where-Object { $live -match ('\b' + [regex]::Escape($_) + '\b') })
@@ -870,8 +870,8 @@ Describe 'Live campaign script: modules it loads' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBTp94IDyJ41IQD
-# hg8I4BW9wH9MLvt9u6EcreN5xO92DaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD3OoSy1Eojg/Pa
+# +XI2hCxg1nS5H5XFQvJ/U3J8Iy2K7aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1004,31 +1004,31 @@ Describe 'Live campaign script: modules it loads' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIPprhMQQAhTpkXZVDurXBJtG/7PAu+uiehQfQlfqI9BaMA0GCSqG
-# SIb3DQEBAQUABIIBgLCDCxyvWWyy+L3J/ddJrX2yyNYDnbdKtBQmZq4od01rg6DZ
-# EVDqd1EOPAXSUJvB7bBNs9uWqnD6n3quKwfxddAhf4Pv6mmh+ui3lo2jZGJ/kx6Z
-# +s5mPBQ/+JznHZoq5Ld0j1wmz9PG7UdzJp4MN6CgTMwhN4iG21bp2DciyWX3LGi0
-# KVVMCW5RKBpMgLCQ7WpX6hCvQxUgHHv7nT5zsJRyfWIQs4wUmSmgfJfMPcEWhADs
-# c4fq4oq7wcCs+kbB9rnyoKlhYUPx555GIOO00rBP+ALR+aigB3umSf9wHJFi47GU
-# 95jgpkDPaKaCJpKr2g6cvlgyZMrWsGSbSDWZJjr73ZywNPq9plR7H51wxYTnX6AL
-# KJsgsm4Ala/MSFugCjqvkSbmJ2+NwT/MRoBSRypOuNVsHvKGkXQTOrIcIDYQaWvt
-# 3MjwIEA6SeOPKZ307k3D+XSyUjSd41t1zVghcE8xoIVQ3JNkwMU3CmZUzWvv8t6e
-# gj1vlxwuZ6IpUMWtSKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIFs0ImqedSU9KWgGvtENyrYYDus96S7YmB3vsMsCZp/8MA0GCSqG
+# SIb3DQEBAQUABIIBgGb3y74773rLdyqhSCzlUpj2jFy52wrofMmY1NvxxaiahxCa
+# qWSvdlrRUa2XAXdsZgdSmnWCuwsgG/1Wo4SmmsERNGdrW/RsXivy2+tPcGPL3gbF
+# hEgKyCkZygBufgUApGnGMtw5mUMnszgVn6rWMKWsnoUREk7a3runwiTvdk9Rhf7t
+# S6J5QL6t3MOX53MqlZ1O02mgmMPtQek8QVOOWsqpiOZIvz6XSQgjBsRdIvJ9AEu9
+# +KCsZX2Eq5m1KPs7eZxomQtTb2HbIz47HnosRk+FlHHzwcUDcG5OGmx/CtJg9FHS
+# Tvkv2dN6+vilr0stiraF/MJr8bqe2RwQhYwu6CWmhunBFnormlMbSEM2TyzJkcEc
+# hvoNwmDZwUX7yTpV1oe46XJ/GPbVlugdLnUtOFGPhaSMXF6tI9xddKeVZZ4XPVUG
+# dvNHjhT6l7SNOAzPXnM1PxQNxwZy/cpskpAbdr/DpAc5s7mAnXkBMVOf8OaGuj7g
+# WeZ9YmNoYcmrCd9dW6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTVaMC8GCSqGSIb3DQEJBDEiBCDDeXl4zXW//bpelR3Jip8j8InL7G/Aupc+UWW4
-# P4J+mzANBgkqhkiG9w0BAQEFAASCAgBmeHD1/AXVd2y8X7SDiyayD5ua81VQwCP1
-# df39uAnAo3a4MxMQjhMpEWaRHrWqhCzpaSe81+CXl/zcz3OJbmBIdxLXI9Y2LvQG
-# KqDDW7l74XeGYDSiGFkQdeq6Yo5jMvowPJAZQd6+rdlC1WSKZavuhgs0bfdjuY//
-# nffH/2dCfnAs6eKrBYY3TxAZgHQQs/RNIAf2AD9krEYqb+4t1xS+tCjTZV5plrpW
-# S6irdpM/WvLp9F861Bykt/l5nsNSXf1BSvZrISuY8LiSq4e/BimY2aFUd8KbSj7c
-# NhwzD+VdfQs+6TVx+zOddlJYFC6+NDrxtts0yB+5IsfEQzUAHVQS7ad1OzwiU3fY
-# loGW0uAx61+wt3rmTknyLcxF3BRy6ucRLDzxUERJSAyPBF08Gwy57v6YuTXgGJpd
-# e32+vT7cQqRcheb3Fc9fzu6TlrM9xLtBoQRf/lwZR9HZyG+tZdxPwSPNtaXqs4XP
-# +QDuNZZ3HArDfDjGtXDaUwX8XRK6qMJg7V+MLmS7b39BMDZQEfqkVHJkok80jpFx
-# 3S3ybtxWOFCfZDqlQG6Xdf0jCVus+UtgAFQyvpIv8xkMzImcAMZ5ZToAfa8d/3yQ
-# FCnzaZS0wpxWN7EBd95iGA9WOGeNh4oxTNcDTFRet6RutKG9nJUClteT+RTYIuqV
-# 9y+SjfFp8A==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
+# MjVaMC8GCSqGSIb3DQEJBDEiBCDJt+jNronGP7ECYePPrhn9QQO/qrdeEgUUWyUU
+# HL+A9TANBgkqhkiG9w0BAQEFAASCAgB4a+C9ss7EbJnTcHjATAjdk+SGQi6XT52G
+# z8HCIIRH7jxwoCdkE8gvDyC9HimtbgSxFqN2Pao7QuFHN7LxbDNcB7yCucFfaR0a
+# 1KLdnfNTaMXyl6l3D1bMWG6gNxyFVMULNVMfxRVKkHH37kdi9lvNGFkrG5t0FUYF
+# SsENlnLmOwVgrKra9ZnL/saOFb0kzL7kfqvz1CHD4f0NHZ85g8ZNftA6vI1gqN8u
+# 5EBnqPuEgMikMgW8Uzii17+yAqIu3L9CF2UoYtGT5jQ2Y1MkgjJeRl7cTd5bO55A
+# dqubqhB3yCzxm7+Vc4wtHAgfKn+o/G2E1cNeQa6ZcJMV0bu+7ltuLMI4NFzm9s9s
+# 40V04A6OnIubUETyQe0k3LaRShX3aMjIanfri8xshyP2UrMn0NWYtc2ffvzc1h+b
+# tl6A6LpK9eUeH/nv76K+q+cWqDc8E+MSgf1Mql+YhlPMclAwGiqI3VFkPyAcU6Hg
+# 9S7lo92wgejKPHivfNjmCbXGnUQmc4waSkBKV/GPJYv22EFvVo8s64KCD6mnEvqe
+# B9pRFuHr6Y4roZ52R3ddkn8o7qEyAg0uKs+3KNytECm41/IaJlahhsZYu9lk1gzc
+# ButMJ7+CDclN4z0/JaxSdovcx2T/0mKzRspfJIEev9l/i1xv1owpCA1mJb1m1032
+# fxTAc0UvIg==
 # SIG # End signature block

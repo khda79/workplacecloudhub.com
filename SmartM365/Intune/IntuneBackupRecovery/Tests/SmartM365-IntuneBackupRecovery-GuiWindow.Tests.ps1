@@ -5,23 +5,25 @@
     Offline tests for the start of the backup and restore window and for its shared files.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:Pwsh = (Get-Process -Id $PID).Path
-    $script:GuiText = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'))
+    $script:GuiText = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'))
 }
 
 Describe 'Backup and restore window: start' {
-    It 'stops with a clear message when <_> is missing' -ForEach @('SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'SmartM365.IntuneBackupRecovery.Terms.ps1', 'TERMS-OF-USE.md') {
+    It 'stops with a clear message when <_> is missing' -ForEach @('UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1', 'TERMS-OF-USE.md') {
         $copy = Join-Path $TestDrive ('app-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
         [void][IO.Directory]::CreateDirectory($copy)
         Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.template', '.md' } | Copy-Item -Destination $copy
-        foreach ($folder in 'Adapters', 'Catalog') { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
+        foreach ($folder in 'Modules', 'UI', 'Catalog') { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
         Remove-Item -LiteralPath (Join-Path $copy $_)
-        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ValidateOnly 2>&1 | Out-String
+        # The default log folder is the real Documents folder.
+        [IO.File]::WriteAllText((Join-Path $copy 'SmartM365-IntuneBackupRecovery.config.json'), (@{ Paths = @{ LogDirectory = 'Logs' } } | ConvertTo-Json))
+        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ValidateOnly 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 1
         ($output -replace '\s+', ' ') | Should -Match 'missing or damaged'
         ($output -replace '\s+', '') | Should -Match ([regex]::Escape($_))
@@ -30,10 +32,11 @@ Describe 'Backup and restore window: start' {
     It 'leaves no demonstration folder after -ValidateOnly -Demo' {
         $temp = Join-Path $TestDrive 'temp'
         [void][IO.Directory]::CreateDirectory($temp)
+        [IO.File]::WriteAllText((Join-Path $TestDrive 'config.json'), (@{ Paths = @{ LogDirectory = (Join-Path $TestDrive 'logs') } } | ConvertTo-Json))
         $saved = $env:TEMP, $env:TMP
         try {
             $env:TEMP = $temp; $env:TMP = $temp
-            & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (Join-Path $TestDrive 'config.json') -Demo -ValidateOnly 2>&1 | Out-Null
+            & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (Join-Path $TestDrive 'config.json') -Demo -ValidateOnly 2>&1 | Out-Null
             $LASTEXITCODE | Should -Be 0
         }
         finally { $env:TEMP = $saved[0]; $env:TMP = $saved[1] }
@@ -42,7 +45,7 @@ Describe 'Backup and restore window: start' {
 }
 
 Describe 'Names for a screen reader' {
-    It 'gives a name to every field, list, table and progress bar of <_>' -ForEach @('SmartM365-IntuneBackupRecovery-GUI.ps1', 'SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365-IntuneBackupRecovery-Home.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1') {
+    It 'gives a name to every field, list, table and progress bar of <_>' -ForEach @('UI\SmartM365-IntuneBackupRecovery-GUI.ps1', 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1', 'UI\SmartM365-IntuneBackupRecovery-Home.ps1', 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1') {
         $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $_))
         $controls = @([regex]::Matches($text, '<(TextBox|PasswordBox|ComboBox|DataGrid|ListBox|TreeView|TabControl|ProgressBar)\s[^>]*x:Name="([^"]+)"[^>]*>'))
         @($controls | Where-Object { $_.Value -notmatch 'AutomationProperties\.Name="[^"]+"' } | ForEach-Object { $_.Groups[2].Value }) | Should -BeNullOrEmpty
@@ -58,6 +61,7 @@ Describe 'Keyboard' {
             $folder = Join-Path $TestDrive "keyboard-$name"
             [void][IO.Directory]::CreateDirectory($folder)
             $result = Join-Path $folder 'result.json'
+            [IO.File]::WriteAllText((Join-Path $folder 'config.json'), (@{ Paths = @{ LogDirectory = (Join-Path $folder 'logs') } } | ConvertTo-Json))
             $output = & $script:Pwsh -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-KeyboardDriver.ps1') -AppFolder $script:AppRoot -Name $name -ConfigPath (Join-Path $folder 'config.json') -ResultPath $result 2>&1 | Out-String
             $seen = if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable } else { @{ Failure = $output } }
             foreach ($key in $seen.Keys) { if ($key -ne 'Failure') { $script:Stops[$key] = $seen[$key] } }
@@ -69,7 +73,7 @@ Describe 'Keyboard' {
         @{ Place = 'Home'; Expected = 'RestoreButton ViewerButton CompareButton DemoCheck DocumentationLink ReleaseNotesLink TermsOfUseLink' }
         @{ Place = 'Backup'; Expected = 'Tab:Backup SelectAllTypesButton SelectNoTypesButton DomainFilterCombo SelectDomainButton DataGridCell EncryptionCombo IntuneReleaseBox BackupRootBox BrowseBackupRootButton OpenBackupFolderButton' }
         @{ Place = 'Backups'; Expected = 'Tab:Backups RefreshBackupsButton VerifyBackupButton CompareBackupButton LoadBackupButton DataGridCell ExplorerSearchBox ExplorerTypeCombo DataGridCell ShowContentCheck ObjectDetailBox' }
-        @{ Place = 'Restore'; Expected = 'Tab:Restore ModeCombo AssignmentModeCombo CopySuffixBox MappingFileBox ClearMappingButton BrowseMappingButton OnlySelectedTypesCheck SkipUnresolvedCheck TargetIntuneReleaseBox ExportMappingButton ConfirmTenantBox TermsCheck TermsLink Tab:Plan DataGridCell' }
+        @{ Place = 'Restore'; Expected = 'Tab:Restore ModeCombo AssignmentModeCombo CopySuffixBox MappingFileBox ClearMappingButton BrowseMappingButton OnlySelectedTypesCheck SkipUnresolvedCheck RestorePackagesCheck TargetIntuneReleaseBox ExportMappingButton ConfirmTenantBox TermsCheck TermsLink Tab:Plan DataGridCell' }
         @{ Place = 'Runs'; Expected = 'Tab:Runs RefreshRunsButton OpenRunReportButton DataGridCell DataGridCell' }
     ) {
         $script:Stops['Failure-Home'] | Should -BeNullOrEmpty
@@ -116,6 +120,134 @@ catch { $text = "$_" }
     }
 }
 
+Describe 'Backup and restore window: interactive sign-in' {
+    BeforeAll {
+        Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+        $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
+        foreach ($name in 'Get-IbrGuiSelectedProfile', 'Update-IbrGuiTenantSelection') {
+            . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true).Extent.Text))
+        }
+        $app = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Certificate'; ClientId = '7c2e9b14-5a3d-4f8e-b6c1-0d9a8e7f6b53'; CertificateThumbprint = ('AB' * 20) }
+        $script:State = @{ Config = [pscustomobject]@{ Tenants = [pscustomobject]@{ app = [pscustomobject]$app; source = [pscustomobject]($app + @{ Usage = 'BackupOnly' }); plain = [pscustomobject]@{ TenantId = $app.TenantId; AuthMode = 'Delegated' } } } }
+    }
+    BeforeEach { $script:Ui = @{ EncryptionCombo = [pscustomobject]@{ SelectedItem = 'Certificate' }; IntuneReleaseBox = [pscustomobject]@{ Text = '2611' }; TargetIntuneReleaseBox = [pscustomobject]@{ Text = '' }; TenantCombo = [pscustomobject]@{ SelectedItem = 'app'; ToolTip = '' }; InteractiveCheck = [pscustomobject]@{ IsChecked = $false; Visibility = '' }; RequestWriteCheck = [pscustomobject]@{ IsChecked = $false; IsEnabled = $true } } }
+
+    It 'offers it only for a profile with an app registration' {
+        Update-IbrGuiTenantSelection
+        $script:Ui.InteractiveCheck.Visibility | Should -Be 'Visible'
+        $script:Ui.RequestWriteCheck.IsEnabled | Should -BeFalse -Because 'the certificate sign-in is read only'
+        $script:Ui.InteractiveCheck.IsChecked = $true
+        Update-IbrGuiTenantSelection
+        $script:Ui.RequestWriteCheck.IsEnabled | Should -BeTrue
+        (Get-IbrGuiSelectedProfile).AuthMode | Should -Be 'Delegated'
+        $script:Ui.TenantCombo.ToolTip | Should -BeLike '*Delegated sign-in*'
+        $script:Ui.TenantCombo.SelectedItem = 'plain'
+        Update-IbrGuiTenantSelection
+        $script:Ui.InteractiveCheck.Visibility | Should -Be 'Collapsed'
+        $script:Ui.InteractiveCheck.IsChecked | Should -BeFalse
+    }
+
+    It 'never allows write permissions on a backup-only profile' {
+        $script:Ui.TenantCombo.SelectedItem = 'source'
+        $script:Ui.InteractiveCheck.IsChecked = $true
+        Update-IbrGuiTenantSelection
+        $script:Ui.RequestWriteCheck.IsEnabled | Should -BeFalse
+    }
+}
+
+Describe 'Backup progress window' {
+    BeforeAll {
+        Add-Type -AssemblyName PresentationFramework
+        . (Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+        $script:Steps = @('Scope tags', 'Compliance policies', 'Writing the backup', 'Checking the backup')
+    }
+
+    It 'names the current step and counts those left' {
+        $window = New-IbrGuiProgressWindow
+        try {
+            Update-IbrGuiProgressWindow -Window $window -Step $script:Steps -Index 1 -Detail 'object 3 of 12' -Objects 7 -Elapsed ([timespan]::FromSeconds(75))
+            $window.FindName('StepText').Text | Should -Be 'Step 2 of 4 - 2 steps left'
+            $window.FindName('CurrentText').Text | Should -Be 'Compliance policies - object 3 of 12'
+            $window.FindName('CountText').Text | Should -Be '7 object(s) saved, 00:01:15 elapsed'
+            @($window.FindName('StepsGrid').Items | ForEach-Object State) | Should -Be @('Done', 'Running', 'Waiting', 'Waiting')
+            Update-IbrGuiProgressWindow -Window $window -Step $script:Steps -Index 2
+            $window.FindName('StepText').Text | Should -Be 'Step 3 of 4 - 1 step left'
+            Update-IbrGuiProgressWindow -Window $window -Step $script:Steps -Index 3
+            $window.FindName('StepText').Text | Should -Be 'Step 4 of 4 - last step'
+            @($window.FindName('StepsGrid').Items | Where-Object State -EQ 'Running').Name | Should -Be 'Checking the backup'
+        }
+        finally { $window.Close() }
+    }
+}
+
+Describe 'Backup and restore window: app packages' {
+    BeforeAll {
+        $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
+        foreach ($name in 'Update-IbrGuiUpload', 'Get-IbrGuiPackageText', 'Get-IbrGuiPlanPackageText', 'Set-IbrGuiStatus', 'Update-IbrGuiEncryptionState', 'Get-IbrGuiPackageStore') {
+            . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true).Extent.Text))
+        }
+    }
+    BeforeEach {
+        $script:Ui = @{ OperationProgress = [pscustomobject]@{ IsIndeterminate = $true; Value = 0 }; StatusText = [pscustomobject]@{ Text = 'Restore...' } }
+        $script:State = @{ Job = @{ Title = 'Restore' } }
+        $script:Upload = @{ Name = 'Contoso Tool'; Sent = [int64]0; Total = [int64]0 }
+    }
+
+    It 'shows how much of a package is sent, then the waiting bar again' {
+        Update-IbrGuiUpload
+        $script:Ui.OperationProgress.IsIndeterminate | Should -BeTrue
+        $script:Upload.Sent = 25MB; $script:Upload.Total = 100MB
+        Update-IbrGuiUpload
+        $script:Ui.OperationProgress.IsIndeterminate | Should -BeFalse
+        $script:Ui.OperationProgress.Value | Should -Be 25
+        $script:Ui.StatusText.Text | Should -Match '^Restore: sending the package of Contoso Tool, 25[.,]0 of 100[.,]0 MB$'
+        $script:Upload.Sent = 100MB
+        Update-IbrGuiUpload
+        $script:Ui.OperationProgress.IsIndeterminate | Should -BeTrue
+        $script:Ui.StatusText.Text | Should -Be 'Restore: Intune checks and publishes the package of Contoso Tool'
+        $script:Upload.Total = 0
+        Update-IbrGuiUpload
+        $script:Ui.OperationProgress.IsIndeterminate | Should -BeTrue
+    }
+
+    It 'puts the packages box back when an encryption is chosen again' {
+        $script:State.PackagesUnchecked = $false
+        foreach ($name in 'PasswordPanel', 'CertificatePanel', 'UnencryptedText', 'PackagePanel') { $script:Ui[$name] = [pscustomobject]@{ Visibility = '' } }
+        foreach ($name in 'IncludeSecretsCheck', 'IncludePackagesCheck') { $script:Ui[$name] = [pscustomobject]@{ IsEnabled = $true; IsChecked = $false } }
+        $script:Ui.EncryptionCombo = [pscustomobject]@{ SelectedItem = 'None' }
+        $script:Ui.IncludePackagesCheck.IsChecked = $true
+        foreach ($step in @(@('None', $false), @('Certificate', $true), @('None', $false), @('Password', $true))) {
+            $script:Ui.EncryptionCombo.SelectedItem = $step[0]
+            Update-IbrGuiEncryptionState
+            $script:Ui.IncludePackagesCheck.IsChecked | Should -Be $step[1] -Because $step[0]
+        }
+        $script:Ui.IncludePackagesCheck.IsChecked = $false
+        foreach ($kind in 'None', 'Password') { $script:Ui.EncryptionCombo.SelectedItem = $kind; Update-IbrGuiEncryptionState }
+        $script:Ui.IncludePackagesCheck.IsChecked | Should -BeFalse -Because 'the user unchecked it'
+    }
+
+    It 'reports a wrong package library only when a package is needed' {
+        function Get-IbrGuiRoot { param($Name) throw "Paths.$Name is empty." }
+        $store = Get-IbrGuiPackageStore
+        $store.Path | Should -Be ''
+        $store.Problem | Should -Be 'Paths.PackageStore is empty.'
+        # The two jobs check the need first; no other job than the backup and the plan reads the library folder directly.
+        @([regex]::Matches($script:GuiText, '\$PackageStore\.Problem\) \{ throw')).Count | Should -Be 2
+        foreach ($title in 'Verify backup', 'Resume preview') { $script:GuiText | Should -Match "Start-IbrGuiJob -Title '$title' .*\(Get-IbrGuiPackageStore\)\) -Script" }
+    }
+
+    It 'names the apps whose package is not saved' {
+        Get-IbrGuiPackageText -Package $null | Should -BeNullOrEmpty
+        Get-IbrGuiPackageText -Package @([pscustomobject]@{ status = 'Saved'; displayName = 'A' }, [pscustomobject]@{ status = 'Missing'; displayName = 'Contoso VPN' }, [pscustomobject]@{ status = 'NoContent'; displayName = 'C' }) | Should -Be 'App packages: 1 saved, 1 not saved (Missing: Contoso VPN)'
+    }
+
+    It 'counts only the packages of the apps the plan creates' {
+        $package = [pscustomobject]@{ sizeEncrypted = 3MB }
+        Get-IbrGuiPlanPackageText -Plan ([pscustomobject]@{ items = @([pscustomobject]@{ action = 'Assign'; package = $package }, [pscustomobject]@{ action = 'Create' }) }) | Should -BeNullOrEmpty
+        Get-IbrGuiPlanPackageText -Plan ([pscustomobject]@{ items = @([pscustomobject]@{ action = 'Create'; package = $package }, [pscustomobject]@{ action = 'Blocked'; package = $package }) }) | Should -Match '^App packages to send 1 \(3[.,]0 MB\)$'
+    }
+}
+
 Describe 'Backup and restore window: display' {
     It 'shows the object detail through the masking only' {
         $start = $script:GuiText.IndexOf('function Show-IbrGuiExplorerDetail {')
@@ -137,8 +269,8 @@ Describe 'Backup and restore window: display' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCoUHO8El3eE+OO
-# Um4uzZHog5xe/ImVBobCz7LpiGNFpKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCpEHO51spvhsCs
+# ey5u64nBx12Wqq60+LTtftx2OUeVdqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -271,31 +403,31 @@ Describe 'Backup and restore window: display' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIGpUVY45haM7n7B8u8qD36cSlfMitZXm9sZWml5KUp2DMA0GCSqG
-# SIb3DQEBAQUABIIBgHycDaTG/CDcetBrciZej6ByQs4R6gFEijaIm8XLyrG6U8+e
-# 6TR6MeYb8Bsvvs6m/c9R/UdwwmBTchN1aTJf/1zQkygwPawM3dAAu4aaZJWwGSM4
-# pWVq67ir70XcllXNPl4uwbZSbMQkO7YR18cy8vj40vTO7hCzkSuPiXF5zt7ONIvi
-# wTzp/2ZIbU3utEEgpIGNjXFxBrf0ZA3BF19XxxtorhZPf5DdQ2/hy5owe/xYXJiy
-# /KdM3/cubNt/7iEGQY4YmvHX3G5yqV/qfFHvQnH+qwd28qQ1mIg6mbondgDNydx1
-# pMuA74UIvXR3JiJBlSMRsGtlhpxwSgDbLyLvZH0nvqkjl0tiYayoB5TjWnxRLf1c
-# rYGe6pkqmp/aFRgCtrY/pqrkfkgNi4n4Bqk5b2K15PWGX7EYh0eApaSnuEQK6dni
-# 9FJqtRH8vJNSoqZ7g5n/VneZ9h5XUWQ3ewsWP5tsY5YpFxeQM0jogDNcLthj8PEO
-# HYwRqpMXobX2OPFOmqGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIDrzB91C8dbmNKOONX5Kf+ebIxl3qzbmPtNDOc3YvuBRMA0GCSqG
+# SIb3DQEBAQUABIIBgBUGfklf2HJYup2zzCfpwwJzpp2XKE+mP2fafTuqJ9oNB6ih
+# tn0s10Ze+dtEnap05yu0rEDn+uSvb6n2XgLn+Uk2IvcGdVnjfSCEX3LER1/Mj7Ha
+# dtnxmBpewFOE5xZ6rdZssaJnIlbobErHS3iLyPOTE8jIBrpBVh2Eoiu+mhpEGC/3
+# KQNaQ2jgUobtUknt4NB0w6I8OQy7hOeWQAy8ZvIpcW+FTSV6V7kvfiZ0cSOqagq1
+# lQwH85aSwlsUHsd1oMXXu4MwFiEmKx64wu2as5jJfZrvbZTKW3ROR9oFt9+MeKGk
+# SOon7ztVJPk7YRkvuUSbyn31SAatkkaK1OJZJc1Izn1/4/eh1CuCIwqAnYShOABD
+# J8HfNTV0rIAGTBk8Ujc0yva8LmW53XIejm3lxqL+N2czXoQLTcJ5aXXTrZPOsVbh
+# KKMwz7g+WSRrOWbZwPpgNtWhlUnZkow8MKAtQ/gXJeiAynhnWRBvQ/YffmJnbKKP
+# 70FbUgt8ZsKgFFdyBaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjYxNDI4
-# MTZaMC8GCSqGSIb3DQEJBDEiBCA3T7fq6c+oUcu6I1yiIyZ9/9xioOlGGcm9jMQM
-# CSeIGTANBgkqhkiG9w0BAQEFAASCAgB9+8CPJiQk5F67pWwh4THmy/NYhMZJoXAx
-# CaSQ/qOnCFNeRHoG6XgLuJb9X2NpTDQvWdmqoIIV+ufrepi6wdT5i4sYdridEtfp
-# 1RAipvC91t8Oa+zwJKbctXvicLvtxzaq/1P2DPZbi2y/Eqa75BBL/wQKq/X9p5n9
-# xxzEVc0Y2Y9K005xHz+twbDR4hPBJaoUESjVeGbzY7WnLSG74sqPAkgLQn9D/G/9
-# 3Gng9HPAM1LKYYNizadWClXTSmRIh/Hpk1h+1ctKRZL1dtjQ6JYQNXweP8ywZXha
-# mWItve73nlU0CFPcegXhHCmRPkm8+RY9y/yZE0z9dEEACPqluY/Pl4tk1BVkFmYG
-# LJkcpvZmA95a21PGUpan7TLIrGjuyj6pSag8S5M5+L755jE2KPPBZ5xyBSyoaDTk
-# vDe2ukBTuQ1wqr5009Fx6z3TCOvnj/FNx+ys3/04pH3F9XVFTio19YhlLQa37vd2
-# WLng0ITfZo2DMPKWE6hQ73lKR+bKSV17Y+dvpTwQi+C+Whl7sEZKnLcdzSUMOWyV
-# dO5PQWub6bpsx0Jjo4wML+on2RUQrsfClIJdl6EeSCSPPWEDB2XQjcHkwy7QaVw5
-# L+RFkfmZcxUfgA7b2Roi4sCopmEzjZBcBdaEW0UFBcI8FjksYpir9sSXor1qd1dy
-# DolzCrY4FA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# MzdaMC8GCSqGSIb3DQEJBDEiBCCX0EfvrtWkKn/0bCHmrBjrNMuNmo9n0OOtwY/v
+# 4CdlbTANBgkqhkiG9w0BAQEFAASCAgAGqkqog/mri5MhmhkzbiXTZFE7d8eBbWmV
+# hwytJgg0Ifk3ov4YSjOulxwFX6wDDp5QDiclByYub0ECaneBACS8v/hwtttDSQj2
+# +C6dC8WNBRPRznisbXJugOqON3+F6KhbBAGHj7ZUdLgm9KSiCHjERbxhFe6bCEe9
+# kALpIHCGuhdL37wJvvZdsH6s9zpULQefhNkD2Nj8X/hKJEONpxQdX5+ts7o/g2tg
+# yIwcmlg6BRnu2686BlTTrU3M37vAIKnUhny8jzOf/4jRPc8JEljK9m5y0Xv5Hawq
+# lHPwpQt6Igv3/ChErVWt4dPhonONGJ3svlNmQn1LSQcwRnspo53ZUQO0AJq0x8Dk
+# VzI/t3yKaYLXqG5ERTpsH7HvD3/Dj8/DGypsabrJT1y0P75S8flAE7FZlZhy34+B
+# KK/s2hPd+jGpUm2iZ6tjUtc9SbnlxIbN+2PTlsmNZN6jU0VT5bOBmFop2Di/txDa
+# MT8UezkkiGC5FxVbRwlrGYPxk8oKPPir4PgnM24Bvh0bZcFq5nc1soeiOlcQyfkV
+# qjnJBq5m5uTOzxTc1YJVRmtgFFZlMrBM6wYx33dLhl+C2Sd9Wu9pkW1kusmrh6NP
+# WK3FWgFN6tsKyLKkwgSz+dGPvDyGT8i76WqWfugv0aHKpQhTD62eVax88yHt5u+b
+# bFBu9rn/wA==
 # SIG # End signature block
