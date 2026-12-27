@@ -129,7 +129,7 @@ try {
         'ValidateRules' { $rules = Get-IadRuleSet; Write-IadLog ('Rules valid: {0} rules, {1} facts, version {2}' -f $rules.Rules.Count, $rules.Facts.Count, $rules.Version) }
         'ImportProfiles' {
             Assert-CliValue -Name Path -Value $Path
-            $copied = @(Import-IadTenantProfile -SourcePath $Path -Name @($ProfileName | ForEach-Object { $_ -split ',' } | Where-Object { $_ }))
+            $copied = Import-IadTenantProfile -SourcePath $Path -Name @($ProfileName | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
             Write-IadLog ('{0} tenant profile(s) copied: {1}' -f $copied.Count, ($copied -join ', '))
         }
         'Collect' {
