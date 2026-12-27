@@ -149,7 +149,8 @@ function Read-IbrMsixIdentity {
         finally { $content.Dispose() }
         $identity = $xml.SelectSingleNode($(if ($null -ne $bundle) { "/*[local-name()='Bundle']/*[local-name()='Identity']" } else { "/*[local-name()='Package']/*[local-name()='Identity']" }))
         if ($null -eq $identity -or -not $identity.GetAttribute('Name') -or -not $identity.GetAttribute('Publisher') -or -not $identity.GetAttribute('Version')) { throw 'the manifest of the package has no usable identity.' }
-        $architectures = if ($null -ne $bundle) { @($xml.SelectNodes("/*[local-name()='Bundle']/*[local-name()='Packages']/*[local-name()='Package']") | Where-Object { $_.GetAttribute('Type') -ne 'resource' } | ForEach-Object { $_.GetAttribute('Architecture') }) } else { @($identity.GetAttribute('ProcessorArchitecture')) }
+        # A package of a bundle without a type is a resource package (default of the format).
+        $architectures = if ($null -ne $bundle) { @($xml.SelectNodes("/*[local-name()='Bundle']/*[local-name()='Packages']/*[local-name()='Package']") | Where-Object { $_.GetAttribute('Type') -eq 'application' } | ForEach-Object { $_.GetAttribute('Architecture') }) } else { @($identity.GetAttribute('ProcessorArchitecture')) }
         return [pscustomobject][ordered]@{
             Kind = 'Msix'; Name = $identity.GetAttribute('Name'); Version = $identity.GetAttribute('Version'); PublisherHash = (Get-IbrPublisherHash -Publisher $identity.GetAttribute('Publisher'))
             Architectures = (@($architectures | ForEach-Object { if ($_) { $_.ToLowerInvariant() } else { 'neutral' } } | Sort-Object -Unique) -join ','); IsBundle = ($null -ne $bundle)
@@ -597,8 +598,8 @@ Export-ModuleMember -Function @('Get-IbrInstallerKind', 'Get-IbrPublisherHash', 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAyoEaj/BVs2NaY
-# TzI4bjEk+8nCuVLROoLwbRYSlY8cG6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCA2pNgSA4TLb/nv
+# cMIE3fqfvDCUQEkVuN+WRRrW+QeZyaCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -731,31 +732,31 @@ Export-ModuleMember -Function @('Get-IbrInstallerKind', 'Get-IbrPublisherHash', 
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEINKZ02/DHUezo1yJz05hwywvH8Zggyu7VbHYlrBR6pSmMA0GCSqG
-# SIb3DQEBAQUABIIBgJbIHQ2f+h8mPtatUM0MiMFn6JTDNO0nQ9IrGV2+vN7TytJy
-# C51Q+7Dy7SpSmB667kIDHZDQkoLdgVxTa7xBqlR6odvHS8IYWL47dEN5sLIUWmDK
-# 0Oa81gTKEBIKeqhUCiy2vsrZPZvcyBUbFYKsQZcrCDS3p5Sq2JNnrTlWRWd/4bZ/
-# mawEXKaQ03ta+fa3T9dbDzxSMnlNpdlNRBsTgdSVTOBExnaMN4ycQ4OdgS3PdpUT
-# aFX10L9p5Zo2Gi9UTO3WVCjNQl9HQeIvA6DhwRSUa6A8mxwvH/FtlEh3UAoywe7W
-# /wWmYm6+LYQOG7OM5SQTyBe2Vz+EjRYK/QgcPGuinTTXaBQYnJ4Q5qOYHn6gbIB/
-# iuHRQDMg4pmvBtyTntb4hgpei7c47keEk4/4LzyoZkrOitV654XzfgKicEa/p2t9
-# RInfqOn6f2H/ByX4Px+bQW7IhILSemmRRB9Nf7SnJoq3f38gcz3TFvI07KotpjVx
-# RtxIRWK9LVqu3XRMoKGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEILr31mQ4lYbCV86POA4kOtqrnA4Wk8YwX+fx5OviUrQCMA0GCSqG
+# SIb3DQEBAQUABIIBgG7uG0TrG/K+BKWhmUoBKkQ+NE2yE1mIn1Xe70JFkl7pW8IU
+# d1j0zz9WWr9vBRJzvoEbMtTzlJETaVsqHB22VM7cA8jOzQYHYq8Ri9Tnde+/1UXf
+# 012SaDKy28/IxCAeFQLUC+Sm90IgccLcV73/pH6Ep31nLpTrTCrgXt/Mn/VJRuxH
+# yQloqYrM0uaNdjDGhDK+1JC8B9Yg2YGI5fPw7RQmxYcLVMtfmmMytj5NJUQTm3uC
+# qYZjGeqj0sfao0aCT/FSysw/jl4zFDQ7EiImwHQJ6pzpnI3MMqruqco2CYa3Lx5Q
+# /DVeLwRmB+X3qAtIGBdcBHuvKWfA8YddklYfdggvOYz3rY5K0RFI73xiIT3g/04u
+# H9WwDlddr2M6abaCAwoQcRphygUqpWQLmtCh4uTsDInTjNMz1xOjasuiGg6Qlmy4
+# BmS3cFHy13grEJq4/mfFaFdFGZuYnASF9KQAWcH5f8b6VDwkzf/cn8CymnVzHFzU
+# pn65tsOhevllG08igaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
-# MTlaMC8GCSqGSIb3DQEJBDEiBCCpjTAGtGd20w339v+rklEvYdg94lC0Mjjcn8wO
-# lSR/EDANBgkqhkiG9w0BAQEFAASCAgBS6/3kiqsoWQg65wsNEPR2oqyCsvytbi1f
-# WrfLbG8yjGOTXfjlP3ztMRaSQBt6O52crsPGyzz6thyvRESmDoDl3pIaV0Y7iPSC
-# ELBQl8jQjz/Lh55qCsEm1t4870hysU7ZAlBy1VcEPsRljRs+/iOGOoFUzw65nTGx
-# dq63NO+1YS2afy79cgIn1k3loIUGttVQsN925zfKdV8Da/fTEpkJmuWsXVSewNtI
-# 5iKXhbwy8zS7mWV0k++PXYZhhbdHvk2V0DoelgTMLkwzx/3YXKnaw+k09TEcy6YR
-# Ose9o4ioM91Ax6PeK6Hb8nGMn5+Lf7ZiYIQNpwIR8vaZSLGPQDAjoeu7ClXcT2uS
-# TOL1ZfGCLy60QyVSlwQV8IZD0BRIWU/AbMzcS70F7sUQe4JvRZpjXNd6LVJmx9Ea
-# tRBjDQkncHXzVF71+phrnUYudKZPcTGCH7LrHIYgvK1C3Dq6NnAfggjIiyebf5gi
-# BM4CFPrswAwy+TcXODjKpleX8MnFtJqv1fdMG+RNkHzMFoMSjuMX1uhJo9HH/z7l
-# jBGzlgkF+XtenY0KmB1F+8F0VLB8jhlhNeclvV0i6TwujF+jSoroxy3ZYBpaFn+l
-# PCmIVYX971Eva0t/7Av1kKxUVaWvQ2uVRTeTrFWZf3oF1lWnMMmhBttoW8LPQ0h5
-# 78Nbr/eQug==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MjVaMC8GCSqGSIb3DQEJBDEiBCCX7GlPJQfMj8Y35++XLda+P5+D1WRnWn0hBdmv
+# h3Ad1TANBgkqhkiG9w0BAQEFAASCAgAkkYZc5C38eGwMAjrI8dRQ7hluyR7+IYkk
+# FI6jXLMn368lAPRg7kRx00PrLDeM3H6yXSreRaFHwgSssGx3m6IUBlJuaf7OsOYb
+# A+XuE/6IwbR+9FTjBt4pyoBIkukcR+9VCtzZM2m9dRUDO6vWomfXCL1JL75e3/BZ
+# u0MSaLL/pPrSmU3jwkUDF0iD+FZ5ADZwE9vnLcC0MK0nkGDE2rUiGFbEm9Oi4jFL
+# LuzBPHCu0L3RiH9SDMdZb/VXCELirxGGlb2JWBAkAm0RBBrLRekBJO70BcO+LzED
+# mPEkvIN12aHcRzfyrnwvjfO0o3JkNK9kqGT1MMRdlv21ong5i1b71XXf5TOKqQET
+# IXpUkuyKzot8Nucscu0o8TnijidRN3gyz1xCMIqEXHHvDAnnuZUtzi6pVrnk1oMf
+# xJRYjAvhvKtGIp3mc+gSnkErIWJjmtEc2q+r5pyt5hH6PfdwePvZjN5/lFyacT/z
+# JFPAFgL0bOZ+7zmqp6dJLkDSX+osvVoJr8PBWA9ZjhlKOXrq15o29CV8L4JNFLS3
+# 9qc9vZ1JctKVqb6gKdtTY3Z4Amfa+05CxzbRag4Yi7HHFO+PXg+YsPyDr2KiR9BV
+# Gzi0siFsGWnHRy595clZw26NMy1yvP8jH/hV5nWAlD6j2SzoG2JVxzMUfVotmwvE
+# D/8bA2nk0w==
 # SIG # End signature block

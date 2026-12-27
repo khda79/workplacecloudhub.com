@@ -296,6 +296,15 @@ function Set-IbrContentTransport {
     if ($PSCmdlet.ShouldProcess('Content requests', 'Set the transport')) { $script:IbrContentTransport = $Transport; $script:IbrUploadTransport = $UploadTransport }
 }
 
+function New-IbrContentHttpHandler {
+    # Requests to the Azure storage: no redirection, no cookie. A proxy that asks for a sign-in gets the one of Windows.
+    $handler = [Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    $handler.DefaultProxyCredentials = [Net.CredentialCache]::DefaultCredentials
+    return $handler
+}
+
 function Resolve-IbrContentAddress {
     # Address of a content given by Intune: https and the Azure storage servers only. The message never shows it.
     param([AllowEmptyString()][string]$Uri)
@@ -317,9 +326,7 @@ function Read-IbrContentPrefix {
     $parsed = Resolve-IbrContentAddress -Uri $Uri
     if ($null -ne $script:IbrContentTransport) { $bytes = [byte[]](& $script:IbrContentTransport $Uri $script:IbrContentPrefixLength) }
     else {
-        $handler = [Net.Http.HttpClientHandler]::new()
-        $handler.AllowAutoRedirect = $false
-        $handler.UseCookies = $false
+        $handler = New-IbrContentHttpHandler
         $client = [Net.Http.HttpClient]::new($handler)
         $client.Timeout = [TimeSpan]::FromSeconds(60)
         try {
@@ -550,7 +557,12 @@ function Find-IbrInstallerPackage {
             $stored = Find-IbrStoredPackage -Folder $Folder -PackageId $id -Protection $Protection -Kind $Kind
             if ($null -ne $stored) { [pscustomobject]@{ PackageId = $id; Path = $stored.Path; Sha256 = $stored.Sha256; Match = $match; Signer = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Signer'); Signature = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Signature'); Manifest = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Manifest') } }
         })
-    if ($good.Count -gt 1) { throw ('{0} different files of the library match this app: {1}. The published one cannot be told.' -f $good.Count, (@($good | ForEach-Object { Split-Path $_.Path -Leaf }) -join ', ')) }
+    if ($good.Count -gt 1) {
+        # The candidates go with the error: the file of the package folder is compared with them.
+        $problem = [InvalidOperationException]::new(('{0} different files of the library match this app: {1}. The published one cannot be told: put it in the package folder, which decides.' -f $good.Count, (@($good | ForEach-Object { Split-Path $_.Path -Leaf }) -join ', ')))
+        $problem.Data['IbrLibraryFiles'] = $good
+        throw $problem
+    }
     if ($good.Count -eq 1) { return $good[0] }
 }
 
@@ -625,6 +637,18 @@ function Save-IbrInstaller {
     return $result
 }
 
+function Assert-IbrInstallerReplacement {
+    # The file of the package folder is used instead of the ones of the library only when it is recognized and signed at least as well.
+    param([Parameter(Mandatory = $true)][psobject]$File, [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Library)
+    foreach ($kept in $Library) {
+        $problem = if ($File.Match -eq 'Name' -and $kept.Match -eq 'Identity') { 'it is recognized by its name only' }
+        elseif ($kept.Signature -eq 'Trusted' -and $File.Identity.Signature -ne 'Trusted') { 'it has no trusted signature' }
+        elseif ($kept.Signature -eq 'Trusted' -and $File.Identity.Signer -cne $kept.Signer) { 'another publisher signed it ({0} instead of {1})' -f $File.Identity.Signer, $kept.Signer }
+        else { '' }
+        if ($problem) { throw ('{0} matches this app, but {1}, and the library keeps another file that matches: {2}. Nothing was chosen. Check the file; if it is the published one, move the other one out of the library.' -f $File.Path, $problem, (Split-Path $kept.Path -Leaf)) }
+    }
+}
+
 function Save-IbrAppPackage {
     <#
     .SYNOPSIS
@@ -697,27 +721,30 @@ function Save-IbrAppPackage {
 
         $stored = $null
         $failure = ''
+        $library = @()
         try {
             if ($kind -ne 'IntuneWin') {
                 if ($null -eq $headers) { $headers = @(Get-IbrStoredPackageHeader -Folder $folder) }
                 $stored = Find-IbrInstallerPackage -App $item -Published $content -Kind $kind -Folder $folder -Header $headers -Protection $Protection
             }
             else { $stored = Find-IbrStoredPackage -Folder $folder -PackageId $packageId -Protection $Protection }
-            if ($null -ne $stored) { $entry.message = 'Already in the library.' }
+            if ($null -ne $stored) { $entry.message = 'Already in the library.'; $library = @($stored) }
         }
-        catch { $failure = $_.Exception.Message }
+        catch { $failure = $_.Exception.Message; if ($_.Exception.Data.Contains('IbrLibraryFiles')) { $library = @($_.Exception.Data['IbrLibraryFiles']) } }
         if ($kind -ne 'IntuneWin') {
             $sizeKey = '{0}|{1}' -f $kind, $content.Size
             # The package folder decides: an older file of the library can have the same version and the same size.
-            if ($null -ne $index -and $index.Installers.ContainsKey($sizeKey)) {
+            # A library that cannot be read is not replaced.
+            if ($null -ne $index -and $index.Installers.ContainsKey($sizeKey) -and (-not $failure -or $library.Count -gt 0)) {
                 try {
                     $file = Find-IbrInstallerFile -App $item -Published $content -Path $index.Installers[$sizeKey].ToArray()
                     if ($null -ne $file -and ($null -eq $stored -or $stored.PackageId -cne $file.PackageId)) {
-                        $other = $null -ne $stored
+                        $other = @($library | Where-Object { $_.PackageId -cne $file.PackageId })
+                        Assert-IbrInstallerReplacement -File $file -Library $other
                         $stored = Save-IbrInstaller -App $item -Published $content -Kind $kind -File $file -Folder $folder -Protection $Protection
                         if ($stored.Added) { $headers = $null }
                         $entry.message = if ($stored.Added) { 'Saved from the package folder.' } else { 'Already in the library.' }
-                        if ($other) { $entry.message += ' The library also keeps another file that matches this app: the one of the package folder is used, check that it is the published file.'; Write-IbrLog ('Packages: {0}: {1}' -f $entry.displayName, $entry.message) -Level WARN }
+                        if ($other.Count -gt 0) { $entry.message += ' The library also keeps another file that matches this app: the one of the package folder is used, check that it is the published file.'; Write-IbrLog ('Packages: {0}: {1}' -f $entry.displayName, $entry.message) -Level WARN }
                     }
                 }
                 catch { $stored = $null; $entry.status = 'NotSaved'; $entry.message = $_.Exception.Message; Write-IbrLog ('Packages: {0}: {1}' -f $entry.displayName, $entry.message) -Level WARN }
@@ -873,9 +900,7 @@ function Send-IbrPackageContent {
     # Sends the encrypted content of an open package in blocks, then the list of the blocks.
     param([Parameter(Mandatory = $true)][psobject]$Package, [Parameter(Mandatory = $true)][string]$Address, [Parameter(Mandatory = $true)][string]$FileUri, [Parameter(Mandatory = $true)][string]$Label, [AllowNull()][scriptblock]$Progress)
     $state = @{ Address = $Address }
-    $handler = [Net.Http.HttpClientHandler]::new()
-    $handler.AllowAutoRedirect = $false
-    $handler.UseCookies = $false
+    $handler = New-IbrContentHttpHandler
     $client = [Net.Http.HttpClient]::new($handler)
     $client.Timeout = [TimeSpan]::FromMinutes(15)
     $send = {
@@ -1060,8 +1085,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCMN0Nw0tD2M37P
-# aKemh/239Wi7uB7PLGKmQdQYQedHLKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCnT9KG12tqIPvY
+# fpXsjChLPQLIo9/N/4GyxjcfOqozI6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1194,31 +1219,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIBVitB/3bAXRp8Gm7j92j3WM+90PgPjpZhjy+tbKJ5BgMA0GCSqG
-# SIb3DQEBAQUABIIBgKrhoaiDqN1UBijbmQoVSE/aLERHg/QdjyO/QgYCqXVycdU1
-# lHaEP+5DWv9Gg1nLPlVjCJ5HY7ArX6rzKwHWYSLhGL3/RuxsatNzoJEf9mBD855A
-# kc38SauOUU855r4KM733PIKdv2UyzWmJ498cGgopQ1QYAelKHhWzkx3blDWJnLz4
-# bu9xT62okklift75oHliGOBqDuLtOkrkvWkde3buq6Khnn6bfSgzdkC7b6kRIsDG
-# HHEFXF4YhDaGeHI2M74wLBQN59WlWt0kKVQdCb37LO4yXDgd0pHSI/v32uDzLxMZ
-# 6sFfW56HZdSnNRgmJqwZwsUl5PATpEzc3c6ACP/+3AI5TBCHT+c1IgwihbqvgPuf
-# c39sfNsB4b6L3saFOYgbsZuBLhLvO9Fwf8y1KbckZQF1R14uj1eKmyLQqMSLZCTg
-# sFKH0AMo6zrfcZj2O+yIg9laP9shs1aNeMpeyxMII3DicRIRM1OOi0GXnO/CZecn
-# 6gstKLJC92fQtROKuaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIJ86Q1QIYBLO21/Pej2rQ2NtD6JfXQSKq/dQQvrDrN5pMA0GCSqG
+# SIb3DQEBAQUABIIBgIx+i6Do9I/n6RgrkT2g2QkBXVotgpVYovWmYBICpFEBLin2
+# 1cPK7h7V1vh4R00TWGXk24h3uQSEkYUME0tr+wbVkRa2IHisHzOCVdu9ECpWnsZ+
+# QI7YJRXhYyFiTUpEXpuF0HaXLhGZiV+aWWMSggcxizh/98Ob9YVgCtcI0YXDVTDb
+# 5pyBqBaet64R5FpVzq80BJwIFG7Y+4FRyBWpsETeFto8qr3ggtjwTVX+V1KjJhZU
+# 88ObeDMo+mtry95D+Mcvn3Ac74xTocP6Ic+cs2/vPvNJdwYRzrgfnhEBQuzjzGI5
+# bQ+u2gfd6vMrDcotO4T7nUcphcVqh4EWl2ah1D2SqcXM0SxxzMaVOJl08Z1d7DuL
+# GJ2S5jYXmnzQKQ66Ii7d5AwKwhE0vepLIX4thQOKHruB/c1pUqSm5W4tRxsXA6rB
+# jheSy5CAbpTRx9Zn6/xyeUQi1YEI//Ab3XOQMEpDCH+NOaezDaFOQPmscMLK14u8
+# InG1BgDWV7c+13RRZaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
-# MjBaMC8GCSqGSIb3DQEJBDEiBCCWdvTrlHCx5oQmt3x/+28VxAe46OhGdRVqSS2N
-# X4EZezANBgkqhkiG9w0BAQEFAASCAgAa40tlWsS8ZcWDppOVx3MXyu19CsFPoray
-# jS/6OQ8CFbVIJpqgqVSO97F88TzWr2PsbUJUKve5jk5nQ3rBxcl4w499VLM0oMQv
-# tguWijeGDZZmBrra8l8fedmwtjCgB8Ezkv4+VrLZE+lmbMxBtd7ITuimmGzHiySm
-# CNcPM3MmnYSPbpXB6+9msfEMAIagW3bATaVPOw1XdN1JGF3ghyLCg+Krbwlf+CXJ
-# ABnfhWmWcedxGlhmD7IbH3llORoHhAl9AlQlXv+xzHqGE/mocA4vMvip46VoaUUZ
-# XFc0Ty97B8qHG68Jw3zoQ2704qM9iNoPeWTW8/jtwU+wmRV5VNok3bwwdM1pLpcn
-# rfHqtzEH9Wq0QN5PUGH9RYgUZHoxrQyuS/x5poa1f73mGPsfFEHqDyRr+SFQ3vem
-# fMEa8PKVwoJBUs7zivc0SB1gNK+/Nv7Y5FjbgGiRfyLJ/aQa7v0q9DfFGleYroRo
-# crg04gI4PtWzeUkbCfcM7ROghpodlfdq2fTcuPkLx/nYiu8RACXuxjB1orbEj5x/
-# QujEHPW5FsBy4GYT+yXnH2jVO7ebRyAYvwy4pZ2DPxSNMM0NYTdTiLZMwmYRB/OT
-# nklUbESedqRYw/wensKYXX0Kx/5qjoL2alfA8WCeQKbqRnNxYSFeHR/pTnob0HIv
-# FYuYABdb+A==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MjZaMC8GCSqGSIb3DQEJBDEiBCD5FJ5E6335sM1qC9JDux7r6db07HObA5lMw6Qv
+# jmcBszANBgkqhkiG9w0BAQEFAASCAgClCBgyTW/1sMLH1OhFinANCxr4zWSYCTJP
+# v7K93KL7pEKQatCd/K5L1PdT+7aPaKqgsBkKxSZYm/Og+zNR89TOWn0c0BDJd4bj
+# gIZMtqVec8dSkcxSb9b8KPfyTyk8hap3gOnJ4ooqkWMalyJwiuk59EgRhdo54Muo
+# PoRVreD8vwup+HDKagqZRci5AxBKaZ7OeSbEh7uz0AozLnUXahXVb4jSt/Xq1khF
+# c5qRs4CyVQ56w64vnckF8W8lFbK/vt+rVpw/pJusFaT70XxpqsrZkOJsegJkdxZu
+# r+VIcXzfa7Jo2/CXQiIVAEUWw7amhCfT0OxJxinY5h4UmQxDIOQk+gPTW7bltJBP
+# EvDxmlj1pB5lvANnCq3QRT3AP421BoJBSfxFBguyVU4yt3TMSesCgDN7jhuxoSKb
+# iUbXD3OEOZNk39PBm5+hqvDLy+1SL4NTItm69IxuKmBOB6ld8aLc9RB8S0pwG7AJ
+# y4WKm+8uYh3YnogovHszAc6dBGyfqpW/QsjJxdTo93Krq2vs9+QrJAR5oPJOCchW
+# YqVKvYlCauQ32rZcwueRitVjdK45C5OzTun1STRse0sfQiDegpiD/0s7cZSXtmdP
+# rRQIgE2kts95WjYd0OWYgVlpzgSVbqyvBZDnQD7f5oC/XHlTNTit/YRNuHW4rDHH
+# k9hSWqS7VA==
 # SIG # End signature block

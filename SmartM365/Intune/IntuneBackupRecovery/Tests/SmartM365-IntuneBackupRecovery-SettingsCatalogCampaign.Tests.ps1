@@ -414,6 +414,10 @@ Describe 'Rollback selection model and GUI rules (offline, journal only)' {
         @((Get-Row $model 5).requiresSeq) | Should -Be @(6)
         @((Get-Row $model 6).requiresSeq).Count | Should -Be 0
         (Get-Row $model 4).coveredBySeq | Should -Be 0 -Because 'B was not created by the run'
+        $app = @(Get-IbrRollbackSelectionModel -RunFolder (New-SelectionRun -Extra @(
+                    '{"seq":8,"operation":"CREATE","status":"Succeeded","typeKey":"MobileApp","targetId":"obj-d","displayName":"IBR-TEST - D"}'
+                    '{"seq":9,"operation":"RELATIONSHIP","status":"Succeeded","typeKey":"MobileApp","targetId":"obj-d","displayName":"IBR-TEST - D"}')))
+        @((Get-Row $app 8).covers) | Should -Be @(9) -Because 'the deletion of the app covers its relationships'
         (Get-Row $model 7).selectable | Should -BeFalse
         (Get-Row $model 7).state | Should -Be 'Manual check'
         @($model | Where-Object { $_.operation -ne 'RELATIONSHIP' } | Where-Object { -not $_.selectable }).Count | Should -Be 0

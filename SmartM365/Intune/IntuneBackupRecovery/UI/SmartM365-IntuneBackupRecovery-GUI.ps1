@@ -103,6 +103,7 @@ $script:State = @{
     Catalog      = $null
     Worker       = $null
     Job          = $null
+    PackagesUnchecked = $false   # The packages box was unchecked for a backup without encryption
     BackupView   = $null   # Window and start time of the running backup
     Connection   = $null
     Profile      = $null
@@ -171,9 +172,10 @@ function Update-IbrGuiUpload {
     $bar = $script:Ui.OperationProgress
     if (-not $script:State.Job -or $total -le 0) { if ($script:State.Job -and $script:State.Job.Title -ne 'Backup') { $bar.IsIndeterminate = $true }; return }
     $sent = [math]::Min([int64]$script:Upload.Sent, $total)
-    $bar.IsIndeterminate = $false
+    # Everything is sent: Intune still checks and publishes the package, for some seconds or minutes.
+    $bar.IsIndeterminate = $sent -ge $total
     $bar.Value = 100 * $sent / $total
-    $text = '{0}: sending the package of {1}, {2:N1} of {3:N1} MB' -f $script:State.Job.Title, $script:Upload.Name, ($sent / 1MB), ($total / 1MB)
+    $text = if ($sent -ge $total) { '{0}: Intune checks and publishes the package of {1}' -f $script:State.Job.Title, $script:Upload.Name } else { '{0}: sending the package of {1}, {2:N1} of {3:N1} MB' -f $script:State.Job.Title, $script:Upload.Name, ($sent / 1MB), ($total / 1MB) }
     if ($script:Ui.StatusText.Text -ne $text) { Set-IbrGuiStatus $text }
 }
 
@@ -317,6 +319,12 @@ function Get-IbrGuiRoot {
     if (-not $path) { throw "Configuration error: Paths.$Name is empty." }
     if (Test-IbrPathInside -Path $path -Parent $script:AppRoot) { throw "Paths.$Name '$path' is inside the application folder. Choose a folder outside it." }
     return $path
+}
+
+function Get-IbrGuiPackageStore {
+    # Package library for an operation that may not need it: Path, or Problem to report only when a package is needed.
+    try { return [pscustomobject]@{ Path = (Get-IbrGuiRoot -Name PackageStore); Problem = '' } }
+    catch { return [pscustomobject]@{ Path = ''; Problem = $_.Exception.Message } }
 }
 
 #endregion
@@ -750,7 +758,9 @@ function Update-IbrGuiEncryptionState {
     if (-not $u.IncludeSecretsCheck.IsEnabled) { $u.IncludeSecretsCheck.IsChecked = $false }
     # A package holds its own key: it is saved with an encrypted backup only.
     $u.IncludePackagesCheck.IsEnabled = $kind -in @('Password', 'Certificate')
-    if (-not $u.IncludePackagesCheck.IsEnabled) { $u.IncludePackagesCheck.IsChecked = $false }
+    # Unchecked while there is no encryption, then put back as it was.
+    if (-not $u.IncludePackagesCheck.IsEnabled) { if ([bool]$u.IncludePackagesCheck.IsChecked) { $script:State.PackagesUnchecked = $true; $u.IncludePackagesCheck.IsChecked = $false } }
+    elseif ($script:State.PackagesUnchecked) { $script:State.PackagesUnchecked = $false; $u.IncludePackagesCheck.IsChecked = $true }
     $u.PackagePanel.Visibility = $(if ([bool]$u.IncludePackagesCheck.IsChecked) { 'Visible' } else { 'Collapsed' })
 }
 
@@ -994,11 +1004,13 @@ function Invoke-IbrGuiVerifyBackup {
     if ($null -eq $selected) { [void](Show-IbrGuiMessage -Text 'Select a backup in the list.' -Icon Warning); return }
     $path = [string]$selected.Path
     $protection = Read-IbrGuiArchiveProtection -Path $path
-    [void](Start-IbrGuiJob -Title 'Verify backup' -Context @{ Then = $Then } -Arguments @($path, $protection, (Get-IbrGuiRoot -Name PackageStore)) -Script {
+    [void](Start-IbrGuiJob -Title 'Verify backup' -Context @{ Then = $Then } -Arguments @($path, $protection, (Get-IbrGuiPackageStore)) -Script {
             param($Path, $Protection, $PackageStore)
             $check = Test-IbrBackupPathIntegrity -Path $Path -Protection $Protection
             # The packages are in the library, not in the backup: every one it says it saved is read completely.
-            $lines = @(if ($check.Valid -and $null -ne $check.Packages) { Test-IbrPackageLibrary -Entry @($check.Packages) -StoreRoot $PackageStore -TenantId ([string]$check.Manifest.tenantId) -Protection $Protection })
+            $needed = $check.Valid -and @($check.Packages | Where-Object { $null -ne $_ -and [string]$_.status -eq 'Saved' }).Count -gt 0
+            if ($needed -and $PackageStore.Problem) { throw ('The packages of the backup cannot be checked. ' + $PackageStore.Problem) }
+            $lines = @(if ($needed) { Test-IbrPackageLibrary -Entry @($check.Packages) -StoreRoot $PackageStore.Path -TenantId ([string]$check.Manifest.tenantId) -Protection $Protection })
             return [pscustomobject]@{ Valid = [bool]$check.Valid; Errors = @($check.Errors); Warnings = @($check.Warnings); Note = [string]$check.Note; Encrypted = (Test-IbrArchivePath -Path $Path); Packages = $check.Packages; PackageLines = $lines }
         } -OnSuccess {
             param($Check, $Context)
@@ -1739,7 +1751,7 @@ function Invoke-IbrGuiResumePreview {
     $backupPath = [string](Read-IbrJsonFile -Path (Join-Path ([string]$run.Folder) 'plan.json')).backupPath
     $protection = Read-IbrGuiArchiveProtection -Path $backupPath
     $connection = $script:State.Connection
-    [void](Start-IbrGuiJob -Title 'Resume preview' -Context @{ Then = $Then; Folder = [string]$run.Folder; TenantId = [string]$connection.TenantId; Profile = [string]$script:State.Profile.Name } -Arguments @([string]$run.Folder, (Get-IbrGuiRoot -Name RunRoot), [string]$connection.TenantId, [string]$script:State.Profile.Environment, $protection, (Get-IbrGuiRoot -Name PackageStore)) -Script {
+    [void](Start-IbrGuiJob -Title 'Resume preview' -Context @{ Then = $Then; Folder = [string]$run.Folder; TenantId = [string]$connection.TenantId; Profile = [string]$script:State.Profile.Name } -Arguments @([string]$run.Folder, (Get-IbrGuiRoot -Name RunRoot), [string]$connection.TenantId, [string]$script:State.Profile.Environment, $protection, (Get-IbrGuiPackageStore)) -Script {
             param($Folder, $RunRoot, $TenantId, $Environment, $Protection, $PackageStore)
             $IbrGuiWorker.Resume = $null
             # The preview only reads: no write is allowed while it runs.
@@ -1750,7 +1762,10 @@ function Invoke-IbrGuiResumePreview {
                 if ([string]$plan.targetTenantId -ne $TenantId) { throw 'The saved plan is for another target tenant. Nothing was written.' }
                 $source = Open-IbrBackupSource -Path ([string]$plan.backupPath) -Catalog $IbrGuiWorker.Catalog -Protection $Protection
                 # A resume of a plan with packages needs them again.
-                if (@($plan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0) { Write-IbrLog ('Package library={0}; apps with a saved package: {1}' -f $PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $PackageStore -Protection $Protection)) }
+                if (@($plan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0) {
+                    if ($PackageStore.Problem) { throw ('The packages of the plan cannot be read. ' + $PackageStore.Problem) }
+                    Write-IbrLog ('Package library={0}; apps with a saved package: {1}' -f $PackageStore.Path, (Enable-IbrPackageRestore -Source $source -StoreRoot $PackageStore.Path -Protection $Protection))
+                }
                 $mappingPath = Join-Path $Folder 'mapping.json'
                 $mapping = if (Test-Path -LiteralPath $mappingPath -PathType Leaf) { Import-IbrMappingFile -Path $mappingPath -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TenantId } else { $null }
                 $kinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)

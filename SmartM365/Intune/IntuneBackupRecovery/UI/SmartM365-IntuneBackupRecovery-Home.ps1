@@ -177,7 +177,7 @@ function Get-IbrHomeDocument {
     #>
     param([Parameter(Mandatory = $true)][ValidateSet('Documentation', 'ReleaseNotes', 'TermsOfUse')][string]$Name)
     if ($Name -ne 'ReleaseNotes') { $path = Join-Path $script:AppRoot $(if ($Name -eq 'TermsOfUse') { 'TERMS-OF-USE.md' } else { 'README.md' }); return $(if (Test-Path -LiteralPath $path -PathType Leaf) { $path } else { '' }) }
-    $notes = @(Get-ChildItem -Path (Join-Path $script:AppRoot 'Docs\RELEASE-NOTES-*.md') -File | Where-Object { $_.BaseName -match '^RELEASE-NOTES-\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.BaseName -replace '^RELEASE-NOTES-', '') } -Descending)
+    $notes = @(Get-ChildItem -LiteralPath (Join-Path $script:AppRoot 'Docs') -Filter 'RELEASE-NOTES-*.md' -File | Where-Object { $_.BaseName -match '^RELEASE-NOTES-\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.BaseName -replace '^RELEASE-NOTES-', '') } -Descending)
     return $(if ($notes.Count) { $notes[0].FullName } else { '' })
 }
 

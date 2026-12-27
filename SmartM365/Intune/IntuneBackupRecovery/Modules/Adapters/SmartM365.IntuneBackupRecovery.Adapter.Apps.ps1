@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Mobile apps adapter. Apps with content and store-synced apps are flagged (never created incomplete: a Win32 app only with its package, sent by the restore engine); restore links categories after the app is written and rebuilds relationships once every app exists.
+    Mobile apps adapter. Apps with content and store-synced apps are flagged (never created incomplete: an app with content only with its package, sent by the restore engine); restore links categories after the app is written and rebuilds relationships once every app exists.
 
 .VERSION
     1.1.0

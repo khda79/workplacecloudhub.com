@@ -212,6 +212,41 @@ Describe 'Creation of Win32 apps with their package' {
     }
 }
 
+Describe 'Resume after a category link was refused' {
+    It 'sends the missing link, announced by the preview, and no other one' {
+        Reset-TestTarget
+        $source = Get-TestSource
+        $script:Cloud.Fail = 'categories/\$ref$'
+        $first = Invoke-TestRun $source (Get-TestPlan $source)
+        $first.Status | Should -Be 'CompletedWithErrors'
+        $script:Cloud.Fail = ''
+        $id = @(Get-TestApp)[0]['id']
+        @(Get-IbrFakeChild -CollectionPath '/deviceAppManagement/mobileApps' -Id $id -Suffix 'categories').Count | Should -Be 0
+        $source = Get-TestSource
+        [void](Get-TestPlan $source)
+        $second = Invoke-TestRun $source (Read-IbrJsonFile -Path (Join-Path $first.RunFolder 'plan.json')) -Resume $first.RunFolder
+        @((Get-TestItem $script:Preview).writes) | Should -Contain ('POST {0}/{1}/categories/$ref' -f $script:Apps, $id)
+        $script:Refused.Count | Should -Be 0
+        $second.Status | Should -Be 'Completed' -Because (@($second.Items | ForEach-Object { $_.error; $_.limitations; $_.validation.undocumented }) -join ' ')
+        @(Get-TestApp).Count | Should -Be 1
+        @(Get-IbrFakeChild -CollectionPath '/deviceAppManagement/mobileApps' -Id $id -Suffix 'categories').Count | Should -Be 1
+        $sent = @($script:Cloud.Calls | Where-Object { $_ -like '*categories/$ref' }).Count
+        [void](Get-IbrResumePreview -Plan (Read-IbrJsonFile -Path (Join-Path $second.RunFolder 'plan.json')) -Source $source -Catalog $script:Catalog -Map $script:Map -RunFolder $second.RunFolder -TargetEnvironment Test).Items
+        @($script:Cloud.Calls | Where-Object { $_ -like '*categories/$ref' }).Count | Should -Be $sent
+    }
+
+    It 'gives the Windows sign-in to a proxy, and still follows no redirection' {
+        $handler = InModuleScope SmartM365.IntuneBackupRecovery.Packages { New-IbrContentHttpHandler }
+        try {
+            $handler.DefaultProxyCredentials | Should -Be ([Net.CredentialCache]::DefaultCredentials)
+            $handler.AllowAutoRedirect | Should -BeFalse
+            $handler.UseCookies | Should -BeFalse
+            $handler.UseDefaultCredentials | Should -BeFalse -Because 'the storage server never gets the Windows sign-in'
+        }
+        finally { $handler.Dispose() }
+    }
+}
+
 Describe 'Rollback of an app whose relationships changed after the restore' {
     BeforeEach {
         Reset-TestTarget

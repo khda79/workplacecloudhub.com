@@ -2377,8 +2377,19 @@ function Get-IbrResumePreview {
         $root = '/{0}{1}/{2}' -f [string]$type.api, [string]$sourceItem.Envelope.ibr.endpoint, [string]$item.targetId
         # Created before the interruption without its content: what is left of it, the ids given by Intune aside.
         if ($null -ne $restorePackage -and [string]$item.action -ne 'Create') {
-            $unfinished = Get-IbrUnfinishedContent -AppId ([string]$item.targetId) -ODataType (Get-IbrPropertyText $sourceItem.Envelope.object '@odata.type') @restoreFile
+            # One app deleted by hand must not stop the preview of the others.
+            try { $unfinished = Get-IbrUnfinishedContent -AppId ([string]$item.targetId) -ODataType (Get-IbrPropertyText $sourceItem.Envelope.object '@odata.type') @restoreFile }
+            catch { [void]$remaining.Remove($item); & $report $planItem 'Error' ('The app created before the interruption cannot be read: ' + $_.Exception.Message); continue }
             foreach ($write in @(Get-IbrPackageWritePreview -AppPath $root -ODataType (Get-IbrPropertyText $sourceItem.Envelope.object '@odata.type') -Unfinished $unfinished)) { $extra.Add([pscustomobject]@{ Item = $item; Write = $write }) }
+        }
+        # Category links that the interruption left out: sent after the creation, they have no entry of their own in the journal.
+        if ([string]$planItem.action -eq 'Create' -and [string]$item.action -eq 'Assign' -and [string]$type.adapter -eq 'Apps') {
+            try {
+                $object = Get-IbrMappedObject -Envelope $sourceItem.Envelope -Type $type -Map $Map
+                $context = @{ EndpointPath = [string]$sourceItem.Envelope.ibr.endpoint; TargetId = [string]$item.targetId; Operation = 'Update' }
+                foreach ($write in @(Invoke-IbrAdapterHook -Type $type -Hook 'PreviewWrites' -Arguments @($object, ('/{0}{1}' -f [string]$type.api, [string]$sourceItem.Envelope.ibr.endpoint), [string]$item.targetId, $type, $context) | Where-Object { $_ })) { $extra.Add([pscustomobject]@{ Item = $item; Write = [string]$write }) }
+            }
+            catch { [void]$remaining.Remove($item); & $report $planItem 'Error' ('The app created before the interruption cannot be read: ' + $_.Exception.Message); continue }
         }
         # Assignments that name an object still to be created: the preview cannot compare them yet, their write is announced.
         if ($item.assign -and [string]$item.action -ne 'Create' -and @($planItem.dependsOn | Where-Object { $_ -and $toCreate.Contains([string]$_) }).Count -gt 0) {
@@ -2392,7 +2403,14 @@ function Get-IbrResumePreview {
     $left.items = $remaining.ToArray()
     # Checked once every object created before the interruption is known.
     foreach ($entry in $relationships) {
-        $deferred = Get-IbrDeferredRequest -SourceItem $entry.SourceItem -Map $Map -Plan $left -TargetId ([string]$entry.Item.targetId) -Limitations ([Collections.Generic.List[string]]::new())
+        if ($stopped.Contains([string]$entry.Item.key)) { continue }
+        try { $deferred = Get-IbrDeferredRequest -SourceItem $entry.SourceItem -Map $Map -Plan $left -TargetId ([string]$entry.Item.targetId) -Limitations ([Collections.Generic.List[string]]::new()) }
+        catch {
+            [void]$remaining.Remove($entry.Item)
+            $left.items = $remaining.ToArray()
+            & $report $entry.Item 'Error' ('The relationships of the app cannot be read: ' + $_.Exception.Message)
+            continue
+        }
         if ($null -ne $deferred) { $extra.Add([pscustomobject]@{ Item = $entry.Item; Write = ('POST {0}/{1}' -f $entry.Root, $deferred.Suffix) }) }
     }
     $items = [Collections.Generic.List[object]]::new()
@@ -2400,6 +2418,7 @@ function Get-IbrResumePreview {
     $writes = Get-IbrPlanWritePattern -Plan $left -Source $Source -Preview $items.ToArray()
     $allowed = [Collections.Generic.List[string]]::new([string[]]@($writes.Allowed))
     foreach ($entry in $extra) {
+        if ($stopped.Contains([string]$entry.Item.key)) { continue }
         $shown = @($items | Where-Object { $_.key -eq [string]$entry.Item.key }) | Select-Object -First 1
         if ($null -eq $shown) {
             & $report $entry.Item 'WillWrite' ''
@@ -2575,6 +2594,16 @@ function Invoke-IbrRestorePlan {
                     # prepared as for the creation (adapter BeforeWrite, nothing sent), so the validation compares what was sent.
                     $context.Operation = 'Create'
                     [void](Invoke-IbrAdapterHook -Type $type -Hook 'BeforeWrite' -Arguments @($object, $envelope, $type, $context))
+                    if ([string]$type.adapter -eq 'Apps') {
+                        # Category links that the interruption left out: the ones already there are read first and not sent again.
+                        $operation = 'AFTER_CREATE'
+                        $result.targetId = $targetId
+                        $context.TargetId = $targetId
+                        $context.Operation = 'Update'
+                        [void](Invoke-IbrAdapterHook -Type $type -Hook 'AfterWrite' -Arguments @($object, $envelope, $type, $context))
+                        $context.Operation = 'Create'
+                        $operation = 'CREATE'
+                    }
                 }
                 $result.targetId = $targetId
                 if ($Plan.mode -ne 'Copy') { Set-IbrCreatedInRun -Map $Map -Kind ([string]$type.referenceKind) -SourceId $planItem.sourceId -TargetId $targetId -TargetName (Get-IbrObjectDisplayName $object) -TargetType ([string]$type.key) -Confirm:$false }
@@ -3014,7 +3043,7 @@ function Get-IbrRollbackSelectionModel {
         $target = [string]$entry.targetId
         $coveredBy = 0
         if ($operation -in @('UPDATE', 'ASSIGN', 'RELATIONSHIP') -and $createSeqOf.ContainsKey($target) -and [int]$createSeqOf[$target] -lt $entrySeq) { $coveredBy = [int]$createSeqOf[$target] }
-        $covers = @(if ($operation -eq 'CREATE') { $operations | Where-Object { [string]$_.operation -in @('UPDATE', 'ASSIGN') -and [string]$_.targetId -eq $target -and [int]$_.seq -gt $entrySeq } | ForEach-Object { [int]$_.seq } })
+        $covers = @(if ($operation -eq 'CREATE') { $operations | Where-Object { [string]$_.operation -in @('UPDATE', 'ASSIGN', 'RELATIONSHIP') -and [string]$_.targetId -eq $target -and [int]$_.seq -gt $entrySeq } | ForEach-Object { [int]$_.seq } })
         $requires = @(if ($operation -in @('UPDATE', 'ASSIGN')) { $operations | Where-Object { [string]$_.operation -eq $operation -and [string]$_.targetId -eq $target -and [int]$_.seq -gt $entrySeq -and -not $rolledBack.Contains([int]$_.seq) } | ForEach-Object { [int]$_.seq } })
         $already = $rolledBack.Contains($entrySeq)
         $objectGone = $coveredBy -gt 0 -and $rolledBack.Contains($coveredBy)

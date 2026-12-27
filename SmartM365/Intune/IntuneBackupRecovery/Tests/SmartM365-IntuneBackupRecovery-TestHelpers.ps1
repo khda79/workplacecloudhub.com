@@ -664,7 +664,7 @@ function New-TestMsix {
     # An unsigned MSIX (or bundle) with its manifest and random data: enough to be read, not to be installed.
     param([string]$Path, [string]$Name = 'Contoso.TestApp', [string]$Publisher = 'CN=Contoso Test', [string]$Version = '1.0.0.0', [string]$Architecture = 'x64', [int]$Size = 60000, [switch]$Bundle, [string]$Doctype = '')
     [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
-    $xml = $Doctype + $(if ($Bundle) { "<Bundle xmlns=`"http://schemas.microsoft.com/appx/2013/bundle`" SchemaVersion=`"6.0`"><Identity Name=`"$Name`" Publisher=`"$Publisher`" Version=`"$Version`"/><Packages><Package Type=`"application`" Version=`"$Version`" Architecture=`"$Architecture`" FileName=`"app.msix`"/><Package Type=`"resource`" Version=`"$Version`" FileName=`"fr.msix`"/></Packages></Bundle>" }
+    $xml = $Doctype + $(if ($Bundle) { "<Bundle xmlns=`"http://schemas.microsoft.com/appx/2013/bundle`" SchemaVersion=`"6.0`"><Identity Name=`"$Name`" Publisher=`"$Publisher`" Version=`"$Version`"/><Packages><Package Type=`"application`" Version=`"$Version`" Architecture=`"$Architecture`" FileName=`"app.msix`"/><Package Type=`"resource`" Version=`"$Version`" FileName=`"fr.msix`"/><Package Version=`"$Version`" Architecture=`"x86`" FileName=`"de.msix`"/></Packages></Bundle>" }
         else { "<Package xmlns=`"http://schemas.microsoft.com/appx/manifest/foundation/windows10`"><Identity Name=`"$Name`" Publisher=`"$Publisher`" Version=`"$Version`" ProcessorArchitecture=`"$Architecture`"/><Properties><DisplayName>Contoso test app</DisplayName><PublisherDisplayName>Contoso Ltd</PublisherDisplayName></Properties></Package>" })
     $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
     try {
@@ -888,8 +888,8 @@ function Enable-TestContentUpload {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCFQeWXvOrTj/Eh
-# IGMwqiKndWjf/xGSCjSJgOL4iXN04aCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCxYTBMIenzxqHN
+# 6ELUU4FfzL/Kjii5SFBWPNXpu8o8+KCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1022,31 +1022,31 @@ function Enable-TestContentUpload {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIFnk4UoNbB2F8uMVITd7Dw0q/U/m1c4pkxrppnzE3YkgMA0GCSqG
-# SIb3DQEBAQUABIIBgCBbOS5xD+Pp3m5Rz65ZSPG1+hXmUD0zk5jlUGKjpqhJEwpN
-# 1U6i8vwfbAJXRMpuyeKP7JCwFWgJI++DAkn5fsrcE1EvN8AwaLCFZNQSRG2xha+/
-# FO7CU/sftoWVX53ceCwwnYfsy+dB4Lj/z5Da7Z3JKM57Q2NozjFyWCYP6UdKU3PS
-# w/BhqBDGVemQsmkt5Db3fMCIQDo9Ce7RjJK3fcJFNlih0VvS5nMSLYb5xgZ7cDn8
-# hQMhkASpRTecXBvNHp9f85hK8sJnDPMpMgS2ANuCjl7KkkkXl4hVFE8WgKbv/GmO
-# rPcpbrv6dyew1pTCAXI5n6txnIfQv7ywpbFV0cqd3OXLWqgGyswqcnW0jdMSWzjo
-# v7BzvFHd+mTQEUhxrfO3k9q7sTaMBxthaLARW9g3nurdQEUXxDYtzxkOJSuladjl
-# JLXPmGQaVZ3UffzPGcLv4hknaWE1eK78iMU1/D8pjMMaAocfv2/TvsNDmvyxwllP
-# cwIu5dotl/GCSLSUO6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEIIuwh18t9skRcSOvbkE7s832QTtixPKreSWagiohiBTfMA0GCSqG
+# SIb3DQEBAQUABIIBgA8cB4qqtE2W9dqzVMUTYucQn+D2zYgbL9gm5xKQDmLz0/TL
+# RbTRFVMDG6OJdmFD3yCiBEbXeHvWioSlSrUPavsVs+0uj7YzsaVxpVfc4rRXw1Dd
+# gKysEmHkI3PdS1VL9VF1xc1BDK5bo7IY7Rc5DDbfbMIn1X3UjNpZKl2qmdQHlW0M
+# i11oCFVSfOFh4h6IQxDKdpjdMqoB+NCx2PSWr9y8VefREO0c5HekMC98VrmfSAB+
+# HmtW57BexDfdvcPTt/7TC5Ka0U9cD+MrHzMWzKxRsDtcDqDylKCy0vIUI8s5vKt8
+# LQz278yBz3OP9hkt8v0T+SmUAGf01jM4drf/J7A7+Prt38PGej16BWWxit9sHgDJ
+# WTWOndjyW9mQW1WZA5QWCByTc4FpizEQ/SfkhBjerEs1ozui9O0USs6peZYhxoi5
+# wG05Pt6K7EozIO8ENSKg6xqrPvVMovZVorVYoAUhGye6q0lHYmpw+Cw/UW2+Fqia
+# sZn3r3gmQaVoTHC4I6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
-# MzVaMC8GCSqGSIb3DQEJBDEiBCCZsymYw3AWxZAozE1NMsxNnwdSdz5/ObQrI3s0
-# GgKtuTANBgkqhkiG9w0BAQEFAASCAgB9FfyKi8IEKAXmncHPvSTUEkyOJt3+ouwS
-# 7BfxvugS/GhGXWVF0+7vQoREGWlKvC75cdKq65Rfq8QSLtRlCF2tPGUogPkdZBcc
-# Wq+WIhTCfClZxI76l43Wz8BMubNj0+ObebCsPZ0BLfjSLPPS9WpaiIQ217TJPFF8
-# 3maLU9UHAETZYRT5PUCkvT1kC/2hzJ3nZiZhVQt9yUCeOE0cOhRDQRlGM6+Tfdl0
-# pZuwT54epOdeQeaIdxVw8mEFTZVwvGkaDc+Mz3k4ipSFUBLP2snvGotzgMyNv25u
-# 2HncIHaPggzEc3z9kyfhzNllkZ/w694IKValnA3bPJN3bRVQupMKWnO1nf5hEHQa
-# AsUJCM1LCpUmufz4iqifXlGbdN0lnQP1T2FnTFIpXtVWFlPPSyE2ybmxAVESlSp9
-# efaEjRCk8bq4hYjpbPAhQqmzDMqMIqk9LQA1S0FDiM/tV7qfU/OG1Al8MrXzew6O
-# zNo8DForZVDoUMmTiZhWhTDq9ZIKn1HS1rlQkWLu6qBRim8egkMhRiW0XF/OZ7q/
-# RF81Sch82NfC9cY8o5x/NAk8saanSGX8vnYlGnX3Ip/5kNTM6Pjg6nsKHHEOqNDq
-# /bINyfFqlLmQ2mMGXeeeSFQ9Hd/PVhUwGc1VZADe1b1G5o4MX9Doa7DGNsgoVF+z
-# KUfOhTWEUQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MjlaMC8GCSqGSIb3DQEJBDEiBCCh+iHzLqSnKhneAUJIul85OkvMgqGWLFU3mvLh
+# YrUiXTANBgkqhkiG9w0BAQEFAASCAgA1KzkGcJ1M5hZBRFmO+Uq+1GEpU8sYjn52
+# kp5LbG/xA+xJ9cy5usZxYecVAgjFnMWjvUh4KqXuTnmuwc6lBxWSqQTQzkwFcFqV
+# Gsz++caDXsMLL2a+VLhk4brWm5KPGpn6eyDn3yeqao2oQYweFM4VKmpGD1tgFYNb
+# weocpXjX5mZKCUxicYFf35DOKNFhz4RapUnx4BcML0CVuy86gfX2NzO/JWSXMqkI
+# gwOcbnLHYKaNaY7u+OlPKR7VaimhzxzHqe/4k/BCKCQP4Z6oUwSDaLQ90n8g+Mr/
+# /txhAbEaakalDF3qJyEn1Wfl5V19Qtuheq4JUkj6Q/CsHQdpWzAkPISKfj2ypzQT
+# SKmqJKwpxdBBhRFccQSD1wxpZFBWI0DxNecp7rtE5uiuRJydGVm/4YNVavc/9B1w
+# ElTUlWtlB2Z4jraFlYmuKRby75wvZeAmU5yTiv+yrjAQamixnLBilZBES2aRyd+D
+# tmP8Vk7DuAynG9FCBOUnynvGIfP/KPKwEM+lG8R9yKJiGyZEnfXAywq8s/0xFzY+
+# 7cU85dUlNpD4yNElIPOb9Cm+Zz9bGVXC1AiufhHqi136yFWaULBody6gBY3dwdra
+# 30PExER/pLvntpMnsI2/d7WoQgORrcyC1saWZrqxyDZIZjztbZkfq44a5n3XCvJ3
+# Gh5wwN1YKw==
 # SIG # End signature block

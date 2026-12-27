@@ -171,6 +171,14 @@ Describe 'Terms of use: home' {
         Split-Path -Path (Get-IbrHomeDocument -Name TermsOfUse) -Leaf | Should -Be 'TERMS-OF-USE.md'
         Split-Path -Path (Get-IbrHomeDocument -Name Documentation) -Leaf | Should -Be 'README.md'
         Split-Path -Path (Get-IbrHomeDocument -Name ReleaseNotes) -Leaf | Should -BeLike 'RELEASE-NOTES-*.md'
+        $saved = $script:AppRoot
+        try {
+            $script:AppRoot = Join-Path $TestDrive 'app [1]'
+            [void][IO.Directory]::CreateDirectory((Join-Path $script:AppRoot 'Docs'))
+            foreach ($version in '1.9.0', '1.10.0') { [IO.File]::WriteAllText((Join-Path $script:AppRoot "Docs\RELEASE-NOTES-$version.md"), 'x') }
+            Split-Path -Path (Get-IbrHomeDocument -Name ReleaseNotes) -Leaf | Should -Be 'RELEASE-NOTES-1.10.0.md' -Because 'brackets in the folder name are not a pattern'
+        }
+        finally { $script:AppRoot = $saved }
     }
 }
 

@@ -306,6 +306,20 @@ Describe 'Backup of the original files' {
         (Get-TestEntry (Invoke-TestBackup 'republished' -Source '') 'msi').status | Should -Be 'NotChecked' -Because 'nothing tells which one is published'
     }
 
+    It 'refuses to replace a file of the library by a less certain one (<Case>)' -ForEach @(
+        @{ Case = 'name only'; Match = 'Name'; Signature = 'Trusted'; Signer = 'Contoso'; Text = '*recognized by its name only*' }
+        @{ Case = 'no signature'; Match = 'Identity'; Signature = 'None'; Signer = ''; Text = '*no trusted signature*' }
+        @{ Case = 'another publisher'; Match = 'Identity'; Signature = 'Trusted'; Signer = 'Fabrikam'; Text = '*another publisher signed it (Fabrikam instead of Contoso)*' }
+        @{ Case = 'same publisher'; Match = 'Identity'; Signature = 'Trusted'; Signer = 'Contoso'; Text = '' }
+    ) {
+        InModuleScope SmartM365.IntuneBackupRecovery.Packages -Parameters $_ {
+            param($Match, $Signature, $Signer, $Text)
+            $file = [pscustomobject]@{ Path = 'C:\new.msi'; Match = $Match; Identity = [pscustomobject]@{ Signature = $Signature; Signer = $Signer } }
+            $check = { Assert-IbrInstallerReplacement -File $file -Library @([pscustomobject]@{ Path = 'C:\old.ibrpkg'; Match = 'Identity'; Signature = 'Trusted'; Signer = 'Contoso' }) }
+            if ($Text) { $check | Should -Throw $Text } else { $check | Should -Not -Throw }
+        }
+    }
+
     It 'does not use the library when the package folder holds two different files' {
         Set-TestTenant
         [void](Invoke-TestBackup 'doubt')
@@ -436,6 +450,27 @@ Describe 'Creation of the apps with their original file' {
         }
     }
 
+    It 'reports an app deleted by hand and goes on with the others in the preview of a resume' {
+        $script:Cloud.Fail = '/commit$'
+        $first = Invoke-TestRun $script:Source (Get-TestPlan $script:Source)
+        $script:Cloud.Fail = ''
+        $id = @(Get-TestApp 'msi')[0]['id']
+        $script:IbrFakeStore.Collections['beta /deviceAppManagement/mobileApps'].Remove($id)
+        $source = Get-TestSource $script:Backup.Path $script:RestoreStore
+        [void](Get-TestPlan $source)
+        $script:GoneId = $id
+        $script:Inner = Get-IbrGraphTransport
+        Set-IbrGraphTransport -Transport { param($Method, $Uri, $Body) if ($Uri -like "*/mobileApps/$script:GoneId*") { throw (New-IbrFakeHttpException -StatusCode 404 -Message 'Not found (simulated).') }; & $script:Inner $Method $Uri $Body }
+        try { $preview = Get-IbrResumePreview -Plan (Read-IbrJsonFile -Path (Join-Path $first.RunFolder 'plan.json')) -Source $source -Catalog $script:Catalog -Map $script:Map -RunFolder $first.RunFolder -TargetEnvironment Test }
+        finally { Set-IbrGraphTransport -Transport $script:Inner }
+        $msi = @($preview.Items | Where-Object displayName -eq $script:Names.msi)
+        $msi.Count | Should -Be 1
+        $msi[0].status | Should -Be 'Error'
+        $msi[0].message | Should -BeLike '*cannot be read*'
+        @($preview.Items | Where-Object displayName -eq $script:Names.msix)[0].status | Should -Be 'WillWrite'
+        @($preview.Writes.Allowed | Where-Object { $_ -like "*$id*" }).Count | Should -Be 0
+    }
+
     It 'never replaces another content on a resume' {
         [void](Invoke-TestRun $script:Source (Get-TestPlan $script:Source))
         $app = @(Get-TestApp 'msi')[0]
@@ -457,8 +492,8 @@ Describe 'Creation of the apps with their original file' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCD1fL7q3FURCm+0
-# C03635fcSi/woFqxiotK36BRMGmSHKCCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC52FmpmWIcmm0L
+# f4jNsefFMpFSAh797mgdKYzzFmXlc6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -591,31 +626,31 @@ Describe 'Creation of the apps with their original file' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIP6gPo/VYP1/6//23YExaCk6chaKUJOHk/+UGTrPdOUQMA0GCSqG
-# SIb3DQEBAQUABIIBgHyL0dzixsKCGNt3RbQ3nF8GnAqIHE/PzRyowfJskYsJK2J9
-# F2CKrhirAGLU/O4l23IfE111V2GtGVFxMMdvWVVSbgPICQzFXWSUVbAFvgN0ifyF
-# FG8o1BDxfmLDyeMPiGGzpF8+C/8TZY8xGjKVX+9yi2yIrbJY7m9I/JU8kYudggjy
-# vdvDJhXbgM5fRlRxDbV3+CkK2o4xbhUBiMY7bg5ja3a23kwoPRiLCwO7IRv+TQgf
-# Y3Mt5zY+xKvNJ+JiiQhX3K+jofbRS+vPdb4Z3wgr0JEiYrmd0/r0s75IdGagjTlB
-# q89QcBiKWhqNCv42S3bTSFQbXE1qgR0uTcmvJOQddbwoPz5CsbsIMvTOwmfp9kw1
-# jSQsH6Fis940saihhdCAdutX1/83YoT86tckSyxz6g5Ai9xnB/6J5wDXdDeZCE6a
-# r4HXkGhOUrE7hkna4iJxElySnWpm10E9260Lk2VRzxcSiLO1HhZjalqul59xErxR
-# JW+qrfSU4hEUWkZt9aGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEILCnF/ZUypRLvXgTuV/v3XQqhjE7VSyQt8tQNP2ez3BqMA0GCSqG
+# SIb3DQEBAQUABIIBgDIdur9uyUUIO/13fKBm3cSn7Zvth0MBL+5cUooWBhi951aH
+# WjpktHQDocudHqHJOL8668/gG/tJ2wCwSI/rLryaYo7o9nAIFjCH1lvyCBeK8Z2R
+# ruJtuE2Ne3C49rwQi/PSr2BBTxQIfTGi3mCRHv100O76QUN3q3pgnBDUVMKY5cLe
+# 9sJadg25BEwK8p9WLg083jOCT5nBjbEfG9SdThzcQKayPd632qGp4ERLHN9TJAOE
+# cd0PgHUisjvHiROP+vSocdx0Niy0DXStw2i0S6vV0ynHKHCvoRKxN8yWkbFCLWPH
+# 0IaGKC+2yIq5fuQKBmHeRRuG4OXWRq7c/2x/VuM+cN0+VZ0WXvsQDVqHeWwAum4S
+# ykO/zfZ6Mcy0psmUZiCdCw9QWMUsGM7uoBOdzC811AEbzkcNMZNWKMpiXfpIkxUE
+# mGBrnaLEi2CwyoCAsBeVs2T1w7+v7DFABueTiwlHMB3kE8ojNHhNw0FVfQexKuZp
+# NtU/eCyMpx4wE5TiiaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTMz
-# MjZaMC8GCSqGSIb3DQEJBDEiBCAdueMto6IaizzZgwHMNJ3rkfl4oVlsqm/bnDwQ
-# W3ElYDANBgkqhkiG9w0BAQEFAASCAgA18obC6uIY2cKcqSeU4zlipVk0hXV0aAB/
-# AqC7ZRmN/u2JFtFnPbL4kzAH/tQcaTG53N0z9kAIp1JJvFkG46jYQEsGyEIK/hCe
-# N3pXIGnSmZUdN50ge/DjvEJ2+Pg8gxUcf5qdY6eZVMzDEDICdKUCQgztklJxI32S
-# 6hVhEF7V+zlnlErREQh3RbC6urJYaaSlOHF+coygvF9rykvWVQe8yZc786eShwk0
-# pLuva/bg3f2PrQ/IGKEPiUu62Ba0ZJ+MyxnjgTjh9pFUrIEIZkRHjoH2olIddYIz
-# YWeQ6+9qnumJU2NWWwlDQGrCC60CzdLkmoxEg85ppbrbPNtZHz3NO/EPyJ5q3I18
-# cF4Feuc3rfiRvJF26OaJxXeJndh1NcVfbK7D/a+FOLXjdnJv9W0jB9VP5thqTuwf
-# QpS0koUD9uRxw4eqO0KV9OTfbgYdoNaEp5854JCf84jUdz6vLalFIql0ZQKxYffv
-# 68/pkJWgBfjDIZd7tPVb8c7GSjomle6Fza1XKxFo7a0FY+D5ffXNK7hxkY3lHyan
-# fEed1AMC6w0Df4bmuWxCT83DF1fcyz9Dlepmqv6kUpXDMDubomiLD3gGCV3dWMPG
-# Z4/vXdOgkVAZXJIaBxceYRvHVJUpHQXnMz94zE3MNV52ZAhx8ZgdPXoqfF8MUFi+
-# W9VyXzEdcQ==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
+# MjdaMC8GCSqGSIb3DQEJBDEiBCApnXSlkfwLvET8+BX2XW4QBLkZLbFl0xSNrUrm
+# B6n7kDANBgkqhkiG9w0BAQEFAASCAgAmo8RSbSqiRk6yfu50HPPTQ8TbgZ7pMBQd
+# SmONC9UmFWNEHXTbEMT6KoajEgjWCXZz2N6IjDwk4Knr0gum/MgIgI5lmYD8yptR
+# jJLHZOFItwFcRJPhxTLBLqhWqxxK/Cdjn87TfPE/inT4fRF2EvgpuEhbFJBsmlyU
+# jtP3bpFjxLwM9smLofh8IRBgO3WRFM2KeATbORMfwypSVKbpFKOPaYkL3MxqyP4O
+# Pwuzymx/d1YgndO7Vma/qNcyKKvrCyukX+f6feC7J0OjP8P6rTNwYeNXpRsn10R4
+# XxgX+d/LjejE/6todXVxK7pinHJ5ORhjrrsiYQXd4ZnhrjfIRc1GMI2GTNiYoXwB
+# ThoIxuYF/wAkjwZ0kubc1tNeElI2vy8l5IaZLTjn7J/GsfickuVp4hFoj/Ec7XtN
+# fxux8uPo6I5CdjRt/KRBKeaBXArNK5H7q9yj7UFE8IKmj/eLDdlkMdnGFvVR28c6
+# aD89LXhd94kkTJGbCkmJP4P4AP8Qzu6PsISfE4RcJ9A5LdYw1HCcsCHKpgT3s+To
+# OueHEY/I/SB4LQtLYtBBto9JoVE7tXTMvWammwxrCzVoVWUmQu+WU3uWBnBc3jY0
+# j/T2Io7yo/eijsRv2+sxU35XlUOWYBMgrqM0udNwTiaHBN3fq2G0b2wz40XXXvaI
+# zGdpzlTGHw==
 # SIG # End signature block

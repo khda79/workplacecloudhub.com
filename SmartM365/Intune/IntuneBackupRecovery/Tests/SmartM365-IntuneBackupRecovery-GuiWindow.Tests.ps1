@@ -183,7 +183,7 @@ Describe 'Backup progress window' {
 Describe 'Backup and restore window: app packages' {
     BeforeAll {
         $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
-        foreach ($name in 'Update-IbrGuiUpload', 'Get-IbrGuiPackageText', 'Get-IbrGuiPlanPackageText', 'Set-IbrGuiStatus') {
+        foreach ($name in 'Update-IbrGuiUpload', 'Get-IbrGuiPackageText', 'Get-IbrGuiPlanPackageText', 'Set-IbrGuiStatus', 'Update-IbrGuiEncryptionState', 'Get-IbrGuiPackageStore') {
             . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true).Extent.Text))
         }
     }
@@ -201,9 +201,39 @@ Describe 'Backup and restore window: app packages' {
         $script:Ui.OperationProgress.IsIndeterminate | Should -BeFalse
         $script:Ui.OperationProgress.Value | Should -Be 25
         $script:Ui.StatusText.Text | Should -Match '^Restore: sending the package of Contoso Tool, 25[.,]0 of 100[.,]0 MB$'
+        $script:Upload.Sent = 100MB
+        Update-IbrGuiUpload
+        $script:Ui.OperationProgress.IsIndeterminate | Should -BeTrue
+        $script:Ui.StatusText.Text | Should -Be 'Restore: Intune checks and publishes the package of Contoso Tool'
         $script:Upload.Total = 0
         Update-IbrGuiUpload
         $script:Ui.OperationProgress.IsIndeterminate | Should -BeTrue
+    }
+
+    It 'puts the packages box back when an encryption is chosen again' {
+        $script:State.PackagesUnchecked = $false
+        foreach ($name in 'PasswordPanel', 'CertificatePanel', 'UnencryptedText', 'PackagePanel') { $script:Ui[$name] = [pscustomobject]@{ Visibility = '' } }
+        foreach ($name in 'IncludeSecretsCheck', 'IncludePackagesCheck') { $script:Ui[$name] = [pscustomobject]@{ IsEnabled = $true; IsChecked = $false } }
+        $script:Ui.EncryptionCombo = [pscustomobject]@{ SelectedItem = 'None' }
+        $script:Ui.IncludePackagesCheck.IsChecked = $true
+        foreach ($step in @(@('None', $false), @('Certificate', $true), @('None', $false), @('Password', $true))) {
+            $script:Ui.EncryptionCombo.SelectedItem = $step[0]
+            Update-IbrGuiEncryptionState
+            $script:Ui.IncludePackagesCheck.IsChecked | Should -Be $step[1] -Because $step[0]
+        }
+        $script:Ui.IncludePackagesCheck.IsChecked = $false
+        foreach ($kind in 'None', 'Password') { $script:Ui.EncryptionCombo.SelectedItem = $kind; Update-IbrGuiEncryptionState }
+        $script:Ui.IncludePackagesCheck.IsChecked | Should -BeFalse -Because 'the user unchecked it'
+    }
+
+    It 'reports a wrong package library only when a package is needed' {
+        function Get-IbrGuiRoot { param($Name) throw "Paths.$Name is empty." }
+        $store = Get-IbrGuiPackageStore
+        $store.Path | Should -Be ''
+        $store.Problem | Should -Be 'Paths.PackageStore is empty.'
+        # The two jobs check the need first; no other job than the backup and the plan reads the library folder directly.
+        @([regex]::Matches($script:GuiText, '\$PackageStore\.Problem\) \{ throw')).Count | Should -Be 2
+        foreach ($title in 'Verify backup', 'Resume preview') { $script:GuiText | Should -Match "Start-IbrGuiJob -Title '$title' .*\(Get-IbrGuiPackageStore\)\) -Script" }
     }
 
     It 'names the apps whose package is not saved' {
