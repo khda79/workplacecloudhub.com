@@ -66,17 +66,21 @@ Copy nothing: the first start creates `SmartM365-IntuneBackupRecovery.config.jso
 | | `CertificateExpiryWarningDays` | Warning before the sign-in certificate expires (30) |
 | | `Environment` | `Test` or `Production` (default when missing: `Production`) |
 | | `Usage` | `BackupAndRestore` (default) or `BackupOnly`: a backup source that is never written (read-only Graph session whatever the sign-in, no write permission requested, no plan, restore or rollback) |
-| | `RequireEncryption` | `true` refuses unencrypted backups of this tenant (always on for `Environment=Production`) |
-| | `BackupEncryption` | Default encryption of this tenant's backups (`None`, `Password`, `Certificate`); empty = `Backup.Encryption`. Never `None` for a Production profile |
+| | `RequireEncryption` | `true` refuses every unencrypted backup of this tenant, without exception |
+| | `BackupEncryption` | Default encryption of this tenant's backups (`None`, `Password`, `Certificate`); empty = `Backup.Encryption`, or `Password` for a Production profile when that is `None` |
 | | `IntuneServiceRelease` | Optional. Intune service release of this tenant (4 digits, Tenant status page of the Intune admin center, for example `2611`), written in the manifest of its backups (source `Manual`) and compared with a backup restored to it; empty = `Unknown`. No Graph API returns it |
 | | `IntuneServiceReleaseCheckedUtc` | Optional date (`yyyy-MM-dd`) when `IntuneServiceRelease` was read on the Tenant status page; recorded as the detection date. Without it, the date of the backup or plan |
 | | `Description` | Free text shown in the window when the profile is selected |
-| `Paths` | `BackupRoot`, `RunRoot`, `LogDirectory` | Backups and restore runs must be outside the tool folder |
+| `Paths` | `BackupRoot`, `RunRoot`, `PackageStore`, `LogDirectory` | By default in `SmartM365\IntuneBackupRecovery` of your Documents folder (`{{MyDocuments}}`). A configuration that already has its own folders keeps them. Backups, packages and restore runs must be outside the tool folder. When Windows synchronizes Documents with OneDrive, these files are synchronized too: encrypt the backups, or choose another folder |
 | `Backup` | `Encryption` | `None`, `Password` or `Certificate` |
 | | `EncryptionCertificateThumbprint` | Certificate that protects certificate archives |
 | | `IncludeSecrets` | `false` by default; needs encryption |
 | | `Retention.KeepLast`, `Retention.KeepDays` | `0` turns a rule off |
 | `Restore` | `Mode`, `AssignmentMode`, `CopySuffix` | Defaults of the restore options |
+
+### Backups without encryption
+
+Encryption is recommended. You can choose `None`, for a Production tenant too: the window shows the risks and starts only once you accept them, for each backup. On the command line, a Production tenant needs `-Encryption None -AcceptUnencryptedBackup`; a scheduled task needs the same switch. A Production tenant is encrypted by default, and `RequireEncryption` set to `true` still refuses any unencrypted backup. Secrets and app packages are saved only with an encrypted backup.
 
 ### Permissions
 

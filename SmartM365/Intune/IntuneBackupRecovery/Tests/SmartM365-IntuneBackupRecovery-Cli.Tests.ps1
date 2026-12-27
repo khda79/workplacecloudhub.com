@@ -134,13 +134,16 @@ Describe 'Restore command line safety' {
     }
 
     It 'refuses an unencrypted backup of a <Case> profile and encrypts it by default' -ForEach @(
-        @{ Case = 'RequireEncryption'; Environment = 'Test'; RequireEncryption = $true }
-        @{ Case = 'Production'; Environment = 'Production'; RequireEncryption = $false }
+        @{ Case = 'RequireEncryption'; Environment = 'Test'; RequireEncryption = $true; Text = '*requires encrypted backups*' }
+        @{ Case = 'Production'; Environment = 'Production'; RequireEncryption = $false; Text = '*needs -AcceptUnencryptedBackup*Anyone who can open the backup folder*' }
     ) {
         $config = New-TestConfig -Environment $Environment -Usage 'BackupOnly' -RequireEncryption $RequireEncryption
         $result = Invoke-Cli @('-Action', 'Backup', '-Tenant', 'lab', '-Domain', 'Scripts', '-Encryption', 'None', '-ConfigPath', $config, '-ValidateOnly')
         $result.ExitCode | Should -Be 1
-        $result.Text | Should -BeLike '*requires encrypted backups*'
+        $result.Text | Should -BeLike $Text
+        $accepted = Invoke-Cli @('-Action', 'Backup', '-Tenant', 'lab', '-Domain', 'Scripts', '-Encryption', 'None', '-AcceptUnencryptedBackup', '-ConfigPath', $config, '-ValidateOnly')
+        $accepted.ExitCode | Should -Be $(if ($RequireEncryption) { 1 } else { 0 })
+        if (-not $RequireEncryption) { $accepted.Text | Should -BeLike '*risks accepted*Encryption=None*' }
         $default = Invoke-Cli @('-Action', 'Backup', '-Tenant', 'lab', '-Domain', 'Scripts', '-ConfigPath', $config, '-ValidateOnly')
         $default.ExitCode | Should -Be 0
         $default.Text | Should -BeLike '*Usage=BackupOnly*Encryption=Password*'

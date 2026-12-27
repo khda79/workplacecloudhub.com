@@ -699,7 +699,7 @@ function Update-IbrGuiTenantSelection {
     $text = '{0}: {1}, {2}, {3} sign-in{4}' -f $name, $tenantProfile.Environment, $role, $tenantProfile.AuthMode, $(if ($tenantProfile.RequireEncryption) { ', encrypted backups only' } else { '' })
     if ($tenantProfile.Description) { $text += ". " + $tenantProfile.Description }
     $u.TenantCombo.ToolTip = $text
-    # Default encryption of the profile: never None for Production or RequireEncryption profiles.
+    # Default encryption of the profile: None for a Production profile only when its BackupEncryption says so.
     try { $u.EncryptionCombo.SelectedItem = (Resolve-IbrBackupEncryption -Config $script:State.Config -TenantProfile $tenantProfile).Kind } catch { $u.EncryptionCombo.SelectedItem = 'Password' }
     # Intune service release of the profile (entered by hand from the Tenant status page): a default, editable.
     $u.IntuneReleaseBox.Text = [string]$tenantProfile.IntuneServiceRelease
@@ -726,6 +726,7 @@ function Update-IbrGuiEncryptionState {
     $kind = [string]$u.EncryptionCombo.SelectedItem
     $u.PasswordPanel.Visibility = $(if ($kind -eq 'Password') { 'Visible' } else { 'Collapsed' })
     $u.CertificatePanel.Visibility = $(if ($kind -eq 'Certificate') { 'Visible' } else { 'Collapsed' })
+    $u.UnencryptedText.Visibility = $(if ($kind -eq 'None') { 'Visible' } else { 'Collapsed' })
     $u.IncludeSecretsCheck.IsEnabled = $kind -in @('Password', 'Certificate')
     if (-not $u.IncludeSecretsCheck.IsEnabled) { $u.IncludeSecretsCheck.IsChecked = $false }
     # A package holds its own key: it is saved with an encrypted backup only.
@@ -779,6 +780,20 @@ function Read-IbrGuiArchiveProtection {
     return [pscustomobject]@{ Kind = 'Password'; Password = $box.SecurePassword.Copy(); Iterations = 0 }
 }
 
+function Confirm-IbrGuiUnencryptedBackup {
+    <#
+    .SYNOPSIS
+        Shows the risks of a backup without encryption, for each backup and every tenant. True: accepted.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Folder)
+    if ($SmokeTest) { Write-IbrLog '[Smoke test] Backup without encryption: risks accepted.'; return $true }
+    $tenantProfile = $script:State.Profile
+    $window = New-IbrGuiUnencryptedWindow -Tenant ([string]$tenantProfile.Name) -Environment ([string]$tenantProfile.Environment) -Folder $Folder -Risk @(Get-IbrUnencryptedBackupRisk) -Owner $script:Ui.Window
+    if ($window.ShowDialog()) { return $true }
+    Write-IbrLog 'Backup without encryption: risks not accepted, nothing was started.'
+    return $false
+}
+
 function Invoke-IbrGuiBackup {
     param([scriptblock]$Then)
     if ($null -eq $script:State.Connection) { [void](Show-IbrGuiMessage -Text 'Connect to the tenant to back up first.' -Icon Warning); return }
@@ -792,13 +807,17 @@ function Invoke-IbrGuiBackup {
     if ([bool]$script:Ui.IncludePackagesCheck.IsChecked) {
         $packageStore = Get-IbrGuiRoot -Name PackageStore
         $packageSource = ([string]$script:Ui.PackageSourceBox.Text).Trim()
-        if ($packageSource -and -not (Test-Path -LiteralPath $packageSource -PathType Container)) { [void](Show-IbrGuiMessage -Text ("The folder with the .intunewin files does not exist:`n{0}" -f $packageSource) -Icon Warning); return }
+        if ($packageSource -and -not (Test-Path -LiteralPath $packageSource -PathType Container)) { [void](Show-IbrGuiMessage -Text ("The folder with the package files does not exist:`n{0}" -f $packageSource) -Icon Warning); return }
     }
     $protection = Get-IbrGuiBackupProtection
-    if ((Test-IbrTenantProfileEncryptionRequired -TenantProfile $script:State.Profile) -and $null -eq $protection) { [void](Show-IbrGuiMessage -Text ("Tenant profile '{0}' requires encrypted backups: choose Password or Certificate encryption." -f $script:State.Profile.Name) -Icon Warning); return }
+    if ((Test-IbrTenantProfileEncryptionRequired -TenantProfile $script:State.Profile) -and $null -eq $protection) { [void](Show-IbrGuiMessage -Text ("Tenant profile '{0}' requires encrypted backups (RequireEncryption is true in the configuration): choose Password or Certificate encryption." -f $script:State.Profile.Name) -Icon Warning); return }
     $includeSecrets = [bool]$script:Ui.IncludeSecretsCheck.IsChecked -and $null -ne $protection
     try { $release = Get-IbrGuiIntuneRelease -Text $script:Ui.IntuneReleaseBox.Text } catch { [void](Show-IbrGuiMessage -Text $_.Exception.Message -Icon Warning); return }
     $registryRuns = Get-IbrGuiRoot -Name RunRoot
+    if ($null -eq $protection) {
+        if (-not (Confirm-IbrGuiUnencryptedBackup -Folder $root)) { return }
+        Assert-IbrUnencryptedBackup -TenantProfile $script:State.Profile -Accepted
+    }
     $script:BackupProgress.Current = $null
     $started = Start-IbrGuiJob -Title 'Backup' -Context @{ Then = $Then } -Arguments @($keys, $root, $script:State.Connection, [int]$config.Backup.MaxFileNameLength, [bool]$config.Backup.WriteContentFiles, $protection, $includeSecrets, $registryRuns, $release, $packageStore, $packageSource) -Script {
             param($Keys, $Root, $Connection, $MaxFileNameLength, $WriteContentFiles, $Protection, $IncludeSecrets, $RegistryRuns, $Release, $PackageStore, $PackageSource)
@@ -1114,7 +1133,7 @@ function Invoke-IbrGuiBuildPlan {
                 $item.Type = $IbrGuiWorker.SourceTypes[[string]$item.Key]
                 if ($null -ne $item.PSObject.Properties['Package']) { $item.PSObject.Properties.Remove('Package') }
             }
-            if ($Options.PackageStore) { Write-IbrLog ('Package library={0}; Win32 apps with a saved package: {1}' -f $Options.PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $Options.PackageStore -Protection $IbrGuiWorker.SourceProtection)) }
+            if ($Options.PackageStore) { Write-IbrLog ('Package library={0}; Windows apps with a saved package: {1}' -f $Options.PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $Options.PackageStore -Protection $IbrGuiWorker.SourceProtection)) }
             $mapping = if ($Options.MappingFile) { Import-IbrMappingFile -Path $Options.MappingFile -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TargetTenantId } else { $null }
             $kinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
             $types = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) -or $_.referenceKind -in $kinds })
@@ -1712,7 +1731,7 @@ function Invoke-IbrGuiResumePreview {
                 if ([string]$plan.targetTenantId -ne $TenantId) { throw 'The saved plan is for another target tenant. Nothing was written.' }
                 $source = Open-IbrBackupSource -Path ([string]$plan.backupPath) -Catalog $IbrGuiWorker.Catalog -Protection $Protection
                 # A resume of a plan with packages needs them again.
-                if (@($plan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0) { Write-IbrLog ('Package library={0}; Win32 apps with a saved package: {1}' -f $PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $PackageStore -Protection $Protection)) }
+                if (@($plan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0) { Write-IbrLog ('Package library={0}; Windows apps with a saved package: {1}' -f $PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $PackageStore -Protection $Protection)) }
                 $mappingPath = Join-Path $Folder 'mapping.json'
                 $mapping = if (Test-Path -LiteralPath $mappingPath -PathType Leaf) { Import-IbrMappingFile -Path $mappingPath -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TenantId } else { $null }
                 $kinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
@@ -1952,6 +1971,7 @@ $script:Xaml = @'
                                         <TextBox x:Name="IntuneReleaseBox" Width="80" HorizontalAlignment="Left" MaxLength="4" AutomationProperties.Name="Intune service release" ToolTip="Optional. Intune admin center, Tenant administration, Tenant status (for example 2611). Empty = Unknown. No Graph API returns it."/>
                                     </StackPanel>
                                 </WrapPanel>
+                                <TextBlock x:Name="UnencryptedText" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{StaticResource Ibr.WarningText}" Text="Without encryption, anyone who can open the backup folder can read the backup. The risks are shown, and you accept them, before the backup starts. Secrets and app packages need an encrypted backup."/>
                                 <StackPanel x:Name="PasswordPanel" Margin="0,0,0,8">
                                     <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4" Text="Password (12 characters or more), typed twice. It is never stored: without it the backup cannot be opened."/>
                                     <Grid>
@@ -1968,12 +1988,12 @@ $script:Xaml = @'
                                     <TextBox x:Name="EncryptionThumbprintBox" AutomationProperties.Name="Certificate thumbprint"/>
                                 </DockPanel>
                                 <TextBlock Style="{StaticResource Hint}" Text="Include secrets stores the secret values Graph gives back (encrypted OMA-URI values), only in an encrypted backup. Wi-Fi keys, certificate passwords and other hidden values are never returned by Graph."/>
-                                <CheckBox x:Name="IncludePackagesCheck" Content="Save the packages of the Win32 apps" Margin="0,0,0,6" ToolTip="Needs an encrypted backup. Intune never gives back the key of a package: the original .intunewin files are needed. Each file is compared with the content published in Intune before it is kept."/>
+                                <CheckBox x:Name="IncludePackagesCheck" Content="Save the packages of the Windows apps" Margin="0,0,0,6" ToolTip="Needs an encrypted backup. Intune never gives back the key of a package: the original files are needed. An .intunewin file is compared with the content published in Intune; an MSI or MSIX file is recognized by its identity, its version and its exact size."/>
                                 <StackPanel x:Name="PackagePanel" Visibility="Collapsed">
-                                    <TextBlock Text="Folder with the .intunewin files" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Folder with the .intunewin, MSI and MSIX files" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
                                     <DockPanel KeyboardNavigation.TabNavigation="Local" Margin="0,0,0,6">
                                         <Button x:Name="BrowsePackageSourceButton" TabIndex="2" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
-                                        <TextBox x:Name="PackageSourceBox" AutomationProperties.Name="Folder with the .intunewin files" TabIndex="1"/>
+                                        <TextBox x:Name="PackageSourceBox" AutomationProperties.Name="Folder with the .intunewin, MSI and MSIX files" TabIndex="1"/>
                                     </DockPanel>
                                     <TextBlock x:Name="PackageStoreText" Style="{StaticResource Hint}"/>
                                 </StackPanel>
@@ -2119,7 +2139,7 @@ $script:Xaml = @'
                             <WrapPanel Grid.Row="3" Grid.ColumnSpan="4" Margin="0,8,0,0">
                                 <CheckBox x:Name="OnlySelectedTypesCheck" Content="Only the types selected on the Backup tab"/>
                                 <CheckBox x:Name="SkipUnresolvedCheck" Content="Skip assignments to unresolved groups"/>
-                                <CheckBox x:Name="RestorePackagesCheck" Content="Create missing Win32 apps with their saved package" ToolTip="Uses the package library of this computer. An app that already exists is never changed: only its assignments are applied."/>
+                                <CheckBox x:Name="RestorePackagesCheck" Content="Create missing Windows apps with their saved package" ToolTip="Uses the package library of this computer. An app that already exists is never changed: only its assignments are applied."/>
                                 <CheckBox x:Name="ValidationModeCheck" Content="Validation mode: also write types not validated yet (Test tenants only)"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                     <TextBlock Text="Target Intune service release" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -2377,7 +2397,7 @@ function Register-IbrGuiEventHandler {
         })
     $u.IncludePackagesCheck.Add_Click({ Update-IbrGuiEncryptionState })
     $u.BrowsePackageSourceButton.Add_Click({
-            $path = Select-IbrGuiFolder -Title 'Folder with the .intunewin files' -Initial $script:Ui.PackageSourceBox.Text
+            $path = Select-IbrGuiFolder -Title 'Folder with the .intunewin, MSI and MSIX files' -Initial $script:Ui.PackageSourceBox.Text
             if ($path) { $script:Ui.PackageSourceBox.Text = $path }
         })
     $u.StartBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Backup' -ScriptBlock { Invoke-IbrGuiBackup } })

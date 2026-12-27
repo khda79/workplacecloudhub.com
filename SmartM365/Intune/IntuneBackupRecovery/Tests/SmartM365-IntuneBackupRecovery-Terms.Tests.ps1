@@ -64,6 +64,45 @@ catch { $text = "$_" }
         Get-Content -LiteralPath $result -Raw | Should -Be 'text=Some terms default=False cancel=True again=Collapsed close=Close'
     }
 
+    It 'starts a backup without encryption only once the box is ticked; Enter and Escape cancel' {
+        $driver = Join-Path $TestDrive 'risk window.ps1'
+        $result = Join-Path $TestDrive 'risk window.txt'
+        [IO.File]::WriteAllText($driver, @'
+param($App, $Result)
+try {
+    . (Join-Path $App 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+    $click = { param($Control) $Control.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent)) }
+    $lines = foreach ($case in 'untouched', 'ticked', 'unticked', 'canceled') {
+        $window = New-IbrGuiUnencryptedWindow -Tenant 'lab' -Environment 'Production' -Folder 'C:\Backups' -Risk 'First risk', 'Second risk'
+        $window.ShowActivated = $false; $window.WindowStartupLocation = 'Manual'; $window.Left = -20000
+        $accept = $window.FindName('AcceptButton'); $check = $window.FindName('RiskCheck'); $cancel = $window.FindName('DeclineButton')
+        $window.Add_ContentRendered({
+                if ($case -ne 'untouched') { $check.IsChecked = $true; & $click $check }
+                if ($case -eq 'unticked') { $check.IsChecked = $false; & $click $check }
+                $script:Enabled = $accept.IsEnabled
+                if ($case -ne 'canceled') { & $click $accept }
+                if ($window.IsVisible) { $window.Close() }
+            }.GetNewClosure())
+        '{0}={1}' -f $case, [bool]$window.ShowDialog()
+    }
+    $text = '{0} default={1} escape={2} risks={3} folder={4}' -f ($lines -join ' '), $cancel.IsDefault, $cancel.IsCancel, $window.FindName('RiskText').Text.Contains('Second risk'), $window.FindName('TenantText').Text.Contains('C:\Backups')
+}
+catch { $text = "$_" }
+[IO.File]::WriteAllText($Result, $text)
+'@)
+        $process = Start-Process -FilePath (Get-Process -Id $PID).Path -WindowStyle Hidden -PassThru -ArgumentList ('-NoProfile -STA -ExecutionPolicy Bypass -File "{0}" -App "{1}" -Result "{2}"' -f $driver, $script:AppRoot, $result)
+        $process.WaitForExit(60000) | Should -BeTrue
+        Get-Content -LiteralPath $result -Raw | Should -Be 'untouched=False ticked=True unticked=False canceled=False default=True escape=True risks=True folder=True'
+    }
+
+    It 'asks about the risks in the window before the backup starts' {
+        $start = $script:GuiText.IndexOf('function Invoke-IbrGuiBackup {')
+        $function = $script:GuiText.Substring($start, $script:GuiText.IndexOf('#region Backups tab') - $start)
+        $ask = $function.IndexOf('if (-not (Confirm-IbrGuiUnencryptedBackup -Folder $root)) { return }')
+        $ask | Should -BeGreaterThan 0
+        $ask | Should -BeLessThan $function.IndexOf('Start-IbrGuiJob')
+    }
+
     It 'loads WPF with the shared file: this window is the first one of the application' {
         $theme = Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
         $loaded = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command ". '$theme'; @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { `$_.GetName().Name -eq 'PresentationFramework' }).Count"

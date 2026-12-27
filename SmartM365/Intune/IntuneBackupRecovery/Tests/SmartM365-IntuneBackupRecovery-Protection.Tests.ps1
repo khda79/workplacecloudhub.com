@@ -492,6 +492,24 @@ Describe 'Scheduled backup jobs and retention' {
         Get-IbrGraphSessionMode | Should -Be 'ReadWrite' -Because 'the session is closed after the job'
     }
 
+    It 'backs up a Production tenant without encryption only when the risks are accepted' {
+        $root = Join-Path $TestDrive 'job-plain'
+        $arguments = @{ Config = (New-JobConfig); TenantProfile = $script:JobProfile; Catalog = $script:Catalog; Types = $script:AllTypes; BackupRoot = $root }
+        { Invoke-IbrBackupJob @arguments } | Should -Throw '*needs -AcceptUnencryptedBackup*'
+        Should -Invoke -ModuleName SmartM365.IntuneBackupRecovery.Backup Connect-IbrGraph -Times 0 -Exactly
+        Test-Path $root | Should -BeFalse
+        { Invoke-IbrBackupJob @arguments -AcceptUnencryptedBackup -IncludeSecrets } | Should -Throw '*needs an encrypted backup*'
+        $job = Invoke-IbrBackupJob @arguments -AcceptUnencryptedBackup
+        $job.ExitCode | Should -Be 0
+        $job.Check.Valid | Should -BeTrue
+        Test-Path (Join-Path $job.Result.Path 'manifest.json') | Should -BeTrue
+        $job.Result.Manifest.encryption | Should -BeNullOrEmpty
+        $strict = $script:JobProfile.PSObject.Copy()
+        $strict | Add-Member -NotePropertyName RequireEncryption -NotePropertyValue $true
+        $arguments.TenantProfile = $strict
+        { Invoke-IbrBackupJob @arguments -AcceptUnencryptedBackup } | Should -Throw '*requires encrypted backups*'
+    }
+
     It 'applies the retention after a usable backup' {
         $root = Join-Path $TestDrive 'job-retention'
         $old1 = New-OldBackup -Root $root -Name '20261201-010000' -Status 'Complete' -Created ([datetime]::UtcNow.AddDays(-17))

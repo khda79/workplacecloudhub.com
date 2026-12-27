@@ -800,7 +800,7 @@ function Invoke-IbrLiveRestoreScenario {
     if ($interrupt -and -not ([string]@($ExpectedNotSent)[0]).StartsWith('POST ', [StringComparison]::Ordinal)) { throw 'The first write of ExpectedNotSent must be the creation POST where the run is interrupted.' }
     $contentStop = $interrupt -and [string]@($ExpectedNotSent)[0] -match '/contentVersions/[^/]+/files/[^/]+/commit$'
     if ($contentStop -and -not $Packages) { throw 'An interruption during the upload of a package needs -Packages.' }
-    if ($Packages) { Write-IbrLog ('Packages: {0} Win32 app(s) of the backup with a saved package' -f (Enable-IbrPackageRestore -Source $Source -StoreRoot $script:IbrLivePackageLibrary.StoreRoot -Protection $script:IbrLivePackageLibrary.Protection)) }
+    if ($Packages) { Write-IbrLog ('Packages: {0} Windows app(s) of the backup with a saved package' -f (Enable-IbrPackageRestore -Source $Source -StoreRoot $script:IbrLivePackageLibrary.StoreRoot -Protection $script:IbrLivePackageLibrary.Protection)) }
     if ($ResumeRunFolder) {
         $folderProblem = Test-IbrLiveRunFolder -RunFolder $ResumeRunFolder -TargetTenantId $TargetTenantId
         if ($folderProblem) { throw ('Resume refused: ' + $folderProblem) }

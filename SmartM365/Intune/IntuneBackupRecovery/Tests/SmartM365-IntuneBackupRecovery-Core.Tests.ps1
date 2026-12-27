@@ -134,11 +134,14 @@ Describe 'Tenant profiles' {
         (Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated' }) -Tenant 'lab').Environment | Should -Be 'Production'
     }
 
-    It 'always requires encrypted backups for a Production profile' {
+    It 'encrypts a Production profile by default, and forbids None only with RequireEncryption' {
         $production = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Production'; RequireEncryption = $false }) -Tenant 'lab'
-        $production.RequireEncryption | Should -BeTrue
-        Test-IbrTenantProfileEncryptionRequired -TenantProfile $production | Should -BeTrue
-        Test-IbrTenantProfileEncryptionRequired -TenantProfile ([pscustomobject]@{ Name = 'x'; Environment = 'Production' }) | Should -BeTrue
+        Test-IbrTenantProfileEncryptionRequired -TenantProfile $production | Should -BeFalse
+        (Resolve-IbrBackupEncryption -Config $null -TenantProfile $production).Kind | Should -Be 'Password'
+        $strict = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Production'; RequireEncryption = $true }) -Tenant 'lab'
+        Test-IbrTenantProfileEncryptionRequired -TenantProfile $strict | Should -BeTrue
+        { Resolve-IbrBackupEncryption -Config $null -TenantProfile $strict -Requested 'None' } | Should -Throw '*requires encrypted backups*'
+        { Assert-IbrUnencryptedBackup -TenantProfile $strict -Accepted } | Should -Throw '*requires encrypted backups*'
     }
 
     It 'resolves the backup encryption: request, profile, configuration, then None' {
@@ -151,12 +154,32 @@ Describe 'Tenant profiles' {
         (Resolve-IbrBackupEncryption -Config $config -TenantProfile $quiet -Requested 'Password').Kind | Should -Be 'Password'
     }
 
-    It 'never resolves a Production backup to None' {
+    It 'gives None to a Production backup only when it is asked, and only once the risks are accepted' {
         $production = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Production' }) -Tenant 'lab'
         $resolved = Resolve-IbrBackupEncryption -Config ([pscustomobject]@{ Backup = [pscustomobject]@{ Encryption = 'None' } }) -TenantProfile $production
         $resolved.Kind | Should -Be 'Password'
         $resolved.Source | Should -Be 'Required'
-        { Resolve-IbrBackupEncryption -Config $null -TenantProfile $production -Requested 'None' } | Should -Throw '*requires encrypted backups*'
+        (Resolve-IbrBackupEncryption -Config $null -TenantProfile $production -Requested 'None').Kind | Should -Be 'None'
+        { Assert-IbrUnencryptedBackup -TenantProfile $production } | Should -Throw '*-AcceptUnencryptedBackup*Anyone who can open*'
+        { Assert-IbrUnencryptedBackup -TenantProfile ([pscustomobject]@{ Name = 'x' }) } | Should -Throw '*-AcceptUnencryptedBackup*' -Because 'a profile without an environment counts as Production'
+        { Assert-IbrUnencryptedBackup -TenantProfile $production -Accepted } | Should -Not -Throw
+        $chosen = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Production'; BackupEncryption = 'None' }) -Tenant 'lab'
+        (Resolve-IbrBackupEncryption -Config $null -TenantProfile $chosen).Kind | Should -Be 'None'
+        { Assert-IbrUnencryptedBackup -TenantProfile (Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated'; Environment = 'Test' }) -Tenant 'lab') } | Should -Not -Throw
+    }
+
+    It 'puts every folder in Documents by default, and keeps the folders of an existing configuration' {
+        $template = Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'SmartM365-IntuneBackupRecovery.config.json.template'
+        $paths = (Get-Content -LiteralPath $template -Raw | ConvertFrom-Json).Paths
+        $documents = [Environment]::GetFolderPath('MyDocuments')
+        foreach ($name in @{ BackupRoot = 'Backups'; RunRoot = 'Runs'; PackageStore = 'Packages'; LogDirectory = 'Logs' }.GetEnumerator()) {
+            Resolve-IbrPath -Path $paths.($name.Key) -BaseDirectory 'C:\Tool' | Should -Be (Join-Path $documents ('SmartM365\IntuneBackupRecovery\' + $name.Value))
+        }
+        $own = Join-Path $TestDrive 'own-config.json'
+        [IO.File]::WriteAllText($own, '{ "Paths": { "BackupRoot": "D:\\Mine", "RunRoot": "D:\\Runs" } }')
+        $config = Import-IbrConfiguration -ConfigPath $own -TemplatePath $template
+        $config.Paths.BackupRoot | Should -Be 'D:\Mine'
+        $config.Paths.RunRoot | Should -Be 'D:\Runs'
     }
 
     It 'rejects <Case>' -ForEach @(
@@ -170,7 +193,7 @@ Describe 'Tenant profiles' {
         @{ Case = 'an unknown Usage'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; Usage = 'RestoreOnly' } }
         @{ Case = 'a RequireEncryption that is not a boolean'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; RequireEncryption = 'yes' } }
         @{ Case = 'an unknown BackupEncryption'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; Environment = 'Test'; BackupEncryption = 'Zip' } }
-        @{ Case = 'BackupEncryption None on a Production profile'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; Environment = 'Production'; BackupEncryption = 'None' } }
+        @{ Case = 'BackupEncryption None with RequireEncryption'; Settings = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Delegated'; Environment = 'Production'; RequireEncryption = $true; BackupEncryption = 'None' } }
     ) {
         { Get-IbrTenantProfile -Config (New-Config $Settings) -Tenant 'lab' } | Should -Throw '*Configuration error*'
     }

@@ -21,6 +21,8 @@ Describe 'Backup and restore window: start' {
         Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.template', '.md' } | Copy-Item -Destination $copy
         foreach ($folder in 'Modules', 'UI', 'Catalog') { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
         Remove-Item -LiteralPath (Join-Path $copy $_)
+        # The default log folder is the real Documents folder.
+        [IO.File]::WriteAllText((Join-Path $copy 'SmartM365-IntuneBackupRecovery.config.json'), (@{ Paths = @{ LogDirectory = 'Logs' } } | ConvertTo-Json))
         $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ValidateOnly 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 1
         ($output -replace '\s+', ' ') | Should -Match 'missing or damaged'
@@ -30,6 +32,7 @@ Describe 'Backup and restore window: start' {
     It 'leaves no demonstration folder after -ValidateOnly -Demo' {
         $temp = Join-Path $TestDrive 'temp'
         [void][IO.Directory]::CreateDirectory($temp)
+        [IO.File]::WriteAllText((Join-Path $TestDrive 'config.json'), (@{ Paths = @{ LogDirectory = (Join-Path $TestDrive 'logs') } } | ConvertTo-Json))
         $saved = $env:TEMP, $env:TMP
         try {
             $env:TEMP = $temp; $env:TMP = $temp
@@ -58,6 +61,7 @@ Describe 'Keyboard' {
             $folder = Join-Path $TestDrive "keyboard-$name"
             [void][IO.Directory]::CreateDirectory($folder)
             $result = Join-Path $folder 'result.json'
+            [IO.File]::WriteAllText((Join-Path $folder 'config.json'), (@{ Paths = @{ LogDirectory = (Join-Path $folder 'logs') } } | ConvertTo-Json))
             $output = & $script:Pwsh -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-KeyboardDriver.ps1') -AppFolder $script:AppRoot -Name $name -ConfigPath (Join-Path $folder 'config.json') -ResultPath $result 2>&1 | Out-String
             $seen = if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable } else { @{ Failure = $output } }
             foreach ($key in $seen.Keys) { if ($key -ne 'Failure') { $script:Stops[$key] = $seen[$key] } }

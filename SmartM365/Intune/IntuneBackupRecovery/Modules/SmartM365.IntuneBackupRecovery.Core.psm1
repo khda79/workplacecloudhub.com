@@ -319,7 +319,8 @@ function Import-IbrConfiguration {
 function Resolve-IbrPath {
     <#
     .SYNOPSIS
-        Expands {{AppRoot}} and environment variables, and roots relative paths on BaseDirectory.
+        Expands {{AppRoot}}, {{MyDocuments}} (Documents folder of the current user, wherever Windows
+        keeps it) and environment variables, and roots relative paths on BaseDirectory.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -329,7 +330,14 @@ function Resolve-IbrPath {
     )
 
     if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
-    $expanded = [Environment]::ExpandEnvironmentVariables($Path.Replace('{{AppRoot}}', $BaseDirectory))
+    $expanded = $Path.Replace('{{AppRoot}}', $BaseDirectory)
+    if ($expanded.Contains('{{MyDocuments}}')) {
+        $documents = [Environment]::GetFolderPath('MyDocuments')
+        # A service account may have no Documents folder.
+        if (-not $documents) { $documents = [Environment]::GetFolderPath('LocalApplicationData') }
+        $expanded = $expanded.Replace('{{MyDocuments}}', $documents)
+    }
+    $expanded = [Environment]::ExpandEnvironmentVariables($expanded)
     if (-not [IO.Path]::IsPathRooted($expanded)) { $expanded = Join-Path -Path $BaseDirectory -ChildPath $expanded }
     return [IO.Path]::GetFullPath($expanded)
 }
@@ -446,11 +454,9 @@ function Get-IbrTenantProfile {
     $requireEncryptionText = & $read 'RequireEncryption'
     $requireEncryption = $false
     if ($requireEncryptionText -and -not [bool]::TryParse($requireEncryptionText, [ref]$requireEncryption)) { throw ("Configuration error: tenant '{0}' RequireEncryption must be true or false." -f $Tenant) }
-    # Backups of a Production profile are always encrypted, whatever RequireEncryption says.
-    if ($environment -eq 'Production') { $requireEncryption = $true }
     $backupEncryption = & $read 'BackupEncryption'
     if ($backupEncryption -and $backupEncryption -notin @('None', 'Password', 'Certificate')) { throw ("Configuration error: tenant '{0}' BackupEncryption must be None, Password or Certificate." -f $Tenant) }
-    if ($requireEncryption -and $backupEncryption -eq 'None') { throw ("Configuration error: tenant '{0}' requires encrypted backups (Production or RequireEncryption): BackupEncryption cannot be None." -f $Tenant) }
+    if ($requireEncryption -and $backupEncryption -eq 'None') { throw ("Configuration error: tenant '{0}' requires encrypted backups (RequireEncryption): BackupEncryption cannot be None." -f $Tenant) }
     # Opt-in of the live validation campaigns: an application (certificate) sign-in that may write to a test tenant.
     $allowCertificateWriteText = & $read 'AllowCertificateWrite'
     $allowCertificateWrite = $false
@@ -507,16 +513,45 @@ function Get-IbrTenantProfileUsage {
 function Test-IbrTenantProfileEncryptionRequired {
     <#
     .SYNOPSIS
-        True when backups of this tenant profile must be encrypted: Environment=Production or
-        RequireEncryption=true.
+        True when backups of this tenant profile must be encrypted: RequireEncryption=true.
+        A Production profile without it is encrypted by default; a backup without encryption
+        needs an explicit acceptance of the risks (Assert-IbrUnencryptedBackup).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)][psobject]$TenantProfile)
-    $environment = $TenantProfile.PSObject.Properties['Environment']
-    if ($null -ne $environment -and [string]$environment.Value -eq 'Production') { return $true }
     $property = $TenantProfile.PSObject.Properties['RequireEncryption']
     return ($null -ne $property -and [bool]$property.Value)
+}
+
+function Get-IbrUnencryptedBackupRisk {
+    <#
+    .SYNOPSIS
+        Risks of a backup without encryption, shown before they are accepted (window and command line).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'Anyone who can open the backup folder can read the whole configuration: scripts, security policies, network names, groups and assignments.'
+    'A script or a policy can contain a password that somebody wrote in it: it is then readable too.'
+    'If the folder is synchronized (OneDrive, for example), shared or copied, each copy is readable as well.'
+    'A deliberate change of the files cannot be detected, and a restore would send it to Intune.'
+}
+
+function Assert-IbrUnencryptedBackup {
+    <#
+    .SYNOPSIS
+        Refuses a backup without encryption when the profile forbids it (RequireEncryption), or when
+        the tenant is a Production one and the risks were not accepted for this run.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$TenantProfile, [switch]$Accepted)
+    if (Test-IbrTenantProfileEncryptionRequired -TenantProfile $TenantProfile) { throw ("Tenant profile '{0}' requires encrypted backups (RequireEncryption is true in the configuration): choose Password or Certificate encryption." -f $TenantProfile.Name) }
+    $environment = $TenantProfile.PSObject.Properties['Environment']
+    # A profile without an environment counts as Production.
+    $production = $null -eq $environment -or [string]$environment.Value -ne 'Test'
+    if ($production -and -not $Accepted) { throw ("Tenant profile '{0}' is a Production tenant: a backup without encryption needs -AcceptUnencryptedBackup, once its risks are accepted. {1}" -f $TenantProfile.Name, (@(Get-IbrUnencryptedBackupRisk) -join ' ')) }
+    Write-IbrLog ("Backup without encryption, tenant profile '{0}'{1}. {2}" -f $TenantProfile.Name, $(if ($Accepted) { ', risks accepted' } else { '' }), (@(Get-IbrUnencryptedBackupRisk) -join ' ')) -Level WARN
 }
 
 function Resolve-IbrBackupEncryption {
@@ -524,8 +559,10 @@ function Resolve-IbrBackupEncryption {
     .SYNOPSIS
         Encryption of a new backup: the requested kind (-Encryption or the window), else the
         BackupEncryption of the tenant profile, else Backup.Encryption, else None. A profile
-        that requires encryption never gets None: an explicit None is refused, a None that only
-        comes from the configuration default becomes Password (asked at run time, never stored).
+        that requires encryption never gets None: an explicit None is refused. For it and for a
+        Production profile, a None that only comes from the configuration default becomes Password
+        (asked at run time, never stored). An explicit None of a Production profile is returned:
+        the risks must then be accepted (Assert-IbrUnencryptedBackup).
     #>
     [CmdletBinding()]
     param(
@@ -543,8 +580,10 @@ function Resolve-IbrBackupEncryption {
     elseif ($configKind) { $kind = $configKind; $source = 'Configuration' }
     if ($kind -notin @('None', 'Password', 'Certificate')) { throw "Configuration error: Backup.Encryption must be None, Password or Certificate (found '$kind')." }
     $required = Test-IbrTenantProfileEncryptionRequired -TenantProfile $TenantProfile
-    if ($required -and $kind -eq 'None') {
-        if ($source -in @('Requested', 'Profile')) { throw ("Tenant profile '{0}' requires encrypted backups (Production or RequireEncryption): choose Password or Certificate encryption." -f $TenantProfile.Name) }
+    $explicit = $source -in @('Requested', 'Profile')
+    if ($required -and $explicit -and $kind -eq 'None') { Assert-IbrUnencryptedBackup -TenantProfile $TenantProfile }
+    $environment = $TenantProfile.PSObject.Properties['Environment']
+    if ($kind -eq 'None' -and -not $explicit -and ($required -or $null -eq $environment -or [string]$environment.Value -ne 'Test')) {
         $kind = 'Password'
         $source = 'Required'
     }
@@ -1188,7 +1227,7 @@ Export-ModuleMember -Function @(
     'Format-IbrLogLines', 'Set-IbrLogSink', 'Set-IbrLogPath', 'Get-IbrLogPath', 'Initialize-IbrLog', 'Write-IbrLog',
     'ConvertFrom-IbrJson', 'ConvertTo-IbrJson', 'Copy-IbrJsonValue', 'Read-IbrJsonFile', 'Save-IbrJsonFile',
     'Merge-IbrObjectFromTemplate', 'Import-IbrConfiguration', 'Resolve-IbrPath', 'Test-IbrPathInside',
-    'Test-IbrGuid', 'Test-IbrIdentifierGuid', 'Test-IbrTenantIdentifier', 'Get-IbrTenantProfile', 'Test-IbrTenantProfileWritable', 'Test-IbrApplicationWriteAllowed', 'Get-IbrTenantProfileUsage', 'Test-IbrTenantProfileEncryptionRequired', 'Resolve-IbrBackupEncryption',
+    'Test-IbrGuid', 'Test-IbrIdentifierGuid', 'Test-IbrTenantIdentifier', 'Get-IbrTenantProfile', 'Test-IbrTenantProfileWritable', 'Test-IbrApplicationWriteAllowed', 'Get-IbrTenantProfileUsage', 'Test-IbrTenantProfileEncryptionRequired', 'Get-IbrUnencryptedBackupRisk', 'Assert-IbrUnencryptedBackup', 'Resolve-IbrBackupEncryption',
     'Split-IbrObjectPath', 'Get-IbrPathValue', 'Get-IbrPropertyText', 'Get-IbrObjectDisplayName', 'Get-IbrNameProperty',
     'Split-IbrConcretePath', 'Set-IbrPathValue', 'Remove-IbrObjectProperty',
     'Get-IbrSafeFileName', 'Get-IbrFileSha256', 'Get-IbrRelativePath',

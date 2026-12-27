@@ -638,6 +638,58 @@ function New-TestIntuneWin {
     return [pscustomobject]@{ Path = $Path; Content = $content; PackageId = [Convert]::ToHexString($mac).ToLowerInvariant(); Key = (& $base64 $key) }
 }
 
+function New-TestMsi {
+    # A small MSI database: enough to be read, not to be installed. Padding changes its size, Mark its bytes.
+    param([string]$Path, [string]$ProductCode = '{5F0C3B2A-6D41-4E8B-9A57-2C1D7E3F9B10}', [string]$Version = '1.2.3', [string]$UpgradeCode = '{A3E1D6C4-2B7F-4A90-8C35-6E9F1B2D4C78}', [string]$AllUsers = '1', [string]$Mark = 'A', [switch]$Service)
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $call = { param($Object, [string]$Name, [object[]]$Argument) $Object.GetType().InvokeMember($Name, [Reflection.BindingFlags]::InvokeMethod, $null, $Object, $Argument) }
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = & $call $installer 'OpenDatabase' @($Path, 3)
+    try {
+        $rows = [ordered]@{ ProductCode = $ProductCode; ProductVersion = $Version; ProductName = 'Contoso MSI'; Manufacturer = 'Contoso Ltd'; UpgradeCode = $UpgradeCode; ProductLanguage = '1033'; Mark = $Mark; ALLUSERS = $AllUsers }
+        $queries = @('CREATE TABLE `Property` (`Property` CHAR(72) NOT NULL, `Value` CHAR(0) NOT NULL LOCALIZABLE PRIMARY KEY `Property`)') + @($rows.Keys | Where-Object { $rows[$_] } | ForEach-Object { "INSERT INTO ``Property`` (``Property``, ``Value``) VALUES ('{0}', '{1}')" -f $_, $rows[$_] })
+        if ($Service) { $queries += 'CREATE TABLE `ServiceInstall` (`ServiceInstall` CHAR(72) NOT NULL PRIMARY KEY `ServiceInstall`)', "INSERT INTO ``ServiceInstall`` (``ServiceInstall``) VALUES ('Contoso')" }
+        foreach ($query in $queries) {
+            $view = & $call $database 'OpenView' @($query)
+            [void](& $call $view 'Execute'); [void](& $call $view 'Close')
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)
+        }
+        [void](& $call $database 'Commit')
+    }
+    finally { foreach ($object in $database, $installer) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) } }
+    return (Get-Item -LiteralPath $Path)
+}
+
+function New-TestMsix {
+    # An unsigned MSIX (or bundle) with its manifest and random data: enough to be read, not to be installed.
+    param([string]$Path, [string]$Name = 'Contoso.TestApp', [string]$Publisher = 'CN=Contoso Test', [string]$Version = '1.0.0.0', [string]$Architecture = 'x64', [int]$Size = 60000, [switch]$Bundle, [string]$Doctype = '')
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $xml = $Doctype + $(if ($Bundle) { "<Bundle xmlns=`"http://schemas.microsoft.com/appx/2013/bundle`" SchemaVersion=`"6.0`"><Identity Name=`"$Name`" Publisher=`"$Publisher`" Version=`"$Version`"/><Packages><Package Type=`"application`" Version=`"$Version`" Architecture=`"$Architecture`" FileName=`"app.msix`"/><Package Type=`"resource`" Version=`"$Version`" FileName=`"fr.msix`"/></Packages></Bundle>" }
+        else { "<Package xmlns=`"http://schemas.microsoft.com/appx/manifest/foundation/windows10`"><Identity Name=`"$Name`" Publisher=`"$Publisher`" Version=`"$Version`" ProcessorArchitecture=`"$Architecture`"/><Properties><DisplayName>Contoso test app</DisplayName><PublisherDisplayName>Contoso Ltd</PublisherDisplayName></Properties></Package>" })
+    $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($entry in @(@($(if ($Bundle) { 'AppxMetadata/AppxBundleManifest.xml' } else { 'AppxManifest.xml' }), [Text.Encoding]::UTF8.GetBytes($xml)), @('content.bin', [Security.Cryptography.RandomNumberGenerator]::GetBytes($Size)))) {
+            $stream = $zip.CreateEntry($entry[0], [IO.Compression.CompressionLevel]::NoCompression).Open()
+            try { $stream.Write([byte[]]$entry[1], 0, $entry[1].Length) } finally { $stream.Dispose() }
+        }
+    }
+    finally { $zip.Dispose() }
+    return (Get-Item -LiteralPath $Path)
+}
+
+function Publish-TestInstaller {
+    # Puts an original file in the simulated Intune as the portal does: encrypted with a key that nobody keeps.
+    param([string]$AppId, [string]$Path, [string]$Manifest = '', [string]$Version = '1', [switch]$Dependency)
+    $plain = [IO.File]::ReadAllBytes($Path)
+    $aes = [Security.Cryptography.Aes]::Create()
+    $cipher = $aes.EncryptCbc($plain, $aes.IV, [Security.Cryptography.PaddingMode]::PKCS7)
+    $content = [byte[]]([Security.Cryptography.HMACSHA256]::HashData([Security.Cryptography.RandomNumberGenerator]::GetBytes(32), [byte[]]($aes.IV + $cipher)) + $aes.IV + $cipher)
+    $id = 'file-' + ($script:Cloud.Files.Count + 1)
+    $script:Cloud["V$AppId"] = @($Version)
+    $script:Cloud.Files[$id] = @{ id = $id; app = $AppId; version = $Version; name = (Split-Path $Path -Leaf); size = $plain.Length; sizeEncrypted = $content.Length; manifest = $Manifest; isDependency = [bool]$Dependency; isCommitted = $true; uploadState = 'commitFileSuccess'; address = ($script:CloudSas -f $id, 0) }
+    $script:Cloud.Blobs[$id] = $content
+}
+
 function Get-IbrFakeStoredItem {
     param([string]$CollectionPath, [string]$Api = 'beta')
     $key = '{0} {1}' -f $Api, $CollectionPath
@@ -668,22 +720,29 @@ function Enable-TestContentUpload {
         $call = "$Method $path"
         $cloud.Calls.Add($call)
         if ($cloud.Fail -and $call -match $cloud.Fail) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Injected fake error') }
-        $match = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)/microsoft\.graph\.win32LobApp/contentVersions(/(?<version>[^/]+)/files(/(?<file>[^/]+)(/(?<action>commit|renewUpload))?)?)?$')
+        $match = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)/microsoft\.graph\.(?<type>win32LobApp|windowsMobileMSI|windowsUniversalAppX)/contentVersions(/(?<version>[^/]+)/files(/(?<file>[^/]+)(/(?<action>commit|renewUpload))?)?)?$')
         $value = if ($Body) { ConvertFrom-Json $Body -AsHashtable -Depth 50 } else { $null }
+        $withContent = @('#microsoft.graph.win32LobApp', '#microsoft.graph.windowsMobileMSI', '#microsoft.graph.windowsUniversalAppX')
+        if ($match.Success) {
+            # The address holds the type of the app.
+            $owner = Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($match.Groups['app'].Value)"
+            if ($null -ne $owner -and $owner.Item['@odata.type'] -ne ('#microsoft.graph.' + $match.Groups['type'].Value)) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Wrong type of app') }
+        }
         if (-not $match.Success) {
             $app = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)(/(?<suffix>.+))?$')
             $found = if ($app.Success) { Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($app.Groups['app'].Value)" } else { $null }
             $stored = if ($null -ne $found) { $found.Item } else { @{} }
-            if ($Method -eq 'POST' -and $app.Groups['suffix'].Value -eq 'assign' -and $stored['@odata.type'] -eq '#microsoft.graph.win32LobApp' -and $stored['publishingState'] -ne 'published') { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The app is not published') }
-            if ($Method -eq 'PATCH' -and $app.Success -and $stored['@odata.type'] -eq '#microsoft.graph.win32LobApp') {
+            if ($Method -eq 'POST' -and $app.Groups['suffix'].Value -eq 'assign' -and $stored['@odata.type'] -in $withContent -and $stored['publishingState'] -ne 'published') { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The app is not published') }
+            if ($Method -eq 'PATCH' -and $app.Success -and $stored['@odata.type'] -in $withContent) {
                 $cloud.Bodies.Add($value)
                 if (@($cloud.Files.Values | Where-Object { $_.app -eq $app.Groups['app'].Value -and $_.version -eq $value['committedContentVersion'] -and $_.isCommitted }).Count -ne 1) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'No committed content') }
                 $stored['publishingState'] = 'published'
             }
-            if ($Method -eq 'POST' -and $path -eq '/beta/deviceAppManagement/mobileApps' -and $value['@odata.type'] -eq '#microsoft.graph.win32LobApp') {
+            if ($Method -eq 'POST' -and $path -eq '/beta/deviceAppManagement/mobileApps' -and $value['@odata.type'] -in $withContent) {
                 $cloud.Bodies.Add($value)
                 # Intune gives back the rules it receives in both forms.
                 $value = Copy-IbrFakeValue $value
+                if ($value['@odata.type'] -ne '#microsoft.graph.win32LobApp') { $value['publishingState'] = 'notPublished'; return (& $script:Fake $Method $Uri (ConvertTo-Json $value -Depth 50)) }
                 $value['detectionRules'] = @($value['rules'] | ForEach-Object { [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobAppFileSystemDetection'; path = $_['path']; fileOrFolderName = $_['fileOrFolderName']; detectionType = $_['operationType'] } }); $value['requirementRules'] = @(); $value['publishingState'] = 'notPublished'
                 return (& $script:Fake $Method $Uri (ConvertTo-Json $value -Depth 50))
             }
@@ -691,7 +750,7 @@ function Enable-TestContentUpload {
         }
         $json = { param($Object) ConvertTo-Json $Object -Depth 20 -Compress }
         $app = $match.Groups['app'].Value; $version = $match.Groups['version'].Value; $id = $match.Groups['file'].Value
-        $view = { param($File, [switch]$Full) [ordered]@{ id = $File.id; name = $File.name; size = $File.size; sizeEncrypted = $File.sizeEncrypted; isDependency = $false; isCommitted = $File.isCommitted; uploadState = $File.uploadState; azureStorageUri = $(if ($Full) { $File.address }) } }
+        $view = { param($File, [switch]$Full) [ordered]@{ id = $File.id; name = $File.name; size = $File.size; sizeEncrypted = $File.sizeEncrypted; manifest = $File['manifest']; isDependency = [bool]$File['isDependency']; isCommitted = $File.isCommitted; uploadState = $File.uploadState; azureStorageUri = $(if ($Full) { $File.address }) } }
         if (-not $version) {
             # As the real service: no second content version before a first one is committed.
             if ($Method -eq 'POST' -and @($cloud["V$app"] | Where-Object { $_ }).Count -gt 0 -and @($cloud.Files.Values | Where-Object { $_.app -eq $app -and $_.isCommitted }).Count -eq 0) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The mobile app content cannot be updated before the first content version is committed.') }
@@ -700,8 +759,11 @@ function Enable-TestContentUpload {
         }
         if (-not $id) {
             if ($Method -eq 'GET') { return (& $json @{ value = @($cloud.Files.Values | Where-Object { $_.app -eq $app -and $_.version -eq $version } | ForEach-Object { & $view $_ }) }) }
+            # As the real service (test tenant, 2026-12-27): useDeviceContext, even false, only for a dual-mode MSI.
+            $stored = $script:IbrFakeStore.Collections['beta /deviceAppManagement/mobileApps'][$app]
+            if ($value['manifest'] -and $stored['@odata.type'] -eq '#microsoft.graph.windowsMobileMSI' -and $null -ne $stored['useDeviceContext'] -and [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$value['manifest'])) -notmatch 'MsiExecutionContext="Any"') { throw (New-IbrFakeHttpException -StatusCode 400 -Message "'UseDeviceContext' has been set on application, but MSI is not a dual-mode application.") }
             $id = 'file-' + ($cloud.Files.Count + 1)
-            $cloud.Files[$id] = @{ id = $id; app = $app; version = $version; name = $value['name']; size = $value['size']; sizeEncrypted = $value['sizeEncrypted']; isCommitted = $false; uploadState = 'azureStorageUriRequestPending'; address = '' }
+            $cloud.Files[$id] = @{ id = $id; app = $app; version = $version; name = $value['name']; size = $value['size']; sizeEncrypted = $value['sizeEncrypted']; manifest = $value['manifest']; isCommitted = $false; uploadState = 'azureStorageUriRequestPending'; address = '' }
             return (& $json (& $view $cloud.Files[$id]))
         }
         $file = $cloud.Files[$id]

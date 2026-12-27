@@ -452,7 +452,7 @@ Describe 'Interruption and resume' {
         $result = InModuleScope SmartM365.IntuneBackupRecovery.Packages -Parameters @{ Item = @($source.Items | Where-Object Key -eq $started.itemKey)[0]; Id = $started.targetId } {
             param($Item, $Id)
             $package = Open-IbrBackupPackage -Entry $Item.Package.Entry -StoreRoot $Item.Package.StoreRoot -TenantId $Item.Package.TenantId -Protection $Item.Package.Protection
-            try { Publish-IbrAppContent -AppId $Id -Package $package -Resume -Confirm:$false } finally { Close-IbrIntuneWin -Package $package }
+            try { Publish-IbrAppContent -AppId $Id -ODataType '#microsoft.graph.win32LobApp' -Package $package -Resume -Confirm:$false } finally { Close-IbrIntuneWin -Package $package }
         }
         $result.Reused | Should -BeTrue
         $script:Cloud.Puts.Count | Should -Be $sent
@@ -487,7 +487,7 @@ Describe 'Interruption and resume' {
             InModuleScope SmartM365.IntuneBackupRecovery.Packages -Parameters @{ Item = (Get-TestItem $source.Items); Id = $id } {
                 param($Item, $Id)
                 $package = Open-IbrBackupPackage -Entry $Item.Package.Entry -StoreRoot $Item.Package.StoreRoot -TenantId $Item.Package.TenantId -Protection $Item.Package.Protection
-                try { Publish-IbrAppContent -AppId $Id -Package $package -Resume -Confirm:$false } finally { Close-IbrIntuneWin -Package $package }
+                try { Publish-IbrAppContent -AppId $Id -ODataType '#microsoft.graph.win32LobApp' -Package $package -Resume -Confirm:$false } finally { Close-IbrIntuneWin -Package $package }
             }
         } | Should -Throw '*already delivers another content*'
         @($script:Cloud.Calls | Select-Object -Skip $before | Where-Object { $_ -notlike 'GET *' }).Count | Should -Be 0
@@ -555,7 +555,7 @@ Describe 'Command line options' {
         $command = "& '{0}' -Action Plan -Tenant lab -BackupPath '{1}' -IncludePackages -ValidateOnly -ConfigPath '{2}' -ArchivePassword (ConvertTo-SecureString 'Correct-Horse-Battery-42' -AsPlainText -Force); exit `$LASTEXITCODE" -f (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.ps1'), $script:BackupPath, $config  # secret-scan:allow
         $output = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $command 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join ' ')
-        ($output -join "`n") | Should -BeLike '*Win32 apps with a saved package: 2*'
+        ($output -join "`n") | Should -BeLike '*Windows apps with a saved package: 2*'
     }
 }
 

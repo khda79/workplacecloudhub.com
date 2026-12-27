@@ -10,7 +10,7 @@
                       AES-256-GCM archive (.ibrenc); -IncludeSecrets also stores the secret values
                       that Graph returns (encrypted OMA-URI values), only in an encrypted backup.
                       Backup.Retention removes the old backups of the tenant after a usable backup.
-                      With -IncludePackages, the .intunewin files of the Win32 apps are kept in an
+                      With -IncludePackages, the packages of the Windows apps (.intunewin, MSI, MSIX) are kept in an
                       encrypted library (-PackageStore); -PackageSource is the folder with these files.
                       Each file is proved to be the one published in Intune; packages.json of the
                       backup lists what is saved and what is missing.
@@ -60,10 +60,11 @@
     is read only whatever the sign-in mode, write permissions are never requested, and Plan,
     Restore and Rollback refuse it.
 
-    Encryption: backups of a profile with Environment=Production (or RequireEncryption=true)
-    are always encrypted; -Encryption None is refused for them. Other profiles use
-    -Encryption, else their BackupEncryption, else Backup.Encryption (None by default, so a
-    test tenant can be backed up without a password). Passwords are never stored.
+    Encryption: -Encryption, else the BackupEncryption of the profile, else Backup.Encryption
+    (None by default, so a test tenant can be backed up without a password). Backups of a
+    profile with Environment=Production are encrypted by default: -Encryption None also needs
+    -AcceptUnencryptedBackup, which says that you read the risks and accept them. A profile with
+    RequireEncryption=true never gets an unencrypted backup. Passwords are never stored.
 
     Exit codes: 0 success (Complete or CompletedWithWarnings), 2 backup Incomplete, verification
     failed, differences found by Compare, or restore/rollback with errors, 3 sign-in or
@@ -106,7 +107,7 @@
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Plan -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc' -Type AppWithContent -IncludePackages -AllowUnvalidatedTypes
-    Also plans the creation of the missing Win32 apps, each with its package of the library.
+    Also plans the creation of the missing Windows apps, each with its package of the library.
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -ConfirmTenant <target tenant id> -AcceptTermsOfUse -AllowUnvalidatedTypes
@@ -149,8 +150,10 @@ param(
     [switch]$Force,
     [ValidateSet('', 'None', 'Password', 'Certificate')][string]$Encryption = '',
     [string]$EncryptionCertificateThumbprint = '',
+    # Backup without encryption of a Production tenant: its risks were read and are accepted for this run.
+    [switch]$AcceptUnencryptedBackup,
     [switch]$IncludeSecrets,
-    # Backup: keeps the .intunewin files of the Win32 apps. Plan and Restore: creates the missing Win32 apps with
+    # Backup: keeps the .intunewin, MSI and MSIX files of the Windows apps. Plan and Restore: creates the missing apps with
     # the packages kept by the backup. '' for a folder = the configuration value.
     [switch]$IncludePackages,
     [string]$PackageSource = '',
@@ -305,9 +308,10 @@ try {
             if (Test-IbrPathInside -Path $root -Parent $appRoot) { throw "BackupRoot '$root' is inside the application folder. Choose a folder outside it." }
             $scopes = Get-IbrRequiredReadPermission -Types $types
             $includeSecretValues = $IncludeSecrets -or [bool](Get-IbrObjectPropertyOrDefault $config.Backup 'IncludeSecrets' $false)
-            # Production and RequireEncryption profiles are always encrypted; other profiles follow
-            # -Encryption, then their BackupEncryption, then Backup.Encryption.
+            # -Encryption, then the BackupEncryption of the profile, then Backup.Encryption.
             $encryptionKind = (Resolve-IbrBackupEncryption -Config $config -TenantProfile $tenantProfile -Requested $Encryption).Kind
+            # Checked here too: nothing is asked and no sign-in opens before a refusal.
+            if ($encryptionKind -eq 'None') { Assert-IbrUnencryptedBackup -TenantProfile $tenantProfile -Accepted:$AcceptUnencryptedBackup }
             if ($includeSecretValues -and $encryptionKind -eq 'None') { throw 'Include secrets needs an encrypted backup: set Backup.Encryption (or -Encryption) to Password or Certificate.' }
             Write-IbrLog ("Tenant profile={0}; Environment={1}; Usage={2}; AuthMode={3}; Types={4}; BackupRoot={5}; Encryption={6}; IncludeSecrets={7}" -f $tenantProfile.Name, $tenantProfile.Environment, $tenantProfile.Usage, $tenantProfile.AuthMode, (($types | ForEach-Object key) -join ', '), $root, $encryptionKind, $includeSecretValues)
             Write-IbrLog ("Read permissions: {0}" -f ($scopes -join ', '))
@@ -331,7 +335,7 @@ try {
             # Objects that restores created recently are checked by their id when the list does not show them yet.
             $registryRuns = if ($RunRoot) { Resolve-IbrPath -Path $RunRoot -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string]$config.Paths.RunRoot) -BaseDirectory $appRoot }
             $registryProvider = { param($ConnectedTenantId) Get-IbrRegistryExpectedObject -RunRoot ([string]$registryRuns) -TenantId $ConnectedTenantId }.GetNewClosure()
-            $job = Invoke-IbrBackupJob -Config $config -TenantProfile $tenantProfile -Catalog $catalog -Types $types -BackupRoot $root -Protection $protection -IncludeSecrets:$includeSecretValues -UseDeviceCode:$UseDeviceCode -RegistryProvider $registryProvider -IntuneServiceRelease $IntuneServiceRelease -PackageStore $store -PackageSource $packageFolder
+            $job = Invoke-IbrBackupJob -Config $config -TenantProfile $tenantProfile -Catalog $catalog -Types $types -BackupRoot $root -Protection $protection -IncludeSecrets:$includeSecretValues -UseDeviceCode:$UseDeviceCode -RegistryProvider $registryProvider -IntuneServiceRelease $IntuneServiceRelease -PackageStore $store -PackageSource $packageFolder -AcceptUnencryptedBackup:$AcceptUnencryptedBackup
             $exitCode = $job.ExitCode
         }
         { $_ -in @('ExportRegister', 'ImportRegister') } {
@@ -444,7 +448,7 @@ try {
                 # A resume of a plan with packages needs them again.
                 if ($IncludePackages -or ($null -ne $resumePlan -and @($resumePlan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0)) {
                     $store = Get-IbrCliPackageStore
-                    Write-IbrLog ('Package library={0}; Win32 apps with a saved package: {1}' -f $store, (Enable-IbrPackageRestore -Source $source -StoreRoot $store -Protection $readProtection))
+                    Write-IbrLog ('Package library={0}; Windows apps with a saved package: {1}' -f $store, (Enable-IbrPackageRestore -Source $source -StoreRoot $store -Protection $readProtection))
                 }
                 $selected = @(Select-IbrCatalogType -Catalog $catalog -Key $Type -Domain $Domain)
                 $restoreTypes = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) })

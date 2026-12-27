@@ -16,7 +16,7 @@
     Objects of a shared endpoint that no
     catalog type claims are exported under _Unclassified instead of being dropped.
 
-    With a package library (-PackageStore), the .intunewin files of the Win32 apps are kept in this
+    With a package library (-PackageStore), the .intunewin, MSI and MSIX files of the apps are kept in this
     library, next to the backups, and packages.json says for each app whether its package is saved.
     Without it, the backup is written exactly as before.
 
@@ -898,13 +898,15 @@ function Invoke-IbrBackupJob {
         [AllowEmptyString()][string]$IntuneServiceRelease = '',
         # Library of the app packages and folder with the .intunewin files, see Invoke-IbrBackup.
         [AllowEmptyString()][string]$PackageStore = '',
-        [AllowEmptyString()][string]$PackageSource = ''
+        [AllowEmptyString()][string]$PackageSource = '',
+        # The risks of a backup without encryption are accepted (needed for a Production profile).
+        [switch]$AcceptUnencryptedBackup
     )
     if ($PackageStore -and $null -eq $Protection) { throw 'Saving the app packages needs an encrypted backup: set Backup.Encryption to Password or Certificate.' }
     if ($IncludeSecrets -and $null -eq $Protection) { throw 'Include secrets needs an encrypted backup: set Backup.Encryption to Password or Certificate.' }
     # Checked before the sign-in: a bad value never costs a connection.
     $release = Resolve-IbrIntuneServiceRelease -Release $IntuneServiceRelease -TenantProfile $TenantProfile
-    if ((Test-IbrTenantProfileEncryptionRequired -TenantProfile $TenantProfile) -and $null -eq $Protection) { throw ("Tenant profile '{0}' requires encrypted backups (Production or RequireEncryption): choose Password or Certificate encryption." -f $TenantProfile.Name) }
+    if ($null -eq $Protection) { Assert-IbrUnencryptedBackup -TenantProfile $TenantProfile -Accepted:$AcceptUnencryptedBackup }
     $scopes = Get-IbrRequiredReadPermission -Types $Types
     Write-IbrLog ("Tenant profile={0}; Environment={1}; AuthMode={2}; Types={3}; BackupRoot={4}; Encryption={5}; IncludeSecrets={6}" -f $TenantProfile.Name, $TenantProfile.Environment, $TenantProfile.AuthMode, $Types.Count, $BackupRoot, $(if ($null -ne $Protection) { $Protection.Kind } else { 'None' }), [bool]$IncludeSecrets)
     $settings = $Config.Graph

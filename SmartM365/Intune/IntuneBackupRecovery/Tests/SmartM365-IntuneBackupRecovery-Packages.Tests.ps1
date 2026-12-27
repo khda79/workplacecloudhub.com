@@ -278,7 +278,7 @@ Describe 'State of the packages in a backup' {
 
     It 'lists the other app types and an app without content, and goes on after a problem' {
         $extra = @(
-            [ordered]@{ '@odata.type' = '#microsoft.graph.windowsMobileMSI'; id = 'a0000012-c8d9-4e0f-b1a2-b3c4d5e6f712'; displayName = 'Contoso MSI'; fileName = 'contoso.msi'; committedContentVersion = '1' }
+            [ordered]@{ '@odata.type' = '#microsoft.graph.macOSLobApp'; id = 'a0000012-c8d9-4e0f-b1a2-b3c4d5e6f712'; displayName = 'Contoso Mac'; fileName = 'contoso.pkg'; committedContentVersion = '1' }
             [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobApp'; id = 'a0000013-c8d9-4e0f-b1a2-b3c4d5e6f713'; displayName = 'Contoso draft'; committedContentVersion = $null }
             [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobApp'; id = 'a0000014-c8d9-4e0f-b1a2-b3c4d5e6f714'; displayName = 'Contoso refused'; committedContentVersion = '3' }
         )
@@ -286,7 +286,7 @@ Describe 'State of the packages in a backup' {
         $backup = Invoke-TestBackup -Name 'types' -Source $script:StateSource
         $state = @{}; foreach ($entry in $backup.Packages) { $state[$entry.displayName] = $entry.status }
         $state['Contoso LOB tool'] | Should -Be 'Saved'
-        $state['Contoso MSI'] | Should -Be 'NotSupported'
+        $state['Contoso Mac'] | Should -Be 'NotSupported'
         $state['Contoso draft'] | Should -Be 'NoContent'
         $state['Contoso refused'] | Should -Be 'NotChecked'
     }

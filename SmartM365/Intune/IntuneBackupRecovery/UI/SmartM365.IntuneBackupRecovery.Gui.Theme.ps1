@@ -1030,6 +1030,52 @@ function New-IbrGuiTermsWindow {
     return $window
 }
 
+$script:IbrGuiUnencryptedXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Backup without encryption" Width="600" SizeToContent="Height" MaxHeight="640" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!--IBR-THEME-->
+    </Window.Resources>
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="AcceptButton" Content="Back up without encryption" Style="{StaticResource DangerButton}" IsEnabled="False"/>
+            <Button x:Name="DeclineButton" Content="Cancel" IsCancel="True" IsDefault="True" Margin="0"/>
+        </StackPanel>
+        <CheckBox x:Name="RiskCheck" DockPanel.Dock="Bottom" Content="I understand these risks and I accept them" Margin="0,12,0,0"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
+                <Border x:Name="KindPill" Style="{StaticResource PillWarning}" HorizontalAlignment="Left" Margin="0,0,0,8"><TextBlock x:Name="KindText"/></Border>
+                <TextBlock x:Name="TenantText" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <TextBlock x:Name="RiskText" TextWrapping="Wrap"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>
+'@
+
+function New-IbrGuiUnencryptedWindow {
+    <#
+    .SYNOPSIS
+        Builds the window that shows the risks of a backup without encryption, without showing it.
+        The backup is possible only once the box is ticked; Enter and Escape cancel.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Tenant, [string]$Environment = '', [string]$Folder = '', [Parameter(Mandatory = $true)][string[]]$Risk, [Windows.Window]$Owner)
+    $window = New-IbrGuiThemedWindow -Xaml $script:IbrGuiUnencryptedXaml
+    if ($Owner) { $window.Owner = $Owner; $window.Icon = $Owner.Icon } else { $window.WindowStartupLocation = 'CenterScreen' }
+    $window.FindName('KindText').Text = $(if ($Environment) { '{0} tenant' -f $Environment } else { 'Warning' })
+    if ($Environment -ne 'Test') { $window.FindName('KindPill').Style = $window.FindResource('PillDanger') }
+    $window.FindName('TenantText').Text = "The backup of '{0}' will be readable without a password or a certificate.{1}" -f $Tenant, $(if ($Folder) { "`nFolder: $Folder" } else { '' })
+    $window.FindName('RiskText').Text = '- ' + ($Risk -join "`n`n- ")
+    $accept = $window.FindName('AcceptButton')
+    $check = $window.FindName('RiskCheck')
+    $check.Add_Click({ $accept.IsEnabled = [bool]$check.IsChecked }.GetNewClosure())
+    $accept.Add_Click({ if ([bool]$check.IsChecked) { $window.DialogResult = $true } }.GetNewClosure())
+    [void]$check.Focus()
+    return $window
+}
+
 $script:IbrGuiProgressXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
