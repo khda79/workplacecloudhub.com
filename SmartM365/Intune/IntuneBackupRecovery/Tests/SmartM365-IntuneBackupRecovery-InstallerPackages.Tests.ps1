@@ -320,6 +320,22 @@ Describe 'Backup of the original files' {
         }
     }
 
+    It 'compares the file of the package folder with a library file that another password protects' {
+        Mock Get-IbrInstallerSigner -ModuleName SmartM365.IntuneBackupRecovery.Packages { [pscustomobject]@{ Status = 'Trusted'; Name = 'Contoso' } }
+        Set-TestTenant
+        (Get-TestEntry (Invoke-TestBackup 'oldkey') 'msi').status | Should -Be 'Saved'
+        $new = New-TestMsi -Path (Join-Path $TestDrive 'oldkey-new\renamed by the user.msi') -Service -Mark 'B'
+        Mock Get-IbrInstallerSigner -ModuleName SmartM365.IntuneBackupRecovery.Packages { [pscustomobject]@{ Status = 'None'; Name = '' } }
+        $key = New-IbrPasswordProtection -Password (ConvertTo-SecureString 'Another-Test-Password-2026' -AsPlainText -Force)  # secret-scan:allow
+        Set-TestTenant -Msi $new.FullName
+        $entry = Get-TestEntry (Invoke-TestBackup 'oldkey' -Source (Split-Path $new.FullName -Parent) -Protection $key) 'msi'
+        $entry.status | Should -Be 'NotSaved'
+        $entry.message | Should -BeLike '*no trusted signature*Nothing was chosen*'
+        # The same file is saved again for the new password.
+        Set-TestTenant
+        (Get-TestEntry (Invoke-TestBackup 'oldkey' -Protection $key) 'msi').status | Should -Be 'Saved'
+    }
+
     It 'does not use the library when the package folder holds two different files' {
         Set-TestTenant
         [void](Invoke-TestBackup 'doubt')
@@ -492,8 +508,8 @@ Describe 'Creation of the apps with their original file' {
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC52FmpmWIcmm0L
-# f4jNsefFMpFSAh797mgdKYzzFmXlc6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAkXBbEnIhnfbxc
+# JHRxrJalcrgpFZQ7EaOTrm44EleTTqCCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -626,31 +642,31 @@ Describe 'Creation of the apps with their original file' {
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEILCnF/ZUypRLvXgTuV/v3XQqhjE7VSyQt8tQNP2ez3BqMA0GCSqG
-# SIb3DQEBAQUABIIBgDIdur9uyUUIO/13fKBm3cSn7Zvth0MBL+5cUooWBhi951aH
-# WjpktHQDocudHqHJOL8668/gG/tJ2wCwSI/rLryaYo7o9nAIFjCH1lvyCBeK8Z2R
-# ruJtuE2Ne3C49rwQi/PSr2BBTxQIfTGi3mCRHv100O76QUN3q3pgnBDUVMKY5cLe
-# 9sJadg25BEwK8p9WLg083jOCT5nBjbEfG9SdThzcQKayPd632qGp4ERLHN9TJAOE
-# cd0PgHUisjvHiROP+vSocdx0Niy0DXStw2i0S6vV0ynHKHCvoRKxN8yWkbFCLWPH
-# 0IaGKC+2yIq5fuQKBmHeRRuG4OXWRq7c/2x/VuM+cN0+VZ0WXvsQDVqHeWwAum4S
-# ykO/zfZ6Mcy0psmUZiCdCw9QWMUsGM7uoBOdzC811AEbzkcNMZNWKMpiXfpIkxUE
-# mGBrnaLEi2CwyoCAsBeVs2T1w7+v7DFABueTiwlHMB3kE8ojNHhNw0FVfQexKuZp
-# NtU/eCyMpx4wE5TiiaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEINghRd0+sJL5S11aP9j0a2iQTcYQj+Hh56XEZBIot30YMA0GCSqG
+# SIb3DQEBAQUABIIBgEBVVaKPwwyZ+EjaoBpq/YnRVSr6p+S8yztt2hOjPJtFjzS9
+# eX/MboJN4Rx+UHQNyWJHQ17O9Mq02dKGIP3ISIPJnGivlp2r+41LBGeJjsHvyX7u
+# Sdmli0+svQIChl9QBcFEUD2fHwvaWhkQpO63/GGBFHzlycDWEVN8izBfaNx1qxxE
+# 7Zl5sagP3FgXPEO/dMuCxRUk6iuU9S8A7HpMM9G7iCTNMQS/HM0Gtn2YjmXR7/hW
+# gpr2swAtGKuvanB7LJxhIJ6Kk4nvulLVwBoFLCspCBeNuwrtF7mTYfjllDmCFEKL
+# r51AGKT3SmIqXiYU4SoNoED61hy9o4eRUuR0kp4LSMsLNWE4TjNfnLnhtzCyzRDK
+# ABIedLwLEK2MeP8alRPHD4a6Y65Hb/DTWKn89H3Pm4JAVeYl/9B8QVojMRpTVYTd
+# YNMYdd751s/LZJv7IayA5k5f4u4jI6L4niq8SQkcziZ1xL0LYHhdftSo6+gsnU5S
+# IZq7RcLuBd1PbVVfaaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
-# MjdaMC8GCSqGSIb3DQEJBDEiBCApnXSlkfwLvET8+BX2XW4QBLkZLbFl0xSNrUrm
-# B6n7kDANBgkqhkiG9w0BAQEFAASCAgAmo8RSbSqiRk6yfu50HPPTQ8TbgZ7pMBQd
-# SmONC9UmFWNEHXTbEMT6KoajEgjWCXZz2N6IjDwk4Knr0gum/MgIgI5lmYD8yptR
-# jJLHZOFItwFcRJPhxTLBLqhWqxxK/Cdjn87TfPE/inT4fRF2EvgpuEhbFJBsmlyU
-# jtP3bpFjxLwM9smLofh8IRBgO3WRFM2KeATbORMfwypSVKbpFKOPaYkL3MxqyP4O
-# Pwuzymx/d1YgndO7Vma/qNcyKKvrCyukX+f6feC7J0OjP8P6rTNwYeNXpRsn10R4
-# XxgX+d/LjejE/6todXVxK7pinHJ5ORhjrrsiYQXd4ZnhrjfIRc1GMI2GTNiYoXwB
-# ThoIxuYF/wAkjwZ0kubc1tNeElI2vy8l5IaZLTjn7J/GsfickuVp4hFoj/Ec7XtN
-# fxux8uPo6I5CdjRt/KRBKeaBXArNK5H7q9yj7UFE8IKmj/eLDdlkMdnGFvVR28c6
-# aD89LXhd94kkTJGbCkmJP4P4AP8Qzu6PsISfE4RcJ9A5LdYw1HCcsCHKpgT3s+To
-# OueHEY/I/SB4LQtLYtBBto9JoVE7tXTMvWammwxrCzVoVWUmQu+WU3uWBnBc3jY0
-# j/T2Io7yo/eijsRv2+sxU35XlUOWYBMgrqM0udNwTiaHBN3fq2G0b2wz40XXXvaI
-# zGdpzlTGHw==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# MzhaMC8GCSqGSIb3DQEJBDEiBCCN5E+dTtwbcsRiQfs2aOqW7epq9LJBWF8PfmzG
+# +EvB+DANBgkqhkiG9w0BAQEFAASCAgBjxs5OmP9ndJOp3vVLVGikY1z0ZscifSGz
+# BpFyo9ekoMhCqQhzqgcwZqgMz1Zz+iaSVJxt6V5G7H5IDV3IO0DGT3L+ontRdbFg
+# DYm7oXL74K7542td5f2IC6L8MFlO1gZQJC7bdOT6bQHzp1gW54GkU5WtplC25/k3
+# ciJQ1SWz9UR0+9Cyms5TB2r+PJ6fdyLyC8b149Act+y5mlGw7GuuDJuDOB6pCW15
+# NQPZizUhbJOmllMl8fdEatAtps3GgIq+DUdgtHQoeGbBhWkjJE5r4g+Pi4tpiaKF
+# vMTHjSRNiFRR1kJ8zqbC95hdn4Q6dHXqfkcbfBNfSlAuQPwqB1gU8sIqnfGACR9W
+# SvWjTv4L+bELe+EXXqnKzJAvcb3o1Qfz9FiDDp0rtWpqRCoOFfKdn1vd7zPYpDJx
+# QhH+MG7CSurSvE1hO4c7dBMOnDKRiJ+EcLAlnNGPvGBPZPloetySr1pCdt746TrG
+# THzRdLg+x5DXcPiTFMzn8b7fEiHT/OL3NKyDTO13woujZHT9zV3X5PcxkPiFvKOS
+# 6JnTelQzf/jOp3dZiqxChjj5OTnENdvp1JU58IHrVOIfzmw4dc/Heh+g87SZ3xuT
+# 0TtJUg8IYHwYZunZQ4nLKIy5M9+opJca6ub5WzxbrtuG0Vr/A3SnXcjl+DPSwjCF
+# PFklbjtMrg==
 # SIG # End signature block

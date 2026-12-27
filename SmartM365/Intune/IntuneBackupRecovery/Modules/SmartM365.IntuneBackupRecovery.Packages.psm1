@@ -543,7 +543,9 @@ function Find-IbrInstallerPackage {
         File of the library that is the original file of an app, or nothing. The identity in the header is
         authenticated when the file is opened. Different files that match are never chosen between: throws.
     #>
-    param([Parameter(Mandatory = $true)][psobject]$App, [Parameter(Mandatory = $true)][psobject]$Published, [Parameter(Mandatory = $true)][string]$Kind, [Parameter(Mandatory = $true)][string]$Folder, [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Header, [AllowNull()][psobject]$Protection)
+    param([Parameter(Mandatory = $true)][psobject]$App, [Parameter(Mandatory = $true)][psobject]$Published, [Parameter(Mandatory = $true)][string]$Kind, [Parameter(Mandatory = $true)][string]$Folder, [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Header, [AllowNull()][psobject]$Protection,
+        # Receives the matching files that this password or certificate does not open: never used, only compared with a file of the package folder.
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[object]]$Unopened)
     $names = @($Published.FileName, (Get-IbrPropertyText $App 'fileName'))
     $matching = @{ Identity = [Collections.Generic.List[string]]::new(); Name = [Collections.Generic.List[string]]::new() }
     foreach ($line in $Header) {
@@ -556,6 +558,10 @@ function Find-IbrInstallerPackage {
             $match = if ($id -in $matching.Identity) { 'Identity' } else { 'Name' }
             $stored = Find-IbrStoredPackage -Folder $Folder -PackageId $id -Protection $Protection -Kind $Kind
             if ($null -ne $stored) { [pscustomobject]@{ PackageId = $id; Path = $stored.Path; Sha256 = $stored.Sha256; Match = $match; Signer = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Signer'); Signature = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Signature'); Manifest = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Manifest') } }
+            else {
+                $identity = @($Header | Where-Object { $_.PackageId -ceq $id })[0].Identity
+                $Unopened.Add([pscustomobject]@{ PackageId = $id; Path = ($id + $script:IbrPackageExtension); Match = $match; Signer = (Get-IbrPropertyText $identity 'Signer'); Signature = (Get-IbrPropertyText $identity 'Signature') })
+            }
         })
     if ($good.Count -gt 1) {
         # The candidates go with the error: the file of the package folder is compared with them.
@@ -722,10 +728,11 @@ function Save-IbrAppPackage {
         $stored = $null
         $failure = ''
         $library = @()
+        $unopened = [Collections.Generic.List[object]]::new()
         try {
             if ($kind -ne 'IntuneWin') {
                 if ($null -eq $headers) { $headers = @(Get-IbrStoredPackageHeader -Folder $folder) }
-                $stored = Find-IbrInstallerPackage -App $item -Published $content -Kind $kind -Folder $folder -Header $headers -Protection $Protection
+                $stored = Find-IbrInstallerPackage -App $item -Published $content -Kind $kind -Folder $folder -Header $headers -Protection $Protection -Unopened $unopened
             }
             else { $stored = Find-IbrStoredPackage -Folder $folder -PackageId $packageId -Protection $Protection }
             if ($null -ne $stored) { $entry.message = 'Already in the library.'; $library = @($stored) }
@@ -739,7 +746,7 @@ function Save-IbrAppPackage {
                 try {
                     $file = Find-IbrInstallerFile -App $item -Published $content -Path $index.Installers[$sizeKey].ToArray()
                     if ($null -ne $file -and ($null -eq $stored -or $stored.PackageId -cne $file.PackageId)) {
-                        $other = @($library | Where-Object { $_.PackageId -cne $file.PackageId })
+                        $other = @(@($library) + $unopened.ToArray() | Where-Object { $_.PackageId -cne $file.PackageId })
                         Assert-IbrInstallerReplacement -File $file -Library $other
                         $stored = Save-IbrInstaller -App $item -Published $content -Kind $kind -File $file -Folder $folder -Protection $Protection
                         if ($stored.Added) { $headers = $null }
@@ -1085,8 +1092,8 @@ Export-ModuleMember -Function @(
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCnT9KG12tqIPvY
-# fpXsjChLPQLIo9/N/4GyxjcfOqozI6CCF/swggS9MIIDJaADAgECAhAebu87xzjh
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCeZAWUOHmAsS+U
+# zV5d8TKFzZcqlR3+dXnlZyg3/mHv86CCF/swggS9MIIDJaADAgECAhAebu87xzjh
 # s0Q4yPEDH+JoMA0GCSqGSIb3DQEBCwUAME4xHjAcBgNVBAMMFXdvcmtwbGFjZWNs
 # b3VkaHViLmNvbTEsMCoGCSqGSIb3DQEJARYdY29udGFjdEB3b3JrcGxhY2VjbG91
 # ZGh1Yi5jb20wHhcNMjYwNzEzMDgyMjM1WhcNMjkwNzEzMDgzMjI5WjBOMR4wHAYD
@@ -1219,31 +1226,31 @@ Export-ModuleMember -Function @(
 # a3BsYWNlY2xvdWRodWIuY29tAhAebu87xzjhs0Q4yPEDH+JoMA0GCWCGSAFlAwQC
 # AQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwG
 # CisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZI
-# hvcNAQkEMSIEIJ86Q1QIYBLO21/Pej2rQ2NtD6JfXQSKq/dQQvrDrN5pMA0GCSqG
-# SIb3DQEBAQUABIIBgIx+i6Do9I/n6RgrkT2g2QkBXVotgpVYovWmYBICpFEBLin2
-# 1cPK7h7V1vh4R00TWGXk24h3uQSEkYUME0tr+wbVkRa2IHisHzOCVdu9ECpWnsZ+
-# QI7YJRXhYyFiTUpEXpuF0HaXLhGZiV+aWWMSggcxizh/98Ob9YVgCtcI0YXDVTDb
-# 5pyBqBaet64R5FpVzq80BJwIFG7Y+4FRyBWpsETeFto8qr3ggtjwTVX+V1KjJhZU
-# 88ObeDMo+mtry95D+Mcvn3Ac74xTocP6Ic+cs2/vPvNJdwYRzrgfnhEBQuzjzGI5
-# bQ+u2gfd6vMrDcotO4T7nUcphcVqh4EWl2ah1D2SqcXM0SxxzMaVOJl08Z1d7DuL
-# GJ2S5jYXmnzQKQ66Ii7d5AwKwhE0vepLIX4thQOKHruB/c1pUqSm5W4tRxsXA6rB
-# jheSy5CAbpTRx9Zn6/xyeUQi1YEI//Ab3XOQMEpDCH+NOaezDaFOQPmscMLK14u8
-# InG1BgDWV7c+13RRZaGCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
+# hvcNAQkEMSIEINJaf8iOCr6eXjMvbxUiqOi4yL/Igpb7Y38PQBthkz69MA0GCSqG
+# SIb3DQEBAQUABIIBgCE6bIDIF9/3wR9Af9cWt42IQzIkMg5wyzwGKwk4uSChiyhe
+# pflcVEqFViM102GuLYem29Cu7R7ogrGdTSFnoMD0+c9wAX3WGbQaMjzWdGTbDB8D
+# +hylogjFPWDXViioBKi/Chs5SUNfoCdZCPLzhSB8gI2CHR3jUnEW8pPqxUy9k8F0
+# 6heGk95Bp+HDBXGPGJG6oTiYSVQyavKyudi0qxKcPMT/GDy+UCLZK6l/3y+hFZ9n
+# kv38W6SpJ50GjfIcSAHL0yw+O487P84L3Oig9/oPtjhnhoVVMzI6PPqIcXsOODZx
+# vxSwTZlzZp6jBm82VjjwhGKkAzvQAU75ocS1ZmsWs0y0rJRJY8sAf4PCt0u6Coaw
+# OOn2ALE2djpdse/+PURlg/0OipxvaXGak4Zx3wouXyAMB1H973iMQ2ATXwH4iMMa
+# iCRdHaDFTFZWIQeESh8rBLI1J+KfPBK2fOY2w9V20OfowHWZolThcEXkvDlExFGQ
+# ORbdSI5B3iKdIAO6g6GCAyYwggMiBgkqhkiG9w0BCQYxggMTMIIDDwIBATB9MGkx
 # CzAJBgNVBAYTAlVTMRcwFQYDVQQKEw5EaWdpQ2VydCwgSW5jLjFBMD8GA1UEAxM4
 # RGlnaUNlcnQgVHJ1c3RlZCBHNCBUaW1lU3RhbXBpbmcgUlNBNDA5NiBTSEEyNTYg
 # MjAyNSBDQTECEAhP3DNPfkVO28MPj/mSGDUwDQYJYIZIAWUDBAIBBQCgaTAYBgkq
-# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNTU1
-# MjZaMC8GCSqGSIb3DQEJBDEiBCD5FJ5E6335sM1qC9JDux7r6db07HObA5lMw6Qv
-# jmcBszANBgkqhkiG9w0BAQEFAASCAgClCBgyTW/1sMLH1OhFinANCxr4zWSYCTJP
-# v7K93KL7pEKQatCd/K5L1PdT+7aPaKqgsBkKxSZYm/Og+zNR89TOWn0c0BDJd4bj
-# gIZMtqVec8dSkcxSb9b8KPfyTyk8hap3gOnJ4ooqkWMalyJwiuk59EgRhdo54Muo
-# PoRVreD8vwup+HDKagqZRci5AxBKaZ7OeSbEh7uz0AozLnUXahXVb4jSt/Xq1khF
-# c5qRs4CyVQ56w64vnckF8W8lFbK/vt+rVpw/pJusFaT70XxpqsrZkOJsegJkdxZu
-# r+VIcXzfa7Jo2/CXQiIVAEUWw7amhCfT0OxJxinY5h4UmQxDIOQk+gPTW7bltJBP
-# EvDxmlj1pB5lvANnCq3QRT3AP421BoJBSfxFBguyVU4yt3TMSesCgDN7jhuxoSKb
-# iUbXD3OEOZNk39PBm5+hqvDLy+1SL4NTItm69IxuKmBOB6ld8aLc9RB8S0pwG7AJ
-# y4WKm+8uYh3YnogovHszAc6dBGyfqpW/QsjJxdTo93Krq2vs9+QrJAR5oPJOCchW
-# YqVKvYlCauQ32rZcwueRitVjdK45C5OzTun1STRse0sfQiDegpiD/0s7cZSXtmdP
-# rRQIgE2kts95WjYd0OWYgVlpzgSVbqyvBZDnQD7f5oC/XHlTNTit/YRNuHW4rDHH
-# k9hSWqS7VA==
+# hkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMjcxNjAw
+# MzZaMC8GCSqGSIb3DQEJBDEiBCA1gHP7/U3TO03/ldzeQJ+mYynCI/tzYj27iLmF
+# mxaHHTANBgkqhkiG9w0BAQEFAASCAgBXTkG7a8QXOfOGIBmM48DoPrfBFSfBIVc2
+# qxaswXv0cjgj3pi0WPvNuDGfhILuZcMGC2uMbZB6Oa6ThWwGECuwufSxbk6vAFIJ
+# K03iqW6YPQgOzriW7bcDbQkz/vFX/z4S7gAQXDatfKns0O7/3zgXsanmH94hZzTi
+# JtV0Y/GEXbVky5t0QrDAc8OAvcJxn2KHI26suXcPX5f1WZg3V2JkvbQm19PRoNA/
+# Cf//GwtzEH4ch+1lK7Xgj0EpgrJJoIjCTh+c4FTNpTkEgDWfQEphJ6x5RxwFD+C4
+# 8f8IFGFNkWclZbhgmXoPVsbie76b3Tg3LplNdR0Pii47eBXI5V+N5BmUtEN1mLcr
+# MLqWBsR2yno/dYPsJ4nErQL+reM/uOlhzFAYQyLQrv7gprwMQBZ/8hXPt1l7p3WO
+# LOIS5zczi7UTA/7D0CLNcxCIzMYdkGFD9mfQjBD1VlFmQxT3nYzRamhxs4Uwjhzu
+# xsm+AMzUW0KXgxGYHqtT13rAVe/Sq7reJFw5XGANrY4w22s8kNub0puU/FFtzOC3
+# 63quhVr850JhBRD8IViJ7aYfQ+qDKxdafojOdNa5cXy97bG0GidIMAi8vSj3JR7k
+# lFdxpdqvHv8payrfwG15RNCh0yOQLB+q2SvtcUZlxbOkFV0WoTAxaUPqCW5cvhjV
+# 11DsN8YAwA==
 # SIG # End signature block
