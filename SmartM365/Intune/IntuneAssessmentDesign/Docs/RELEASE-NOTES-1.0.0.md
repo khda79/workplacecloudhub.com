@@ -10,7 +10,7 @@ Smart Intune Assessment & Design reads the Intune configuration of a tenant, com
 - **59 types**: 41 Intune configuration types, 15 connectors and tenant states, and 3 Microsoft Entra types in an option that is off by default.
 - **70 rules**, each with its Microsoft page, except 3 rules of the authors that have their own score. Data that was not read never gives "Compliant".
 - **Recommendations** from P1 to P4, decisions, exceptions with an end date, score for each area.
-- **Documents**: as-is LLD and target LLD (Word), list of changes (Excel), English or French, three levels of detail, optional anonymization. Each chapter and each type starts with a short description taken from Microsoft Learn; the scope and the sources are in the appendices.
+- **Documents**: as-is LLD and target LLD (Word), list of changes (Excel), English or French, three levels of detail, optional anonymization. Each chapter and each type starts with a short description taken from Microsoft Learn; the scope and the sources are in the appendices. The files use the Smart365 theme, with a copyright line and a link to the site.
 - **Window and command line**, with the same results. Demonstration with two fictitious tenants.
 - **Optional import** of a backup of Smart Intune Backup & Recovery (backup format 1 to 3).
 - **Encryption** of collections and assessments (AES-256-GCM), the default for production. Files without encryption are possible after a person read and accepted the risks.

@@ -158,6 +158,37 @@ Describe 'Files' {
         foreach ($part in '[Content_Types].xml', 'word/document.xml', 'word/styles.xml', 'word/settings.xml', 'word/header1.xml', 'word/footer1.xml', 'docProps/core.xml') { { [xml](Get-Part $file $part) } | Should -Not -Throw -Because $part }
         ([xml](Get-Part $file 'word/document.xml')).DocumentElement.InnerText | Should -Match ([regex]::Escape('Nom choisi pour tester <Excel> & "Word"'))
     }
+    It 'Word: colors and fonts come from the Smart365 theme (<Kind>, <Language>)' -ForEach @(foreach ($kind in 'AsIs', 'Target') { foreach ($language in 'en', 'fr') { @{ Kind = $kind; Language = $language } } }) {
+        $file = Join-Path $TestDrive "t-$Kind-$Language.docx"; Save-IadWordFile (New-IadDesignDocument $assessment $set $Kind $Language -Draft:($Kind -eq 'Target')) $file
+        $theme = ([xml](Get-Part $file 'word/theme/theme1.xml')).theme
+        $theme.name | Should -Be 'Smart365'
+        $theme.themeElements.clrScheme.ChildNodes.Count | Should -Be 12
+        $theme.themeElements.fontScheme.minorFont.latin.typeface | Should -Be 'Segoe UI'
+        $styles = Get-Part $file 'word/styles.xml'
+        $styles | Should -Not -Match 'w:ascii="|w:color w:val="[0-9A-F]{6}"/>'
+        # The value written for the programs that do not read themes is the one of the theme.
+        $slot = @{ text1 = 'dk1'; background1 = 'lt1'; text2 = 'dk2'; background2 = 'lt2'; hyperlink = 'hlink' }
+        $found = [regex]::Matches($styles, '(?:w:val|w:color|w:fill)="([0-9A-F]{6})" w:theme(?:Color|Fill)="(\w+)"')
+        $found.Count | Should -BeGreaterThan 15
+        foreach ($match in $found) { $name = $match.Groups[2].Value; if ($slot.ContainsKey($name)) { $name = $slot[$name] }; $theme.themeElements.clrScheme.$name.srgbClr.val | Should -Be $match.Groups[1].Value }
+        # Copyright on the left, link to the site, page number.
+        $footer = [xml](Get-Part $file 'word/footer1.xml')
+        $footer.DocumentElement.InnerText | Should -Match ('^{0} {1} WorkplaceCloudHub - workplacecloudhub\.com' -f [char]0xA9, [datetime]::Now.Year)
+        $footer.DocumentElement.InnerText | Should -Match ' PAGE '
+        $link = $footer.GetElementsByTagName('w:hyperlink'); $link.Count | Should -Be 1
+        $relation = ([xml](Get-Part $file 'word/_rels/footer1.xml.rels')).Relationships.Relationship
+        $relation.Id | Should -Be $link[0].GetAttribute('id', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships')
+        $relation.Target | Should -Be 'https://workplacecloudhub.com'; $relation.TargetMode | Should -Be 'External'
+    }
+    It 'Excel: same theme, copyright on each printed page, one link to the site' {
+        $file = Join-Path $TestDrive 'l.xlsx'; $sheets = New-IadChangeWorkbook $assessment $set en; Save-IadExcelFile $sheets 'x' $file
+        ([xml](Get-Part $file 'xl/theme/theme1.xml')).theme.name | Should -Be 'Smart365'
+        foreach ($i in 1..$sheets.Count) { ([xml](Get-Part $file "xl/worksheets/sheet$i.xml")).worksheet.headerFooter.oddFooter | Should -Match 'WorkplaceCloudHub - workplacecloudhub\.com' }
+        $about = ([xml](Get-Part $file "xl/worksheets/sheet$($sheets.Count).xml")).worksheet
+        $cell = $about.sheetData.row.c | Where-Object r -EQ $about.hyperlinks.hyperlink.ref
+        $cell.is.t.InnerText | Should -Be 'https://workplacecloudhub.com'
+        ([xml](Get-Part $file "xl/worksheets/_rels/sheet$($sheets.Count).xml.rels")).Relationships.Relationship.Target | Should -Be 'https://workplacecloudhub.com'
+    }
     It 'Excel: 25 columns, filters, frozen rows, lists, no formula' {
         $file = Join-Path $TestDrive 'a.xlsx'; Save-IadExcelFile (New-IadChangeWorkbook $assessment $set fr) 'x' $file
         $raw = Get-Part $file 'xl/worksheets/sheet1.xml'; $sheet = [xml]$raw

@@ -26,6 +26,51 @@ function ConvertTo-IadXmlText {
     return [Security.SecurityElement]::Escape($clean)
 }
 
+# Smart365 look of the documents: the only place that holds their colors and fonts. The values come from
+# the window of the tool and from the web site. Word and Excel read them through the theme of the file.
+$script:IadTheme = [pscustomobject]@{
+    Name      = 'Smart365'
+    HeadFont  = 'Segoe UI'
+    TextFont  = 'Segoe UI'
+    Colors    = [ordered]@{
+        dk1      = '1F2937'  # text
+        lt1      = 'FFFFFF'  # page, text on a dark color
+        dk2      = '0D2747'  # navy: titles, table heads
+        lt2      = 'D3DCE5'  # lines
+        accent1  = '0078D4'  # blue
+        accent2  = '005A9E'  # dark blue: section titles
+        accent3  = '8367FF'  # violet
+        accent4  = '3AA0FF'  # light blue
+        accent5  = '5F6B7A'  # secondary text
+        accent6  = '8A3B00'  # warning
+        hlink    = '005A9E'
+        folHlink = '5F6B7A'
+    }
+    # Two soft fills that a theme has no place for: priorities P1 and P2 in Excel.
+    DangerSoft  = 'FEF0EE'
+    WarningSoft = 'FFF4E5'
+}
+$script:IadSite = [pscustomobject]@{ Name = 'WorkplaceCloudHub'; Text = 'workplacecloudhub.com'; Url = 'https://workplacecloudhub.com' }
+
+function Get-IadTheme { return $script:IadTheme }
+function Get-IadSite { return $script:IadSite }
+function Get-IadCopyright { return ('{0} {1} {2}' -f [char]0xA9, [datetime]::Now.Year, $script:IadSite.Name) }
+
+function Get-IadThemePart {
+    <#
+    .SYNOPSIS
+        Theme part of a Word or Excel file.
+    #>
+    [OutputType([string])]
+    param()
+    $theme = $script:IadTheme
+    $colors = -join ($theme.Colors.Keys | ForEach-Object { '<a:{0}><a:srgbClr val="{1}"/></a:{0}>' -f $_, $theme.Colors[$_] })
+    $font = { param($Tag, $Name) '<a:{0}><a:latin typeface="{1}"/><a:ea typeface=""/><a:cs typeface=""/></a:{0}>' -f $Tag, $Name }
+    $fill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+    $lines = -join (6350, 12700, 19050 | ForEach-Object { '<a:ln w="' + $_ + '" cap="flat" cmpd="sng" algn="ctr">' + $fill + '<a:prstDash val="solid"/></a:ln>' })
+    return '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="' + $theme.Name + '"><a:themeElements><a:clrScheme name="' + $theme.Name + '">' + $colors + '</a:clrScheme><a:fontScheme name="' + $theme.Name + '">' + (& $font 'majorFont' $theme.HeadFont) + (& $font 'minorFont' $theme.TextFont) + '</a:fontScheme><a:fmtScheme name="' + $theme.Name + '"><a:fillStyleLst>' + ($fill * 3) + '</a:fillStyleLst><a:lnStyleLst>' + $lines + '</a:lnStyleLst><a:effectStyleLst>' + ('<a:effectStyle><a:effectLst/></a:effectStyle>' * 3) + '</a:effectStyleLst><a:bgFillStyleLst>' + ($fill * 3) + '</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>'
+}
+
 function Save-IadPackage {
     <#
     .SYNOPSIS
@@ -57,7 +102,7 @@ function Get-IadCorePart {
     return '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + (ConvertTo-IadXmlText $Title) + '</dc:title><dc:creator>Smart Intune Assessment &amp; Design</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + $now + '</dcterms:created></cp:coreProperties>'
 }
 
-Export-ModuleMember -Function 'ConvertTo-IadXmlText', 'Save-IadPackage', 'Get-IadCorePart'
+Export-ModuleMember -Function 'ConvertTo-IadXmlText', 'Save-IadPackage', 'Get-IadCorePart', 'Get-IadTheme', 'Get-IadThemePart', 'Get-IadSite', 'Get-IadCopyright'
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor

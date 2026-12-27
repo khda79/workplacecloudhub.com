@@ -17,6 +17,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessm
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Decisions.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Facts.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Recommend.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Ooxml.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Questions.psm1') -Scope Local
 
 $script:IadChapters = 'Architecture', 'Governance', 'Enrollment', 'Compliance', 'Configuration', 'EndpointSecurity', 'Updates', 'Apps', 'AppProtection', 'Scripts', 'ConditionalAccess'
@@ -683,7 +684,8 @@ function New-IadChangeWorkbook {
         , @($labels.ruleSet, $Assessment.ruleSet.version)
         , @($labels.fictitious, [string]$Assessment.collection.fictitious)
         , @($labels.effort, $labels.effortNote)
-        , @($labels.changesTitle, $labels.warranty))
+        , @($labels.changesTitle, $labels.warranty)
+        , @((Get-IadCopyright), (Get-IadSite).Url))
     $exceptions = @(Get-IadExceptionRow -Labels $labels -DecisionSet $DecisionSet)
     return @(
         [pscustomobject]@{ Name = $labels['xl.changes']; Note = $labels['xl.note']; Columns = $columns; Widths = @(8, 17, 10, 14, 24, 14, 38, 18, 48, 30, 48, 48, 40, 8, 44, 12, 16, 22, 30, 20, 13, 12, 60, 14, 50); Rows = $rows; Highlight = 2
@@ -696,7 +698,7 @@ function New-IadChangeWorkbook {
         [pscustomobject]@{ Name = $labels['xl.score']; Note = $labels.scoreNote; Columns = @($labels.domain, $labels.score, $labels.scoreOpen, $labels.scoreRules); Widths = @(44, 22, 18, 70); Lists = @{}; Highlight = -1; Rows = @(Get-IadScoreRow -Labels $labels -Assessment $Assessment -DecisionSet $DecisionSet) }
         [pscustomobject]@{ Name = $labels['xl.exceptions']; Note = $(if ($exceptions.Count -gt 0) { $labels.exceptionsNote } else { $labels.noException }); Columns = @($labels.rule, $labels.object, $labels.reason, $labels.author, $labels.expiresOn, $labels.state); Widths = @(16, 40, 50, 20, 14, 12); Lists = @{}; Highlight = -1; Rows = $exceptions }
         [pscustomobject]@{ Name = $labels['xl.answers']; Note = $labels.answersNote; Columns = @($labels.question, $labels.answer, $labels.product, $labels.author, $labels.date); Widths = @(60, 70, 30, 24, 14); Lists = @{}; Highlight = -1; Rows = @(Get-IadAnswerRow -Labels $labels -Assessment $Assessment -DecisionSet $DecisionSet) }
-        [pscustomobject]@{ Name = $labels['xl.about']; Note = $labels['xl.note']; Columns = @($labels.field, $labels.value); Widths = @(28, 110); Lists = @{}; Highlight = -1; Rows = $about }
+        [pscustomobject]@{ Name = $labels['xl.about']; Note = $labels['xl.note']; Columns = @($labels.field, $labels.value); Widths = @(32, 110); Lists = @{}; Highlight = -1; Rows = $about; LinkUrl = (Get-IadSite).Url }
     )
 }
 

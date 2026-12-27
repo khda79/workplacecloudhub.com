@@ -91,6 +91,10 @@ The same setting in several assigned objects. Certain when they share a target, 
 
 `Licenses.json` names the Intune service plans and the products that contain them, from the reference published by Microsoft. A subscription is kept by its service plans: the ones of the collection, otherwise the ones of this reference. A subscription that neither describes is named, never hidden.
 
+## Look of the documents
+
+The Smart365 theme (colors and fonts) and the copyright line are defined once, in the `Ooxml` module. Word and Excel files carry it as their own theme, and their styles refer to it: Word can change the colors or the fonts of a document in one action.
+
 ## Collection format
 
 `manifest.json` (state of every type, SHA-256 of every file), `groups.json`, `labels.json` (published names of the settings used), `items/<type>/<object>.json`. The hashes find damage; they do not prove who wrote the collection. An encrypted archive is authenticated.

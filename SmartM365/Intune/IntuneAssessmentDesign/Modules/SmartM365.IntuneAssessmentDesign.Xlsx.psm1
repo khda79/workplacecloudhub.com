@@ -38,8 +38,10 @@ function Get-IadSheetPart {
     param($Sheet, [bool]$Selected)
     $last = Get-IadColumnName ($Sheet.Columns.Count - 1)
     $end = 2 + $Sheet.Rows.Count
+    $link = [string](Get-IadObjectPropertyOrDefault $Sheet 'LinkUrl' '')
+    $linked = ''
     $builder = [Text.StringBuilder]::new()
-    [void]$builder.Append('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:' + $last + $end + '"/><sheetViews><sheetView' + $(if ($Selected) { ' tabSelected="1"' } else { '' }) + ' workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A3" sqref="A3"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>')
+    [void]$builder.Append('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:' + $last + $end + '"/><sheetViews><sheetView' + $(if ($Selected) { ' tabSelected="1"' } else { '' }) + ' workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A3" sqref="A3"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>')
     for ($i = 0; $i -lt $Sheet.Widths.Count; $i++) { [void]$builder.Append('<col min="' + ($i + 1) + '" max="' + ($i + 1) + '" width="' + $Sheet.Widths[$i] + '" customWidth="1"/>') }
     [void]$builder.Append('</cols><sheetData><row r="1"><c r="A1" s="3" t="inlineStr"><is><t xml:space="preserve">' + (ConvertTo-IadCellText $Sheet.Note) + '</t></is></c></row>')
     $number = 2
@@ -47,7 +49,8 @@ function Get-IadSheetPart {
         [void]$builder.Append('<row r="' + $number + '">')
         for ($i = 0; $i -lt $Sheet.Columns.Count; $i++) {
             $text = if ($i -lt $row.Count) { [string]$row[$i] } else { '' }
-            $style = if ($number -eq 2) { 1 } elseif ($i -eq $Sheet.Highlight -and $text -eq 'P1') { 4 } elseif ($i -eq $Sheet.Highlight -and $text -eq 'P2') { 5 } else { 2 }
+            $style = if ($number -eq 2) { 1 } elseif ($i -eq $Sheet.Highlight -and $text -eq 'P1') { 4 } elseif ($i -eq $Sheet.Highlight -and $text -eq 'P2') { 5 } elseif ($link -and $text -ceq $link) { 6 } else { 2 }
+            if ($style -eq 6) { $linked = (Get-IadColumnName $i) + $number }
             [void]$builder.Append('<c r="' + (Get-IadColumnName $i) + $number + '" s="' + $style + '" t="inlineStr"><is><t xml:space="preserve">' + (ConvertTo-IadCellText $text) + '</t></is></c>')
         }
         [void]$builder.Append('</row>')
@@ -62,7 +65,10 @@ function Get-IadSheetPart {
         }
         [void]$builder.Append('</dataValidations>')
     }
-    [void]$builder.Append('<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>')
+    if ($linked) { [void]$builder.Append('<hyperlinks><hyperlink ref="' + $linked + '" r:id="rId1"/></hyperlinks>') }
+    # Excel prints no active link: the address is written as a text. '&' starts a code of the footer.
+    $footer = '&L' + (Get-IadCopyright) + ' - ' + (Get-IadSite).Text + '&R&P / &N'
+    [void]$builder.Append('<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"/><headerFooter><oddFooter>' + (ConvertTo-IadXmlText $footer) + '</oddFooter></headerFooter></worksheet>')
     return $builder.ToString()
 }
 
@@ -86,17 +92,24 @@ function Save-IadExcelFile {
         $list += '<sheet name="' + (ConvertTo-IadXmlText $sheet.Name) + '" sheetId="' + $number + '" r:id="rId' + $number + '"/>'
         $names += '<definedName name="_xlnm._FilterDatabase" localSheetId="' + $i + '" hidden="1">' + (ConvertTo-IadXmlText ("'" + $sheet.Name.Replace("'", "''") + "'!`$A`$2:`$" + (Get-IadColumnName ($sheet.Columns.Count - 1)) + '$' + [Math]::Max(3, 2 + $sheet.Rows.Count))) + '</definedName>'
         $parts["xl/worksheets/sheet$number.xml"] = Get-IadSheetPart -Sheet $sheet -Selected ($i -eq 0)
+        $url = [string](Get-IadObjectPropertyOrDefault $sheet 'LinkUrl' '')
+        if ($url) { $parts["xl/worksheets/_rels/sheet$number.xml.rels"] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $relation + '/hyperlink" Target="' + (ConvertTo-IadXmlText $url) + '" TargetMode="External"/></Relationships>' }
     }
-    $parts['[Content_Types].xml'] = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + $excel + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + $excel + 'styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' + $types + '</Types>'
+    $parts['[Content_Types].xml'] = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + $excel + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + $excel + 'styles+xml"/><Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' + $types + '</Types>'
     $parts['_rels/.rels'] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $relation + '/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'
     $parts['docProps/core.xml'] = Get-IadCorePart -Title $Title
-    $parts['xl/_rels/workbook.xml.rels'] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + $relations + '<Relationship Id="rId' + ($Sheets.Count + 1) + '" Type="' + $relation + '/styles" Target="styles.xml"/></Relationships>'
+    $parts['xl/_rels/workbook.xml.rels'] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + $relations + '<Relationship Id="rId' + ($Sheets.Count + 1) + '" Type="' + $relation + '/styles" Target="styles.xml"/><Relationship Id="rId' + ($Sheets.Count + 2) + '" Type="' + $relation + '/theme" Target="theme/theme1.xml"/></Relationships>'
+    $parts['xl/theme/theme1.xml'] = Get-IadThemePart
     $parts['xl/workbook.xml'] = '<workbook xmlns="' + $main + '" xmlns:r="' + $relation + '"><bookViews><workbookView activeTab="0"/></bookViews><sheets>' + $list + '</sheets><definedNames>' + $names + '</definedNames></workbook>'
-    $fill = { param($Color) '<fill><patternFill patternType="solid"><fgColor rgb="FF' + $Color + '"/><bgColor indexed="64"/></patternFill></fill>' }
-    $line = '<{0} style="thin"><color rgb="FFC5CDD8"/></{0}>'
+    $theme = Get-IadTheme
+    # Numbers of the theme colors in Excel.
+    $color = @{ lt1 = 0; dk1 = 1; lt2 = 2; dk2 = 3; accent5 = 8; hlink = 10 }
+    $font = { param($Key, $Format = '') '<font>' + $Format + '<sz val="10"/><color theme="' + $color[$Key] + '"/><name val="' + $theme.TextFont + '"/><family val="2"/><scheme val="minor"/></font>' }
+    $fill = { param($Color) '<fill><patternFill patternType="solid"><fgColor ' + $Color + '/><bgColor indexed="64"/></patternFill></fill>' }
+    $line = '<{0} style="thin"><color theme="' + $color.lt2 + '"/></{0}>'
     $cell = '<alignment vertical="top" wrapText="1"/></xf>'
-    # Styles: 1 head, 2 text, 3 note, 4 P1, 5 P2. quotePrefix keeps a text such as =1+1 a text when the cell is edited.
-    $parts['xl/styles.xml'] = '<styleSheet xmlns="' + $main + '"><fonts count="4"><font><sz val="10"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><i/><sz val="10"/><color rgb="FF4A5B70"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + (& $fill '1F3A5F') + (& $fill 'F8D2CC') + (& $fill 'FCE8C5') + '</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + (-join ('left', 'right', 'top', 'bottom' | ForEach-Object { $line -f $_ })) + '<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + $cell + '<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" quotePrefix="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1">' + $cell + '<xf numFmtId="49" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="49" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + $cell + '<xf numFmtId="49" fontId="3" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + $cell + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+    # Styles: 1 head, 2 text, 3 note, 4 P1, 5 P2, 6 link. quotePrefix keeps a text such as =1+1 a text when the cell is edited.
+    $parts['xl/styles.xml'] = '<styleSheet xmlns="' + $main + '"><fonts count="5">' + (& $font 'dk1') + (& $font 'lt1' '<b/>') + (& $font 'accent5' '<i/>') + (& $font 'dk1' '<b/>') + (& $font 'hlink' '<u/>') + '</fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + (& $fill ('theme="' + $color.dk2 + '"')) + (& $fill ('rgb="FF' + $theme.DangerSoft + '"')) + (& $fill ('rgb="FF' + $theme.WarningSoft + '"')) + '</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + (-join ('left', 'right', 'top', 'bottom' | ForEach-Object { $line -f $_ })) + '<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + $cell + '<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" quotePrefix="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1">' + $cell + '<xf numFmtId="49" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="49" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + $cell + '<xf numFmtId="49" fontId="3" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + $cell + '<xf numFmtId="49" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1">' + $cell + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
     Save-IadPackage -Parts $parts -Path $Path
 }
 

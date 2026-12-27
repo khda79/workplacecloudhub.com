@@ -78,28 +78,34 @@ function Get-IadWordStyle {
         param($Id, $Name, $Paragraph, $Run, $Based = 'Normal', $Next = '')
         '<w:style w:type="paragraph" w:styleId="' + $Id + '"><w:name w:val="' + $Name + '"/><w:basedOn w:val="' + $Based + '"/>' + $(if ($Next) { '<w:next w:val="' + $Next + '"/>' }) + '<w:qFormat/><w:pPr>' + $Paragraph + '</w:pPr><w:rPr>' + $Run + '</w:rPr></w:style>'
     }
-    $border = { param($Name) '<w:' + $Name + ' w:val="single" w:sz="4" w:space="0" w:color="C5CDD8"/>' }
-    return '<w:styles ' + $script:IadWordNamespace + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="' + $Language + '"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+    # A color of the theme, with its value for the programs that do not read themes.
+    $colors = (Get-IadTheme).Colors
+    $names = @{ dk1 = 'text1'; lt1 = 'background1'; dk2 = 'text2'; lt2 = 'background2'; accent1 = 'accent1'; accent2 = 'accent2'; accent5 = 'accent5'; accent6 = 'accent6'; hlink = 'hyperlink' }
+    $color = { param($Key) '<w:color w:val="' + $colors[$Key] + '" w:themeColor="' + $names[$Key] + '"/>' }
+    $line = { param($Name, $Key, $Size, $Space) '<w:' + $Name + ' w:val="single" w:sz="' + $Size + '" w:space="' + $Space + '" w:color="' + $colors[$Key] + '" w:themeColor="' + $names[$Key] + '"/>' }
+    $head = '<w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi" w:eastAsiaTheme="majorEastAsia" w:cstheme="majorBidi"/>'
+    return '<w:styles ' + $script:IadWordNamespace + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi" w:eastAsiaTheme="minorEastAsia" w:cstheme="minorBidi"/>' + (& $color 'dk1') + '<w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="' + $Language + '"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
     '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>' +
-    (& $style 'Title' 'Title' '<w:spacing w:before="2400" w:after="80"/>' '<w:b/><w:color w:val="1F3A5F"/><w:sz w:val="56"/>') +
-    (& $style 'Subtitle' 'Subtitle' '<w:spacing w:after="360"/>' '<w:color w:val="4A5B70"/><w:sz w:val="28"/>') +
-    (& $style 'Mark' 'Document mark' '<w:spacing w:after="360"/>' '<w:b/><w:color w:val="9A3412"/><w:sz w:val="26"/>') +
-    (& $style 'Heading1' 'heading 1' '<w:keepNext/><w:keepLines/><w:spacing w:before="480" w:after="160"/><w:outlineLvl w:val="0"/>' '<w:b/><w:color w:val="1F3A5F"/><w:sz w:val="34"/>' 'Normal' 'Normal') +
-    (& $style 'Heading2' 'heading 2' '<w:keepNext/><w:keepLines/><w:spacing w:before="320" w:after="100"/><w:outlineLvl w:val="1"/>' '<w:b/><w:color w:val="1F3A5F"/><w:sz w:val="27"/>' 'Normal' 'Normal') +
-    (& $style 'Heading3' 'heading 3' '<w:keepNext/><w:keepLines/><w:spacing w:before="280" w:after="60"/><w:outlineLvl w:val="2"/>' '<w:b/><w:color w:val="33475B"/><w:sz w:val="23"/>' 'Normal' 'Normal') +
-    (& $style 'ContentsTitle' 'Contents title' '<w:keepNext/><w:pageBreakBefore/><w:spacing w:after="160"/>' '<w:b/><w:color w:val="1F3A5F"/><w:sz w:val="34"/>') +
+    (& $style 'Title' 'Title' ('<w:pBdr>' + (& $line 'bottom' 'accent1' 18 8) + '</w:pBdr><w:spacing w:before="2400" w:after="160"/>') ($head + '<w:b/>' + (& $color 'dk2') + '<w:sz w:val="56"/>')) +
+    (& $style 'Subtitle' 'Subtitle' '<w:spacing w:after="360"/>' ((& $color 'accent2') + '<w:sz w:val="28"/>')) +
+    (& $style 'Mark' 'Document mark' '<w:spacing w:after="360"/>' ('<w:b/>' + (& $color 'accent6') + '<w:sz w:val="26"/>')) +
+    (& $style 'Heading1' 'heading 1' '<w:keepNext/><w:keepLines/><w:spacing w:before="480" w:after="160"/><w:outlineLvl w:val="0"/>' ($head + '<w:b/>' + (& $color 'dk2') + '<w:sz w:val="34"/>') 'Normal' 'Normal') +
+    (& $style 'Heading2' 'heading 2' '<w:keepNext/><w:keepLines/><w:spacing w:before="320" w:after="100"/><w:outlineLvl w:val="1"/>' ($head + '<w:b/>' + (& $color 'accent2') + '<w:sz w:val="27"/>') 'Normal' 'Normal') +
+    (& $style 'Heading3' 'heading 3' '<w:keepNext/><w:keepLines/><w:spacing w:before="280" w:after="60"/><w:outlineLvl w:val="2"/>' ($head + '<w:b/>' + (& $color 'dk2') + '<w:sz w:val="23"/>') 'Normal' 'Normal') +
+    (& $style 'ContentsTitle' 'Contents title' '<w:keepNext/><w:pageBreakBefore/><w:spacing w:after="160"/>' ($head + '<w:b/>' + (& $color 'dk2') + '<w:sz w:val="34"/>')) +
     (& $style 'TOC1' 'toc 1' '<w:spacing w:before="120" w:after="40"/>' '<w:b/>') +
     (& $style 'TOC2' 'toc 2' '<w:spacing w:after="20"/><w:ind w:left="300"/>' '') +
-    (& $style 'Meta' 'Object line' '<w:keepNext/><w:spacing w:after="80"/>' '<w:color w:val="4A5B70"/>') +
+    (& $style 'Meta' 'Object line' '<w:keepNext/><w:spacing w:after="80"/>' (& $color 'accent5')) +
     (& $style 'Step' 'Step' '<w:spacing w:after="40"/><w:ind w:left="560" w:hanging="280"/>' '') +
-    (& $style 'Note' 'Note' '<w:spacing w:before="120"/>' '<w:i/><w:color w:val="4A5B70"/><w:sz w:val="19"/>') +
-    (& $style 'TableHead' 'Table head' '<w:keepNext/><w:spacing w:before="50" w:after="50" w:line="240" w:lineRule="auto"/>' '<w:b/><w:color w:val="FFFFFF"/><w:sz w:val="19"/>') +
-    (& $style 'TableText' 'Table text' '<w:spacing w:before="40" w:after="40" w:line="240" w:lineRule="auto"/>' '<w:sz w:val="19"/>') +
+    (& $style 'Note' 'Note' '<w:spacing w:before="120"/>' ('<w:i/>' + (& $color 'accent5') + '<w:sz w:val="18"/>')) +
+    (& $style 'TableHead' 'Table head' '<w:keepNext/><w:spacing w:before="50" w:after="50" w:line="240" w:lineRule="auto"/>' ('<w:b/>' + (& $color 'lt1') + '<w:sz w:val="18"/>')) +
+    (& $style 'TableText' 'Table text' '<w:spacing w:before="40" w:after="40" w:line="240" w:lineRule="auto"/>' '<w:sz w:val="18"/>') +
     (& $style 'AfterTable' 'After table' '<w:spacing w:after="60" w:line="120" w:lineRule="exact"/>' '<w:sz w:val="8"/>') +
-    (& $style 'Header' 'header' '<w:spacing w:after="0"/>' '<w:color w:val="4A5B70"/><w:sz w:val="17"/>') +
-    (& $style 'Footer' 'footer' '<w:spacing w:after="0"/><w:jc w:val="right"/>' '<w:color w:val="4A5B70"/><w:sz w:val="17"/>') +
-    '<w:style w:type="table" w:styleId="IadTable"><w:name w:val="Assessment table"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders>' + (-join ('top', 'left', 'bottom', 'right', 'insideH', 'insideV' | ForEach-Object { & $border $_ })) + '</w:tblBorders></w:tblPr><w:tblStylePr w:type="firstRow"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="1F3A5F"/></w:tcPr></w:tblStylePr></w:style></w:styles>'
+    (& $style 'Header' 'header' '<w:spacing w:after="0"/>' ((& $color 'accent5') + '<w:sz w:val="17"/>')) +
+    (& $style 'Footer' 'footer' ('<w:tabs><w:tab w:val="right" w:pos="' + $script:IadPageWidth + '"/></w:tabs><w:spacing w:after="0"/>') ((& $color 'accent5') + '<w:sz w:val="17"/>')) +
+    '<w:style w:type="table" w:styleId="IadTable"><w:name w:val="Assessment table"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders>' + (-join ('top', 'left', 'bottom', 'right', 'insideH', 'insideV' | ForEach-Object { & $line $_ 'lt2' 4 0 })) + '</w:tblBorders></w:tblPr><w:tblStylePr w:type="firstRow"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="' + $colors.dk2 + '" w:themeFill="text2"/></w:tcPr></w:tblStylePr></w:style>' +
+    '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr>' + (& $color 'hlink') + '<w:u w:val="single"/></w:rPr></w:style></w:styles>'
 }
 
 function Save-IadWordFile {
@@ -132,16 +138,20 @@ function Save-IadWordFile {
         }
     }
     $relation = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    $site = Get-IadSite
     $word = 'application/vnd.openxmlformats-officedocument.wordprocessingml.'
     $parts = [ordered]@{
-        '[Content_Types].xml'          = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="' + $word + 'document.main+xml"/><Override PartName="/word/styles.xml" ContentType="' + $word + 'styles+xml"/><Override PartName="/word/settings.xml" ContentType="' + $word + 'settings+xml"/><Override PartName="/word/header1.xml" ContentType="' + $word + 'header+xml"/><Override PartName="/word/footer1.xml" ContentType="' + $word + 'footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>'
+        '[Content_Types].xml'          = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="' + $word + 'document.main+xml"/><Override PartName="/word/styles.xml" ContentType="' + $word + 'styles+xml"/><Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/word/settings.xml" ContentType="' + $word + 'settings+xml"/><Override PartName="/word/header1.xml" ContentType="' + $word + 'header+xml"/><Override PartName="/word/footer1.xml" ContentType="' + $word + 'footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>'
         '_rels/.rels'                  = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $relation + '/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'
         'docProps/core.xml'            = Get-IadCorePart -Title $Document.Title
-        'word/_rels/document.xml.rels' = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $relation + '/styles" Target="styles.xml"/><Relationship Id="rId2" Type="' + $relation + '/settings" Target="settings.xml"/><Relationship Id="rId3" Type="' + $relation + '/header" Target="header1.xml"/><Relationship Id="rId4" Type="' + $relation + '/footer" Target="footer1.xml"/></Relationships>'
+        'word/_rels/document.xml.rels' = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $relation + '/styles" Target="styles.xml"/><Relationship Id="rId2" Type="' + $relation + '/settings" Target="settings.xml"/><Relationship Id="rId3" Type="' + $relation + '/header" Target="header1.xml"/><Relationship Id="rId4" Type="' + $relation + '/footer" Target="footer1.xml"/><Relationship Id="rId5" Type="' + $relation + '/theme" Target="theme/theme1.xml"/></Relationships>'
+        # A link of the footer needs a relation of the footer: those of the document do not apply to it.
+        'word/_rels/footer1.xml.rels'  = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $relation + '/hyperlink" Target="' + (ConvertTo-IadXmlText $site.Url) + '" TargetMode="External"/></Relationships>'
+        'word/theme/theme1.xml'        = Get-IadThemePart
         'word/styles.xml'              = Get-IadWordStyle -Language $Document.Language
-        'word/settings.xml'            = '<w:settings ' + $script:IadWordNamespace + '><w:zoom w:percent="100"/><w:defaultTabStop w:val="708"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
+        'word/settings.xml'            = '<w:settings ' + $script:IadWordNamespace + '><w:zoom w:percent="100"/><w:defaultTabStop w:val="708"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="' + $Document.Language + '"/><w:clrSchemeMapping w:bg1="light1" w:t1="dark1" w:bg2="light2" w:t2="dark2" w:accent1="accent1" w:accent2="accent2" w:accent3="accent3" w:accent4="accent4" w:accent5="accent5" w:accent6="accent6" w:hyperlink="hyperlink" w:followedHyperlink="followedHyperlink"/></w:settings>'
         'word/header1.xml'             = '<w:hdr ' + $script:IadWordNamespace + '><w:p><w:pPr><w:pStyle w:val="Header"/></w:pPr>' + (Get-IadWordRun -Text $Document.Header -Todo $Document.Todo) + '</w:p></w:hdr>'
-        'word/footer1.xml'             = '<w:ftr ' + $script:IadWordNamespace + '><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr>' + (Get-IadWordRun -Text ($Document.PageLabel + ' ') -Todo $Document.Todo) + '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>'
+        'word/footer1.xml'             = '<w:ftr ' + $script:IadWordNamespace + '><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr>' + (Get-IadWordRun -Text ((Get-IadCopyright) + ' - ') -Todo $Document.Todo) + '<w:hyperlink r:id="rId1" w:history="1"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t>' + (ConvertTo-IadXmlText $site.Text) + '</w:t></w:r></w:hyperlink><w:r><w:tab/></w:r>' + (Get-IadWordRun -Text ($Document.PageLabel + ' ') -Todo $Document.Todo) + '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>'
         'word/document.xml'            = '<w:document ' + $script:IadWordNamespace + '><w:body>' + $body.ToString() + '<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId4"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1300" w:right="1134" w:bottom="1134" w:left="1134" w:header="600" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>'
     }
     Save-IadPackage -Parts $parts -Path $Path
