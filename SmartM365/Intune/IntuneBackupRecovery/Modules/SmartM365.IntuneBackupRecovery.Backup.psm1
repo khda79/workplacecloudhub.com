@@ -16,7 +16,7 @@
     Objects of a shared endpoint that no
     catalog type claims are exported under _Unclassified instead of being dropped.
 
-    With a package library (-PackageStore), the .intunewin, MSI and MSIX files of the apps are kept in this
+    With a package library (-PackageStore), the original files of the apps (.intunewin, MSI, MSIX, PKG, DMG, IPA, APK) are kept in this
     library, next to the backups, and packages.json says for each app whether its package is saved.
     Without it, the backup is written exactly as before.
 

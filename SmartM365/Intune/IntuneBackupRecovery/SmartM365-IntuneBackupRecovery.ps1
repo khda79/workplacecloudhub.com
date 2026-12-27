@@ -10,7 +10,7 @@
                       AES-256-GCM archive (.ibrenc); -IncludeSecrets also stores the secret values
                       that Graph returns (encrypted OMA-URI values), only in an encrypted backup.
                       Backup.Retention removes the old backups of the tenant after a usable backup.
-                      With -IncludePackages, the packages of the Windows apps (.intunewin, MSI, MSIX) are kept in an
+                      With -IncludePackages, the packages of the apps (.intunewin, MSI, MSIX, PKG, DMG, IPA, APK) are kept in an
                       encrypted library (-PackageStore); -PackageSource is the folder with these files.
                       Each file is proved to be the one published in Intune; packages.json of the
                       backup lists what is saved and what is missing.
@@ -55,6 +55,10 @@
     The certificate is checked before sign-in (present, private key, validity; warning within
     CertificateExpiryWarningDays). Use Backup.Encryption=Certificate: no password is stored.
     An interactive run can use Password encryption: the password is asked twice.
+
+    -InteractiveSignIn signs in with your account (Microsoft sign-in window, or -UseDeviceCode) even
+    when the tenant profile has an app registration, which is then not used. The other rules of the
+    profile do not change: a BackupOnly tenant stays read only.
 
     Source tenants: a tenant profile with Usage=BackupOnly is never written. Its Graph session
     is read only whatever the sign-in mode, write permissions are never requested, and Plan,
@@ -107,7 +111,7 @@
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Plan -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc' -Type AppWithContent -IncludePackages -AllowUnvalidatedTypes
-    Also plans the creation of the missing Windows apps, each with its package of the library.
+    Also plans the creation of the missing apps, each with its package of the library.
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Restore -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000' -ConfirmTenant <target tenant id> -AcceptTermsOfUse -AllowUnvalidatedTypes
@@ -153,7 +157,7 @@ param(
     # Backup without encryption of a Production tenant: its risks were read and are accepted for this run.
     [switch]$AcceptUnencryptedBackup,
     [switch]$IncludeSecrets,
-    # Backup: keeps the .intunewin, MSI and MSIX files of the Windows apps. Plan and Restore: creates the missing apps with
+    # Backup: keeps the .intunewin and original files of the apps. Plan and Restore: creates the missing apps with
     # the packages kept by the backup. '' for a folder = the configuration value.
     [switch]$IncludePackages,
     [string]$PackageSource = '',
@@ -162,6 +166,8 @@ param(
     [Security.SecureString]$ArchivePassword,
     [string]$CompareWith = '',
     [switch]$UseDeviceCode,
+    # Signs in with your account even when the tenant profile has an app registration (which is then not used).
+    [switch]$InteractiveSignIn,
     # Rollback only: read only dry run of the rollback.
     [switch]$DryRun,
     [switch]$ValidateOnly,
@@ -194,6 +200,13 @@ try {
     . (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1')
     # New runs are sealed, and the seal of a run is checked before its resume or its rollback.
     Initialize-IbrRunSeal
+
+    function Get-IbrCliTenantProfile {
+        $selected = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+        if (-not $InteractiveSignIn) { return $selected }
+        Write-IbrLog ("Interactive sign-in asked: the app registration of tenant profile {0} is not used. Its other rules apply." -f $selected.Name)
+        return (ConvertTo-IbrInteractiveProfile -TenantProfile $selected)
+    }
 
     function Read-IbrCliPassword([string]$Prompt) {
         try { return (Read-Host -Prompt $Prompt -AsSecureString) }
@@ -300,7 +313,7 @@ try {
             Write-IbrLog ('App packages: {0} valid, {1} not valid. Library: {2}' -f @($lines | Where-Object Valid).Count, @($lines | Where-Object { -not $_.Valid }).Count, $store)
         }
         'Backup' {
-            $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+            $tenantProfile = Get-IbrCliTenantProfile
             $types = @(Select-IbrCatalogType -Catalog $catalog -Key $Type -Domain $Domain)
             $root = if ($BackupRoot) { Resolve-IbrPath -Path $BackupRoot -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string]$config.Paths.BackupRoot) -BaseDirectory $appRoot }
             if (-not $root) { throw 'Configuration error: Paths.BackupRoot is empty.' }
@@ -340,7 +353,7 @@ try {
         }
         { $_ -in @('ExportRegister', 'ImportRegister') } {
             if (-not $RegisterPath) { throw "-RegisterPath is required for -Action $Action." }
-            $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+            $tenantProfile = Get-IbrCliTenantProfile
             $registerFile = Resolve-IbrPath -Path $RegisterPath -BaseDirectory (Get-Location).Path
             # The runs are kept by tenant id: a profile with a domain needs -ConfirmTenant.
             $isId = $tenantProfile.TenantId -match '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
@@ -377,7 +390,7 @@ try {
             }
             else {
                 # Live tenant: a temporary, unencrypted read of the same types, removed after the comparison.
-                $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+                $tenantProfile = Get-IbrCliTenantProfile
                 $liveTypes = @($catalog.types | Where-Object { $_.key -in @($reference.Items.TypeKey) -and ($selected.Count -eq 0 -or $_.key -in $selected) })
                 if ($liveTypes.Count -eq 0) { throw 'The backup has no object of the selected types.' }
                 $scopes = Get-IbrRequiredReadPermission -Types $liveTypes
@@ -404,7 +417,7 @@ try {
             if (($comparison.summary.Changed + $comparison.summary.OnlyInReference + $comparison.summary.OnlyInDifference + $comparison.summary.NotCompared) -gt 0) { $exitCode = 2 }
         }
         { $_ -in @('Plan', 'Restore', 'Rollback') } {
-            $tenantProfile = Get-IbrTenantProfile -Config $config -Tenant $Tenant
+            $tenantProfile = Get-IbrCliTenantProfile
             $runs = if ($RunRoot) { Resolve-IbrPath -Path $RunRoot -BaseDirectory (Get-Location).Path } else { Resolve-IbrPath -Path ([string]$config.Paths.RunRoot) -BaseDirectory $appRoot }
             if (-not $runs) { throw 'Configuration error: Paths.RunRoot is empty.' }
             # Run folders hold snapshots of the tenant configuration: never inside the tool folder.
@@ -448,7 +461,7 @@ try {
                 # A resume of a plan with packages needs them again.
                 if ($IncludePackages -or ($null -ne $resumePlan -and @($resumePlan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0)) {
                     $store = Get-IbrCliPackageStore
-                    Write-IbrLog ('Package library={0}; Windows apps with a saved package: {1}' -f $store, (Enable-IbrPackageRestore -Source $source -StoreRoot $store -Protection $readProtection))
+                    Write-IbrLog ('Package library={0}; apps with a saved package: {1}' -f $store, (Enable-IbrPackageRestore -Source $source -StoreRoot $store -Protection $readProtection))
                 }
                 $selected = @(Select-IbrCatalogType -Catalog $catalog -Key $Type -Domain $Domain)
                 $restoreTypes = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) })

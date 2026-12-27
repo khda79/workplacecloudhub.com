@@ -264,6 +264,16 @@ Describe 'Backup of the original files' {
         $entry.message | Should -BeLike '2 different files*Keep only the published one*'
     }
 
+    It 'refuses a file changed after it was signed and names the signer of the others' {
+        Mock Get-AuthenticodeSignature -ModuleName SmartM365.IntuneBackupRecovery.Installers { [pscustomobject]@{ Status = 'HashMismatch'; SignerCertificate = $null } }
+        Set-TestTenant
+        (Get-TestEntry (Invoke-TestBackup 'changed') 'msi').status | Should -Be 'Missing'
+        ($script:LogLines -join "`n") | Should -BeLike '*changed after it was signed*'
+        Mock Get-AuthenticodeSignature -ModuleName SmartM365.IntuneBackupRecovery.Installers { $certificate = [pscustomobject]@{}; $certificate | Add-Member -MemberType ScriptMethod -Name GetNameInfo -Value { 'Contoso Signing' }; [pscustomobject]@{ Status = 'UnknownError'; SignerCertificate = $certificate } }
+        Set-TestTenant
+        (Get-TestEntry (Invoke-TestBackup 'signed') 'msi').message | Should -BeLike '*Signed by Contoso Signing.'
+    }
+
     It 'accepts two copies of the same file' {
         $folder = Join-Path $TestDrive 'copies'
         [void][IO.Directory]::CreateDirectory($folder)
@@ -388,7 +398,9 @@ Describe 'Creation of the apps with their original file' {
     It 'never replaces another content on a resume' {
         [void](Invoke-TestRun $script:Source (Get-TestPlan $script:Source))
         $app = @(Get-TestApp 'msi')[0]
-        @($script:Cloud.Files.Values | Where-Object { $_.app -eq $app['id'] })[0].size += 1
+        # Another content with the same name and the same size: only its first bytes tell it.
+        $file = @($script:Cloud.Files.Values | Where-Object { $_.app -eq $app['id'] })[0]
+        $script:Cloud.Blobs[$file.id][0] = $script:Cloud.Blobs[$file.id][0] -bxor 1
         $before = $script:Cloud.Calls.Count
         {
             InModuleScope SmartM365.IntuneBackupRecovery.Packages -Parameters @{ Item = @($script:Source.Items | Where-Object DisplayName -eq $script:Names.msi)[0]; Id = $app['id'] } {

@@ -74,6 +74,33 @@ AfterAll {
     Clear-IbrFakeGraph
 }
 
+Describe 'Interactive sign-in of a profile that has an app registration' {
+    BeforeEach { Initialize-SignInMock; $script:Context = [pscustomobject]@{ TenantId = $script:Target; Account = 'admin@contoso.example'; ClientId = $script:OtherId; AuthType = 'Delegated'; Scopes = @('DeviceManagementApps.Read.All') } }
+
+    It 'sends neither the application id nor the certificate' {
+        $connection = Connect-IbrGraph -TenantProfile (ConvertTo-IbrInteractiveProfile -TenantProfile (Get-IbrTenantProfile -Config (New-AppConfig) -Tenant 'app')) -Scopes @('DeviceManagementApps.Read.All')
+        $connection.AuthType | Should -Be 'Delegated'
+        $connection.Identity | Should -Be 'admin@contoso.example'
+        Should -Invoke -ModuleName SmartM365.IntuneBackupRecovery.Graph Connect-MgGraph -Times 1 -Exactly -ParameterFilter { -not $ClientId -and -not $CertificateThumbprint -and $TenantId -eq $script:Target -and 'DeviceManagementApps.Read.All' -in $Scopes }
+        Should -Invoke -ModuleName SmartM365.IntuneBackupRecovery.Graph Test-IbrAuthCertificate -Times 0 -Exactly
+        Get-IbrGraphSessionMode | Should -Be 'ReadWrite'
+    }
+
+    It 'keeps a BackupOnly tenant read only and never asks for write permissions' {
+        $script:Context.TenantId = $script:Production
+        $interactive = ConvertTo-IbrInteractiveProfile -TenantProfile (Get-IbrTenantProfile -Config (New-AppConfig) -Tenant 'prod')
+        { Connect-IbrGraph -TenantProfile $interactive -Scopes @('DeviceManagementApps.ReadWrite.All') } | Should -Throw '*write permissions are never requested*'
+        [void](Connect-IbrGraph -TenantProfile $interactive -Scopes @('DeviceManagementApps.Read.All'))
+        Get-IbrGraphSessionMode | Should -Be 'ReadOnly'
+        { Set-IbrGraphSessionMode -Mode ReadWrite -Confirm:$false } | Should -Throw
+    }
+
+    It 'refuses the account of another tenant' {
+        $script:Context.TenantId = $script:Production
+        { Connect-IbrGraph -TenantProfile (ConvertTo-IbrInteractiveProfile -TenantProfile (Get-IbrTenantProfile -Config (New-AppConfig) -Tenant 'app')) -Scopes @('DeviceManagementApps.Read.All') } | Should -Throw '*does not match the tenant profile*'
+    }
+}
+
 Describe 'Application write: tenant profile' {
     It 'accepts the opted-in Test profile on its confirmed tenant only' {
         Get-Refusal -Config (New-AppConfig) | Should -BeNullOrEmpty

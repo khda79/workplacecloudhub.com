@@ -497,6 +497,20 @@ function Get-IbrTenantProfile {
     }
 }
 
+function ConvertTo-IbrInteractiveProfile {
+    <#
+    .SYNOPSIS
+        Copy of a tenant profile that signs in interactively with the account of an administrator, without
+        its app registration: the application id and the certificate are not used. The tenant, the
+        environment, the usage (BackupOnly) and the encryption rules stay those of the profile.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][psobject]$TenantProfile)
+    $copy = $TenantProfile.PSObject.Copy()
+    foreach ($pair in @(@('AuthMode', 'Delegated'), @('DelegatedSignIn', 'Wam'), @('ClientId', ''), @('CertificateThumbprint', ''), @('AllowCertificateWrite', $false))) { $copy | Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1] -Force }
+    return $copy
+}
+
 function Get-IbrTenantProfileUsage {
     <#
     .SYNOPSIS
@@ -600,7 +614,7 @@ function Test-IbrTenantProfileWritable {
     [OutputType([string])]
     param([Parameter(Mandatory = $true)][psobject]$TenantProfile)
     if ((Get-IbrTenantProfileUsage -TenantProfile $TenantProfile) -eq 'BackupOnly') { return ("Tenant profile '{0}' is BackupOnly: it is a backup source and is never written (no plan, restore or rollback)." -f $TenantProfile.Name) }
-    if ([string]$TenantProfile.AuthMode -ne 'Delegated') { return ("Tenant profile '{0}' signs in with a certificate, which is read only: restore and rollback need AuthMode=Delegated (an administrator signs in)." -f $TenantProfile.Name) }
+    if ([string]$TenantProfile.AuthMode -ne 'Delegated') { return ("Tenant profile '{0}' signs in with a certificate, which is read only: restore and rollback need an administrator who signs in (AuthMode=Delegated, or an interactive sign-in)." -f $TenantProfile.Name) }
     return ''
 }
 
@@ -1227,7 +1241,7 @@ Export-ModuleMember -Function @(
     'Format-IbrLogLines', 'Set-IbrLogSink', 'Set-IbrLogPath', 'Get-IbrLogPath', 'Initialize-IbrLog', 'Write-IbrLog',
     'ConvertFrom-IbrJson', 'ConvertTo-IbrJson', 'Copy-IbrJsonValue', 'Read-IbrJsonFile', 'Save-IbrJsonFile',
     'Merge-IbrObjectFromTemplate', 'Import-IbrConfiguration', 'Resolve-IbrPath', 'Test-IbrPathInside',
-    'Test-IbrGuid', 'Test-IbrIdentifierGuid', 'Test-IbrTenantIdentifier', 'Get-IbrTenantProfile', 'Test-IbrTenantProfileWritable', 'Test-IbrApplicationWriteAllowed', 'Get-IbrTenantProfileUsage', 'Test-IbrTenantProfileEncryptionRequired', 'Get-IbrUnencryptedBackupRisk', 'Assert-IbrUnencryptedBackup', 'Resolve-IbrBackupEncryption',
+    'Test-IbrGuid', 'Test-IbrIdentifierGuid', 'Test-IbrTenantIdentifier', 'Get-IbrTenantProfile', 'ConvertTo-IbrInteractiveProfile', 'Test-IbrTenantProfileWritable', 'Test-IbrApplicationWriteAllowed', 'Get-IbrTenantProfileUsage', 'Test-IbrTenantProfileEncryptionRequired', 'Get-IbrUnencryptedBackupRisk', 'Assert-IbrUnencryptedBackup', 'Resolve-IbrBackupEncryption',
     'Split-IbrObjectPath', 'Get-IbrPathValue', 'Get-IbrPropertyText', 'Get-IbrObjectDisplayName', 'Get-IbrNameProperty',
     'Split-IbrConcretePath', 'Set-IbrPathValue', 'Remove-IbrObjectProperty',
     'Get-IbrSafeFileName', 'Get-IbrFileSha256', 'Get-IbrRelativePath',

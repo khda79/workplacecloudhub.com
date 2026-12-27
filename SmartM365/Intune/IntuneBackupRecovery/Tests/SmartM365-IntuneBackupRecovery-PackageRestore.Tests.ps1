@@ -555,7 +555,7 @@ Describe 'Command line options' {
         $command = "& '{0}' -Action Plan -Tenant lab -BackupPath '{1}' -IncludePackages -ValidateOnly -ConfigPath '{2}' -ArchivePassword (ConvertTo-SecureString 'Correct-Horse-Battery-42' -AsPlainText -Force); exit `$LASTEXITCODE" -f (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery.ps1'), $script:BackupPath, $config  # secret-scan:allow
         $output = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $command 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join ' ')
-        ($output -join "`n") | Should -BeLike '*Windows apps with a saved package: 2*'
+        ($output -join "`n") | Should -BeLike '*apps with a saved package: 2*'
     }
 }
 

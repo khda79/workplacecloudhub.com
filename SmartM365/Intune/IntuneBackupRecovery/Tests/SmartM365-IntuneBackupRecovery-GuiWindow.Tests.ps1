@@ -120,6 +120,41 @@ catch { $text = "$_" }
     }
 }
 
+Describe 'Backup and restore window: interactive sign-in' {
+    BeforeAll {
+        Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+        $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
+        foreach ($name in 'Get-IbrGuiSelectedProfile', 'Update-IbrGuiTenantSelection') {
+            . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true).Extent.Text))
+        }
+        $app = @{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; AuthMode = 'Certificate'; ClientId = '7c2e9b14-5a3d-4f8e-b6c1-0d9a8e7f6b53'; CertificateThumbprint = ('AB' * 20) }
+        $script:State = @{ Config = [pscustomobject]@{ Tenants = [pscustomobject]@{ app = [pscustomobject]$app; source = [pscustomobject]($app + @{ Usage = 'BackupOnly' }); plain = [pscustomobject]@{ TenantId = $app.TenantId; AuthMode = 'Delegated' } } } }
+    }
+    BeforeEach { $script:Ui = @{ EncryptionCombo = [pscustomobject]@{ SelectedItem = 'Certificate' }; IntuneReleaseBox = [pscustomobject]@{ Text = '2611' }; TargetIntuneReleaseBox = [pscustomobject]@{ Text = '' }; TenantCombo = [pscustomobject]@{ SelectedItem = 'app'; ToolTip = '' }; InteractiveCheck = [pscustomobject]@{ IsChecked = $false; Visibility = '' }; RequestWriteCheck = [pscustomobject]@{ IsChecked = $false; IsEnabled = $true } } }
+
+    It 'offers it only for a profile with an app registration' {
+        Update-IbrGuiTenantSelection
+        $script:Ui.InteractiveCheck.Visibility | Should -Be 'Visible'
+        $script:Ui.RequestWriteCheck.IsEnabled | Should -BeFalse -Because 'the certificate sign-in is read only'
+        $script:Ui.InteractiveCheck.IsChecked = $true
+        Update-IbrGuiTenantSelection
+        $script:Ui.RequestWriteCheck.IsEnabled | Should -BeTrue
+        (Get-IbrGuiSelectedProfile).AuthMode | Should -Be 'Delegated'
+        $script:Ui.TenantCombo.ToolTip | Should -BeLike '*Delegated sign-in*'
+        $script:Ui.TenantCombo.SelectedItem = 'plain'
+        Update-IbrGuiTenantSelection
+        $script:Ui.InteractiveCheck.Visibility | Should -Be 'Collapsed'
+        $script:Ui.InteractiveCheck.IsChecked | Should -BeFalse
+    }
+
+    It 'never allows write permissions on a backup-only profile' {
+        $script:Ui.TenantCombo.SelectedItem = 'source'
+        $script:Ui.InteractiveCheck.IsChecked = $true
+        Update-IbrGuiTenantSelection
+        $script:Ui.RequestWriteCheck.IsEnabled | Should -BeFalse
+    }
+}
+
 Describe 'Backup progress window' {
     BeforeAll {
         Add-Type -AssemblyName PresentationFramework

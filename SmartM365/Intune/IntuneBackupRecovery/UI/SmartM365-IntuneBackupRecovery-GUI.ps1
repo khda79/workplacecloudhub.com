@@ -445,7 +445,7 @@ function Set-IbrGuiBusy {
     $u.OperationProgress.IsIndeterminate = $Busy
     $u.OperationProgress.Visibility = $(if ($Busy) { 'Visible' } else { 'Hidden' })
     if ($Busy) { Set-IbrGuiStatus ($Title + '...') }
-    foreach ($name in @('ConnectButton', 'DisconnectButton', 'StartBackupButton', 'LoadBackupButton', 'VerifyBackupButton', 'CompareBackupButton', 'BuildPlanButton', 'RunRestoreButton', 'PreviewRollbackButton', 'RollbackButton', 'PreviewResumeButton', 'ResumeRunButton', 'ExportRegisterButton', 'ImportRegisterButton', 'TenantCombo')) {
+    foreach ($name in @('ConnectButton', 'DisconnectButton', 'StartBackupButton', 'LoadBackupButton', 'VerifyBackupButton', 'CompareBackupButton', 'BuildPlanButton', 'RunRestoreButton', 'PreviewRollbackButton', 'RollbackButton', 'PreviewResumeButton', 'ResumeRunButton', 'ExportRegisterButton', 'ImportRegisterButton', 'TenantCombo', 'InteractiveCheck')) {
         $u[$name].IsEnabled = -not $Busy
     }
     if (-not $Busy) { Update-IbrGuiCommandState }
@@ -479,6 +479,7 @@ function Update-IbrGuiCommandState {
     $u.ConnectButton.IsEnabled = -not $connected
     $u.DisconnectButton.IsEnabled = $connected
     $u.TenantCombo.IsEnabled = -not $connected
+    $u.InteractiveCheck.IsEnabled = -not $connected
     $u.StartBackupButton.IsEnabled = $connected
     $u.BuildPlanButton.IsEnabled = $connected -and [bool]$script:State.SourcePath
     $writes = $connected -and $null -ne $script:State.Profile -and -not (Test-IbrTenantProfileWritable -TenantProfile $script:State.Profile)
@@ -561,11 +562,19 @@ namespace SmartIbr {
     [SmartIbr.SignInOwner]::Detach()
 }
 
+function Get-IbrGuiSelectedProfile {
+    # Selected tenant profile, with the interactive sign-in when it is asked.
+    $selected = Get-IbrTenantProfile -Config $script:State.Config -Tenant ([string]$script:Ui.TenantCombo.SelectedItem)
+    if ([bool]$script:Ui.InteractiveCheck.IsChecked) { return (ConvertTo-IbrInteractiveProfile -TenantProfile $selected) }
+    return $selected
+}
+
 function Invoke-IbrGuiConnect {
     param([switch]$Write, [scriptblock]$Then)
     $name = [string]$script:Ui.TenantCombo.SelectedItem
     if (-not $name) { [void](Show-IbrGuiMessage -Text 'Select a tenant profile.' -Icon Warning); return }
-    $tenantProfile = Get-IbrTenantProfile -Config $script:State.Config -Tenant $name
+    $tenantProfile = Get-IbrGuiSelectedProfile
+    if ([bool]$script:Ui.InteractiveCheck.IsChecked) { Write-IbrLog ('Interactive sign-in asked: the app registration of tenant profile {0} is not used. Its other rules apply.' -f $name) }
     $writable = -not (Test-IbrTenantProfileWritable -TenantProfile $tenantProfile)
     $wantWrite = $writable -and ($Write -or [bool]$script:Ui.RequestWriteCheck.IsChecked)
     $scopes = Get-IbrGuiScope -Write:$wantWrite
@@ -685,13 +694,22 @@ function Update-IbrGuiTenantSelection {
     <#
     .SYNOPSIS
         Shows what the selected tenant profile is for and allows write permissions only for
-        profiles that can be restored to.
+        profiles that can be restored to. SignInOnly: the sign-in choice changed, the other fields
+        that the user filled in stay as they are.
     #>
+    param([switch]$SignInOnly)
     $u = $script:Ui
     $name = [string]$u.TenantCombo.SelectedItem
     if (-not $name) { return }
-    try { $tenantProfile = Get-IbrTenantProfile -Config $script:State.Config -Tenant $name }
-    catch { $u.TenantCombo.ToolTip = $_.Exception.Message; return }
+    try {
+        $configured = Get-IbrTenantProfile -Config $script:State.Config -Tenant $name
+        # Offered only when the profile has an app registration: without one the sign-in is already interactive.
+        $hasApp = [bool]$configured.ClientId
+        $u.InteractiveCheck.Visibility = $(if ($hasApp) { 'Visible' } else { 'Collapsed' })
+        if (-not $hasApp) { $u.InteractiveCheck.IsChecked = $false }
+        $tenantProfile = Get-IbrGuiSelectedProfile
+    }
+    catch { $u.InteractiveCheck.Visibility = 'Collapsed'; $u.TenantCombo.ToolTip = $_.Exception.Message; return }
     $writable = -not (Test-IbrTenantProfileWritable -TenantProfile $tenantProfile)
     $u.RequestWriteCheck.IsEnabled = $writable
     if (-not $writable) { $u.RequestWriteCheck.IsChecked = $false }
@@ -699,6 +717,7 @@ function Update-IbrGuiTenantSelection {
     $text = '{0}: {1}, {2}, {3} sign-in{4}' -f $name, $tenantProfile.Environment, $role, $tenantProfile.AuthMode, $(if ($tenantProfile.RequireEncryption) { ', encrypted backups only' } else { '' })
     if ($tenantProfile.Description) { $text += ". " + $tenantProfile.Description }
     $u.TenantCombo.ToolTip = $text
+    if ($SignInOnly) { return }
     # Default encryption of the profile: None for a Production profile only when its BackupEncryption says so.
     try { $u.EncryptionCombo.SelectedItem = (Resolve-IbrBackupEncryption -Config $script:State.Config -TenantProfile $tenantProfile).Kind } catch { $u.EncryptionCombo.SelectedItem = 'Password' }
     # Intune service release of the profile (entered by hand from the Tenant status page): a default, editable.
@@ -1133,7 +1152,7 @@ function Invoke-IbrGuiBuildPlan {
                 $item.Type = $IbrGuiWorker.SourceTypes[[string]$item.Key]
                 if ($null -ne $item.PSObject.Properties['Package']) { $item.PSObject.Properties.Remove('Package') }
             }
-            if ($Options.PackageStore) { Write-IbrLog ('Package library={0}; Windows apps with a saved package: {1}' -f $Options.PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $Options.PackageStore -Protection $IbrGuiWorker.SourceProtection)) }
+            if ($Options.PackageStore) { Write-IbrLog ('Package library={0}; apps with a saved package: {1}' -f $Options.PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $Options.PackageStore -Protection $IbrGuiWorker.SourceProtection)) }
             $mapping = if ($Options.MappingFile) { Import-IbrMappingFile -Path $Options.MappingFile -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TargetTenantId } else { $null }
             $kinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
             $types = @($catalog.types | Where-Object { $_.key -in @($source.Items.TypeKey) -or $_.referenceKind -in $kinds })
@@ -1731,7 +1750,7 @@ function Invoke-IbrGuiResumePreview {
                 if ([string]$plan.targetTenantId -ne $TenantId) { throw 'The saved plan is for another target tenant. Nothing was written.' }
                 $source = Open-IbrBackupSource -Path ([string]$plan.backupPath) -Catalog $IbrGuiWorker.Catalog -Protection $Protection
                 # A resume of a plan with packages needs them again.
-                if (@($plan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0) { Write-IbrLog ('Package library={0}; Windows apps with a saved package: {1}' -f $PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $PackageStore -Protection $Protection)) }
+                if (@($plan.items | Where-Object { $_.PSObject.Properties['package'] }).Count -gt 0) { Write-IbrLog ('Package library={0}; apps with a saved package: {1}' -f $PackageStore, (Enable-IbrPackageRestore -Source $source -StoreRoot $PackageStore -Protection $Protection)) }
                 $mappingPath = Join-Path $Folder 'mapping.json'
                 $mapping = if (Test-Path -LiteralPath $mappingPath -PathType Leaf) { Import-IbrMappingFile -Path $mappingPath -SourceTenantId ([string]$source.Manifest.tenantId) -TargetTenantId $TenantId } else { $null }
                 $kinds = @($source.Items | Where-Object { $null -ne $_.Envelope } | ForEach-Object { @($_.Envelope.ibr.references) } | ForEach-Object kind)
@@ -1893,6 +1912,7 @@ $script:Xaml = @'
                 <StackPanel x:Name="ConnectionPanel" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="Tenant" Style="{StaticResource FieldLabel}"/>
                     <ComboBox x:Name="TenantCombo" Width="170" Margin="0,0,12,0" AutomationProperties.Name="Tenant"/>
+                    <CheckBox x:Name="InteractiveCheck" Content="Interactive sign-in" Visibility="Collapsed" ToolTip="Sign in with your account instead of the app registration of this tenant profile. The other rules of the profile stay the same: a backup-only tenant is never written."/>
                     <CheckBox x:Name="RequestWriteCheck" Content="Write permissions" ToolTip="Sign in with the ReadWrite permissions needed to restore and roll back (delegated profiles only)."/>
                     <Button x:Name="ConnectButton" Content="Connect" Style="{StaticResource PrimaryButton}"/>
                     <Button x:Name="DisconnectButton" Content="Disconnect" Margin="0"/>
@@ -1988,12 +2008,12 @@ $script:Xaml = @'
                                     <TextBox x:Name="EncryptionThumbprintBox" AutomationProperties.Name="Certificate thumbprint"/>
                                 </DockPanel>
                                 <TextBlock Style="{StaticResource Hint}" Text="Include secrets stores the secret values Graph gives back (encrypted OMA-URI values), only in an encrypted backup. Wi-Fi keys, certificate passwords and other hidden values are never returned by Graph."/>
-                                <CheckBox x:Name="IncludePackagesCheck" Content="Save the packages of the Windows apps" Margin="0,0,0,6" ToolTip="Needs an encrypted backup. Intune never gives back the key of a package: the original files are needed. An .intunewin file is compared with the content published in Intune; an MSI or MSIX file is recognized by its identity, its version and its exact size."/>
+                                <CheckBox x:Name="IncludePackagesCheck" Content="Save the packages of the apps" Margin="0,0,0,6" ToolTip="Needs an encrypted backup. Intune never gives back the key of a package: the original files are needed. An .intunewin file is compared with the content published in Intune; an MSI, MSIX, macOS, iOS or Android file is recognized by its identity, its version and its exact size, a DMG only by its name and its exact size."/>
                                 <StackPanel x:Name="PackagePanel" Visibility="Collapsed">
-                                    <TextBlock Text="Folder with the .intunewin, MSI and MSIX files" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Folder with the original app files" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
                                     <DockPanel KeyboardNavigation.TabNavigation="Local" Margin="0,0,0,6">
                                         <Button x:Name="BrowsePackageSourceButton" TabIndex="2" Content="Browse..." DockPanel.Dock="Right" Margin="8,0,0,0"/>
-                                        <TextBox x:Name="PackageSourceBox" AutomationProperties.Name="Folder with the .intunewin, MSI and MSIX files" TabIndex="1"/>
+                                        <TextBox x:Name="PackageSourceBox" AutomationProperties.Name="Folder with the original app files" TabIndex="1"/>
                                     </DockPanel>
                                     <TextBlock x:Name="PackageStoreText" Style="{StaticResource Hint}"/>
                                 </StackPanel>
@@ -2139,7 +2159,7 @@ $script:Xaml = @'
                             <WrapPanel Grid.Row="3" Grid.ColumnSpan="4" Margin="0,8,0,0">
                                 <CheckBox x:Name="OnlySelectedTypesCheck" Content="Only the types selected on the Backup tab"/>
                                 <CheckBox x:Name="SkipUnresolvedCheck" Content="Skip assignments to unresolved groups"/>
-                                <CheckBox x:Name="RestorePackagesCheck" Content="Create missing Windows apps with their saved package" ToolTip="Uses the package library of this computer. An app that already exists is never changed: only its assignments are applied."/>
+                                <CheckBox x:Name="RestorePackagesCheck" Content="Create missing apps with their saved package" ToolTip="Uses the package library of this computer. An app that already exists is never changed: only its assignments are applied."/>
                                 <CheckBox x:Name="ValidationModeCheck" Content="Validation mode: also write types not validated yet (Test tenants only)"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                     <TextBlock Text="Target Intune service release" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -2397,7 +2417,7 @@ function Register-IbrGuiEventHandler {
         })
     $u.IncludePackagesCheck.Add_Click({ Update-IbrGuiEncryptionState })
     $u.BrowsePackageSourceButton.Add_Click({
-            $path = Select-IbrGuiFolder -Title 'Folder with the .intunewin, MSI and MSIX files' -Initial $script:Ui.PackageSourceBox.Text
+            $path = Select-IbrGuiFolder -Title 'Folder with the original app files' -Initial $script:Ui.PackageSourceBox.Text
             if ($path) { $script:Ui.PackageSourceBox.Text = $path }
         })
     $u.StartBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Backup' -ScriptBlock { Invoke-IbrGuiBackup } })
@@ -2407,7 +2427,8 @@ function Register-IbrGuiEventHandler {
     $u.CompareBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Compare' -ScriptBlock { Invoke-IbrGuiCompare } })
     $u.OpenCompareButton.Add_Click({ if ($script:State.LastCompare) { Open-IbrGuiPath $script:State.LastCompare } })
     $u.EncryptionCombo.Add_SelectionChanged({ Update-IbrGuiEncryptionState })
-    $u.TenantCombo.Add_SelectionChanged({ Update-IbrGuiTenantSelection })
+    $u.TenantCombo.Add_SelectionChanged({ $script:Ui.InteractiveCheck.IsChecked = $false; Update-IbrGuiTenantSelection })
+    foreach ($name in 'Checked', 'Unchecked') { $u.InteractiveCheck."Add_$name"({ Update-IbrGuiTenantSelection -SignInOnly }) }
     $u.LoadBackupButton.Add_Click({ Invoke-IbrGuiGuarded -Context 'Open backup' -ScriptBlock { Invoke-IbrGuiLoadBackup } })
     $u.BackupsGrid.Add_MouseDoubleClick({ Invoke-IbrGuiGuarded -Context 'Open backup' -ScriptBlock { Invoke-IbrGuiLoadBackup } })
     # The filter runs once the typing pauses, not at each key.

@@ -130,6 +130,22 @@ Describe 'Tenant profiles' {
         Test-IbrTenantProfileWritable -TenantProfile $certificate | Should -BeLike '*read only*'
     }
 
+    It 'signs in interactively without the app registration and keeps every other rule' {
+        $app = @{ TenantId = $script:TenantGuid; AuthMode = 'Certificate'; ClientId = '7c2e9b14-5a3d-4f8e-b6c1-0d9a8e7f6b53'; CertificateThumbprint = ('AB' * 20); RequireEncryption = $true }
+        $profileApp = Get-IbrTenantProfile -Config (New-Config $app) -Tenant 'lab'
+        $interactive = ConvertTo-IbrInteractiveProfile -TenantProfile $profileApp
+        @($interactive.AuthMode, $interactive.DelegatedSignIn, $interactive.ClientId, $interactive.CertificateThumbprint) | Should -Be @('Delegated', 'Wam', '', '')
+        foreach ($name in 'Name', 'TenantId', 'TenantIdKind', 'Environment', 'Usage', 'RequireEncryption', 'BackupEncryption') { $interactive.$name | Should -Be $profileApp.$name -Because $name }
+        $interactive.Environment | Should -Be 'Production'
+        Test-IbrTenantProfileEncryptionRequired -TenantProfile $interactive | Should -BeTrue
+        Test-IbrTenantProfileWritable -TenantProfile $interactive | Should -BeNullOrEmpty
+        $profileApp.AuthMode | Should -Be 'Certificate' -Because 'the profile itself does not change'
+        $backupOnly = Get-IbrTenantProfile -Config (New-Config ($app + @{ Usage = 'BackupOnly' })) -Tenant 'lab'
+        Test-IbrTenantProfileWritable -TenantProfile (ConvertTo-IbrInteractiveProfile -TenantProfile $backupOnly) | Should -BeLike '*BackupOnly*'
+        $optIn = Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Certificate'; ClientId = $app.ClientId; CertificateThumbprint = $app.CertificateThumbprint; Environment = 'Test'; AllowCertificateWrite = $true }) -Tenant 'lab'
+        (ConvertTo-IbrInteractiveProfile -TenantProfile $optIn).AllowCertificateWrite | Should -BeFalse
+    }
+
     It 'treats a profile without Environment as Production' {
         (Get-IbrTenantProfile -Config (New-Config @{ TenantId = $script:TenantGuid; AuthMode = 'Delegated' }) -Tenant 'lab').Environment | Should -Be 'Production'
     }

@@ -133,6 +133,16 @@ Describe 'Restore command line safety' {
         $text | Should -Not -BeLike '*Connecting to Microsoft Graph*'
     }
 
+    It 'signs in interactively when it is asked, with the other rules of the profile' {
+        $config = New-TestConfig -Environment 'Production' -Usage 'BackupOnly' -RequireEncryption $true
+        $result = Invoke-Cli @('-Action', 'Backup', '-Tenant', 'lab', '-Domain', 'Scripts', '-InteractiveSignIn', '-ConfigPath', $config, '-ValidateOnly')
+        $result.ExitCode | Should -Be 0
+        $result.Text | Should -BeLike '*app registration of tenant profile lab is not used*Usage=BackupOnly; AuthMode=Delegated*'
+        $refused = Invoke-Cli @('-Action', 'Plan', '-Tenant', 'lab', '-InteractiveSignIn', '-ConfigPath', $config, '-BackupPath', $TestDrive, '-ValidateOnly')
+        $refused.ExitCode | Should -Be 1
+        $refused.Text | Should -BeLike '*BackupOnly*'
+    }
+
     It 'refuses an unencrypted backup of a <Case> profile and encrypts it by default' -ForEach @(
         @{ Case = 'RequireEncryption'; Environment = 'Test'; RequireEncryption = $true; Text = '*requires encrypted backups*' }
         @{ Case = 'Production'; Environment = 'Production'; RequireEncryption = $false; Text = '*needs -AcceptUnencryptedBackup*Anyone who can open the backup folder*' }

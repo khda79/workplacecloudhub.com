@@ -278,7 +278,7 @@ Describe 'State of the packages in a backup' {
 
     It 'lists the other app types and an app without content, and goes on after a problem' {
         $extra = @(
-            [ordered]@{ '@odata.type' = '#microsoft.graph.macOSLobApp'; id = 'a0000012-c8d9-4e0f-b1a2-b3c4d5e6f712'; displayName = 'Contoso Mac'; fileName = 'contoso.pkg'; committedContentVersion = '1' }
+            [ordered]@{ '@odata.type' = '#microsoft.graph.managedIOSLobApp'; id = 'a0000012-c8d9-4e0f-b1a2-b3c4d5e6f712'; displayName = 'Contoso Mac'; fileName = 'contoso.ipa'; committedContentVersion = '1' }
             [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobApp'; id = 'a0000013-c8d9-4e0f-b1a2-b3c4d5e6f713'; displayName = 'Contoso draft'; committedContentVersion = $null }
             [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobApp'; id = 'a0000014-c8d9-4e0f-b1a2-b3c4d5e6f714'; displayName = 'Contoso refused'; committedContentVersion = '3' }
         )

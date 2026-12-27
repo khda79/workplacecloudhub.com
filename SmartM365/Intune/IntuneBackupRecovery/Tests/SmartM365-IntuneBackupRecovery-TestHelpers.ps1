@@ -677,6 +677,87 @@ function New-TestMsix {
     return (Get-Item -LiteralPath $Path)
 }
 
+function Get-TestBigEndian([int64]$Value, [int]$Size) { $bytes = [BitConverter]::GetBytes($Value); [array]::Reverse($bytes); return , [byte[]]$bytes[(8 - $Size)..7] }
+
+function New-TestZip([string]$Path, [Collections.IDictionary]$Entry) {
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    try { foreach ($name in $Entry.Keys) { $stream = $zip.CreateEntry($name, [IO.Compression.CompressionLevel]::NoCompression).Open(); try { $stream.Write([byte[]]$Entry[$name], 0, $Entry[$name].Length) } finally { $stream.Dispose() } } }
+    finally { $zip.Dispose() }
+    return (Get-Item -LiteralPath $Path)
+}
+
+function New-TestIpa {
+    # An iOS app file: Info.plist (binary, or XML) and random data. Not signed: never installable.
+    param([string]$Path, [string]$BundleId = 'com.contoso.ios', [string]$Version = '2.1.0', [string]$Build = '210', [string]$Title = 'Contoso iOS', [int]$Size = 60000, [switch]$Xml)
+    $values = [ordered]@{ CFBundleIdentifier = $BundleId; CFBundleShortVersionString = $Version; CFBundleVersion = $Build; CFBundleDisplayName = $Title; MinimumOSVersion = '15.0' }
+    if ($Xml) { $plist = [Text.Encoding]::UTF8.GetBytes('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIcons</key><dict><key>CFBundleIdentifier</key><string>wrong.level</string></dict>' + (@($values.Keys | ForEach-Object { "<key>$_</key><string>$([Security.SecurityElement]::Escape($values[$_]))</string>" }) -join '') + '</dict></plist>') }
+    else {
+        $texts = @($values.Keys) + @($values.Values)
+        $body = [Collections.Generic.List[byte]]::new([Text.Encoding]::ASCII.GetBytes('bplist00'))
+        $offsets = @(8)
+        $body.Add([byte](0xD0 + $values.Count)); foreach ($index in 1..$texts.Count) { $body.Add([byte]$index) }
+        foreach ($text in $texts) {
+            $offsets += $body.Count
+            $wide = $text -match '[^\x00-\x7F]'
+            $mark = if ($wide) { 0x60 } else { 0x50 }
+            if ($text.Length -lt 15) { $body.Add([byte]($mark + $text.Length)) } else { $body.AddRange([byte[]]@(($mark + 15), 0x10, $text.Length)) }
+            $body.AddRange([byte[]]$(if ($wide) { [Text.Encoding]::BigEndianUnicode.GetBytes($text) } else { [Text.Encoding]::ASCII.GetBytes($text) }))
+        }
+        $table = $body.Count
+        foreach ($offset in $offsets) { $body.AddRange((Get-TestBigEndian $offset 2)) }
+        $body.AddRange([byte[]]@(0, 0, 0, 0, 0, 0, 2, 1)); foreach ($number in $offsets.Count, 0, $table) { $body.AddRange((Get-TestBigEndian $number 8)) }
+        $plist = $body.ToArray()
+    }
+    return (New-TestZip $Path ([ordered]@{ 'Payload/Contoso.app/Info.plist' = $plist; 'Payload/Contoso.app/Contoso' = [Security.Cryptography.RandomNumberGenerator]::GetBytes($Size); 'Payload/Contoso.app/PlugIns/One.appex/Info.plist' = [byte[]]@(1, 2, 3) }))
+}
+
+function New-TestApk {
+    # An Android app file: compiled manifest (texts in UTF-8 or UTF-16) and random data. Not signed: never installable.
+    param([string]$Path, [string]$Package = 'com.contoso.android', [string]$VersionCode = '37', [string]$VersionName = '3.7', [int]$Size = 60000, [switch]$Utf16, [switch]$NoNames)
+    $u2 = { param($Value) [BitConverter]::GetBytes([uint16]$Value) }; $u4 = { param($Value) [BitConverter]::GetBytes([uint32]$Value) }
+    # The three first texts are the names that the number table describes.
+    $texts = @($(if ($NoNames) { '', '', '' } else { 'versionCode', 'versionName', 'minSdkVersion' })) + @('package', 'manifest', 'uses-sdk', $Package, $VersionName)
+    $data = [Collections.Generic.List[byte]]::new(); $offsets = [Collections.Generic.List[byte]]::new()
+    foreach ($text in $texts) {
+        $offsets.AddRange([byte[]](& $u4 $data.Count))
+        if ($Utf16) { $data.AddRange([byte[]](& $u2 $text.Length)); $data.AddRange([Text.Encoding]::Unicode.GetBytes($text)); $data.AddRange([byte[]]@(0, 0)) }
+        else { $bytes = [Text.Encoding]::UTF8.GetBytes($text); $data.AddRange([byte[]]@($text.Length, $bytes.Length)); $data.AddRange($bytes); $data.Add(0) }
+    }
+    while ($data.Count % 4) { $data.Add(0) }
+    $pool = [byte[]]((& $u2 1) + (& $u2 28) + (& $u4 (28 + $offsets.Count + $data.Count)) + (& $u4 $texts.Count) + (& $u4 0) + (& $u4 $(if ($Utf16) { 0 } else { 256 })) + (& $u4 (28 + $offsets.Count)) + (& $u4 0) + $offsets.ToArray() + $data.ToArray())
+    $map = [byte[]]((& $u2 0x180) + (& $u2 8) + (& $u4 20) + (& $u4 0x0101021b) + (& $u4 0x0101021c) + (& $u4 0x0101020c))
+    $none = [uint32]::MaxValue
+    $attribute = { param($Name, $Kind, $Value) (& $u4 $none) + (& $u4 $Name) + (& $u4 $none) + (& $u2 8) + @([byte]0, [byte]$Kind) + (& $u4 $Value) }
+    $element = { param($Name, [object[]]$List) $all = [byte[]]@($List | ForEach-Object { $_ }); (& $u2 0x102) + (& $u2 16) + (& $u4 (36 + $all.Length)) + (& $u4 1) + (& $u4 $none) + (& $u4 $none) + (& $u4 $Name) + (& $u2 20) + (& $u2 20) + (& $u2 ($all.Length / 20)) + (& $u2 0) + (& $u2 0) + (& $u2 0) + $all }
+    $body = [byte[]]($pool + $map + (& $element 4 @((& $attribute 0 16 $VersionCode), (& $attribute 1 3 7), (& $attribute 3 3 6))) + (& $element 5 @(, (& $attribute 2 16 26))))
+    return (New-TestZip $Path ([ordered]@{ 'AndroidManifest.xml' = [byte[]]((& $u2 3) + (& $u2 8) + (& $u4 (8 + $body.Length)) + $body); 'classes.dex' = [Security.Cryptography.RandomNumberGenerator]::GetBytes($Size) }))
+}
+
+function New-TestPkg {
+    # A macOS package: xar archive with its compressed index, one Distribution and random data. Not signed.
+    param([string]$Path, [string]$BundleId = 'com.contoso.mac', [string]$Version = '4.2.0', [string]$Build = '4200', [int]$Size = 60000, [switch]$Component, [switch]$Plain)
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    $pack = { param([byte[]]$Bytes) $out = [IO.MemoryStream]::new(); $zlib = [IO.Compression.ZLibStream]::new($out, [IO.Compression.CompressionLevel]::Optimal, $true); $zlib.Write($Bytes, 0, $Bytes.Length); $zlib.Dispose(); , $out.ToArray() }
+    $xml = [Text.Encoding]::UTF8.GetBytes($(if ($Component) { "<pkg-info identifier=`"$BundleId.pkg`" version=`"$Version`"><bundle path=`"./Contoso.app`" id=`"$BundleId`" CFBundleShortVersionString=`"$Version`" CFBundleVersion=`"$Build`"/></pkg-info>" } else { "<installer-gui-script minSpecVersion=`"1`"><pkg-ref id=`"$BundleId.pkg`" version=`"$Version`"><bundle-version><bundle id=`"$BundleId`" CFBundleShortVersionString=`"$Version`" CFBundleVersion=`"$Build`"/></bundle-version></pkg-ref></installer-gui-script>" }))
+    $stored = if ($Plain) { $xml } else { & $pack $xml }
+    $index = [Text.Encoding]::UTF8.GetBytes(('<?xml version="1.0" encoding="UTF-8"?><xar><toc><file id="1"><name>{0}</name><type>file</type><data><length>{1}</length><offset>0</offset><size>{2}</size><encoding style="application/{3}"/></data></file><file id="2"><name>Payload</name><type>file</type><data><length>{4}</length><offset>{1}</offset><size>{4}</size><encoding style="application/octet-stream"/></data></file></toc></xar>' -f $(if ($Component) { 'PackageInfo' } else { 'Distribution' }), $stored.Length, $xml.Length, $(if ($Plain) { 'octet-stream' } else { 'x-gzip' }), $Size))
+    $packed = & $pack $index
+    [IO.File]::WriteAllBytes($Path, [byte[]]([Text.Encoding]::ASCII.GetBytes('xar!') + (Get-TestBigEndian 28 2) + (Get-TestBigEndian 1 2) + (Get-TestBigEndian $packed.Length 8) + (Get-TestBigEndian $index.Length 8) + (Get-TestBigEndian 1 4) + $packed + $stored + [Security.Cryptography.RandomNumberGenerator]::GetBytes($Size)))
+    return (Get-Item -LiteralPath $Path)
+}
+
+function New-TestDmg {
+    # A macOS disk image: random data and the end block of the format.
+    param([string]$Path, [int]$Size = 60000)
+    [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+    [IO.File]::WriteAllBytes($Path, [byte[]]([Security.Cryptography.RandomNumberGenerator]::GetBytes($Size) + [Text.Encoding]::ASCII.GetBytes('koly') + [byte[]]::new(508)))
+    return (Get-Item -LiteralPath $Path)
+}
+
+# What Intune returns for a macOS file, though none was sent.
+$script:FakeMacManifest = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('<Arguments><AppType>PKG</AppType></Arguments>'))
+
 function Publish-TestInstaller {
     # Puts an original file in the simulated Intune as the portal does: encrypted with a key that nobody keeps.
     param([string]$AppId, [string]$Path, [string]$Manifest = '', [string]$Version = '1', [switch]$Dependency)
@@ -686,7 +767,7 @@ function Publish-TestInstaller {
     $content = [byte[]]([Security.Cryptography.HMACSHA256]::HashData([Security.Cryptography.RandomNumberGenerator]::GetBytes(32), [byte[]]($aes.IV + $cipher)) + $aes.IV + $cipher)
     $id = 'file-' + ($script:Cloud.Files.Count + 1)
     $script:Cloud["V$AppId"] = @($Version)
-    $script:Cloud.Files[$id] = @{ id = $id; app = $AppId; version = $Version; name = (Split-Path $Path -Leaf); size = $plain.Length; sizeEncrypted = $content.Length; manifest = $Manifest; isDependency = [bool]$Dependency; isCommitted = $true; uploadState = 'commitFileSuccess'; address = ($script:CloudSas -f $id, 0) }
+    $script:Cloud.Files[$id] = @{ id = $id; app = $AppId; version = $Version; name = (Split-Path $Path -Leaf); size = $plain.Length; sizeEncrypted = $content.Length; manifest = $(if ($Path -match '\.(pkg|dmg)$') { $script:FakeMacManifest } else { $Manifest }); isDependency = [bool]$Dependency; isCommitted = $true; uploadState = 'commitFileSuccess'; address = ($script:CloudSas -f $id, 0) }
     $script:Cloud.Blobs[$id] = $content
 }
 
@@ -720,9 +801,9 @@ function Enable-TestContentUpload {
         $call = "$Method $path"
         $cloud.Calls.Add($call)
         if ($cloud.Fail -and $call -match $cloud.Fail) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Injected fake error') }
-        $match = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)/microsoft\.graph\.(?<type>win32LobApp|windowsMobileMSI|windowsUniversalAppX)/contentVersions(/(?<version>[^/]+)/files(/(?<file>[^/]+)(/(?<action>commit|renewUpload))?)?)?$')
+        $match = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)/microsoft\.graph\.(?<type>win32LobApp|windowsMobileMSI|windowsUniversalAppX|macOSPkgApp|macOSLobApp|macOSDmgApp|iosLobApp|androidLobApp)/contentVersions(/(?<version>[^/]+)/files(/(?<file>[^/]+)(/(?<action>commit|renewUpload))?)?)?$')
         $value = if ($Body) { ConvertFrom-Json $Body -AsHashtable -Depth 50 } else { $null }
-        $withContent = @('#microsoft.graph.win32LobApp', '#microsoft.graph.windowsMobileMSI', '#microsoft.graph.windowsUniversalAppX')
+        $withContent = @('#microsoft.graph.win32LobApp', '#microsoft.graph.windowsMobileMSI', '#microsoft.graph.windowsUniversalAppX', '#microsoft.graph.macOSPkgApp', '#microsoft.graph.macOSLobApp', '#microsoft.graph.macOSDmgApp', '#microsoft.graph.iosLobApp', '#microsoft.graph.androidLobApp')
         if ($match.Success) {
             # The address holds the type of the app.
             $owner = Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($match.Groups['app'].Value)"
@@ -763,7 +844,10 @@ function Enable-TestContentUpload {
             $stored = $script:IbrFakeStore.Collections['beta /deviceAppManagement/mobileApps'][$app]
             if ($value['manifest'] -and $stored['@odata.type'] -eq '#microsoft.graph.windowsMobileMSI' -and $null -ne $stored['useDeviceContext'] -and [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$value['manifest'])) -notmatch 'MsiExecutionContext="Any"') { throw (New-IbrFakeHttpException -StatusCode 400 -Message "'UseDeviceContext' has been set on application, but MSI is not a dual-mode application.") }
             $id = 'file-' + ($cloud.Files.Count + 1)
-            $cloud.Files[$id] = @{ id = $id; app = $app; version = $version; name = $value['name']; size = $value['size']; sizeEncrypted = $value['sizeEncrypted']; manifest = $value['manifest']; isCommitted = $false; uploadState = 'azureStorageUriRequestPending'; address = '' }
+            # macOS files: Intune writes the manifest itself and refuses the one it is given (seen on a real tenant).
+            $own = [string]$stored['@odata.type'] -like '#microsoft.graph.macOS*'
+            if ($own -and $value['manifest']) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'Invalid manifest: must not be set in content file for the current app type.') }
+            $cloud.Files[$id] = @{ id = $id; app = $app; version = $version; name = $value['name']; size = $value['size']; sizeEncrypted = $value['sizeEncrypted']; manifest = $(if ($own) { $script:FakeMacManifest } else { $value['manifest'] }); isCommitted = $false; uploadState = 'azureStorageUriRequestPending'; address = '' }
             return (& $json (& $view $cloud.Files[$id]))
         }
         $file = $cloud.Files[$id]
