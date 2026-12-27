@@ -33,6 +33,10 @@ foreach ($group in ($set.Rules | Group-Object domain)) {
     }
     $lines.Add('')
 }
+$lines.Add('## Questions'); $lines.Add(''); $lines.Add('What Intune cannot say is asked. An answer never makes a rule compliant.'); $lines.Add('')
+$lines.Add('| Question | Text | Rules |'); $lines.Add('| --- | --- | --- |')
+foreach ($question in $set.Questions) { $lines.Add(('| `{0}` | {1} | {2} |' -f $question.id, $question.text.en, ($question.rules -join ', '))) }
+$lines.Add('')
 foreach ($line in '## Data used', '', 'Names read in Microsoft Graph or in the Microsoft documentation.', '', '| Fact | Kind | Type | Technical name |', '| --- | --- | --- | --- |') { $lines.Add($line) }
 foreach ($fact in $set.Facts) {
     $name = if ($fact.kind -ceq 'setting') { $fact.settingDefinitionId } else { Get-IadPropertyText -InputObject $fact -Path 'path' }

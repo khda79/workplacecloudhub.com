@@ -19,6 +19,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessm
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Rules.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Recommend.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Decisions.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Questions.psm1') -Scope Local
 
 function New-IadAssessment {
     <#
@@ -44,9 +45,9 @@ function New-IadAssessment {
         assessmentId = 'A-{0}-{1}' -f (Get-Date -Format 'yyyyMMddHHmmss'), [guid]::NewGuid().ToString('N').Substring(0, 6)
         createdAt = (Get-Date -Format 'yyyy-MM-ddTHH:mm:sszzz'); toolVersion = (Get-IadToolInfo).ToolVersion
         ruleSet = [ordered]@{ version = $RuleSet.Version; sha256 = $RuleSet.Sha256 }
-        collection = [ordered]@{ id = $Collection.Manifest.collectionId; createdAt = $Collection.Manifest.createdAt; tenant = $Collection.Manifest.tenant; fictitious = $Collection.Fictitious; importedFrom = (Get-IadPropertyText -InputObject $Collection.Manifest -Path 'importedFrom'); incomplete = $Collection.Incomplete; platforms = $context.Platforms; platformsKnown = $context.PlatformsKnown }
+        collection = [ordered]@{ id = $Collection.Manifest.collectionId; createdAt = $Collection.Manifest.createdAt; tenant = (Copy-IadJsonValue -Value $Collection.Manifest.tenant); fictitious = $Collection.Fictitious; importedFrom = (Get-IadPropertyText -InputObject $Collection.Manifest -Path 'importedFrom'); incomplete = $Collection.Incomplete; platforms = $context.Platforms; platformsKnown = $context.PlatformsKnown }
         coverage = @($coverage); problems = @($Collection.Problems); findings = $findings; recommendations = $recommendations
-        rules = @($RuleSet.Rules); configuration = @($context.Documents); conflicts = @($context.Conflicts)
+        questions = @(Get-IadObjectPropertyOrDefault $RuleSet 'Questions' @()); rules = @($RuleSet.Rules); configuration = @($context.Documents); conflicts = @($context.Conflicts)
     }
     # Same shape as an assessment read from a file.
     return (Copy-IadJsonValue -Value ([pscustomobject]$assessment))
@@ -63,7 +64,7 @@ function Save-IadAssessment {
         $files = [ordered]@{ 'assessment.json' = (ConvertTo-IadJson -InputObject $Assessment -Compress); 'decisions.json' = (ConvertTo-IadJson -InputObject $DecisionSet) }
         return (Protect-IadFileSet -Files $files -Protection $Protection -DestinationPath $Path -Metadata @{ kind = 'IadAssessment' }).Path
     }
-    if (-not (Test-IadPlaintextAllowed -Tenant $Assessment.collection.tenant)) { throw (New-IadException -ExitCode 5 -Message 'A production assessment is always encrypted, and so is an assessment of an unknown environment: give a password or a certificate.') }
+    if (-not (Test-IadPlaintextAllowed -Tenant $Assessment.collection.tenant)) { throw (New-IadException -ExitCode 5 -Message 'A production assessment is encrypted, and so is an assessment of an unknown environment: give a password (-ArchivePassword), a certificate (-CertificateThumbprint), or accept the risks of files without encryption (-NoEncryption).') }
     $file = Join-Path $Path 'assessment.json'
     if (-not (Test-Path -LiteralPath $file)) { Save-IadJsonFile -Path $file -InputObject $Assessment }
     Save-IadJsonFile -Path (Join-Path $Path 'decisions.json') -InputObject $DecisionSet
@@ -87,6 +88,8 @@ function Read-IadAssessment {
         # The id is used in folder names.
         if ([string]$assessment.assessmentId -cnotmatch '^A-\d{14}-[0-9a-f]{6}$') { throw (New-IadException -ExitCode 4 -Message 'The id of the assessment is not valid.') }
         if ($decisions.assessmentId -cne $assessment.assessmentId) { throw (New-IadException -ExitCode 4 -Message 'The decisions belong to another assessment.') }
+        # In a folder, the assessment file is never written again: the answers are applied when it is read.
+        $assessment = Get-IadAnsweredAssessment -Assessment $assessment -DecisionSet $decisions
         return [pscustomobject]@{ Assessment = $assessment; Decisions = $decisions; Encrypted = $encrypted; Path = $full }
     }
     finally { Close-IadCollectionContent -Content $content }

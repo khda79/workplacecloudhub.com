@@ -121,7 +121,9 @@ function New-IadAnonymousCopy {
         foreach ($item in @($document.assignments)) { if ($item.groupName) { [void]$state.Names.TryAdd($item.groupName, (Get-IadAlias -State $state -Kind 'Group' -Value $item.groupName)) } }
         foreach ($setting in @($document.settings)) { if ([bool](Get-IadObjectPropertyOrDefault $setting 'choice' $false)) { [void]$state.Public.Add($setting.value) } }
     }
-    foreach ($entry in @($set.decisions) + @($set.exceptions) + @($set.priorities)) { foreach ($name in 'author', 'owner') { $value = Get-IadPropertyText -InputObject $entry -Path $name; if ($value) { [void](Get-IadAlias -State $state -Kind 'Person' -Value $value) } } }
+    $answers = @(Get-IadObjectPropertyOrDefault $set 'answers' @())
+    foreach ($entry in $answers) { if ($entry.product) { [void](Get-IadAlias -State $state -Kind 'Product' -Value $entry.product) } }
+    foreach ($entry in @($set.decisions) + @($set.exceptions) + @($set.priorities) + $answers) { foreach ($name in 'author', 'owner') { $value = Get-IadPropertyText -InputObject $entry -Path $name; if ($value) { [void](Get-IadAlias -State $state -Kind 'Person' -Value $value) } } }
     Set-IadAnonymousTerm -State $state -Word $words
     $text = { param($value) ConvertTo-IadAnonymousText -State $state -Text $value }
     $label = { param($value) if ($value -is [string] -and $null -ne $state.WordSearch) { $state.WordSearch.Replace($value, [Text.RegularExpressions.MatchEvaluator] { param($match) $state.Terms[$match.Value] }) } else { $value } }
@@ -151,6 +153,7 @@ function New-IadAnonymousCopy {
     # 2. The tenant and the configuration.
     $copy.collection.tenant.displayName = $tenantAlias
     $copy.collection.tenant.id = ''
+    Set-IadPlaintextAcceptance -Tenant $copy.collection.tenant -Acceptance $null
     foreach ($document in @($copy.configuration)) {
         $license = $document.typeKey -ceq 'License'
         $document.name = $objects[$document.typeKey + '|' + $document.id]
@@ -173,8 +176,10 @@ function New-IadAnonymousCopy {
         foreach ($content in @($document.contents)) { $content.sha256 = '-' }
     }
 
-    # 3. Results, recommendations, conflicts.
+    # 3. Results, recommendations, conflicts. What an answer set aside is not in a document.
+    if ($copy.PSObject.Properties['withheld']) { $copy.withheld = @() }
     foreach ($finding in @($copy.findings)) {
+        if ($finding.PSObject.Properties['base']) { $finding.base = [pscustomobject]@{ result = $finding.base.result; reasons = @(); gaps = @() } }
         foreach ($reason in @($finding.reasons)) { $reason.args = @(@($reason.args) | ForEach-Object { if ($_ -is [string]) { & $text $_ } else { $_ } }) }
         foreach ($part in @($finding.evidence) + @($finding.gaps)) {
             if ($null -eq $part) { continue }
@@ -201,8 +206,9 @@ function New-IadAnonymousCopy {
     }
     foreach ($problem in @($copy.problems)) { $problem.name = & $objectName $problem.typeKey '' $problem.name; $problem.detail = & $text $problem.detail }
 
-    # 4. Decisions.
-    foreach ($entry in @($set.decisions) + @($set.exceptions) + @($set.priorities)) {
+    # 4. Decisions and answers.
+    foreach ($entry in $answers) { if ($entry.product) { $entry.product = Get-IadAlias -State $state -Kind 'Product' -Value $entry.product } }
+    foreach ($entry in @($set.decisions) + @($set.exceptions) + @($set.priorities) + $answers) {
         if ($null -eq $entry) { continue }
         foreach ($name in 'author', 'owner') { if (Get-IadPropertyText -InputObject $entry -Path $name) { $entry.$name = Get-IadAlias -State $state -Kind 'Person' -Value $entry.$name } }
         if (Get-IadPropertyText -InputObject $entry -Path 'reason') { $entry.reason = & $text $entry.reason }

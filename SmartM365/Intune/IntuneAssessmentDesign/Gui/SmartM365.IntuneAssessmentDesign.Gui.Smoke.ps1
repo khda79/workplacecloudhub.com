@@ -26,7 +26,7 @@ function Save-IadGuiCapture {
     $script:Ui.Window.UpdateLayout()
     $script:Ui.Window.Dispatcher.Invoke([action] {}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
     $visual = $(if ($null -ne $Window) { $Window } else { $script:Ui.Window }).Content
-    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new([int][Math]::Ceiling($visual.ActualWidth * $CaptureScale / 100), [int][Math]::Ceiling($visual.ActualHeight * $CaptureScale / 100), (0.96 * $CaptureScale), (0.96 * $CaptureScale), [Windows.Media.PixelFormats]::Pbgra32)
+    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new([int][Math]::Ceiling(($visual.ActualWidth + $visual.Margin.Left + $visual.Margin.Right) * $CaptureScale / 100), [int][Math]::Ceiling(($visual.ActualHeight + $visual.Margin.Top + $visual.Margin.Bottom) * $CaptureScale / 100), (0.96 * $CaptureScale), (0.96 * $CaptureScale), [Windows.Media.PixelFormats]::Pbgra32)
     $bitmap.Render($visual)
     $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
     $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
@@ -78,11 +78,42 @@ function Initialize-IadGuiSmokeTest {
             Assert-IadGuiSmoke (@($script:Ui.CoverageGrid.ItemsSource).Count -eq $assessment.coverage.Count) 'every type is shown'
             $script:Ui.ResultCombo.SelectedItem = 'Not compliant'
             Assert-IadGuiSmoke (@($script:Ui.FindingsGrid.ItemsSource).Count -eq @($assessment.findings | Where-Object result -CEQ 'NonCompliant').Count) 'filter by result'
-            $script:Ui.FindingSearch.Text = 'laps'; Invoke-IadGuiSearch -Name FindingSearch
+            $script:Ui.FindingSearch.Text = 'certificate'; Invoke-IadGuiSearch -Name FindingSearch
             Assert-IadGuiSmoke (@($script:Ui.FindingsGrid.ItemsSource).Count -ge 1 -and (Get-IadGuiSmokeText FindingDetail) -match 'learn\.microsoft\.com') 'search and detail of a finding'
             $script:Ui.FindingSearch.Text = ''; $script:Ui.ResultCombo.SelectedIndex = 0
             Set-IadGuiSort -Grid $script:Ui.FindingsGrid -Path SeverityOrder
             Assert-IadGuiSmoke ($script:Ui.FindingsGrid.ItemsSource[0].Severity -ceq 'Critical') 'sort by severity'
+        }
+        {
+            # Files without encryption: the person must check the box, and going back is the default.
+            $dialog = New-IadGuiPlaintextWindow
+            $dialog.Show(); $dialog.UpdateLayout()
+            Assert-IadGuiSmoke ($dialog.FindName('RiskList').Items.Count -ge 4) 'the risks are shown'
+            Assert-IadGuiSmoke (-not $dialog.FindName('AcceptButton').IsEnabled -and $dialog.FindName('BackButton').IsDefault) 'nothing is accepted in advance'
+            $dialog.FindName('AuthorInput').Text = 'Test'; $dialog.FindName('AcceptCheck').IsChecked = $true
+            $dialog.FindName('AcceptCheck').RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+            Assert-IadGuiSmoke $dialog.FindName('AcceptButton').IsEnabled 'the box opens the button'
+            Save-IadGuiCapture '9-NoEncryption' $dialog
+            $dialog.Close()
+            Assert-IadGuiSmoke ([string]$script:Ui.EncryptionCombo.SelectedItem -cne 'None') 'encryption stays the first choice'
+        }
+        {
+            # The questions: the window is filled like a person does, then the answer is saved.
+            Assert-IadGuiSmoke ($script:Ui.QuestionsText.Text -match '^\d question') 'the questions without an answer are counted'
+            $dialog = New-IadGuiQuestionWindow
+            $dialog.Window.Show(); $dialog.Window.UpdateLayout()
+            $row = @($dialog.Table.Rows | Where-Object { $_['Id'] -ceq 'windows.antivirus' })[0]
+            Assert-IadGuiSmoke ($null -ne $row -and $row['Choice'] -eq -1) 'no answer is chosen in advance'
+            Assert-IadGuiSmoke (@(Get-IadGuiQuestionChange -Dialog $dialog).Count -eq 0) 'nothing is saved without an answer'
+            $row['Choice'] = 2; $row['Product'] = 'Fictitious Antivirus'
+            Save-IadGuiCapture '8-Questions' $dialog.Window
+            $change = @(Get-IadGuiQuestionChange -Dialog $dialog); $dialog.Window.Close()
+            Assert-IadGuiSmoke ($change.Count -eq 1 -and $change[0].Answer -ceq 'OtherProduct') 'only the changed line is saved'
+            Invoke-IadGuiChange -Title 'Save the answers' -Kind Answer -Change $change
+        }
+        {
+            Assert-IadGuiSmoke (@($script:State.Rows.Findings | Where-Object Rule -CEQ 'IAD-SEC-010')[0].ResultKey -ceq 'NotApplicable') 'the answer changes the findings'
+            Assert-IadGuiSmoke (@($script:State.Rows.Recommendations | Where-Object Rule -CEQ 'IAD-SEC-010').Count -eq 0) 'the answer removes the recommendations'
         }
         { Assert-IadGuiSmoke (Set-IadGuiSearchFocus) 'Ctrl+F finds the search field'; Save-IadGuiCapture '4-Findings'; $script:Ui.FindingTabs.SelectedIndex = 1 }
         { Save-IadGuiCapture '4-Findings-score'; $script:Ui.FindingTabs.SelectedIndex = 0; $script:Ui.MainTabs.SelectedItem = $script:Ui.CoverageTab }

@@ -13,19 +13,22 @@ Smart Intune Assessment & Design reads the Intune configuration of a tenant, com
 - **Documents**: as-is LLD and target LLD (Word), list of changes (Excel), English or French, three levels of detail, optional anonymization.
 - **Window and command line**, with the same results. Demonstration with two fictitious tenants.
 - **Optional import** of a backup of Smart Intune Backup & Recovery (backup format 1 to 3).
-- **Encryption** of collections and assessments (AES-256-GCM), mandatory for production.
+- **Encryption** of collections and assessments (AES-256-GCM), the default for production. Files without encryption are possible after a person read and accepted the risks.
+- **Questions** about what Intune cannot say, such as an antivirus of another vendor. The answers change the results and are written in the documents.
+- **Results in the Documents folder** by default, with a warning when it is synchronized.
 
 ## Checked
 
 - Offline tests of every module, with fictitious data.
 - Live read of a test tenant with a certificate: GET requests only.
+- Live read of a production tenant from the command line: GET requests only.
 - Word and Excel files validated with the Open XML SDK and opened in Office.
 
 ## Not checked
 
 - Conditional Access, named locations and the MDM and MAM scopes on a real tenant: the test application does not have `Policy.Read.All`. The rules were tested with fictitious data built from the Microsoft documentation.
 - Delegated sign-in from the window.
-- A production tenant.
+- The documents of a production tenant.
 
 ## Limits
 

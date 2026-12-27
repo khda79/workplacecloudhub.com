@@ -152,12 +152,14 @@ function Read-IadBackupSource {
 function Import-IadBackup {
     <#
     .SYNOPSIS
-        Converts a backup and writes the collection. An encrypted backup always gives an encrypted collection.
+        Converts a backup and writes the collection. An encrypted backup gives an
+        encrypted collection, unless a person accepted the risks of files without encryption.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection, [Parameter(Mandatory = $true)][string]$DataRoot)
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowNull()][psobject]$Protection, [Parameter(Mandatory = $true)][string]$DataRoot, [AllowNull()][psobject]$PlaintextAcceptance)
     $read = Read-IadBackupSource -Path $Path -Protection $Protection
-    if ($null -eq $Protection -and $read.Strict) { throw (New-IadException -ExitCode 5 -Message 'The collection of this backup must be encrypted, because no Test profile of this tool names its tenant: give a password (-ArchivePassword) or a certificate (-CertificateThumbprint).') }
+    if ($null -ne $PlaintextAcceptance) { $Protection = $null; Set-IadPlaintextAcceptance -Tenant $read.Source.tenant -Acceptance $PlaintextAcceptance }
+    elseif ($null -eq $Protection -and $read.Strict) { throw (New-IadException -ExitCode 5 -Message 'The collection of this backup must be encrypted, because no Test profile of this tool names its tenant: give a password (-ArchivePassword), a certificate (-CertificateThumbprint), or accept the risks of files without encryption (-NoEncryption).') }
     $target = Join-Path $DataRoot ('Collections\{0}-backup-{1:yyyyMMdd-HHmmss}{2}' -f (Get-IadSafeFileName -Name $read.Source.tenant.displayName), (Get-Date), $(if ($null -ne $Protection) { '.iadenc' } else { '' }))
     [void][IO.Directory]::CreateDirectory((Split-Path $target -Parent))
     [void](New-IadCollection -Source $read.Source -Path $target -Protection $Protection)

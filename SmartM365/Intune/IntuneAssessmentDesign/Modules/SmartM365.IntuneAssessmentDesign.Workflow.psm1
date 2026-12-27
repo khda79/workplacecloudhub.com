@@ -11,11 +11,14 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 Set-StrictMode -Version Latest
-foreach ($name in 'Core', 'Catalog', 'Graph', 'Tenant', 'Collect', 'Decisions', 'Assessment', 'Anonymize', 'Document', 'Docx', 'Xlsx') {
+foreach ($name in 'Core', 'Catalog', 'Graph', 'Tenant', 'Collect', 'Decisions', 'Questions', 'Assessment', 'Anonymize', 'Document', 'Docx', 'Xlsx') {
     Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneAssessmentDesign.$name.psm1") -Scope Local
 }
 
-function Get-IadDataRoot { return (Join-Path $env:LOCALAPPDATA 'SmartM365\IntuneAssessmentDesign') }
+function Get-IadDataRoot {
+    # In the Documents folder of the person, also when Windows moved it, to OneDrive for example.
+    return (Join-Path ([Environment]::GetFolderPath('MyDocuments', 'DoNotVerify')) 'SmartM365\IntuneAssessmentDesign')
+}
 
 function Write-IadOldFileNotice {
     <#
@@ -37,9 +40,9 @@ function Assert-IadProfileProtection {
     .SYNOPSIS
         Checked before the sign-in: a long read is never lost for a missing password.
     #>
-    param([Parameter(Mandatory = $true)]$TenantProfile, [AllowNull()][psobject]$Protection)
-    if ($null -ne $Protection) { return }
-    if ($TenantProfile.RequireEncryption -or -not (Test-IadPlaintextAllowed -Tenant ([pscustomobject]@{ environment = $TenantProfile.Environment }))) { throw (New-IadException -ExitCode 5 -Message "The collection of the profile '$($TenantProfile.Name)' must be encrypted: give a password (-ArchivePassword) or a certificate (-CertificateThumbprint).") }
+    param([Parameter(Mandatory = $true)]$TenantProfile, [AllowNull()][psobject]$Protection, [AllowNull()][psobject]$PlaintextAcceptance)
+    if ($null -ne $Protection -or $null -ne $PlaintextAcceptance) { return }
+    if ($TenantProfile.RequireEncryption -or -not (Test-IadPlaintextAllowed -Tenant ([pscustomobject]@{ environment = $TenantProfile.Environment }))) { throw (New-IadException -ExitCode 5 -Message "The collection of the profile '$($TenantProfile.Name)' must be encrypted: give a password (-ArchivePassword), a certificate (-CertificateThumbprint), or accept the risks of files without encryption (-NoEncryption).") }
 }
 
 function Invoke-IadTenantCollection {
@@ -48,8 +51,9 @@ function Invoke-IadTenantCollection {
         Signs in, reads a tenant with GET requests only, signs out and writes the collection.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$TenantProfile, [AllowEmptyCollection()][string[]]$TypeKey = @(), [AllowNull()][psobject]$Protection, [Parameter(Mandatory = $true)][string]$DataRoot)
-    Assert-IadProfileProtection -TenantProfile $TenantProfile -Protection $Protection
+    param([Parameter(Mandatory = $true)]$TenantProfile, [AllowEmptyCollection()][string[]]$TypeKey = @(), [AllowNull()][psobject]$Protection, [Parameter(Mandatory = $true)][string]$DataRoot, [AllowNull()][psobject]$PlaintextAcceptance)
+    Assert-IadProfileProtection -TenantProfile $TenantProfile -Protection $Protection -PlaintextAcceptance $PlaintextAcceptance
+    if ($null -ne $PlaintextAcceptance) { $Protection = $null }
     Clear-IadGraphJournal
     Write-IadProgress -Step SignIn
     try {
@@ -66,6 +70,7 @@ function Invoke-IadTenantCollection {
         }
     }
     $source | Add-Member -NotePropertyName identity -NotePropertyValue ([ordered]@{ authType = $session.AuthType; writeRights = $session.WriteRights; missingRights = $session.MissingRights })
+    Set-IadPlaintextAcceptance -Tenant $source.tenant -Acceptance $PlaintextAcceptance
     $target = Join-Path $DataRoot ('Collections\{0}-{1:yyyyMMdd-HHmmss}{2}' -f (Get-IadSafeFileName -Name $TenantProfile.Name), (Get-Date), $(if ($null -ne $Protection) { '.iadenc' } else { '' }))
     [void][IO.Directory]::CreateDirectory((Split-Path $target -Parent))
     Write-IadProgress -Step SaveCollection
@@ -80,10 +85,14 @@ function Invoke-IadCollectionAssessment {
         Applies the rules to a collection, keeps the decisions of an earlier assessment, saves the result.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Collection, [AllowNull()]$Previous, [AllowNull()][psobject]$Protection, [Parameter(Mandatory = $true)][string]$DataRoot)
-    if ($null -eq $Protection -and ($Collection.Encrypted -or ($null -ne $Previous -and $Previous.Encrypted))) { throw (New-IadException -ExitCode 5 -Message 'The source is encrypted: the assessment must be encrypted too.') }
+    param([Parameter(Mandatory = $true)]$Collection, [AllowNull()]$Previous, [AllowNull()][psobject]$Protection, [Parameter(Mandatory = $true)][string]$DataRoot, [AllowNull()][psobject]$PlaintextAcceptance)
+    if ($null -ne $PlaintextAcceptance) { $Protection = $null }
+    elseif ($null -eq $Protection -and ($Collection.Encrypted -or ($null -ne $Previous -and $Previous.Encrypted))) { throw (New-IadException -ExitCode 5 -Message 'The source is encrypted: the assessment must be encrypted too, or accept the risks of files without encryption (-NoEncryption).') }
     $assessment = New-IadAssessment -Collection $Collection -RuleSet (Get-IadRuleSet)
+    # Without encryption, the acceptance of the collection stays valid for its assessment.
+    if ($null -ne $PlaintextAcceptance -or $null -ne $Protection) { Set-IadPlaintextAcceptance -Tenant $assessment.collection.tenant -Acceptance $PlaintextAcceptance }
     $decisions = if ($null -ne $Previous) { Copy-IadDecision -Assessment $assessment -Previous $Previous.Assessment -PreviousDecisionSet $Previous.Decisions } else { New-IadDecisionSet -AssessmentId $assessment.assessmentId }
+    $assessment = Get-IadAnsweredAssessment -Assessment $assessment -DecisionSet $decisions
     $target = Join-Path $DataRoot ('Assessments\{0}{1}' -f $assessment.assessmentId, $(if ($null -ne $Protection) { '.iadenc' } else { '' }))
     Write-IadProgress -Step SaveAssessment
     $saved = Save-IadAssessment -Assessment $assessment -DecisionSet $decisions -Path $target -Protection $Protection

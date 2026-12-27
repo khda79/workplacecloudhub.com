@@ -12,6 +12,8 @@
     Assess        reads a collection, applies the rules, writes an assessment
     Decide        records a decision (accept, reject, defer) for a recommendation
     SetPriority   replaces the calculated priority of a recommendation, with a reason
+    ListQuestions lists what Intune cannot say, such as an antivirus of another vendor, with the possible answers
+    Answer        records an answer: the results that depend on it change at once
     Export        writes the Word and Excel documents
     Verify        checks a collection
     ListTypes     lists the Intune types that are read
@@ -32,6 +34,9 @@
     pwsh -File .\SmartM365-IntuneAssessmentDesign.ps1 -Action Decide -AssessmentPath <assessment> -RecommendationId <id> -Decision Deferred -Reason 'After the pilot'
 
 .EXAMPLE
+    pwsh -File .\SmartM365-IntuneAssessmentDesign.ps1 -Action Answer -AssessmentPath <assessment> -QuestionId windows.antivirus -Answer OtherProduct -Product 'Contoso Antivirus'
+
+.EXAMPLE
     pwsh -File .\SmartM365-IntuneAssessmentDesign.ps1 -Action Export -AssessmentPath <assessment> -Document AsIs,Target,Changes -Language fr
 
 .VERSION
@@ -42,7 +47,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'Import', 'ImportProfiles', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Export', 'ListAliases', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
+    [Parameter(Mandatory = $true)][ValidateSet('Collect', 'Import', 'ImportProfiles', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'ListQuestions', 'Answer', 'Export', 'ListAliases', 'Verify', 'ListTypes', 'ListRules', 'ValidateRules')][string]$Action,
     # Collect: tenant profile of the configuration file. A production profile must always be written.
     [string]$Tenant = 'test',
     # Collect: types to read, all by default. With pwsh -File, write them with commas.
@@ -58,7 +63,7 @@ param(
     [string]$AssessmentPath,
     # Assess: earlier assessment of the same tenant, whose decisions are kept.
     [string]$PreviousAssessmentPath,
-    # Folder of the results. Default: %LOCALAPPDATA%\SmartM365\IntuneAssessmentDesign.
+    # Folder of the results. Default: SmartM365\IntuneAssessmentDesign in your Documents folder.
     [string]$OutputPath,
     # Decide: one or several ids, with commas. AddException, RemoveException: one id, or none for the whole rule.
     [string]$RecommendationId,
@@ -66,6 +71,10 @@ param(
     # AddException: last day of the exception, yyyy-MM-dd.
     [string]$ExpiresOn = '',
     [ValidateSet('Accepted', 'Rejected', 'Deferred')][string]$Decision,
+    # Answer: see ListQuestions. The product or tool is optional.
+    [string]$QuestionId,
+    [string]$Answer,
+    [string]$Product = '',
     # SetPriority: the priority you choose, or Calculated to go back to the one of the tool.
     [ValidateSet('P1', 'P2', 'P3', 'P4', 'Calculated')][string]$Priority,
     [string]$Reason = '',
@@ -83,13 +92,17 @@ param(
     [string]$AnonymizeTerm = '',
     [Security.SecureString]$ArchivePassword,
     [string]$CertificateThumbprint,
+    # Collect, Import, Assess: writes readable files, also for production. The risks are shown and must be accepted:
+    # type ACCEPT, or add -AcceptUnencryptedRisk in a script. The acceptance is written in the log and in the files.
+    [switch]$NoEncryption,
+    [switch]$AcceptUnencryptedRisk,
     [ValidateSet('P1', 'P2', 'P3', 'P4')][string]$FailOnPriority
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-foreach ($name in 'Core', 'Catalog', 'Protection', 'Config', 'Graph', 'Tenant', 'Collect', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Workflow') {
+foreach ($name in 'Core', 'Catalog', 'Protection', 'Config', 'Graph', 'Tenant', 'Collect', 'Recommend', 'Decisions', 'Questions', 'Assessment', 'Document', 'Workflow') {
     Import-Module (Join-Path $PSScriptRoot "Modules\SmartM365.IntuneAssessmentDesign.$name.psm1")
 }
 
@@ -108,6 +121,19 @@ function Get-CliProtection {
     return $script:CliProtection
 }
 
+function Get-CliAcceptance {
+    # Shows the risks of files without encryption. Anything but a clear yes is a refusal.
+    if (-not $NoEncryption) { return $null }
+    if ($Action -eq 'Collect' -and ($ArchivePassword -or $CertificateThumbprint)) { throw (New-IadException -ExitCode 5 -Message 'Choose: a password or a certificate, or -NoEncryption.') }
+    Write-IadLog -ConsoleOnly -Level WARN 'The files will NOT be encrypted. Risks:'
+    foreach ($risk in @(Get-IadPlaintextRisk -Path $dataRoot)) { Write-IadLog -ConsoleOnly -Level WARN ('- ' + $risk) }
+    if (-not $AcceptUnencryptedRisk) {
+        $reply = try { Read-Host -Prompt 'Type ACCEPT to accept these risks' } catch { '' }
+        if ($reply -cne 'ACCEPT') { throw (New-IadException -ExitCode 5 -Message 'The risks were not accepted: nothing was written.') }
+    }
+    return (New-IadPlaintextAcceptance -Author $Author)
+}
+
 function Assert-CliValue {
     param([string]$Name, [string]$Value)
     if ([string]::IsNullOrWhiteSpace($Value)) { throw (New-IadException -Message "-$Name is required for -Action $Action.") }
@@ -117,7 +143,7 @@ $script:CliProtection = $null
 $exitCode = 0
 try {
     $dataRoot = if ($OutputPath) { $OutputPath } else { Get-IadDataRoot }
-    if ($Action -in 'Collect', 'Import', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Export', 'Verify') {
+    if ($Action -in 'Collect', 'Import', 'Assess', 'Decide', 'SetPriority', 'AddException', 'RemoveException', 'Answer', 'Export', 'Verify') {
         $dataRoot = Assert-IadOutputFolder -Path $dataRoot
         [void](Initialize-IadLog -Directory (Join-Path $dataRoot 'Logs'))
         Write-IadLog ('{0} {1} - {2} - READ ONLY, {3}' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $Action, $(if ($Action -eq 'Collect') { 'GET requests only' } else { 'offline' }))
@@ -134,10 +160,11 @@ try {
         }
         'Collect' {
             $tenantProfile = Get-IadTenantProfile -Name $Tenant
-            $protection = Get-CliProtection
-            Assert-IadProfileProtection -TenantProfile $tenantProfile -Protection $protection
+            $acceptance = Get-CliAcceptance
+            $protection = if ($null -eq $acceptance) { Get-CliProtection } else { $null }
+            Assert-IadProfileProtection -TenantProfile $tenantProfile -Protection $protection -PlaintextAcceptance $acceptance
             $types = @($Type | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-            $result = Invoke-IadTenantCollection -TenantProfile $tenantProfile -TypeKey (Get-IadTypeSelection -TypeKey $types -IncludeEntra:$IncludeEntra) -Protection $protection -DataRoot $dataRoot
+            $result = Invoke-IadTenantCollection -TenantProfile $tenantProfile -TypeKey (Get-IadTypeSelection -TypeKey $types -IncludeEntra:$IncludeEntra) -Protection $protection -PlaintextAcceptance $acceptance -DataRoot $dataRoot
             if ($result.NotRead -gt 0) { $exitCode = 2 }
         }
         'Import' {
@@ -145,10 +172,12 @@ try {
             $module = Join-Path $PSScriptRoot 'Modules\SmartM365.IntuneAssessmentDesign.IbrSource.psm1'
             if (-not (Test-Path -LiteralPath $module)) { throw (New-IadException -Message 'The optional file that reads backups is not in the folder of the tool.') }
             Import-Module $module
-            if ((Import-IadBackup -Path $BackupPath -Protection (Get-CliProtection -Path $BackupPath) -DataRoot $dataRoot).NotRead -gt 0) { $exitCode = 2 }
+            $acceptance = Get-CliAcceptance
+            if ((Import-IadBackup -Path $BackupPath -Protection (Get-CliProtection -Path $BackupPath) -PlaintextAcceptance $acceptance -DataRoot $dataRoot).NotRead -gt 0) { $exitCode = 2 }
         }
         { $_ -in 'Verify', 'Assess' } {
             Assert-CliValue -Name CollectionPath -Value $CollectionPath
+            $acceptance = if ($Action -eq 'Assess') { Get-CliAcceptance } else { $null }
             $collection = Read-IadCollection -Path $CollectionPath -Protection (Get-CliProtection -Path $CollectionPath)
             # The log is not encrypted: the names and the results are shown only, the log keeps counts.
             Write-IadLog ('Collection {0}: {1} objects, {2} problem(s)' -f $collection.Manifest.collectionId, $collection.Objects.Count, @($collection.Problems).Count)
@@ -159,7 +188,7 @@ try {
 
             $previous = if ($PreviousAssessmentPath) { Read-IadAssessment -Path $PreviousAssessmentPath -Protection (Get-CliProtection -Path $PreviousAssessmentPath) } else { $null }
             $protection = if ($collection.Encrypted -or ($null -ne $previous -and $previous.Encrypted) -or $ArchivePassword -or $CertificateThumbprint) { Get-CliProtection -Path $CollectionPath } else { $null }
-            $saved = Invoke-IadCollectionAssessment -Collection $collection -Previous $previous -Protection $protection -DataRoot $dataRoot
+            $saved = Invoke-IadCollectionAssessment -Collection $collection -Previous $previous -Protection $protection -PlaintextAcceptance $acceptance -DataRoot $dataRoot
             $assessment = $saved.Assessment; $decisions = $saved.Decisions
             $ranked = @(Get-IadRankedRecommendation -Assessment $assessment -DecisionSet $decisions)
             foreach ($finding in $assessment.findings) { Write-IadLog -ConsoleOnly ('{0}  {1}' -f $finding.ruleId, $finding.result) }
@@ -167,6 +196,11 @@ try {
             $score = @(Get-IadScore -Assessment $assessment -DecisionSet $decisions)[0]
             Write-IadLog ('{0} findings, {1} recommendations' -f @($assessment.findings).Count, $ranked.Count)
             Write-IadLog -ConsoleOnly ('Score (Microsoft rules): {0}, {1} % not evaluated' -f $(if ($null -eq $score.score) { 'not enough data' } else { "$($score.score) %" }), $score.notEvaluatedPercent)
+            $questions = @(Get-IadQuestion -Assessment $assessment -DecisionSet $decisions | Where-Object Open)
+            if ($questions.Count -gt 0) {
+                Write-IadLog -Level WARN ('{0} question(s) to answer with -Action Answer: without an answer, what was not found in Intune stays a manual check.' -f $questions.Count)
+                foreach ($item in $questions) { Write-IadLog -ConsoleOnly ('{0}: {1} Answers: {2}' -f $item.Id, $item.Question.text.en, ($item.Question.options.key -join ', ')) }
+            }
             if ($FailOnPriority) {
                 $open = @($ranked | Where-Object { $_.priority -le $FailOnPriority -and (Get-IadDecisionState -Recommendation $_ -DecisionSet $decisions) -in 'None', 'ToReview' })
                 if ($open.Count -gt 0) { Write-IadLog -Level ERROR ('{0} recommendation(s) of priority {1} or higher without decision.' -f $open.Count, $FailOnPriority); $exitCode = 1 }
@@ -196,6 +230,22 @@ try {
             else { Remove-IadException -DecisionSet $opened.Decisions -RuleId $RuleId -RecommendationId $RecommendationId }
             [void](Save-IadAssessment -Assessment $opened.Assessment -DecisionSet $opened.Decisions -Path $opened.Path -Protection $(if ($opened.Encrypted) { $protection } else { $null }))
             Write-IadLog ('{0}: {1} {2}' -f $(if ($Action -eq 'AddException') { 'Exception recorded' } else { 'Exception removed' }), $RuleId, $RecommendationId)
+        }
+        'ListQuestions' {
+            Assert-CliValue -Name AssessmentPath -Value $AssessmentPath
+            $opened = Read-IadAssessment -Path $AssessmentPath -Protection (Get-CliProtection -Path $AssessmentPath)
+            foreach ($item in @(Get-IadQuestion -Assessment $opened.Assessment -DecisionSet $opened.Decisions)) {
+                '{0}: {1}' -f $item.Id, $item.Question.text.$Language
+                foreach ($option in @($item.Question.options)) { '  {0} {1}: {2}' -f $(if ($null -ne $item.Option -and $item.Option.key -ceq $option.key) { '*' } else { ' ' }), $option.key, $option.label.$Language }
+            }
+        }
+        'Answer' {
+            foreach ($name in 'AssessmentPath', 'QuestionId', 'Answer') { Assert-CliValue -Name $name -Value (Get-Variable -Name $name -ValueOnly) }
+            $protection = Get-CliProtection -Path $AssessmentPath
+            $opened = Read-IadAssessment -Path $AssessmentPath -Protection $protection
+            $entry = Set-IadAnswer -Assessment $opened.Assessment -DecisionSet $opened.Decisions -QuestionId $QuestionId -Answer $Answer -Product $Product -Author $Author
+            [void](Save-IadAssessment -Assessment (Get-IadAnsweredAssessment -Assessment $opened.Assessment -DecisionSet $opened.Decisions) -DecisionSet $opened.Decisions -Path $opened.Path -Protection $(if ($opened.Encrypted) { $protection } else { $null }))
+            Write-IadLog ('Answer recorded: {0} {1}' -f $entry.questionId, $entry.answer)
         }
         'Export' {
             Assert-CliValue -Name AssessmentPath -Value $AssessmentPath

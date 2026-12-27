@@ -17,6 +17,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessm
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Decisions.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Facts.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Recommend.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Questions.psm1') -Scope Local
 
 $script:IadChapters = 'Architecture', 'Governance', 'Enrollment', 'Compliance', 'Configuration', 'EndpointSecurity', 'Updates', 'Apps', 'AppProtection', 'Scripts', 'ConditionalAccess'
 
@@ -247,6 +248,9 @@ function New-IadDesignDocument {
         , @($labels.ruleSet, $Assessment.ruleSet.version)
         , @($labels.managedPlatforms, $(if ($Assessment.collection.platformsKnown) { $platforms } else { Format-IadLabel $labels 'platformsDeduced' $platforms })))
 
+    $answers = @(Get-IadAnswerRow -Labels $labels -Assessment $Assessment -DecisionSet $DecisionSet)
+    if ($answers.Count -gt 0) { Add-IadHeading $state 2 $labels.answers; Add-IadText $state $labels.answersNote; Add-IadTable $state @($labels.question, $labels.answer, $labels.product, $labels.author, $labels.date) @(27, 35, 15, 12, 11) $answers }
+
     $recommendations = @(if ($isTarget) { $Assessment.recommendations })
     $accepted = @($recommendations | Where-Object { (Get-IadDecisionState -Recommendation $_ -DecisionSet $DecisionSet) -eq 'Accepted' })
     if ($isTarget) { Add-IadRoadmap -State $state -Labels $labels -Language $Language -Assessment $Assessment -DecisionSet $DecisionSet -Accepted $accepted }
@@ -456,6 +460,14 @@ function Get-IadExceptionRow {
     }
 }
 
+function Get-IadAnswerRow {
+    param([hashtable]$Labels, $Assessment, $DecisionSet)
+    foreach ($item in @(Get-IadQuestion -Assessment $Assessment -DecisionSet $DecisionSet)) {
+        if ($null -eq $item.Option) { , @((Get-IadLocalText $Labels $item.Question.text), $Labels.notAnswered, '', '', ''); continue }
+        , @((Get-IadLocalText $Labels $item.Question.text), (Get-IadLocalText $Labels $item.Option.label), $item.Answer.product, $item.Answer.author, (Get-IadDateText $item.Answer.answeredAt))
+    }
+}
+
 function Get-IadScoreRow {
     # The rules that do not come from Microsoft have their own line: they never change the score.
     param([hashtable]$Labels, $Assessment, $DecisionSet)
@@ -478,7 +490,7 @@ function Get-IadSourceDate {
 function New-IadChangeWorkbook {
     <#
     .SYNOPSIS
-        Builds the sheets of the Excel file: changes, coverage, exceptions, about.
+        Builds the sheets of the Excel file: changes, coverage, exceptions, answers, about.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet, [Parameter(Mandatory = $true)][ValidateSet('en', 'fr')][string]$Language)
@@ -523,6 +535,7 @@ function New-IadChangeWorkbook {
         [pscustomobject]@{ Name = $labels['xl.conflicts']; Note = $labels.conflictsNote; Columns = @($labels.setting, $labels.result, $labels.certainty, $labels.object); Widths = @(60, 20, 14, 80); Lists = @{}; Highlight = -1; Rows = @(Get-IadConflictRow -Labels $labels -Assessment $Assessment) }
         [pscustomobject]@{ Name = $labels['xl.score']; Note = $labels.scoreNote; Columns = @($labels.domain, $labels.score, $labels.scoreOpen, $labels.scoreRules); Widths = @(44, 22, 18, 70); Lists = @{}; Highlight = -1; Rows = @(Get-IadScoreRow -Labels $labels -Assessment $Assessment -DecisionSet $DecisionSet) }
         [pscustomobject]@{ Name = $labels['xl.exceptions']; Note = $(if ($exceptions.Count -gt 0) { $labels.exceptionsNote } else { $labels.noException }); Columns = @($labels.rule, $labels.object, $labels.reason, $labels.author, $labels.expiresOn, $labels.state); Widths = @(16, 40, 50, 20, 14, 12); Lists = @{}; Highlight = -1; Rows = $exceptions }
+        [pscustomobject]@{ Name = $labels['xl.answers']; Note = $labels.answersNote; Columns = @($labels.question, $labels.answer, $labels.product, $labels.author, $labels.date); Widths = @(60, 70, 30, 24, 14); Lists = @{}; Highlight = -1; Rows = @(Get-IadAnswerRow -Labels $labels -Assessment $Assessment -DecisionSet $DecisionSet) }
         [pscustomobject]@{ Name = $labels['xl.about']; Note = $labels['xl.note']; Columns = @($labels.field, $labels.value); Widths = @(28, 110); Lists = @{}; Highlight = -1; Rows = $about }
     )
 }

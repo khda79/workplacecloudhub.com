@@ -661,11 +661,63 @@ function Test-IadPlaintextAllowed {
     <#
     .SYNOPSIS
         Only a tenant declared Test or Demo may be written without encryption. Anything else,
-        unknown or missing included, is handled like production.
+        unknown or missing included, is handled like production: a person must accept the risks first
+        (New-IadPlaintextAcceptance). The acceptance is kept with the tenant in the files.
     #>
     [OutputType([bool])]
     param([AllowNull()]$Tenant)
-    return ((Get-IadPropertyText -InputObject $Tenant -Path 'environment') -cin 'Test', 'Demo')
+    if ((Get-IadPropertyText -InputObject $Tenant -Path 'environment') -cin 'Test', 'Demo') { return $true }
+    return [bool]((Get-IadPropertyText -InputObject $Tenant -Path 'plaintextAcceptance.acceptedBy') -and (Get-IadPropertyText -InputObject $Tenant -Path 'plaintextAcceptance.acceptedAt'))
+}
+
+function Get-IadPlaintextRisk {
+    <#
+    .SYNOPSIS
+        Risks of files without encryption, shown before they are accepted. One text for each risk.
+    #>
+    [OutputType([string[]])]
+    param([AllowEmptyString()][string]$Path = '')
+    'Anyone who can open the folder can read the configuration of the tenant: policies, applications, groups, exclusions and security gaps.'
+    'This information helps an attacker to prepare an attack against the organization.'
+    'Copies, backups, search indexes and synchronized folders hold the same readable content. Deleting the file here does not delete them.'
+    'Encrypting later does not protect the copies that already exist.'
+    if ($Path) { foreach ($notice in @(Get-IadFolderNotice -Path $Path)) { 'For the folder chosen now: ' + $notice } }
+}
+
+function New-IadPlaintextAcceptance {
+    <#
+    .SYNOPSIS
+        Records that a person read the risks and accepts files without encryption. Written in the log,
+        in the collection and in the assessment.
+    #>
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Creates an object in memory only.')]
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Author)
+    if ([string]::IsNullOrWhiteSpace($Author)) { throw (New-IadException -ExitCode 5 -Message 'The name of the person who accepts the risks is required.') }
+    Write-IadLog -Level WARN ('Files without encryption: the risks were shown and accepted by {0}.' -f $Author.Trim())
+    return [pscustomobject]@{ acceptedBy = $Author.Trim(); acceptedAt = (Get-Date -Format 'yyyy-MM-ddTHH:mm:sszzz') }
+}
+
+function Set-IadPlaintextAcceptance {
+    # Puts the acceptance on the tenant of a file, or removes the one of an earlier file.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes an object in memory only.')]
+    param([Parameter(Mandatory = $true)]$Tenant, [AllowNull()]$Acceptance)
+    if ($null -ne $Acceptance) { $Tenant | Add-Member -NotePropertyName plaintextAcceptance -NotePropertyValue $Acceptance -Force }
+    elseif ($Tenant.PSObject.Properties['plaintextAcceptance']) { $Tenant.PSObject.Properties.Remove('plaintextAcceptance') }
+}
+
+function Get-IadFolderNotice {
+    <#
+    .SYNOPSIS
+        Says when a folder leaves this computer: synchronized by OneDrive, or on a network share.
+    #>
+    [OutputType([string[]])]
+    param([Parameter(Mandatory = $true)][string]$Path)
+    # Two OneDrive accounts can be connected and the variables name one of them only: the name of the folder counts too.
+    $known = @($env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer | Where-Object { $_ } | Where-Object { Test-IadPathInside -Path $Path -Parent $_ })
+    if ($known.Count -gt 0 -or @($Path -split '[\\/]' | Where-Object { $_ -match '^OneDrive( - .+)?$' }).Count -gt 0) { "the folder is synchronized by OneDrive, so the files are also copied to the cloud: $Path" }
+    $drive = [IO.Path]::GetPathRoot($Path)
+    if ($Path.StartsWith('\\') -or ($drive -match '^[A-Za-z]:' -and [IO.DriveInfo]::new($drive).DriveType -eq [IO.DriveType]::Network)) { "the folder is on a network share, where other persons can have access: $Path" }
 }
 function Get-IadTextSha256 {
     [OutputType([string])]
@@ -688,10 +740,7 @@ function Assert-IadOutputFolder {
         if (Test-Path -LiteralPath (Join-Path $folder '.git')) { throw (New-IadException -ExitCode 5 -Message "The output folder is inside a Git repository, where a tenant configuration could be published: $full") }
         $folder = [IO.Path]::GetDirectoryName($folder)
     }
-    $synchronized = @($env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer | Where-Object { $_ } | Select-Object -Unique)
-    foreach ($root in $synchronized) { if (Test-IadPathInside -Path $full -Parent $root) { Write-IadLog -Level WARN "The output folder is synchronized by OneDrive: $full"; break } }
-    $drive = [IO.Path]::GetPathRoot($full)
-    if ($full.StartsWith('\\') -or ($drive -match '^[A-Za-z]:' -and [IO.DriveInfo]::new($drive).DriveType -eq [IO.DriveType]::Network)) { Write-IadLog -Level WARN "The output folder is on a network share: $full" }
+    foreach ($notice in @(Get-IadFolderNotice -Path $full)) { Write-IadLog -Level WARN ('Output folder: ' + $notice) }
     return $full
 }
 

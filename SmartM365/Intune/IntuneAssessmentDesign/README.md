@@ -50,7 +50,7 @@ pwsh -File $app -Action Collect -Tenant test
 pwsh -File $app -Action Collect -Tenant prod -CertificateThumbprint <certificate that encrypts the collection>
 ```
 
-- `Environment` is `Test` or `Production`. Anything else is handled as `Production`: the collection must be encrypted, with `-ArchivePassword` or `-CertificateThumbprint`. The key of the certificate must be able to decrypt: a key made for signing only is refused before the tenant is read.
+- `Environment` is `Test` or `Production`. Anything else is handled as `Production`: the collection is encrypted, with `-ArchivePassword` or `-CertificateThumbprint`, unless you accept the risks (see [Without encryption](#without-encryption)). The key of the certificate must be able to decrypt: a key made for signing only is refused before the tenant is read.
 - `AuthMode` is `Certificate` (application) or `Delegated` (sign-in window).
 - Only `*.Read.All` permissions are requested: `DeviceManagementConfiguration`, `DeviceManagementApps`, `DeviceManagementServiceConfig`, `DeviceManagementScripts`, `DeviceManagementRBAC`, `DeviceManagementManagedDevices`, `Group` and `Organization`. Without one of them, the related types are reported as refused.
 - **Read only is guaranteed by the code of this tool, not by the rights of the account.** When the signed-in identity can change the tenant, a warning is shown and logged.
@@ -80,7 +80,7 @@ pwsh -File $app -Action Import -BackupPath <backup>
 - The backup is only read. Its file of secrets is never opened, and script contents are removed from the collection.
 - A backup does not hold the connectors, the licenses, the Entra option or the number of devices: these types are "Not in the source" and their rules "Not evaluated". A backup of version 0.3.0 or 0.4.0 holds 32 types instead of 41.
 - A backup does not hold the names of the settings either: the documents build them from the technical names, marked `*`.
-- The collection must be encrypted, unless a `Test` profile of this tool names the same tenant.
+- The collection is encrypted, unless a `Test` profile of this tool names the same tenant or you accept the risks of files [without encryption](#without-encryption).
 
 ## Try it with fictitious data
 
@@ -107,6 +107,19 @@ The names of the tenant, groups, objects and persons, the addresses, the ids and
 
 **A person must read the documents before they are shared.** A name typed in a reason, or a brand that is also a common word, can stay: add these words with `-AnonymizeTerm`. Identical names share one alias.
 
+### Questions that Intune cannot answer
+
+Intune does not show the antivirus of another vendor, or the settings of Group Policy and Configuration Manager. The tool asks: antivirus, firewall, disk encryption, local administrator password and updates on Windows, antivirus on macOS. The window asks after an analysis, and later with `Questions...` on the page Findings.
+
+```powershell
+pwsh -File $app -Action ListQuestions -AssessmentPath <assessment>
+pwsh -File $app -Action Answer -AssessmentPath <assessment> -QuestionId windows.antivirus -Answer OtherProduct -Product 'Contoso Antivirus'
+```
+
+- No answer, or "I do not know": what was not found in Intune is "Check by hand". A wrong or partial value read in Intune stays a finding.
+- Another tool: "Check by hand". Another product: "Not applicable", or "Check by hand" when Microsoft still recommends something, such as Windows Firewall.
+- An answer never makes a rule compliant. It can be changed, is kept by the next assessment, and is written in the documents with its author and date.
+
 To accept a deviation until a date, for a whole rule or for one recommendation:
 
 ```powershell
@@ -131,12 +144,21 @@ Other actions: `Verify` (checks a collection), `ListAliases`, `ListTypes`, `List
 
 ## Data and privacy
 
-- Results go to `%LOCALAPPDATA%\SmartM365\IntuneAssessmentDesign`, or to `-OutputPath`. A folder inside a Git repository is refused; a synchronized or network folder gives a warning.
+- Results go to `SmartM365\IntuneAssessmentDesign` in your Documents folder, or to `-OutputPath` (also accepted by the window and its `.cmd` file). A folder inside a Git repository is refused; a synchronized or network folder gives a warning.
+- **When OneDrive synchronizes your Documents folder, the results are also copied to the cloud.** Use `-OutputPath` with a local folder to avoid it.
 - Script contents and secret values are removed before a collection is written. Only the size, the hash and the line numbers of possible secrets are kept.
-- Collections and assessments can be encrypted (`.iadenc`, AES-256-GCM) with a password or a certificate. This is mandatory for production. They are opened in memory only, up to 512 MB.
+- Collections and assessments can be encrypted (`.iadenc`, AES-256-GCM) with a password or a certificate. This is the default for production. They are opened in memory only, up to 512 MB.
 - **Word and Excel files are not encrypted.** Check where you keep them and who receives them.
 - Nothing is deleted for you. The log names the collections older than 90 days (the last 3 left out), the assessments older than one year and the documents older than 30 days: delete them when they are no longer needed.
 - The search for secrets finds usual forms only. A script without a sign can still hold one.
+
+### Without encryption
+
+You can write readable files, also for production. The tool shows the risks and continues only after you accept them. Encryption stays the first choice.
+
+- In the window: choose `None` in the list `Encryption`, read the risks, check the box, then `Continue without encryption`.
+- On the command line: add `-NoEncryption` to `Collect`, `Import` or `Assess`, then type `ACCEPT`. In a script, add `-AcceptUnencryptedRisk` as well.
+- The name and the date are written in the log, in the collection and in the assessment.
 
 ## Limits of this version
 

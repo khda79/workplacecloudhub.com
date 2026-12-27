@@ -514,8 +514,8 @@
       "fr": "Exceptions"
     },
     "noException": {
-      "en": "No exception: this version does not record any.",
-      "fr": "Aucune exception : cette version n'en enregistre pas."
+      "en": "No exception is recorded.",
+      "fr": "Aucune exception n'est enregistrée."
     },
     "ruleSources": {
       "en": "Rules and sources",
@@ -1072,6 +1072,46 @@
     "importedFrom": {
       "en": "{0} (from a backup of {1})",
       "fr": "{0} (d'après une sauvegarde de {1})"
+    },
+    "reason.QuestionOpen": {
+      "en": "Nothing was found in Intune, but another tool or product can do this work. Question to answer: {0}",
+      "fr": "Rien n'a été trouvé dans Intune, mais un autre outil ou produit peut faire ce travail. Question à laquelle répondre : {0}"
+    },
+    "reason.DeclaredManual": {
+      "en": "Declared by the organization: {0}. This tool does not read these settings: check them at their source.",
+      "fr": "Déclaré par l'organisation : {0}. Cet outil ne lit pas ces réglages : les vérifier à la source."
+    },
+    "reason.DeclaredOther": {
+      "en": "Declared by the organization: {0}. This rule does not apply; the other product is not checked by this tool.",
+      "fr": "Déclaré par l'organisation : {0}. Cette règle ne s'applique pas ; l'autre produit n'est pas contrôlé par cet outil."
+    },
+    "answers": {
+      "en": "Information given by the organization",
+      "fr": "Informations données par l'organisation"
+    },
+    "answersNote": {
+      "en": "Intune does not know these facts. They come from the answers of a person and were not checked by the tool.",
+      "fr": "Intune ne connaît pas ces informations. Elles viennent des réponses d'une personne et n'ont pas été vérifiées par l'outil."
+    },
+    "question": {
+      "en": "Question",
+      "fr": "Question"
+    },
+    "answer": {
+      "en": "Answer",
+      "fr": "Réponse"
+    },
+    "product": {
+      "en": "Product or tool",
+      "fr": "Produit ou outil"
+    },
+    "notAnswered": {
+      "en": "No answer yet",
+      "fr": "Pas encore de réponse"
+    },
+    "xl.answers": {
+      "en": "Answers",
+      "fr": "Réponses"
     }
   }
 }

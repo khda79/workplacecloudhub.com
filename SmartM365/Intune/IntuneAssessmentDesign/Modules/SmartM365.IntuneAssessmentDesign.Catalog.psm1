@@ -60,6 +60,7 @@ function Get-IadRuleSet {
         Sha256  = Get-IadTextSha256 -Text ((ConvertTo-IadJson -InputObject $rules -Compress) + (ConvertTo-IadJson -InputObject $map -Compress))
         Rules   = @($rules.rules | Where-Object status -EQ 'Active')
         Facts   = @($map.facts)
+        Questions = @(Get-IadObjectPropertyOrDefault $rules 'questions' @())
     }
 }
 
@@ -141,6 +142,21 @@ function Test-IadRuleSet {
             if ((Get-IadPropertyText -InputObject $leaf -Path 'assignedTo') -cnotin '', 'Any', 'Broad', 'None') { "Rule ${id}: unknown assignedTo" }
             if ((Get-IadPropertyText -InputObject $leaf -Path 'onFail') -cnotin '', 'ManualCheck') { "Rule ${id}: unknown onFail" }
             if ($op -ceq 'none' -and $null -eq $rule.manualCheck) { "Rule ${id}: manualCheck is needed" }
+        }
+    }
+    $asked = @{}
+    foreach ($question in @(Get-IadObjectPropertyOrDefault $Rules 'questions' @())) {
+        $id = [string]$question.id
+        if ($id -cnotmatch '^[a-z][A-Za-z]*\.[a-z][A-Za-z]*$') { "Question '$id': id not valid" }
+        foreach ($name in 'title', 'text', 'why') { foreach ($language in 'en', 'fr') { if (-not (Get-IadPropertyText -InputObject $question -Path "$name.$language")) { "Question ${id}: $name.$language is empty" } } }
+        if ($null -ne $question.source -and -not ([string]$question.source.url).StartsWith('https://learn.microsoft.com/')) { "Question ${id}: no Microsoft source" }
+        foreach ($name in @($question.rules)) { if (-not $ids.ContainsKey($name)) { "Question ${id}: unknown rule '$name'" }; if ($asked.ContainsKey($name)) { "Question ${id}: rule '$name' already has a question" }; $asked[$name] = $true }
+        if (@($question.options | Where-Object effect -CEQ 'Open').Count -ne 1) { "Question ${id}: one answer must be 'I do not know'" }
+        if (@($question.options.key | Select-Object -Unique).Count -ne @($question.options).Count) { "Question ${id}: an answer is written twice" }
+        foreach ($option in @($question.options)) {
+            if ($option.effect -cnotin 'Keep', 'Manual', 'NotApplicable', 'Open') { "Question ${id}: unknown effect '$($option.effect)'" }
+            foreach ($language in 'en', 'fr') { if (-not (Get-IadPropertyText -InputObject $option -Path "label.$language")) { "Question ${id}: label.$language of an answer is empty" } }
+            foreach ($name in @(Get-IadObjectPropertyOrDefault $option 'manualRules' @())) { if ($name -cnotin @($question.rules)) { "Question ${id}: rule '$name' is not in this question" } }
         }
     }
 }

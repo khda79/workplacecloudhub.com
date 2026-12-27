@@ -1,6 +1,6 @@
 # Rules catalog
 
-Rules version 1.1.0: 70 rules. The texts are written for this tool; each rule links to its Microsoft page.
+Rules version 1.2.0: 70 rules. The texts are written for this tool; each rule links to its Microsoft page.
 Origin `Field`: advice of the authors, with its own score. `*`: the threshold is chosen by the authors, not by Microsoft.
 
 ## App protection and configuration
@@ -127,6 +127,19 @@ Origin `Field`: advice of the authors, with its own score. `*`: the threshold is
 | IAD-UPD-005 1.0.0 | An update policy is assigned on iOS/iPadOS | High | Microsoft | [ref-zero-trust-devices](https://learn.microsoft.com/en-us/intune/device-security/ref-zero-trust-devices) | 2026-07-01 | 2026-12-26 |
 | IAD-UPD-006 1.0.0 | The target Windows version is still supported * | High | Microsoft | [manage-feature-updates](https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-feature-updates) | 2026-04-09 | 2026-12-26 |
 | IAD-UPD-007 1.0.0 | No update ring is paused | Medium | Microsoft | [manage-update-rings](https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-update-rings) | 2026-11-17 | 2026-12-26 |
+
+## Questions
+
+What Intune cannot say is asked. An answer never makes a rule compliant.
+
+| Question | Text | Rules |
+| --- | --- | --- |
+| `windows.antivirus` | Which antivirus protects the Windows devices? | IAD-SEC-003, IAD-SEC-004, IAD-SEC-009, IAD-SEC-010, IAD-SEC-011, IAD-SEC-012 |
+| `windows.firewall` | What manages the firewall of the Windows devices? | IAD-SEC-005 |
+| `windows.encryption` | What encrypts the disks of the Windows devices? | IAD-SEC-001 |
+| `windows.localAdmin` | What manages the password of the local administrator on Windows? | IAD-SEC-002 |
+| `windows.updates` | What installs the Windows updates? | IAD-UPD-001, IAD-UPD-003 |
+| `macos.antivirus` | Which antivirus protects the macOS devices? | IAD-SEC-015 |
 
 ## Data used
 

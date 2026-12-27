@@ -55,6 +55,14 @@ With several conditions, a gap that was read is always kept. Without a gap, one 
 
 "Everyone" means all devices or all users, without filter or exclusion. Group members are not read.
 
+## Questions
+
+`Rules.json` also holds the questions: what Intune cannot say, with the rules and the effect of each answer (`Keep`, `Manual`, `NotApplicable`, `Open`). `Questions.psm1` applies the answers after the rules, on a copy. The result of Intune alone stays in `finding.base` and the recommendations set aside in `withheld`, so an answer can be changed without reading the tenant again. No effect gives **Compliant**.
+
+## Files without encryption
+
+A tenant that is not `Test` or `Demo` needs a key, or an acceptance (`acceptedBy`, `acceptedAt`) made after the risks were shown. It is written with the tenant in the manifest and in the assessment, and removed when the next assessment is encrypted. The functions that write refuse anything else.
+
 ## Priority
 
 Risk (severity, 4 to 1), exposure (3 everyone or protection absent, 2 several groups or a filter, 1 one group or an exclusion, 0 none), urgency (3 when a date is passed or within 30 days, 1 within 60 days, otherwise 0). Dates are compared with the date of the collection.

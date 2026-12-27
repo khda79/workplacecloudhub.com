@@ -108,6 +108,7 @@ $script:IadGuiWindowXaml = @'
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Text="Open a collection or an assessment" Style="{StaticResource SectionTitle}"/>
                                 <TextBlock x:Name="DataRootText" DockPanel.Dock="Top" Foreground="{StaticResource Iad.Muted}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                <TextBlock x:Name="DataRootNotice" DockPanel.Dock="Top" Style="{StaticResource Hint}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
                                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <Button x:Name="OpenItemButton" Content="Open" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4"/>
                                     <Button x:Name="OpenFolderButton" Content="Open folder..." ToolTip="A collection or an assessment that is not in the list" Margin="0,0,8,4"/>
@@ -276,6 +277,10 @@ $script:IadGuiWindowXaml = @'
                                 <TextBlock Text="Area" Style="{StaticResource FilterLabel}"/>
                                 <ComboBox x:Name="FindingAreaCombo" Width="180" Margin="0,0,12,4" AutomationProperties.Name="Area of the findings"/>
                             </WrapPanel>
+                            <DockPanel x:Name="QuestionsBar" DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                                <Button x:Name="QuestionsButton" DockPanel.Dock="Right" Content="Questions..." Margin="8,0,0,0" ToolTip="What Intune cannot say, such as an antivirus of another vendor"/>
+                                <TextBlock x:Name="QuestionsText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            </DockPanel>
                             <TextBlock x:Name="FindingsText" DockPanel.Dock="Bottom" Foreground="{StaticResource Iad.Muted}" Margin="0,8,0,0"/>
                             <DataGrid x:Name="FindingsGrid" IsReadOnly="True" AutomationProperties.Name="Findings">
                                 <DataGrid.Columns>
@@ -476,6 +481,81 @@ $script:IadGuiWindowXaml = @'
                 </Grid>
             </TabItem>
         </TabControl>
+    </DockPanel>
+</Window>
+'@
+
+$script:IadGuiPlaintextXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Files without encryption" SizeToContent="Height" Width="600" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!--IAD-THEME-->
+    </Window.Resources>
+    <StackPanel Margin="16">
+        <TextBlock Text="The collection and the assessment will be readable by anyone who has the files." FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <ItemsControl x:Name="RiskList" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="&#x2022;" Margin="4,0,8,0"/>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                    </DockPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Accepted by (written in the log and in the files)" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
+        <TextBox x:Name="AuthorInput" AutomationProperties.Name="Accepted by"/>
+        <CheckBox x:Name="AcceptCheck" Margin="0,12,0,14">
+            <TextBlock Text="I have read these risks and I accept them." TextWrapping="Wrap"/>
+        </CheckBox>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="AcceptButton" Content="Continue without encryption" IsEnabled="False"/>
+            <Button x:Name="BackButton" Content="Go back" IsCancel="True" IsDefault="True" Style="{StaticResource PrimaryButton}" Margin="0"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
+'@
+
+$script:IadGuiQuestionXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Questions about this tenant" SizeToContent="Height" Width="680" MaxHeight="760" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!--IAD-THEME-->
+    </Window.Resources>
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10" Text="Intune does not know these facts. Your answers change the results at once and can be changed later. Without an answer, what was not found in Intune stays a manual check."/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="SaveButton" Content="Save the answers" IsDefault="True" Style="{StaticResource PrimaryButton}"/>
+            <Button x:Name="LaterButton" Content="Later" IsCancel="True" Margin="0"/>
+        </StackPanel>
+        <TextBlock x:Name="ErrorLine" DockPanel.Dock="Bottom" Style="{StaticResource ErrorText}" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,10">
+            <TextBlock Text="Answered by" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox x:Name="AuthorInput" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Answered by"/>
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <ItemsControl x:Name="QuestionList" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Text}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Why}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                                <ComboBox ItemsSource="{Binding Options}" SelectedIndex="{Binding Choice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Text}"/>
+                                <DockPanel Margin="0,6,0,0">
+                                    <TextBlock Text="Product or tool (optional)" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox Text="{Binding Product, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="Product or tool, optional"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
     </DockPanel>
 </Window>
 '@

@@ -1,6 +1,353 @@
 {
-  "ruleSetVersion": "1.1.0",
+  "ruleSetVersion": "1.2.0",
   "description": "Assessment rules. The texts are written for this tool and each rule names the Microsoft page it comes from. A rule holds no code: only the closed operators of the engine.",
+  "questions": [
+    {
+      "id": "windows.antivirus",
+      "platform": "Windows",
+      "title": {
+        "en": "Antivirus on Windows",
+        "fr": "Antivirus sur Windows"
+      },
+      "text": {
+        "en": "Which antivirus protects the Windows devices?",
+        "fr": "Quel antivirus protège les appareils Windows ?"
+      },
+      "why": {
+        "en": "Intune cannot show an antivirus of another vendor. When Microsoft Defender Antivirus is not the main antivirus, its cloud protection, the ASR rules and network protection do not work.",
+        "fr": "Intune ne montre pas l'antivirus d'un autre éditeur. Quand Microsoft Defender Antivirus n'est pas l'antivirus principal, sa protection cloud, les règles ASR et la protection réseau ne fonctionnent pas."
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-antivirus-compatibility",
+        "pageUpdated": "2026-11-17",
+        "checkedOn": "2026-12-27"
+      },
+      "rules": [
+        "IAD-SEC-003",
+        "IAD-SEC-004",
+        "IAD-SEC-009",
+        "IAD-SEC-010",
+        "IAD-SEC-011",
+        "IAD-SEC-012"
+      ],
+      "options": [
+        {
+          "key": "Intune",
+          "label": {
+            "en": "Microsoft Defender Antivirus, managed by Intune",
+            "fr": "Microsoft Defender Antivirus, géré par Intune"
+          },
+          "effect": "Keep"
+        },
+        {
+          "key": "OtherTool",
+          "label": {
+            "en": "Microsoft Defender Antivirus, managed by another tool (Group Policy, Configuration Manager, Defender portal)",
+            "fr": "Microsoft Defender Antivirus, géré par un autre outil (stratégie de groupe, Configuration Manager, portail Defender)"
+          },
+          "effect": "Manual"
+        },
+        {
+          "key": "OtherProduct",
+          "label": {
+            "en": "The antivirus of another vendor",
+            "fr": "L'antivirus d'un autre éditeur"
+          },
+          "effect": "NotApplicable",
+          "manualRules": [
+            "IAD-SEC-009"
+          ]
+        },
+        {
+          "key": "Unknown",
+          "label": {
+            "en": "I do not know",
+            "fr": "Je ne sais pas"
+          },
+          "effect": "Open"
+        }
+      ]
+    },
+    {
+      "id": "windows.firewall",
+      "platform": "Windows",
+      "title": {
+        "en": "Firewall on Windows",
+        "fr": "Pare-feu sur Windows"
+      },
+      "text": {
+        "en": "What manages the firewall of the Windows devices?",
+        "fr": "Qui gère le pare-feu des appareils Windows ?"
+      },
+      "why": {
+        "en": "Microsoft recommends to keep Windows Firewall on, also next to another product: its state must then be checked on the devices.",
+        "fr": "Microsoft recommande de laisser le Pare-feu Windows activé, même à côté d'un autre produit : son état est alors à vérifier sur les appareils."
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/",
+        "pageUpdated": "2026-11-17",
+        "checkedOn": "2026-12-27"
+      },
+      "rules": [
+        "IAD-SEC-005"
+      ],
+      "options": [
+        {
+          "key": "Intune",
+          "label": {
+            "en": "Windows Firewall, managed by Intune",
+            "fr": "Pare-feu Windows, géré par Intune"
+          },
+          "effect": "Keep"
+        },
+        {
+          "key": "OtherTool",
+          "label": {
+            "en": "Windows Firewall, managed by another tool (Group Policy, Configuration Manager)",
+            "fr": "Pare-feu Windows, géré par un autre outil (stratégie de groupe, Configuration Manager)"
+          },
+          "effect": "Manual"
+        },
+        {
+          "key": "OtherProduct",
+          "label": {
+            "en": "The firewall of another vendor",
+            "fr": "Le pare-feu d'un autre éditeur"
+          },
+          "effect": "Manual"
+        },
+        {
+          "key": "Unknown",
+          "label": {
+            "en": "I do not know",
+            "fr": "Je ne sais pas"
+          },
+          "effect": "Open"
+        }
+      ]
+    },
+    {
+      "id": "windows.encryption",
+      "platform": "Windows",
+      "title": {
+        "en": "Disk encryption on Windows",
+        "fr": "Chiffrement des disques sur Windows"
+      },
+      "text": {
+        "en": "What encrypts the disks of the Windows devices?",
+        "fr": "Qui chiffre les disques des appareils Windows ?"
+      },
+      "why": {
+        "en": "BitLocker can be managed outside Intune, and another product can encrypt the disks.",
+        "fr": "BitLocker peut être géré hors d'Intune, et un autre produit peut chiffrer les disques."
+      },
+      "source": null,
+      "rules": [
+        "IAD-SEC-001"
+      ],
+      "options": [
+        {
+          "key": "Intune",
+          "label": {
+            "en": "BitLocker, managed by Intune",
+            "fr": "BitLocker, géré par Intune"
+          },
+          "effect": "Keep"
+        },
+        {
+          "key": "OtherTool",
+          "label": {
+            "en": "BitLocker, managed by another tool (Group Policy, Configuration Manager)",
+            "fr": "BitLocker, géré par un autre outil (stratégie de groupe, Configuration Manager)"
+          },
+          "effect": "Manual"
+        },
+        {
+          "key": "OtherProduct",
+          "label": {
+            "en": "The encryption product of another vendor",
+            "fr": "Le produit de chiffrement d'un autre éditeur"
+          },
+          "effect": "NotApplicable"
+        },
+        {
+          "key": "Unknown",
+          "label": {
+            "en": "I do not know",
+            "fr": "Je ne sais pas"
+          },
+          "effect": "Open"
+        }
+      ]
+    },
+    {
+      "id": "windows.localAdmin",
+      "platform": "Windows",
+      "title": {
+        "en": "Local administrator password on Windows",
+        "fr": "Mot de passe administrateur local sur Windows"
+      },
+      "text": {
+        "en": "What manages the password of the local administrator on Windows?",
+        "fr": "Qui gère le mot de passe de l'administrateur local sur Windows ?"
+      },
+      "why": {
+        "en": "Windows LAPS can be managed outside Intune, and a privileged access product can do the same work.",
+        "fr": "Windows LAPS peut être géré hors d'Intune, et un produit de gestion des accès privilégiés peut faire le même travail."
+      },
+      "source": null,
+      "rules": [
+        "IAD-SEC-002"
+      ],
+      "options": [
+        {
+          "key": "Intune",
+          "label": {
+            "en": "Windows LAPS, managed by Intune",
+            "fr": "Windows LAPS, géré par Intune"
+          },
+          "effect": "Keep"
+        },
+        {
+          "key": "OtherTool",
+          "label": {
+            "en": "LAPS, managed by Group Policy",
+            "fr": "LAPS, géré par stratégie de groupe"
+          },
+          "effect": "Manual"
+        },
+        {
+          "key": "OtherProduct",
+          "label": {
+            "en": "The product of another vendor",
+            "fr": "Le produit d'un autre éditeur"
+          },
+          "effect": "NotApplicable"
+        },
+        {
+          "key": "Unknown",
+          "label": {
+            "en": "I do not know",
+            "fr": "Je ne sais pas"
+          },
+          "effect": "Open"
+        }
+      ]
+    },
+    {
+      "id": "windows.updates",
+      "platform": "Windows",
+      "title": {
+        "en": "Windows updates",
+        "fr": "Mises à jour de Windows"
+      },
+      "text": {
+        "en": "What installs the Windows updates?",
+        "fr": "Qui installe les mises à jour de Windows ?"
+      },
+      "why": {
+        "en": "Update policies that are not in Intune cannot be read by this tool.",
+        "fr": "Les stratégies de mise à jour qui ne sont pas dans Intune ne peuvent pas être lues par cet outil."
+      },
+      "source": null,
+      "rules": [
+        "IAD-UPD-001",
+        "IAD-UPD-003"
+      ],
+      "options": [
+        {
+          "key": "Intune",
+          "label": {
+            "en": "Intune or Windows Autopatch",
+            "fr": "Intune ou Windows Autopatch"
+          },
+          "effect": "Keep"
+        },
+        {
+          "key": "OtherTool",
+          "label": {
+            "en": "Another Microsoft tool (WSUS, Configuration Manager, Group Policy)",
+            "fr": "Un autre outil Microsoft (WSUS, Configuration Manager, stratégie de groupe)"
+          },
+          "effect": "Manual"
+        },
+        {
+          "key": "OtherProduct",
+          "label": {
+            "en": "The product of another vendor",
+            "fr": "Le produit d'un autre éditeur"
+          },
+          "effect": "Manual"
+        },
+        {
+          "key": "Unknown",
+          "label": {
+            "en": "I do not know",
+            "fr": "Je ne sais pas"
+          },
+          "effect": "Open"
+        }
+      ]
+    },
+    {
+      "id": "macos.antivirus",
+      "platform": "macOS",
+      "title": {
+        "en": "Antivirus on macOS",
+        "fr": "Antivirus sur macOS"
+      },
+      "text": {
+        "en": "Which antivirus protects the macOS devices?",
+        "fr": "Quel antivirus protège les appareils macOS ?"
+      },
+      "why": {
+        "en": "Intune cannot show an antivirus of another vendor. Microsoft Defender supports a passive mode next to it.",
+        "fr": "Intune ne montre pas l'antivirus d'un autre éditeur. Microsoft Defender accepte un mode passif à côté de lui."
+      },
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/defender-endpoint/mac-install-with-intune",
+        "pageUpdated": "2026-12-14",
+        "checkedOn": "2026-12-27"
+      },
+      "rules": [
+        "IAD-SEC-015"
+      ],
+      "options": [
+        {
+          "key": "Intune",
+          "label": {
+            "en": "Microsoft Defender, managed by Intune",
+            "fr": "Microsoft Defender, géré par Intune"
+          },
+          "effect": "Keep"
+        },
+        {
+          "key": "OtherTool",
+          "label": {
+            "en": "Microsoft Defender, managed by another tool",
+            "fr": "Microsoft Defender, géré par un autre outil"
+          },
+          "effect": "Manual"
+        },
+        {
+          "key": "OtherProduct",
+          "label": {
+            "en": "The antivirus of another vendor",
+            "fr": "L'antivirus d'un autre éditeur"
+          },
+          "effect": "NotApplicable"
+        },
+        {
+          "key": "Unknown",
+          "label": {
+            "en": "I do not know",
+            "fr": "Je ne sais pas"
+          },
+          "effect": "Open"
+        }
+      ]
+    }
+  ],
   "rules": [
     {
       "id": "IAD-APP-001",
