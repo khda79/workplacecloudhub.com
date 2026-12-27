@@ -182,6 +182,8 @@ function Assert-IadTargetReady {
     param([Parameter(Mandatory = $true)]$Assessment, [Parameter(Mandatory = $true)]$DecisionSet)
     $open = @($Assessment.recommendations | Where-Object { $_.priority -in 'P1', 'P2' -and (Get-IadDecisionState -Recommendation $_ -DecisionSet $DecisionSet) -in 'None', 'ToReview' })
     if ($open.Count -gt 0) { throw (New-IadException -Message ("The target document needs a decision for each P1 and P2 recommendation. Missing: {0}. Use -Draft for a draft." -f ($open.recommendationId -join ', '))) }
+    $waiting = @(Get-IadUnansweredRecommendation -Assessment $Assessment | Where-Object { $_.priority -in 'P1', 'P2' -and (Get-IadDecisionState -Recommendation $_ -DecisionSet $DecisionSet) -in 'None', 'ToReview' })
+    if ($waiting.Count -gt 0) { throw (New-IadException -Message ("The target document needs an answer to the questions about: {0}. See -Action ListQuestions, or use -Draft for a draft." -f (($waiting.ruleId | Select-Object -Unique) -join ', '))) }
 }
 
 function New-IadDesignDocument {

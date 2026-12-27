@@ -572,8 +572,9 @@ function Update-IadGuiDecisionView {
     Set-IadGuiItem -Grid $script:Ui.ScoreGrid -Items $scores
     Set-IadGuiPill -Name ScorePill -Text ('Score {0} - {1} not evaluated' -f $scores[0].Score, $scores[0].NotEvaluated)
     $open = @($script:State.Rows.Recommendations | Where-Object { $_.Priority -in 'P1', 'P2' -and $_.DecisionKey -in 'None', 'ToReview' }).Count
-    Set-IadGuiPill -Name OpenPill -Text $(if ($open -gt 0) { "$open P1 or P2 without decision" } else { 'Every P1 and P2 has a decision' }) -Style $(if ($open -gt 0) { 'PillWarning' } else { 'PillSuccess' })
-    $script:Ui.TargetText.Text = $(if ($open -gt 0) { "$open recommendation(s) P1 or P2 have no decision: only a draft of the target design can be written." } else { 'Every P1 and P2 recommendation has a decision: the final target design can be written.' })
+    $waiting = Get-IadGuiWaitingCount
+    Set-IadGuiPill -Name OpenPill -Text $(if ($open -gt 0) { "$open P1 or P2 without decision" } elseif ($waiting -gt 0) { 'Questions to answer' } else { 'Every P1 and P2 has a decision' }) -Style $(if ($open + $waiting -gt 0) { 'PillWarning' } else { 'PillSuccess' })
+    $script:Ui.TargetText.Text = $(if ($open -gt 0) { "$open recommendation(s) P1 or P2 have no decision: only a draft of the target design can be written." } elseif ($waiting -gt 0) { "$waiting possible recommendation(s) P1 or P2 wait for the answer to a question (page Findings): only a draft of the target design can be written." } else { 'Every P1 and P2 recommendation has a decision: the final target design can be written.' })
     Update-IadGuiCommand
 }
 
@@ -770,6 +771,12 @@ function Invoke-IadGuiNewQuestion {
     if (-not $SmokeTest -and @(Get-IadQuestion -Assessment $script:State.Opened.Assessment -DecisionSet $script:State.Opened.Decisions | Where-Object Open).Count -gt 0) { Show-IadGuiQuestion }
 }
 
+function Get-IadGuiWaitingCount {
+    # Possible P1 and P2 recommendations that wait for the answer to a question.
+    $set = $script:State.Opened.Decisions
+    return @(Get-IadUnansweredRecommendation -Assessment $script:State.Opened.Assessment | Where-Object { $_.priority -in 'P1', 'P2' -and (Get-IadDecisionState -Recommendation $_ -DecisionSet $set) -in 'None', 'ToReview' }).Count
+}
+
 function Update-IadGuiQuestion {
     $questions = @(Get-IadQuestion -Assessment $script:State.Opened.Assessment -DecisionSet $script:State.Opened.Decisions)
     $open = @($questions | Where-Object Open).Count
@@ -849,7 +856,7 @@ function Invoke-IadGuiExport {
     $kinds = [string[]]@(if ($script:Ui.AsIsCheck.IsChecked) { 'AsIs' }; if ($script:Ui.TargetCheck.IsChecked) { 'Target' }; if ($script:Ui.ChangesCheck.IsChecked) { 'Changes' })
     $draft = [bool]$script:Ui.DraftCheck.IsChecked
     $open = @($script:State.Rows.Recommendations | Where-Object { $_.Priority -in 'P1', 'P2' -and $_.DecisionKey -in 'None', 'ToReview' }).Count
-    $problem = if ('Target' -in $kinds -and -not $draft -and $open -gt 0) { "$open recommendation(s) P1 or P2 have no decision. Decide, or choose Draft." } else { '' }
+    $problem = if ('Target' -in $kinds -and -not $draft -and $open -gt 0) { "$open recommendation(s) P1 or P2 have no decision. Decide, or choose Draft." } elseif ('Target' -in $kinds -and -not $draft -and (Get-IadGuiWaitingCount) -gt 0) { 'Questions without an answer can hide P1 or P2 recommendations. Answer them in the page Findings, or choose Draft.' } else { '' }
     Set-IadGuiErrorText -Name ExportError -Text $problem
     if ($problem) { return }
     Start-IadGuiJob -Title 'Write the documents' -Arguments @($script:State.Opened, $kinds, @('en', 'fr')[$script:Ui.LanguageCombo.SelectedIndex], $draft, $script:State.DataRoot, @('Summary', 'Standard', 'Full')[$script:Ui.DetailCombo.SelectedIndex], [bool]$script:Ui.AnonymizeCheck.IsChecked, [string[]]@($script:Ui.TermBox.Text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }), $script:State.Protection) -Script {

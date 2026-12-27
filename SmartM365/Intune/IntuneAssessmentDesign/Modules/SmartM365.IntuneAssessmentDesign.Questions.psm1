@@ -112,7 +112,18 @@ function Get-IadAnsweredAssessment {
     return $result
 }
 
-Export-ModuleMember -Function 'Get-IadAnswer', 'Set-IadAnswer', 'Get-IadQuestion', 'Get-IadAnsweredAssessment'
+function Get-IadUnansweredRecommendation {
+    <#
+    .SYNOPSIS
+        Recommendations set aside only because a question has no answer. They still count where every
+        P1 and P2 must have a decision: silence is not a decision.
+    #>
+    param([Parameter(Mandatory = $true)]$Assessment)
+    $rules = @($Assessment.findings | Where-Object { @($_.reasons | ForEach-Object code) -ccontains 'QuestionOpen' } | ForEach-Object ruleId)
+    return @(Get-IadObjectPropertyOrDefault $Assessment 'withheld' @() | Where-Object { $_.ruleId -cin $rules })
+}
+
+Export-ModuleMember -Function 'Get-IadUnansweredRecommendation', 'Get-IadAnswer', 'Set-IadAnswer', 'Get-IadQuestion', 'Get-IadAnsweredAssessment'
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor

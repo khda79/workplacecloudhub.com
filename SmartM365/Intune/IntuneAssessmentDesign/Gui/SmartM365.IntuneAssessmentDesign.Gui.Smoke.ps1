@@ -168,6 +168,14 @@ function Initialize-IadGuiSmokeTest {
             Assert-IadGuiSmoke (@($script:Ui.ExceptionsGrid.ItemsSource).Count -eq 0) 'the exception is removed'
             $script:Ui.MainTabs.SelectedItem = $script:Ui.DocumentsTab
             $script:Ui.TargetCheck.IsChecked = $true; $script:Ui.LanguageCombo.SelectedIndex = 1; Invoke-IadGuiSmokeClick ExportButton
+            # Every P1 and P2 has a decision, but a question is still open.
+            Assert-IadGuiSmoke ($null -eq $script:State.Job -and $script:Ui.ExportError.Text -match 'Questions without an answer' -and $script:Ui.TargetText.Text -match 'wait for the answer') 'an open question stops the final target document'
+            $open = @(Get-IadQuestion -Assessment $script:State.Opened.Assessment -DecisionSet $script:State.Opened.Decisions | Where-Object Open)
+            Invoke-IadGuiChange -Title 'Save the answers' -Kind Answer -Change @($open | ForEach-Object { @{ QuestionId = $_.Id; Answer = 'OtherProduct'; Product = ''; Author = 'Test' } })
+        }
+        {
+            Assert-IadGuiSmoke ($script:Ui.TargetText.Text -match 'can be written') 'the answers allow the final target document'
+            Invoke-IadGuiSmokeClick ExportButton
         }
         {
             Assert-IadGuiSmoke (@($script:Ui.DocumentsGrid.ItemsSource).Count -eq 3) 'three documents are written'

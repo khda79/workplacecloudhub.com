@@ -117,6 +117,7 @@ pwsh -File $app -Action Answer -AssessmentPath <assessment> -QuestionId windows.
 ```
 
 - No answer, or "I do not know": what was not found in Intune is "Check by hand". A wrong or partial value read in Intune stays a finding.
+- An open question can hide a P1 or P2 recommendation: the final target LLD is refused and `-FailOnPriority` fails until you answer. `-Draft`, or an exception on the rule, remains possible.
 - Another tool: "Check by hand". Another product: "Not applicable", or "Check by hand" when Microsoft still recommends something, such as Windows Firewall.
 - An answer never makes a rule compliant. It can be changed, is kept by the next assessment, and is written in the documents with its author and date.
 

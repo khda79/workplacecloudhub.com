@@ -203,6 +203,8 @@ try {
             }
             if ($FailOnPriority) {
                 $open = @($ranked | Where-Object { $_.priority -le $FailOnPriority -and (Get-IadDecisionState -Recommendation $_ -DecisionSet $decisions) -in 'None', 'ToReview' })
+                $waiting = @(Get-IadUnansweredRecommendation -Assessment $assessment | Where-Object { $_.priority -le $FailOnPriority -and (Get-IadDecisionState -Recommendation $_ -DecisionSet $decisions) -in 'None', 'ToReview' })
+                if ($waiting.Count -gt 0) { Write-IadLog -Level ERROR ('{0} possible recommendation(s) of priority {1} or higher wait for the answer to a question.' -f $waiting.Count, $FailOnPriority); $exitCode = 1 }
                 if ($open.Count -gt 0) { Write-IadLog -Level ERROR ('{0} recommendation(s) of priority {1} or higher without decision.' -f $open.Count, $FailOnPriority); $exitCode = 1 }
             }
         }

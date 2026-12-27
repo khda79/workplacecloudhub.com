@@ -176,8 +176,9 @@ function New-IadAnonymousCopy {
         foreach ($content in @($document.contents)) { $content.sha256 = '-' }
     }
 
-    # 3. Results, recommendations, conflicts. What an answer set aside is not in a document.
-    if ($copy.PSObject.Properties['withheld']) { $copy.withheld = @() }
+    # 3. Results, recommendations, conflicts. What an answer set aside is not in a
+    #    document: only what is needed to count it stays.
+    if ($copy.PSObject.Properties['withheld']) { $copy.withheld = @($copy.withheld | Select-Object recommendationId, ruleId, priority, evidenceHash, order) }
     foreach ($finding in @($copy.findings)) {
         if ($finding.PSObject.Properties['base']) { $finding.base = [pscustomobject]@{ result = $finding.base.result; reasons = @(); gaps = @() } }
         foreach ($reason in @($finding.reasons)) { $reason.args = @(@($reason.args) | ForEach-Object { if ($_ -is [string]) { & $text $_ } else { $_ } }) }

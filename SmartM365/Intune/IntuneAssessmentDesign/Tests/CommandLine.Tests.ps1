@@ -16,6 +16,12 @@ Describe 'Command line, tool copied alone' {
         $ids = (Get-Content (Join-Path $assessment 'assessment.json') -Raw | ConvertFrom-Json).recommendations.recommendationId
         (Invoke-App -Action Decide -AssessmentPath $assessment -OutputPath $out -RecommendationId ($ids -join ',') -Decision Accepted -Author Demo).Code | Should -Be 0
         (Get-Content (Join-Path $assessment 'decisions.json') -Raw | ConvertFrom-Json).decisions.Count | Should -Be $ids.Count
+        # The questions without an answer stop the final target document.
+        $refused = Invoke-App -Action Export -AssessmentPath $assessment -OutputPath $out -Document Target
+        $refused.Code | Should -Be 1; $refused.Text | Should -Match 'ListQuestions'
+        $questions = @([regex]::Matches((Invoke-App -Action ListQuestions -AssessmentPath $assessment).Text, '(?m)^([a-z]+\.[A-Za-z]+): ') | ForEach-Object { $_.Groups[1].Value })
+        $questions.Count | Should -BeGreaterThan 0
+        foreach ($question in $questions) { (Invoke-App -Action Answer -AssessmentPath $assessment -OutputPath $out -QuestionId $question -Answer OtherProduct -Author Demo).Code | Should -Be 0 }
         (Invoke-App -Action Export -AssessmentPath $assessment -OutputPath $out -Document 'AsIs,Target,Changes' -Language fr).Code | Should -Be 0
         @(Get-ChildItem (Join-Path $out 'Documents') -Recurse -File).Count | Should -Be 3
     }

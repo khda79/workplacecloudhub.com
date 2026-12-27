@@ -44,6 +44,30 @@ Describe 'Questions' {
         @($again.recommendations | Where-Object ruleId -In $antivirus | ForEach-Object recommendationId) | Should -Be @($bare.recommendations | Where-Object ruleId -In $antivirus | ForEach-Object recommendationId)
         ConvertTo-IadJson $bare | Should -BeExactly $before
     }
+    It 'a question without an answer never opens the final target document, also anonymized; an answer or an exception does' {
+        foreach ($answer in '', 'Unknown') {
+            $case = Get-Answered $bare 'windows.antivirus' $answer
+            foreach ($item in $case.Assessment.recommendations) { [void](Set-IadDecision -Assessment $case.Assessment -DecisionSet $case.Set -RecommendationId $item.recommendationId -Decision Accepted -Author Test) }
+            @(Get-IadUnansweredRecommendation $case.Assessment | Where-Object priority -In 'P1', 'P2').Count | Should -BeGreaterThan 0
+            { New-IadDesignDocument $case.Assessment $case.Set Target en } | Should -Throw '*answer to the questions*'
+            $anonymous = New-IadAnonymousCopy $case.Assessment $case.Set
+            { New-IadDesignDocument $anonymous.Assessment $anonymous.Decisions Target en } | Should -Throw '*answer to the questions*'
+            { New-IadDesignDocument $case.Assessment $case.Set Target en -Draft } | Should -Not -Throw
+        }
+        foreach ($question in $bare.questions) { [void](Set-IadAnswer $case.Assessment $case.Set $question.id 'OtherProduct' '' 'Test') }
+        $done = Get-IadAnsweredAssessment $case.Assessment $case.Set
+        @(Get-IadUnansweredRecommendation $done).Count | Should -Be 0; { New-IadDesignDocument $done $case.Set Target en } | Should -Not -Throw
+        foreach ($rule in @((Get-IadUnansweredRecommendation $case.Assessment).ruleId | Select-Object -Unique)) { [void](Set-IadException -Assessment $case.Assessment -DecisionSet $case.Set -RuleId $rule -Reason Test -Author Test -ExpiresOn '2099-12-31') }
+        { New-IadDesignDocument $case.Assessment $case.Set Target en } | Should -Not -Throw
+    }
+    It '-FailOnPriority returns 1 while only questions are open' {
+        $root = Split-Path $PSScriptRoot -Parent
+        $folder = Join-Path $TestDrive 'gate'; [void](New-IadCollection -Source $source -Path $folder)
+        $case = Get-Answered $bare '' ''; foreach ($item in $case.Assessment.recommendations) { [void](Set-IadDecision -Assessment $case.Assessment -DecisionSet $case.Set -RecommendationId $item.recommendationId -Decision Accepted -Author Test) }
+        $path = Join-Path $TestDrive 'gatebefore'; [void](Save-IadAssessment $bare $case.Set $path $null)
+        $text = & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -File (Join-Path $root 'SmartM365-IntuneAssessmentDesign.ps1') -Action Assess -CollectionPath $folder -PreviousAssessmentPath $path -OutputPath (Join-Path $TestDrive 'gateout') -FailOnPriority P2 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 1; $text | Should -Match 'wait for the answer'; $text | Should -Not -Match 'or higher without decision'
+    }
     It 'only the questions that change something are asked, and an unknown answer is refused' {
         $set = New-IadDecisionSet $bare.assessmentId
         @(Get-IadQuestion $bare $set | ForEach-Object Id) | Should -Contain 'windows.antivirus'
