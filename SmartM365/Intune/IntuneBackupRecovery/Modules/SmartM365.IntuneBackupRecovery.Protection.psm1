@@ -347,11 +347,18 @@ function Write-IbrArchive {
     finally { $output.Dispose(); $aes.Dispose() }
 }
 
+function New-IbrPlainWorkPath {
+    # New folder name for clear working files, in the temporary folder of the user: on this computer only.
+    # The viewer and the backup retention know this name when a killed program leaves the folder behind.
+    return (Join-Path ([IO.Path]::GetTempPath()) ('SmartM365-IBR-Backup-' + [guid]::NewGuid().ToString('N')))
+}
+
 function Protect-IbrBackupFolder {
     <#
     .SYNOPSIS
         Zips and encrypts a backup folder into <folder>.ibrenc. The plaintext folder is removed
-        only after the archive has been written and authenticated again.
+        only after the archive has been written and authenticated again. The clear zip is written in the
+        temporary folder of the user, never beside the archive.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -362,11 +369,12 @@ function Protect-IbrBackupFolder {
         [switch]$RemoveSource
     )
     if (-not $PSCmdlet.ShouldProcess($DestinationPath, 'Write encrypted backup archive')) { return $null }
-    $zipPath = $DestinationPath + '.zip.tmp'
+    $zipFolder = New-IbrPlainWorkPath
+    $zipPath = Join-Path $zipFolder 'backup.zip'
     $workPath = $DestinationPath + '.partial'
     $key = New-IbrArchiveKey -Protection $Protection
     try {
-        if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+        [void][IO.Directory]::CreateDirectory($zipFolder)
         [IO.Compression.ZipFile]::CreateFromDirectory($Path, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
         $plainStream = [IO.File]::OpenRead($zipPath)
         try { Write-IbrArchive -InputStream $plainStream -Key $key -Path $workPath -Metadata $Metadata }
@@ -374,7 +382,7 @@ function Protect-IbrBackupFolder {
     }
     finally {
         [Security.Cryptography.CryptographicOperations]::ZeroMemory($key.Material)
-        if (Test-Path -LiteralPath $zipPath) { Remove-IbrPlainFile -Path $zipPath }
+        Remove-IbrPlainFolder -Path $zipFolder
     }
     $check = Test-IbrEncryptedBackup -Path $workPath -Protection $Protection
     if (-not $check.Valid) { Remove-Item -LiteralPath $workPath -Force; throw (New-IbrProtectionException -Message ('The archive written could not be read back: ' + $check.Error) -Reason Corrupted) }
@@ -764,7 +772,7 @@ function Remove-IbrPlainFolder {
 
 Export-ModuleMember -Function @(
     'New-IbrProtectionException', 'New-IbrPasswordProtection', 'Test-IbrSecureStringEqual', 'New-IbrCertificateProtection', 'Find-IbrCertificate', 'Read-IbrArchiveHeader', 'Test-IbrArchivePath',
-    'Protect-IbrBackupFolder', 'Protect-IbrFile', 'Test-IbrProtectedFile', 'Open-IbrProtectedFile', 'Test-IbrEncryptedBackup', 'Expand-IbrEncryptedBackup', 'Open-IbrArchiveContent', 'Remove-IbrPlainFolder', 'Remove-IbrPlainFile'
+    'Protect-IbrBackupFolder', 'Protect-IbrFile', 'Test-IbrProtectedFile', 'Open-IbrProtectedFile', 'Test-IbrEncryptedBackup', 'Expand-IbrEncryptedBackup', 'Open-IbrArchiveContent', 'New-IbrPlainWorkPath', 'Remove-IbrPlainFolder', 'Remove-IbrPlainFile'
 )
 
 # SIG # Begin signature block

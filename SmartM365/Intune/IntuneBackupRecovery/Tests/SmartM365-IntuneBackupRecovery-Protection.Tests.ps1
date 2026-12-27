@@ -214,6 +214,28 @@ Describe 'Encrypted backups and Include secrets' {
         (Test-IbrBackupPathIntegrity -Path $script:SecretBackup.Path -Protection (New-TestProtection)).Valid | Should -BeTrue
     }
 
+    It 'writes nothing in clear text in the backup folder, which can be synchronized' {
+        $before = $env:TMP
+        $script:ClearRoot = Join-Path $TestDrive 'synchronized'
+        $script:ClearTemp = Join-Path $TestDrive 'clear-temp'
+        [void][IO.Directory]::CreateDirectory($script:ClearTemp)
+        Mock -ModuleName SmartM365.IntuneBackupRecovery.Protection Write-IbrArchive {
+            $script:ClearSeen = @(Get-ChildItem -LiteralPath $script:ClearRoot -Recurse -File -Force | ForEach-Object FullName)
+            $script:ClearWork = @(Get-ChildItem -LiteralPath $script:ClearTemp -Recurse -File -Force | ForEach-Object Name)
+            throw 'Stopped (simulated).'
+        }
+        try {
+            $env:TMP = $script:ClearTemp
+            { Invoke-IbrBackup -Catalog $script:Catalog -Types $script:AllTypes -BackupRoot $script:ClearRoot -TenantId $script:SourceTenant -Protection (New-TestProtection) -IncludeSecrets } | Should -Throw '*Stopped*'
+        }
+        finally { $env:TMP = $before }
+        $script:ClearSeen | Should -BeNullOrEmpty
+        $script:ClearWork | Should -Contain 'secrets.json'
+        $script:ClearWork | Should -Contain 'manifest.json'
+        @(Get-ChildItem -LiteralPath $script:ClearTemp -Force).Count | Should -Be 0 -Because 'the clear files are removed when the backup fails'
+        @(Get-ChildItem -LiteralPath $script:ClearRoot -Recurse -Filter '*.partial').Count | Should -Be 0
+    }
+
     It 'removes the plaintext working folder when an encrypted backup fails' {
         Mock -ModuleName SmartM365.IntuneBackupRecovery.Backup Save-IbrJsonFile { if ($Path -like '*manifest.json') { throw 'Disk full (simulated).' } }
         $root = Join-Path $TestDrive 'failed-encrypted'
@@ -557,6 +579,25 @@ Describe 'Scheduled backup jobs and retention' {
         Test-Path $partialNew | Should -BeTrue -Because 'a running or recent interrupted backup is left alone'
         $removed = @(Invoke-IbrBackupRetention -BackupRoot $root -TenantId $script:SourceTenant -KeepDays 1 -Confirm:$false)
         Test-Path $recent | Should -BeTrue -Because 'the newest usable backup is never removed'
+    }
+
+    It 'removes the clear working folder of a backup stopped more than one day ago' {
+        $before = $env:TMP
+        $temp = Join-Path $TestDrive 'retention-temp'
+        $root = Join-Path $TestDrive 'retention-clear'
+        [void](New-OldBackup -Root $root -Name 'a' -Status 'Complete' -Created ([datetime]::UtcNow.AddDays(-2)))
+        $paths = foreach ($line in @(@('a', 30), @('b', 2))) {
+            $path = Join-Path $temp ('SmartM365-IBR-Backup-' + $line[0] * 32)
+            [void][IO.Directory]::CreateDirectory($path)
+            [IO.File]::WriteAllText((Join-Path $path 'secrets.json'), 'plain')
+            $time = [datetime]::UtcNow.AddHours(-$line[1])
+            [IO.Directory]::SetCreationTimeUtc($path, $time); [IO.Directory]::SetLastWriteTimeUtc($path, $time)
+            $path
+        }
+        try { $env:TMP = $temp; $removed = @(Invoke-IbrBackupRetention -BackupRoot $root -TenantId $script:SourceTenant -KeepLast 5 -Confirm:$false) } finally { $env:TMP = $before }
+        $removed.Path | Should -Be $paths[0]
+        Test-Path -LiteralPath $paths[0] | Should -BeFalse
+        Test-Path -LiteralPath $paths[1] | Should -BeTrue
     }
 
     It 'removes nothing when retention is off or with -WhatIf' {

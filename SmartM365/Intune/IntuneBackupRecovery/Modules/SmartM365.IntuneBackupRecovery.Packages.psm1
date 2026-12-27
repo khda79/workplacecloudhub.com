@@ -554,14 +554,14 @@ function Find-IbrInstallerPackage {
     if ($good.Count -eq 1) { return $good[0] }
 }
 
-function Save-IbrInstaller {
+function Find-IbrInstallerFile {
     <#
     .SYNOPSIS
         Finds the original file of an app among the files of the package folder that have its
-        exact size, and writes it encrypted to the library. Returns nothing when no file is this app.
+        exact size: PackageId, Sha256, Path, Identity and Match. Returns nothing when no file is this app.
         Different files that match are never chosen between: throws.
     #>
-    param([Parameter(Mandatory = $true)][psobject]$App, [Parameter(Mandatory = $true)][psobject]$Published, [Parameter(Mandatory = $true)][string]$Kind, [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Path, [Parameter(Mandatory = $true)][string]$Folder, [Parameter(Mandatory = $true)][psobject]$Protection)
+    param([Parameter(Mandatory = $true)][psobject]$App, [Parameter(Mandatory = $true)][psobject]$Published, [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Path)
     $names = @($Published.FileName, (Get-IbrPropertyText $App 'fileName'))
     $matching = @{ Identity = [ordered]@{}; Name = [ordered]@{} }
     foreach ($candidate in $Path) {
@@ -588,8 +588,21 @@ function Save-IbrInstaller {
     if ($found.Count -gt 1) { throw ('{0} different files match this app and have its exact size: {1}. Keep only the published one in the package folder.' -f $found.Count, (@($found.Values | ForEach-Object Path) -join ', ')) }
     $sha256 = @($found.Keys)[0]
     $file = $found[$sha256]
-    $match = if ($matching.Identity.Contains($sha256)) { 'Identity' } else { 'Name' }
-    $packageId = $sha256.ToLowerInvariant()
+    return [pscustomobject]@{ PackageId = $sha256.ToLowerInvariant(); Sha256 = $sha256; Path = $file.Path; Identity = $file.Identity; Match = $(if ($matching.Identity.Contains($sha256)) { 'Identity' } else { 'Name' }) }
+}
+
+function Save-IbrInstaller {
+    <#
+    .SYNOPSIS
+        Writes the original file of an app (Find-IbrInstallerFile) encrypted to the library, or finds it
+        there again.
+    #>
+    param([Parameter(Mandatory = $true)][psobject]$App, [Parameter(Mandatory = $true)][psobject]$Published, [Parameter(Mandatory = $true)][string]$Kind, [Parameter(Mandatory = $true)][psobject]$File, [Parameter(Mandatory = $true)][string]$Folder, [Parameter(Mandatory = $true)][psobject]$Protection)
+    $sha256 = $File.Sha256
+    $packageId = $File.PackageId
+    $result = [pscustomobject]@{ PackageId = $packageId; Path = ''; Sha256 = $sha256; Match = $File.Match; Signer = $File.Identity.Signer; Signature = $File.Identity.Signature; Manifest = $File.Identity.Manifest; Added = $false }
+    $kept = Find-IbrStoredPackage -Folder $Folder -PackageId $packageId -Protection $Protection -Kind $Kind
+    if ($null -ne $kept) { $result.Path = $kept.Path; return $result }
     $stream = [IO.File]::Open($file.Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     try {
         if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.Stream]$stream)) -cne $sha256) { throw 'the file changed while it was read.' }
@@ -601,12 +614,15 @@ function Save-IbrInstaller {
             # The header has a limited size: the ids of this app first.
             $ids = @(Get-IbrMacAppId -App $App | ForEach-Object Id)
             $file.Identity.Packages = @(@($file.Identity.Packages | Sort-Object { ([string]$_).Split('|')[0] -cnotin $ids }) | Select-Object -First 100)
+            $file.Identity.Apps = @(@($file.Identity.Apps | Sort-Object { $_ -cnotin $ids }) | Select-Object -First 100)
         }
         $metadata['identity'] = $file.Identity
         Protect-IbrFile -InputStream $stream -Protection $Protection -DestinationPath $target -Metadata $metadata -Confirm:$false
     }
     finally { $stream.Dispose() }
-    return [pscustomobject]@{ PackageId = $packageId; Path = $target; Sha256 = $sha256; Match = $match; Signer = $file.Identity.Signer; Signature = $file.Identity.Signature; Manifest = $file.Identity.Manifest }
+    $result.Path = $target
+    $result.Added = $true
+    return $result
 }
 
 function Save-IbrAppPackage {
@@ -692,12 +708,19 @@ function Save-IbrAppPackage {
         catch { $failure = $_.Exception.Message }
         if ($kind -ne 'IntuneWin') {
             $sizeKey = '{0}|{1}' -f $kind, $content.Size
-            if ($null -eq $stored -and -not $failure -and $null -ne $index -and $index.Installers.ContainsKey($sizeKey)) {
+            # The package folder decides: an older file of the library can have the same version and the same size.
+            if ($null -ne $index -and $index.Installers.ContainsKey($sizeKey)) {
                 try {
-                    $stored = Save-IbrInstaller -App $item -Published $content -Kind $kind -Path $index.Installers[$sizeKey].ToArray() -Folder $folder -Protection $Protection
-                    if ($null -ne $stored) { $entry.message = 'Saved from the package folder.'; $headers = $null }
+                    $file = Find-IbrInstallerFile -App $item -Published $content -Path $index.Installers[$sizeKey].ToArray()
+                    if ($null -ne $file -and ($null -eq $stored -or $stored.PackageId -cne $file.PackageId)) {
+                        $other = $null -ne $stored
+                        $stored = Save-IbrInstaller -App $item -Published $content -Kind $kind -File $file -Folder $folder -Protection $Protection
+                        if ($stored.Added) { $headers = $null }
+                        $entry.message = if ($stored.Added) { 'Saved from the package folder.' } else { 'Already in the library.' }
+                        if ($other) { $entry.message += ' The library also keeps another file that matches this app: the one of the package folder is used, check that it is the published file.'; Write-IbrLog ('Packages: {0}: {1}' -f $entry.displayName, $entry.message) -Level WARN }
+                    }
                 }
-                catch { $entry.status = 'NotSaved'; $entry.message = $_.Exception.Message; Write-IbrLog ('Packages: {0}: {1}' -f $entry.displayName, $entry.message) -Level WARN }
+                catch { $stored = $null; $entry.status = 'NotSaved'; $entry.message = $_.Exception.Message; Write-IbrLog ('Packages: {0}: {1}' -f $entry.displayName, $entry.message) -Level WARN }
             }
             if ($null -ne $stored) {
                 $entry.message += $(if ($stored.Match -eq 'Name') { ' Recognized by its name and its exact size only: check that it is the published file.' } elseif ($kind -eq 'Msi') { ' Recognized by its product code, its version and its exact size.' } elseif ($kind -eq 'Msix') { ' Recognized by its identity, its publisher, its version and its exact size.' } else { ' Recognized by its app id, its version and its exact size.' })

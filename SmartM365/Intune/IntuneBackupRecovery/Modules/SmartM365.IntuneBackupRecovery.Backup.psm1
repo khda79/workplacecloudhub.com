@@ -245,9 +245,13 @@ function Invoke-IbrBackup {
     $suffix = 2
     # A folder or an archive, finished or not: two backups of the same second never share a name.
     while (@('', '.partial', $script:IbrArchiveExtension, ($script:IbrArchiveExtension + '.partial')).Where({ Test-Path -LiteralPath (Join-Path $tenantFolder ($finalName + $_)) }).Count -gt 0) { $finalName = '{0}-{1}' -f $stamp, $suffix; $suffix++ }
-    $workFolder = Join-Path $tenantFolder ($finalName + '.partial')
+    # Marks the backup as running, and as interrupted when the program is killed.
+    $markFolder = Join-Path $tenantFolder ($finalName + '.partial')
+    # The files of an encrypted backup are in clear text until they are in the archive: never in the backup
+    # folder, which Windows or another program can synchronize or copy.
+    $workFolder = if ($null -ne $Protection) { New-IbrPlainWorkPath } else { $markFolder }
     $finalFolder = Join-Path $tenantFolder $finalName
-    [IO.Directory]::CreateDirectory($workFolder) | Out-Null
+    foreach ($path in @($markFolder, $workFolder)) { [void][IO.Directory]::CreateDirectory($path) }
     Write-IbrLog ("Backup started. Tenant={0}; Types={1}; Folder={2}" -f $TenantId, $Types.Count, $finalFolder)
 
     try {
@@ -552,7 +556,10 @@ function Invoke-IbrBackup {
     }
     catch {
         # An encrypted backup never leaves its plaintext working folder behind, even when it fails.
-        if ($null -ne $Protection -and (Test-Path -LiteralPath $workFolder)) { Remove-IbrPlainFolder -Path $workFolder }
+        if ($null -ne $Protection) {
+            Remove-IbrPlainFolder -Path $workFolder
+            if (Test-Path -LiteralPath $markFolder) { Remove-Item -LiteralPath $markFolder -Recurse -Force }
+        }
         throw
     }
     if ($null -ne $Protection) {
@@ -564,6 +571,7 @@ function Invoke-IbrBackup {
         }
         try { $archive = Protect-IbrBackupFolder -Path $workFolder -Protection $Protection -DestinationPath ($finalFolder + $script:IbrArchiveExtension) -Metadata $metadata -RemoveSource -Confirm:$false }
         catch { Remove-IbrPlainFolder -Path $workFolder; throw }
+        finally { if (Test-Path -LiteralPath $markFolder) { Remove-Item -LiteralPath $markFolder -Recurse -Force } }
         Write-IbrLog ("Backup finished. Status={0}; Objects={1}; Files={2}; Secret values={3}; Archive={4}" -f $status, $objectCount, $files.Count, $secretCount, $archive.Path)
         return [pscustomobject]@{ Path = $archive.Path; Status = $status; Manifest = $manifest; Encrypted = $true; Packages = @($(if ($null -ne $packages) { $packages.Entries })) }
     }
@@ -789,7 +797,8 @@ function Invoke-IbrBackupRetention {
         backup is removed only when no active rule keeps it. The newest usable backup is always
         kept. Incomplete and unreadable backups never count as usable: they are removed once
         older than the oldest usable backup kept. Interrupted (.partial) folders older than one
-        day are removed. 0 turns a rule off; with both rules off nothing is removed.
+        day are removed, and so are the clear working folders that an encrypted backup of this Windows
+        user left in the temporary folder when it was killed. 0 turns a rule off; with both rules off nothing is removed.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -835,6 +844,18 @@ function Invoke-IbrBackupRetention {
             Remove-Item -LiteralPath $path -Recurse -Force
             Write-IbrLog ("Backup removed: {0} ({1})" -f $path, $reason)
             $removed.Add([pscustomobject][ordered]@{ Path = $path; Status = [string]$candidate.Entry.Status; Reason = $reason })
+        }
+    }
+    foreach ($folder in @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'SmartM365-IBR-Backup-*' -ErrorAction SilentlyContinue)) {
+        $time = if ($folder.CreationTimeUtc -gt $folder.LastWriteTimeUtc) { $folder.CreationTimeUtc } else { $folder.LastWriteTimeUtc }
+        if ($folder.Name -cnotmatch '^SmartM365-IBR-Backup-[0-9a-f]{32}$' -or ([datetime]::UtcNow - $time).TotalDays -lt 1) { continue }
+        # A link would lead to files that are not the ones of the tool.
+        if (@(@($folder) + @(Get-ChildItem -LiteralPath $folder.FullName -Recurse -Force) | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count -gt 0) { continue }
+        if ($PSCmdlet.ShouldProcess($folder.FullName, 'Overwrite and remove the clear files of an interrupted backup')) {
+            Remove-IbrPlainFolder -Path $folder.FullName
+            $reason = 'Clear working folder of a backup interrupted more than one day ago.'
+            Write-IbrLog ("Backup removed: {0} ({1})" -f $folder.FullName, $reason)
+            $removed.Add([pscustomobject][ordered]@{ Path = $folder.FullName; Status = 'Interrupted'; Reason = $reason })
         }
     }
     return $removed.ToArray()

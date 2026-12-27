@@ -611,7 +611,7 @@ function Update-IbrViewerLeftoverBanner {
     $count = $script:State.Leftovers.Count
     $removable = @($script:State.Leftovers | Where-Object Removable).Count
     $script:Ui.LeftoverBanner.Visibility = $(if ($count) { 'Visible' } else { 'Collapsed' })
-    $script:Ui.LeftoverText.Text = '{0} temporary folder(s) of an opening that did not end can hold decrypted files. {1} can be removed (older than 24 hours).' -f $count, $removable
+    $script:Ui.LeftoverText.Text = '{0} temporary folder(s) of an opening or a backup that did not end can hold clear files. {1} can be removed (older than 24 hours).' -f $count, $removable
     $script:Ui.RemoveLeftoverButton.IsEnabled = $removable -gt 0
 }
 

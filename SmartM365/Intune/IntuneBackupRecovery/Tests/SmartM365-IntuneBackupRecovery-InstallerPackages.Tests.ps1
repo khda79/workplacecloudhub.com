@@ -291,6 +291,30 @@ Describe 'Backup of the original files' {
         $entry.message | Should -BeLike '*Signed by Contoso Signing.'
     }
 
+    It 'takes the file of the package folder when the library keeps another one of the same size' {
+        $new = New-TestMsi -Path (Join-Path $TestDrive 'republished\renamed by the user.msi') -Service -Mark 'B'
+        $new.Length | Should -Be $script:MsiFile.Length
+        Set-TestTenant
+        [void](Invoke-TestBackup 'republished')
+        Set-TestTenant -Msi $new.FullName
+        foreach ($run in 1, 2) {
+            $entry = Get-TestEntry (Invoke-TestBackup 'republished' -Source (Split-Path $new.FullName -Parent)) 'msi'
+            $entry.status | Should -Be 'Saved' -Because $entry.message
+            $entry.sha256 | Should -Be (Get-FileHash $new.FullName).Hash -Because "run $run"
+            if ($run -eq 1) { $entry.message | Should -BeLike 'Saved from the package folder.*library also keeps another file*' } else { $entry.message | Should -BeLike 'Already in the library.*' }
+        }
+        (Get-TestEntry (Invoke-TestBackup 'republished' -Source '') 'msi').status | Should -Be 'NotChecked' -Because 'nothing tells which one is published'
+    }
+
+    It 'does not use the library when the package folder holds two different files' {
+        Set-TestTenant
+        [void](Invoke-TestBackup 'doubt')
+        $entry = Get-TestEntry (Invoke-TestBackup 'doubt' -Source (Join-Path $TestDrive 'twins')) 'msi'
+        $entry.status | Should -Be 'NotSaved'
+        $entry.message | Should -BeLike '2 different files*Keep only the published one*'
+        $entry.sha256 | Should -Be ''
+    }
+
     It 'accepts two copies of the same file' {
         $folder = Join-Path $TestDrive 'copies'
         [void][IO.Directory]::CreateDirectory($folder)

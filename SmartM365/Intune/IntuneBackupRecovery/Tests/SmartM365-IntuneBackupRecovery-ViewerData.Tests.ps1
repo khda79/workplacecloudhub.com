@@ -292,7 +292,7 @@ Describe 'Viewer: decrypted folders left by a killed process' {
             $path
         }
         $script:Old = New-TestLeftover ('SmartM365-IBR-Open-' + 'a' * 32) 30
-        $script:Recent = New-TestLeftover ('SmartM365-IBR-Verify-' + 'b' * 32) 2
+        $script:Recent = New-TestLeftover ('SmartM365-IBR-Backup-' + 'b' * 32) 2
         $script:Foreign = New-TestLeftover 'SmartM365-IBR-Demo-12345678' 30
     }
 

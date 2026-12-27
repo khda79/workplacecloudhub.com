@@ -369,6 +369,7 @@ function Read-IbrPkgIdentity {
             $stream.ReadExactly($bytes, 0, $bytes.Length)
             $index = ConvertTo-IbrSafeXml -Bytes (& $inflate $bytes $size)
             $found = [Collections.Generic.HashSet[string]]::new()
+            $apps = [Collections.Generic.HashSet[string]]::new()
             foreach ($file in @($index.SelectNodes("//file[name='Distribution' or name='PackageInfo']") | Select-Object -First 200)) {
                 $data = $file.SelectSingleNode('data')
                 if ($null -eq $data) { continue }
@@ -388,12 +389,17 @@ function Read-IbrPkgIdentity {
                 $xml = ConvertTo-IbrSafeXml -Bytes $bytes
                 foreach ($node in @($xml.SelectNodes('//bundle | //pkg-ref | //product | /pkg-info'))) {
                     $id = if ($node.Name -eq 'pkg-info') { $node.GetAttribute('identifier') } else { $node.GetAttribute('id') }
-                    foreach ($name in 'CFBundleShortVersionString', 'CFBundleVersion', 'version') { if ($id -and $node.GetAttribute($name)) { [void]$found.Add($id + '|' + $node.GetAttribute($name)) } }
+                    foreach ($name in 'CFBundleShortVersionString', 'CFBundleVersion', 'version') {
+                        if (-not $id -or -not $node.GetAttribute($name)) { continue }
+                        [void]$found.Add($id + '|' + $node.GetAttribute($name))
+                        # Only a bundle gives the version of an app; the others give the one of the installer.
+                        if ($node.Name -eq 'bundle') { [void]$apps.Add($id) }
+                    }
                 }
             }
         }
         catch { throw ('the content list of the PKG file cannot be read: ' + $_.Exception.Message) }
-        return [pscustomobject][ordered]@{ Kind = 'Pkg'; Name = ''; Version = ''; Packages = @($found | Sort-Object); FileName = [IO.Path]::GetFileName($Path); Manifest = '' }
+        return [pscustomobject][ordered]@{ Kind = 'Pkg'; Name = ''; Version = ''; Packages = @($found | Sort-Object); Apps = @($apps | Sort-Object); FileName = [IO.Path]::GetFileName($Path); Manifest = '' }
     }
     finally { $stream.Dispose() }
 }
@@ -493,11 +499,14 @@ function Get-IbrMacAppId {
 
 function Get-IbrMacAppState {
     # What a PKG says of each app that Intune gives, the main one first: Same (this version), Other (another version) or Absent.
+    # The version of the installer can prove the app, never contradict it: it is often 0 or its own number.
     param([Parameter(Mandatory = $true)][psobject]$Identity, [Parameter(Mandatory = $true)][psobject]$App)
     $pairs = @($Identity.Packages)
     $ids = @($pairs | ForEach-Object { ([string]$_).Split('|')[0] })
+    # A library file saved without the list of the apps: every id counts as one.
+    $apps = if ($Identity.PSObject.Properties['Apps']) { @($Identity.Apps) } else { $ids }
     foreach ($wanted in @(Get-IbrMacAppId -App $App)) {
-        $state = if ($wanted.Id -cnotin $ids) { 'Absent' } elseif (@($wanted.Versions | Where-Object { ($wanted.Id + '|' + $_) -cin $pairs }).Count -gt 0) { 'Same' } else { 'Other' }
+        $state = if (@($wanted.Versions | Where-Object { ($wanted.Id + '|' + $_) -cin $pairs }).Count -gt 0) { 'Same' } elseif ($wanted.Id -cin $apps) { 'Other' } else { 'Absent' }
         [pscustomobject]@{ Id = $wanted.Id; State = $state }
     }
 }

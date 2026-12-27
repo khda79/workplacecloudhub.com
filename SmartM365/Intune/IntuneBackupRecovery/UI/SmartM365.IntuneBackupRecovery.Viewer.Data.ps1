@@ -27,7 +27,7 @@ $script:IbrViewerModuleFiles = @(
     'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1',
     'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1'
 )
-$script:IbrViewerTempName = '^SmartM365-IBR-(Open|Verify)-[0-9a-f]{32}$'
+$script:IbrViewerTempName = '^SmartM365-IBR-(Open|Verify|Backup)-[0-9a-f]{32}$'
 
 function Disable-IbrViewerNetwork {
     <#
@@ -192,8 +192,8 @@ function Open-IbrViewerBackup {
 function Get-IbrViewerLeftoverFolder {
     <#
     .SYNOPSIS
-        Decrypted folders left in the temporary folder by a process that was killed while it opened
-        an archive. Removable tells that the folder is old enough (24 hours) not to be in use.
+        Clear folders left in the temporary folder by a process that was killed while it opened or
+        wrote an archive. Removable tells that the folder is old enough (24 hours) not to be in use.
     #>
     param([string]$TempPath = [IO.Path]::GetTempPath(), [int]$MinimumHours = 24)
     foreach ($folder in @(Get-ChildItem -LiteralPath $TempPath -Directory -Filter 'SmartM365-IBR-*' -ErrorAction SilentlyContinue)) {

@@ -170,6 +170,22 @@ Describe 'Identity of a macOS, iOS or Android file' {
         Test-IbrInstallerIdentity -Identity (Read-IbrInstallerIdentity -Path $script:Files.ipa.FullName) -App $app | Should -BeFalse
     }
 
+    It 'does not take the version of the installer for the version of the app (<Case>)' -ForEach @(
+        @{ Case = 'pkg-ref'; Content = '<installer-gui-script><pkg-ref id="com.contoso.mac" version="0"/></installer-gui-script>' }
+        @{ Case = 'pkg-info'; Content = '<pkg-info identifier="com.contoso.mac" version="1"/>' }
+        @{ Case = 'product'; Content = '<installer-gui-script><product id="com.contoso.mac" version="7.7"/></installer-gui-script>' }
+    ) {
+        $app = ConvertFrom-Json (ConvertTo-Json (Get-TestAppBody 'pkg') -Depth 5)
+        $identity = Read-IbrInstallerIdentity -Path (New-TestPkg -Path (Join-Path $TestDrive "installer\$Case\genuine.pkg") -Content $Content).FullName
+        Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('genuine.pkg') | Should -Be 'Name'
+        Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('other.pkg') | Should -Be ''
+        # The version of the app itself still refuses the file, and so does a library header without the list of the apps.
+        $bundle = Read-IbrInstallerIdentity -Path (New-TestPkg -Path (Join-Path $TestDrive "installer\$Case\bundle.pkg") -Content '<installer-gui-script><pkg-ref id="com.contoso.mac" version="0"><bundle-version><bundle id="com.contoso.mac" CFBundleShortVersionString="4.1.0"/></bundle-version></pkg-ref></installer-gui-script>').FullName
+        Get-IbrInstallerMatch -Identity $bundle -App $app -FileName @('bundle.pkg') | Should -Be ''
+        $identity.PSObject.Properties.Remove('Apps')
+        Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('genuine.pkg') | Should -Be ''
+    }
+
     It 'accepts the name of a PKG only when the file does not name the app' {
         $identity = Read-IbrInstallerIdentity -Path $script:Files.pkg.FullName
         $app = ConvertFrom-Json (ConvertTo-Json (Get-TestAppBody 'pkg') -Depth 5)
