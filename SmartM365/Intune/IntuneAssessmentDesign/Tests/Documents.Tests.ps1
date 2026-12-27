@@ -15,8 +15,126 @@ Describe 'As-is document' {
         $text | Should -Not -MatchExactly 'IAD-(CMP|SEC|SCR)-|\bP[1-4]\b|R-[0-9A-F]{12}|Noncompliant\b|Non conforme'
         $text | Should -Match 'WIN-ASR-Baseline'
     }
-    It 'leaves the design intent to complete' { @((New-IadDesignDocument $assessment $set AsIs fr).Blocks | Where-Object { $_.Kind -eq 'Text' -and $_.Text -match 'Intention de conception' }).Count | Should -Be 9 }
+    It 'asks for the design intent once for each object, in one table' {
+        $blocks = @((New-IadDesignDocument $assessment $set AsIs fr).Blocks)
+        @($blocks | Where-Object { $_.Kind -eq 'Text' -and $_.Text -match 'Intention de conception' }).Count | Should -Be 0
+        $table = @($blocks | Where-Object { $_.Kind -eq 'Table' -and $_.Columns -contains 'Intention de conception' })
+        $table.Count | Should -Be 1
+        $table[0].Rows.Count | Should -Be 9
+    }
     It 'lists what was not read' { Get-DocumentText (New-IadDesignDocument $assessment $set AsIs en) | Should -Match 'Settings Catalog policies\s+Not requested' }
+}
+
+Describe 'Content of the as-is document' {
+    BeforeAll {
+        function New-Document {
+            # Contoso document after a change of its source.
+            param([scriptblock]$Change, [string]$Language = 'en', [string]$Detail = 'Standard')
+            $source = Get-TestFullSource
+            if ($Change) { & $Change $source }
+            $result = New-TestAssessment $source $TestDrive
+            return [pscustomobject]@{ Assessment = $result; Document = (New-IadDesignDocument $result (New-IadDecisionSet $result.assessmentId) AsIs $Language -Detail $Detail) }
+        }
+        function Get-Section {
+            # Blocks that follow a heading, up to the next heading.
+            param($Document, [string]$Title)
+            $found = $false
+            foreach ($block in $Document.Blocks) {
+                if ($block.Kind -eq 'Heading') { if ($found) { return }; $found = $block.Text -match ('^[\d.]+ ' + [regex]::Escape($Title) + '$'); continue }
+                if ($found) { $block }
+            }
+        }
+        function Get-Title { param($Document, [int]$Level = 0) return @($Document.Blocks | Where-Object { $_.Kind -eq 'Heading' -and ($Level -eq 0 -or $_.Level -eq $Level) } | ForEach-Object Text) }
+        $catalog = (Get-IadCatalog).types
+        $contoso = New-Document
+    }
+    It 'describes every chapter and every type under its title (<_>)' -ForEach 'en', 'fr' {
+        $document = if ($_ -eq 'en') { $contoso.Document } else { (New-Document -Language fr).Document }
+        $labels = Get-IadLabelSet $_
+        $number = 0
+        foreach ($type in $catalog) {
+            $labels["about.type.$($type.key)"] | Should -Not -BeNullOrEmpty -Because $type.key
+            $labels["about.chapter.$($type.chapter)"] | Should -Not -BeNullOrEmpty -Because $type.chapter
+            (Get-Section $document $labels["chapter.$($type.chapter)"])[0].Text | Should -BeExactly $labels["about.chapter.$($type.chapter)"]
+            $blocks = @(Get-Section $document $type.displayName.$_)
+            if ($blocks.Count -gt 0) { $number++; $blocks[0].Text | Should -BeExactly $labels["about.type.$($type.key)"] }
+        }
+        $number | Should -BeGreaterThan 30
+    }
+    It 'takes each description from Microsoft Learn' {
+        $file = Read-IadJsonFile (Join-Path $PSScriptRoot '..\Labels\SmartM365.IntuneAssessmentDesign.Descriptions.json')
+        foreach ($part in 'chapters', 'types', 'objects') {
+            foreach ($entry in $file.$part.PSObject.Properties) {
+                $entry.Value.source | Should -MatchExactly '^https://learn\.microsoft\.com/en-us/' -Because $entry.Name
+                $entry.Value.checkedOn | Should -Match '^\d{4}-\d{2}-\d{2}$' -Because $entry.Name
+                $entry.Value.en | Should -Not -BeNullOrEmpty -Because $entry.Name; $entry.Value.fr | Should -Not -BeNullOrEmpty -Because $entry.Name
+            }
+        }
+        @($file.types.PSObject.Properties.Name | Sort-Object) | Should -Be @($catalog.key | Sort-Object)
+    }
+    It 'has no title without content (<_>)' -ForEach 'Summary', 'Standard', 'Full' {
+        $blocks = @((New-Document -Detail $_).Document.Blocks)
+        for ($i = 0; $i -lt $blocks.Count; $i++) {
+            if ($blocks[$i].Kind -ne 'Heading' ) { continue }
+            $i + 1 | Should -BeLessThan $blocks.Count
+            $next = $blocks[$i + 1]
+            ($next.Kind -ne 'Heading' -or $next.Level -gt $blocks[$i].Level) | Should -BeTrue -Because $blocks[$i].Text
+        }
+    }
+    It 'starts every chapter and section with a text (<Kind>, <Detail>)' -ForEach @(foreach ($kind in 'AsIs', 'Target') { foreach ($detail in 'Summary', 'Standard', 'Full') { @{ Kind = $kind; Detail = $detail } } }) {
+        $blocks = @((New-IadDesignDocument $contoso.Assessment (New-IadDecisionSet $contoso.Assessment.assessmentId) $Kind en -Detail $Detail -Draft:($Kind -eq 'Target')).Blocks)
+        for ($i = 0; $i -lt $blocks.Count; $i++) { if ($blocks[$i].Kind -eq 'Heading' -and $blocks[$i].Level -le 2) { $blocks[$i + 1].Kind | Should -Be 'Text' -Because $blocks[$i].Text } }
+    }
+    It 'gives facts in the summary, and the scope in the appendices' {
+        $titles = Get-Title $contoso.Document
+        $titles[0..1] | Should -Be '1 Summary', '2 Architecture and connectors'
+        [array]::FindIndex([string[]]$titles, [Predicate[string]] { $args[0] -match 'Scope and sources$' }) | Should -Be (1 + [array]::FindIndex([string[]]$titles, [Predicate[string]] { $args[0] -match '^\d+ Appendices$' }))
+        $rows = @(Get-Section $contoso.Document 'Summary' | Where-Object Kind -EQ 'Table')[0].Rows
+        @($rows | ForEach-Object { $_[0] }) | Should -Be 'Objects', 'Managed platforms', 'Assignments', 'Connectors and tokens', 'Types not read'
+        ($rows | Where-Object { $_[0] -eq 'Assignments' })[1] | Should -Match 'assigned: 40\. With an assignment: 38\. Without: 2 '
+        ($rows | Where-Object { $_[0] -eq 'Types not read' })[1] | Should -Match 'Access denied: Remote Help settings'
+    }
+    It 'puts the tenant settings before the cleanup rules' {
+        $document = (New-Document { param($s) $type = Get-TestType $s 'TenantSetting'; $type.objects = @([pscustomobject]@{ '@odata.type' = '#microsoft.graph.managedDeviceCleanupRule'; id = '00000000-0000-4000-8000-000000009901'; displayName = 'A cleanup rule'; deviceInactivityBeforeRetirementInDays = 90 }) + @($type.objects) }).Document
+        @(Get-Title $document 3)[0..1] | Should -Be '2.1.1 Intune tenant settings', '2.1.2 A cleanup rule'
+    }
+    It 'describes an object with its own description, or says that it has none' {
+        (Get-Section $contoso.Document 'FLT-Windows-11').Text | Should -Contain 'Description: Postes Windows 11'
+        (Get-Section $contoso.Document 'WIN-ESP-Standard').Text | Should -Contain 'Description: none in Intune'
+        (Get-Section $contoso.Document 'CA-MFA-Outside').Text | Should -Not -Contain 'Description: none in Intune'
+    }
+    It 'shows the tags and the categories in one table, with the use of each tag' {
+        $tags = @(Get-Section $contoso.Document 'Scope tags' | Where-Object Kind -EQ 'Table')
+        $tags.Count | Should -Be 1
+        ($tags[0].Rows | Where-Object { $_[0] -eq 'Paris' })[2] | Should -Be 'Endpoint security policies (1)'
+        @(Get-Section $contoso.Document 'Device categories' | Where-Object Kind -EQ 'Table')[0].Rows.Count | Should -Be 2
+        Get-Title $contoso.Document 3 | Should -Not -Match '^[\d.]+ (Paris|Default|Bureau|Mobile|Bureautique)$'
+    }
+    It 'says when no object uses a tag' {
+        $document = (New-Document { param($s) $type = Get-TestType $s 'ScopeTag'; $type.objects = @($type.objects) + [pscustomobject]@{ id = '77'; displayName = 'Lyon' } }).Document
+        (@(Get-Section $document 'Scope tags' | Where-Object Kind -EQ 'Table')[0].Rows | Where-Object { $_[0] -eq 'Lyon' })[2] | Should -Be 'No object read'
+    }
+    It 'keeps the licenses that contain an Intune plan, and says what it leaves out' {
+        $document = (New-Document {
+                param($s)
+                $plan = (Read-IadJsonFile (Join-Path $PSScriptRoot '..\Catalog\SmartM365.IntuneAssessmentDesign.Licenses.json')).plans.PSObject.Properties.Name[0]
+                $sku = { param($name, $plans) $o = [pscustomobject]@{ id = "sku-$name"; skuId = "sku-$name"; skuPartNumber = $name; capabilityStatus = 'Enabled'; consumedUnits = 3; prepaidUnits = [pscustomobject]@{ enabled = 10 } }; if ($null -ne $plans) { $o | Add-Member servicePlans @($plans | ForEach-Object { [pscustomobject]@{ servicePlanId = $_; servicePlanName = 'x' } }) }; $o }
+                (Get-TestType $s 'License').objects = @((& $sku 'SPE_E3'), (& $sku 'FLOW_FREE'), (& $sku 'CONTOSO_UNKNOWN'), (& $sku 'CONTOSO_BUNDLE' @($plan)), (& $sku 'CONTOSO_OTHER' @('00000000-0000-4000-8000-000000009902')))
+            }).Document
+        $blocks = @(Get-Section $document 'Licenses')
+        $table = @($blocks | Where-Object Kind -EQ 'Table')
+        $table.Count | Should -Be 1
+        @($table[0].Rows | ForEach-Object { $_[0] }) | Should -Be 'CONTOSO_BUNDLE', 'Microsoft 365 E3 (SPE_E3)'
+        $table[0].Rows[0][1..4] | Should -Be 'Microsoft Intune Plan 1', '10', '3', 'Enabled'
+        $blocks.Text | Should -Contain 'Subscriptions without an Intune service plan, not shown: 2.'
+        $blocks.Text | Should -Contain 'Subscriptions whose content is not known, to check by hand: CONTOSO_UNKNOWN.'
+    }
+    It 'shows an expired Apple push certificate, and the rule reports it' {
+        $case = New-Document { param($s) (Get-TestType $s 'ApplePushCertificate').objects[0].expirationDateTime = '2026-05-04T00:00:00Z' }
+        (@(Get-Section $case.Document 'Summary' | Where-Object Kind -EQ 'Table')[0].Rows | Where-Object { $_[0] -eq 'Connectors and tokens' })[1] | Should -Match 'Apple MDM push certificate: expired on 2026-05-04, before the collection'
+        (Get-TestResult $case.Assessment 'IAD-CON-001').result | Should -Be 'NonCompliant'
+        @($case.Assessment.recommendations | Where-Object ruleId -EQ 'IAD-CON-001').Count | Should -Be 1
+    }
 }
 
 Describe 'Target document' {

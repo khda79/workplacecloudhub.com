@@ -145,7 +145,10 @@ Describe 'Source files' {
         foreach ($file in @(Get-ChildItem $root -Recurse -File | Where-Object Name -NotLike '*.config.json')) {
             $text = [IO.File]::ReadAllText($file.FullName)
             if ($file.Extension -in '.ps1', '.psm1') { $text | Should -Not -Match '[^\x00-\x7F]' -Because $file.Name }
-            foreach ($guid in [regex]::Matches($text, '\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b')) { $guid.Value | Should -Match '^00000000-0000-4000-8000-' -Because $file.Name }
+            # The ids of the Intune service plans are published by Microsoft and are the same in every tenant.
+            $public = @(if ($file.Name -ceq 'SmartM365.IntuneAssessmentDesign.Licenses.json') { ($text | ConvertFrom-Json).plans.PSObject.Properties.Name })
+            $public.Count | Should -BeIn 0, 13 -Because $file.Name
+            foreach ($guid in [regex]::Matches($text, '\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b')) { if ($guid.Value -cnotin $public) { $guid.Value | Should -Match '^00000000-0000-4000-8000-' -Because $file.Name } }
             $text | Should -Not -Match '\\\\[A-Za-z0-9-]+\\[a-z$-]+\$|\b(?!192\.0\.2\.)(?:10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}\b' -Because $file.Name
         }
     }

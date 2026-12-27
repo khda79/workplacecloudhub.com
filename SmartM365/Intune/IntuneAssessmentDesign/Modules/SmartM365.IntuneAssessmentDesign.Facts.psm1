@@ -154,7 +154,7 @@ function Get-IadAdmxRow {
     }
 }
 
-$script:HiddenProperty = [Collections.Generic.HashSet[string]]::new([string[]]@('id', 'displayName', 'name', 'profileName', 'fileName', 'description', 'createdDateTime', 'lastModifiedDateTime', 'createdBy', 'lastModifiedBy', 'version', 'roleScopeTagIds', 'roleScopeTags', 'assignments', 'scheduledActionsForRule', 'isBuiltIn', 'payloads', 'roleAssignments', 'roleAssignmentCount', 'permissions', 'isBuiltInRoleDefinition', 'deviceEnrollmentConfigurationType', 'companyCodes', 'supportsScopeTags', 'isAssigned', 'uploadState', 'publishingState', 'dependentAppCount', 'supersedingAppCount', 'supersededAppCount', 'committedContentVersion', 'creationSource', 'settingCount', 'priorityMetaData', 'deployedAppCount', 'isGlobalScript', 'highestAvailableVersion', 'localizedNotificationMessages@odata.context'), [StringComparer]::OrdinalIgnoreCase)
+$script:HiddenProperty = [Collections.Generic.HashSet[string]]::new([string[]]@('id', 'displayName', 'name', 'profileName', 'fileName', 'description', 'createdDateTime', 'lastModifiedDateTime', 'createdBy', 'lastModifiedBy', 'version', 'roleScopeTagIds', 'roleScopeTags', 'assignments', 'scheduledActionsForRule', 'isBuiltIn', 'payloads', 'roleAssignments', 'roleAssignmentCount', 'permissions', 'isBuiltInRoleDefinition', 'deviceEnrollmentConfigurationType', 'companyCodes', 'supportsScopeTags', 'isAssigned', 'uploadState', 'publishingState', 'dependentAppCount', 'supersedingAppCount', 'supersededAppCount', 'committedContentVersion', 'creationSource', 'settingCount', 'priorityMetaData', 'deployedAppCount', 'isGlobalScript', 'highestAvailableVersion', 'localizedNotificationMessages@odata.context', 'servicePlans'), [StringComparer]::OrdinalIgnoreCase)
 $script:DefaultValue = [Collections.Generic.HashSet[string]]::new([string[]]@('', 'False', 'notConfigured', 'deviceDefault', 'unavailable', 'userDefined', '0001-01-01T00:00:00Z'), [StringComparer]::OrdinalIgnoreCase)
 
 function Get-IadObjectRow {
@@ -504,6 +504,8 @@ function Get-IadFactContext {
                 scopeTags   = @(@(Get-IadObjectPropertyOrDefault -Object $item.Object -Name 'roleScopeTagIds' -Default @()) + @(Get-IadObjectPropertyOrDefault -Object $item.Object -Name 'roleScopeTags' -Default @()) | ForEach-Object { if ($tags.ContainsKey([string]$_)) { $tags[[string]$_] } else { [string]$_ } })
                 settings    = $rows; assignments = $assignment.Items; exposure = $assignment.Exposure; assignable = [bool]$type.assignments; contents = @($item.Contents)
             })
+        # An older collection does not hold the service plans: the property is then absent.
+        if ($item.TypeKey -ceq 'License' -and $null -ne $item.Object.PSObject.Properties['servicePlans']) { $documents[$documents.Count - 1] | Add-Member -NotePropertyName servicePlans -NotePropertyValue @($item.Object.servicePlans | ForEach-Object { Get-IadPropertyText -InputObject $_ -Path 'servicePlanId' } | Where-Object { $_ }) }
     }
     $managed = Get-IadObjectPropertyOrDefault -Object $Collection.Manifest -Name 'managedPlatforms' -Default $null
     $platforms = if ($null -ne $managed) { @($managed.PSObject.Properties | Where-Object { [int64]$_.Value -gt 0 } | ForEach-Object Name) } else { @($deduced.Keys | Sort-Object) }

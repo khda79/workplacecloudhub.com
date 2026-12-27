@@ -10,7 +10,7 @@ The files to start, the configuration and the README are in the main folder. The
 | --- | --- |
 | `Modules` | The engine, one file for each module below |
 | `Gui` | The parts of the window, its icon and its logo |
-| `Catalog`, `Rules`, `Labels` | Data: types read, rules and fact map, texts in English and French |
+| `Catalog`, `Rules`, `Labels` | Data: types read, products with an Intune service plan, rules and fact map, texts and descriptions in English and French |
 | `Demo` | The two fictitious tenants |
 | `Docs` | This page, coverage, list of rules, release notes |
 | `Tests`, `Tools` | Development only |
@@ -84,6 +84,12 @@ Points: Critical 8, High 4, Medium 2, Low 1; Partial counts half. Rules that do 
 ## Conflicts and duplicates
 
 The same setting in several assigned objects. Certain when they share a target, possible otherwise. Lists and repeated groups, such as firewall rules, are left out: Intune adds them.
+
+## Texts and licenses of the documents
+
+`Descriptions.json` holds what a chapter, a type or a unique object is, with the Microsoft Learn page of each text. The purpose of an object of the organization comes from its own description in Intune, or is left to a person in one table.
+
+`Licenses.json` names the Intune service plans and the products that contain them, from the reference published by Microsoft. A subscription is kept by its service plans: the ones of the collection, otherwise the ones of this reference. A subscription that neither describes is named, never hidden.
 
 ## Collection format
 

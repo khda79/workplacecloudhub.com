@@ -104,9 +104,11 @@ SmartFinOps/**
 /SmartM365/Intune/IntuneBackupRecovery/Internal/
 # Intune Assessment & Design: JSON files of the tool, never a collection or a configuration.
 !/SmartM365/Intune/IntuneAssessmentDesign/Catalog/SmartM365.IntuneAssessmentDesign.Catalog.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Catalog/SmartM365.IntuneAssessmentDesign.Licenses.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Rules/SmartM365.IntuneAssessmentDesign.Rules.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Rules/SmartM365.IntuneAssessmentDesign.FactMap.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.Labels.json
+!/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.Descriptions.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Labels/SmartM365.IntuneAssessmentDesign.PropertyNames.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Demo/ContosoSource.json
 !/SmartM365/Intune/IntuneAssessmentDesign/Demo/FabrikamSource.json

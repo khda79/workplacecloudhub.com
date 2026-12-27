@@ -174,6 +174,7 @@ You can write readable files, also for production. The tool shows the risks and 
 - The members of the groups are not read: a setting assigned to groups only is "Partial", even when these groups hold every device.
 - Setting names marked `*` in the documents are built from the technical name.
 - Microsoft Graph gives no name for the connectors of Defender and mobile protection: the documents show their id.
+- The documents do not show the groups assigned to a scope tag: they are not collected.
 - Anonymizing a tenant of 5,000 objects takes about one minute.
 
 ## License

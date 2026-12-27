@@ -206,7 +206,8 @@ function New-IadDesignDocument {
     $Assessment = Copy-IadRankedAssessment -Assessment $Assessment -DecisionSet $DecisionSet
     $isTarget = $Kind -eq 'Target'
     if ($isTarget -and -not $Draft) { Assert-IadTargetReady -Assessment $Assessment -DecisionSet $DecisionSet }
-    $state = [pscustomobject]@{ Blocks = (New-IadBlockList); Numbers = @(0, 0, 0) }
+    $anonymized = [bool](Get-IadObjectPropertyOrDefault $Assessment 'anonymized' $false)
+    $state = [pscustomobject]@{ Blocks = (New-IadBlockList); Numbers = @(0, 0, 0); Anonymized = $anonymized }
     $documents = @($Assessment.configuration)
     $byId = @{}
     $byType = @{}
@@ -217,7 +218,7 @@ function New-IadDesignDocument {
     }
     $title = if ($isTarget) { $labels.targetTitle } else { $labels.asIsTitle }
     $tenant = [string]$Assessment.collection.tenant.displayName
-    $marks = @(if ($isTarget -and $Draft) { $labels.draft }; if ([bool](Get-IadObjectPropertyOrDefault $Assessment 'anonymized' $false)) { $labels.anonymized }; if ($Assessment.collection.fictitious) { $labels.fictitious })
+    $marks = @(if ($isTarget -and $Draft) { $labels.draft }; if ($anonymized) { $labels.anonymized }; if ($Assessment.collection.fictitious) { $labels.fictitious })
 
     $state.Blocks.Add([pscustomobject]@{ Kind = 'Text'; Style = 'Title'; Text = $title })
     Add-IadText $state $labels.subject 'Subtitle'
@@ -238,47 +239,38 @@ function New-IadDesignDocument {
 
     Add-IadHeading $state 1 $labels.summary
     Add-IadText $state $(if ($isTarget) { $labels.summaryTarget } else { $labels.summaryAsIs })
-    $read = @($Assessment.coverage | Where-Object { $_.count -gt 0 -or $_.state -notin 'Read', 'Empty' })
-    Add-IadTable $state @($labels.type, $labels.objects, $labels.state) @(5, 2, 3) @(foreach ($row in $read) { , @($row.displayName.$Language, [string]$row.count, (Get-IadStateText $labels $row)) })
-
-    Add-IadHeading $state 1 $labels.scope -SamePage
-    Add-IadText $state $labels.scopeNote
-    $platforms = @($Assessment.collection.platforms) -join ', '
-    Add-IadTable $state @($labels.item, $labels.value) @(3, 7) @(
-        , @($labels.collectionId, $Assessment.collection.id)
-        , @($labels.assessmentId, $Assessment.assessmentId)
-        , @($labels.ruleSet, $Assessment.ruleSet.version)
-        , @($labels.managedPlatforms, $(if ($Assessment.collection.platformsKnown) { $platforms } else { Format-IadLabel $labels 'platformsDeduced' $platforms })))
-
-    $answers = @(Get-IadAnswerRow -Labels $labels -Assessment $Assessment -DecisionSet $DecisionSet)
-    if ($answers.Count -gt 0) { Add-IadHeading $state 2 $labels.answers; Add-IadText $state $labels.answersNote; Add-IadTable $state @($labels.question, $labels.answer, $labels.product, $labels.author, $labels.date) @(27, 35, 15, 12, 11) $answers }
+    # The types of the Entra option that were not asked are named once, not in every chapter.
+    $skipped = @((Get-IadCatalog).types | Where-Object { $type = $_; $type.option -and @($Assessment.coverage | Where-Object { $_.typeKey -ceq $type.key -and $_.state -cnotin 'NotRequested', 'NotInSource', 'Missing' }).Count -eq 0 })
+    Add-IadTable $state @($labels.item, $labels.value) @(3, 7) @(Get-IadSummaryRow -Labels $labels -Language $Language -Assessment $Assessment -ByType $byType -SkippedType @($skipped | ForEach-Object key))
 
     $recommendations = @(if ($isTarget) { $Assessment.recommendations })
     $accepted = @($recommendations | Where-Object { (Get-IadDecisionState -Recommendation $_ -DecisionSet $DecisionSet) -eq 'Accepted' })
     if ($isTarget) { Add-IadRoadmap -State $state -Labels $labels -Language $Language -Assessment $Assessment -DecisionSet $DecisionSet -Accepted $accepted }
 
-    # The types of the Entra option that were not asked are named once, not in every chapter.
-    $skipped = @((Get-IadCatalog).types | Where-Object { $type = $_; $type.option -and @($Assessment.coverage | Where-Object { $_.typeKey -ceq $type.key -and $_.state -cnotin 'NotRequested', 'NotInSource', 'Missing' }).Count -eq 0 })
     foreach ($chapter in $script:IadChapters) {
         if (@((Get-IadCatalog).types | Where-Object { $_.chapter -ceq $chapter -and $_.key -notin @($skipped | ForEach-Object key) }).Count -eq 0) { continue }
         Add-IadHeading $state 1 $labels["chapter.$chapter"]
+        Add-IadText $state $labels["about.chapter.$chapter"]
         $empty = [Collections.Generic.List[string]]::new()
         foreach ($type in @((Get-IadCatalog).types | Where-Object chapter -EQ $chapter)) {
             if ($type.key -in @($skipped | ForEach-Object key)) { continue }
             $row = $Assessment.coverage | Where-Object typeKey -EQ $type.key
-            $items = @(if ($byType.ContainsKey($type.key)) { $byType[$type.key] | Sort-Object name })
+            # The unique object of a type, such as the tenant settings, comes before the others.
+            $items = @(if ($byType.ContainsKey($type.key)) { $byType[$type.key] | Sort-Object @{ Expression = { -not (Get-IadSingletonId -Type $type -Name $_.name) } }, name })
             if ($items.Count -eq 0 -and $row.state -in 'Read', 'Empty' -and $row.damaged -eq 0) { $empty.Add($type.displayName.$Language); continue }
             Add-IadHeading $state 2 $type.displayName.$Language
+            Add-IadText $state $labels['about.type.' + $type.key]
             if ($row.state -notin 'Read', 'Empty') { Add-IadText $state (Format-IadLabel $labels $(if ($items.Count -gt 0) { 'typePartial' } else { 'typeUnavailable' }) $labels['state.' + $row.state]) }
             elseif ($items.Count -eq 0) { Add-IadText $state $labels.nothingRead }
+            if ($items.Count -gt 0 -and $type.key -ceq 'License') { Add-IadLicense -State $state -Labels $labels -Items $items; continue }
+            if ($items.Count -gt 0 -and (Test-IadNameOnly -Type $type -Items $items)) { Add-IadNameTable -State $state -Labels $labels -Language $Language -Type $type -Items $items -Documents $documents; continue }
             if ($Detail -ceq 'Summary') {
                 if ($items.Count -gt 0) {
                     Add-IadTable $state @($labels.object, $labels.platform, $labels.assignment) @(4, 2, 5) @(foreach ($document in $items) { , @($document.name, $(if ($document.platform) { $document.platform } else { '-' }), $(if ($document.assignable) { Get-IadAssignmentText -Labels $labels -Document $document } else { '-' })) })
-                    if ($type.assignments) { Add-IadText $state ($labels.designIntent + $labels.todo) }
                 }
                 continue
             }
-            foreach ($document in $items) { Add-IadObject -State $state -Labels $labels -Document $document -TypeName $type.displayName.$Language -Full:($Detail -ceq 'Full') }
+            foreach ($document in $items) { Add-IadObject -State $state -Labels $labels -Document $document -Type $type -TypeName $type.displayName.$Language -Full:($Detail -ceq 'Full') }
         }
         if ($empty.Count -gt 0) { Add-IadText $state (Format-IadLabel $labels 'emptyTypes' ($empty -join ', ')) 'Note' }
         $changes = @($accepted | Where-Object domain -EQ $chapter)
@@ -290,18 +282,25 @@ function New-IadDesignDocument {
 
     Add-IadLimit -State $state -Labels $labels -Language $Language -Assessment $Assessment
     if ($skipped.Count -gt 0) { Add-IadText $state (Format-IadLabel $labels 'optionNotRead' (@($skipped | ForEach-Object { $_.displayName.$Language }) -join ', ')) }
+    Add-IadToComplete -State $state -Labels $labels -Language $Language -ByType $byType -Detail $Detail
     $start = $state.Blocks.Count
     Add-IadHeading $state 1 $labels.appendices
+    Add-IadText $state $labels['about.appendices']
+    Add-IadScope -State $state -Labels $labels -Language $Language -Assessment $Assessment -DecisionSet $DecisionSet
     Add-IadHeading $state 2 $labels.assignmentMatrix
+    Add-IadText $state $labels['about.assignmentMatrix']
     $matrix = @(foreach ($document in $documents) { foreach ($item in @($document.assignments)) { , (@($document.name) + (Get-IadAssignmentRow -Labels $labels -Item $item).Cells) } })
     if ($matrix.Count -gt 0) { Add-IadTable $state @($labels.object, $labels.assignment, $labels.target, $labels.filter) @(4, 2, 4, 3) $matrix } else { Add-IadText $state $labels.nothingRead }
     Add-IadHeading $state 2 $labels.groups
+    Add-IadText $state $labels['about.groups']
     $groups = @(foreach ($item in @(Get-IadTargetUse -Documents $documents -Group)) { , @($(if ($item.Name) { $item.Name } else { Format-IadLabel $labels 'unresolvedGroup' $item.Id }), $labels[$(if ($item.Dynamic) { 'groupDynamic' } else { 'groupAssigned' })], [string]$item.Included, [string]$item.Excluded) })
     if ($groups.Count -gt 0) { Add-IadTable $state @($labels.target, $labels.type, $labels.usedIncluded, $labels.usedExcluded) @(6, 2, 2, 2) $groups } else { Add-IadText $state $labels.nothingRead }
     Add-IadHeading $state 2 $labels.filters
+    Add-IadText $state $labels['about.filters']
     $filters = @(foreach ($item in @(Get-IadTargetUse -Documents $documents)) { , @($item.Name, [string]$item.Included, [string]$item.Excluded) })
     if ($filters.Count -gt 0) { Add-IadTable $state @($labels.filter, $labels.usedIncluded, $labels.usedExcluded) @(6, 3, 3) $filters } else { Add-IadText $state $labels.nothingRead }
     Add-IadHeading $state 2 $labels.unassigned
+    Add-IadText $state $labels['about.unassigned']
     $unassigned = @($documents | Where-Object { $_.exposure -eq 0 -and $_.assignable })
     if ($unassigned.Count -gt 0) { Add-IadTable $state @($labels.object, $labels.type) @(5, 5) @(foreach ($document in $unassigned) { , @($document.name, ($Assessment.coverage | Where-Object typeKey -EQ $document.typeKey).displayName.$Language) }) } else { Add-IadText $state $labels.nothingRead }
     Add-IadHeading $state 2 $labels.conflicts
@@ -309,6 +308,7 @@ function New-IadDesignDocument {
     if ($conflicts.Count -gt 0) { Add-IadText $state $labels.conflictsNote; Add-IadTable $state @($labels.setting, $labels.result, $labels.certainty, $labels.object) @(32, 15, 12, 41) $conflicts } else { Add-IadText $state $labels.noConflict }
     if ($isTarget) { Add-IadTargetAppendix -State $state -Labels $labels -Language $Language -Assessment $Assessment -DecisionSet $DecisionSet }
     Add-IadHeading $state 2 $labels.glossary
+    Add-IadText $state $labels['about.glossary']
     Add-IadTable $state @($labels.term, $labels.value) @(2, 8) @(foreach ($term in @('LLD', 'ASR') + @(if ($isTarget) { 'P1' })) { , @($term, $labels["glossary.$term"]) })
 
     $blocks = $state.Blocks.ToArray()
@@ -323,6 +323,154 @@ function New-IadDesignDocument {
         $blocks = @($blocks[0..$start]) + @([pscustomobject]@{ Kind = 'Text'; Style = 'Normal'; Text = $labels.appendixApart })
     }
     return [pscustomobject]@{ Title = "$title - $tenant"; Header = $header; PageLabel = $labels.page; Todo = $labels.todo; Language = $languageCode; Blocks = $blocks; Appendix = $appendix }
+}
+
+function Get-IadSingletonId {
+    # Id in the catalog of an object that exists once in every tenant. Its name is the one of the tool, also in an anonymous copy.
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)]$Type, [AllowEmptyString()][string]$Name)
+    foreach ($endpoint in @($Type.endpoints)) { if ($Name -and (Get-IadPropertyText -InputObject $endpoint -Path 'singleton.displayName') -ceq $Name) { return $endpoint.singleton.id } }
+    return ''
+}
+
+function Get-IadSettingText {
+    # Value of one property of an object, such as prepaidUnits.enabled. Empty when it is absent.
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)]$Document, [Parameter(Mandatory = $true)][string]$Path)
+    foreach ($row in @($Document.settings)) { if ((@($row.path) -join '.') -ceq $Path) { return [string]$row.value } }
+    return ''
+}
+
+function Get-IadConnectorText {
+    # Facts of a connector: number, first expiry date, states.
+    [OutputType([string])]
+    param([hashtable]$Labels, [Parameter(Mandatory = $true)][object[]]$Items, [AllowNull()]$Reference)
+    $dates = @($Items | ForEach-Object { foreach ($name in 'expirationDateTime', 'tokenExpirationDateTime') { ConvertTo-IadUtcDate -Value (Get-IadSettingText -Document $_ -Path $name) } } | Where-Object { $null -ne $_ } | Sort-Object)
+    $parts = [Collections.Generic.List[string]]::new()
+    if ($Items.Count -gt 1) { $parts.Add([string]$Items.Count) }
+    if ($dates.Count -gt 0) {
+        $passed = $null -ne $Reference -and $dates[0] -lt $Reference
+        $parts.Add((Format-IadLabel $Labels $(if ($passed) { 'expiryPassed' } else { 'expiry' }) $dates[0].ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)))
+    }
+    $states = @($Items | ForEach-Object { foreach ($name in 'bindStatus', 'partnerState', 'remoteAssistanceState', 'state') { $value = Get-IadSettingText -Document $_ -Path $name; if ($value) { $key = 'connectorState.' + $value; if ($Labels.ContainsKey($key)) { $Labels[$key] } else { $value }; break } } } | Group-Object | ForEach-Object { if ($Items.Count -gt 1) { '{0} ({1})' -f $_.Name, $_.Count } else { $_.Name } })
+    if ($states.Count -gt 0) { $parts.Add($states -join ', ') }
+    if ($parts.Count -eq 0) { return $Labels.present }
+    return ($parts -join ', ')
+}
+
+function Get-IadSummaryRow {
+    <#
+    .SYNOPSIS
+        Facts of the tenant for the summary: objects, platforms, assignments, connectors, types not read.
+    #>
+    param([hashtable]$Labels, [string]$Language, $Assessment, [hashtable]$ByType, [AllowEmptyCollection()][string[]]$SkippedType)
+    $types = @((Get-IadCatalog).types)
+    $documents = @($Assessment.configuration)
+    $pair = { param($name, $value) Format-IadLabel $Labels 'pair' $name, $value }
+    $volumes = @(foreach ($chapter in $script:IadChapters) {
+            $count = @($documents | Where-Object chapter -CEQ $chapter).Count
+            if ($chapter -cne 'Architecture' -and $count -gt 0) { & $pair $Labels["chapter.$chapter"] $count }
+        })
+    , @($Labels.objects, $(if ($volumes.Count -gt 0) { $volumes -join "`n" } else { $Labels.nothingRead }))
+
+    $names = @($Assessment.collection.platforms)
+    $platforms = $names -join ', '
+    $count = @{}
+    foreach ($document in $documents) { foreach ($name in @([string]$document.platform -split ', ' | Where-Object { $_ -and $_ -ne '?' })) { $count[$name] = 1 + [int]$count[$name] } }
+    $byPlatform = @($count.Keys | Sort-Object | ForEach-Object { & $pair $_ $count[$_] }) -join ', '
+    $text = if (-not $platforms) { $Labels.none } elseif ($Assessment.collection.platformsKnown) { $platforms } else { Format-IadLabel $Labels 'platformsDeduced' $platforms }
+    , @($Labels.managedPlatforms, ($text + $(if ($byPlatform) { "`n" + (Format-IadLabel $Labels 'objectsByPlatform' $byPlatform) } else { '' })))
+
+    $assignable = @($documents | Where-Object { $_.assignable })
+    $assigned = @($assignable | Where-Object { $_.exposure -gt 0 }).Count
+    , @($Labels.assignments, (Format-IadLabel $Labels 'assignedCount' $assigned, $assignable.Count, ($assignable.Count - $assigned)))
+
+    $reference = ConvertTo-IadUtcDate -Value $Assessment.collection.createdAt
+    $connectors = @($types | Where-Object { $_.chapter -ceq 'Architecture' -and $_.key -cnotin 'TenantSetting', 'AutopilotSync', 'License' })
+    $found = @(foreach ($type in $connectors) { if ($ByType.ContainsKey($type.key)) { & $pair $type.displayName.$Language (Get-IadConnectorText -Labels $Labels -Items $ByType[$type.key].ToArray() -Reference $reference) } })
+    $absent = @(foreach ($type in $connectors) { $row = $Assessment.coverage | Where-Object typeKey -EQ $type.key; if (-not $ByType.ContainsKey($type.key) -and $row.state -in 'Read', 'Empty' -and $row.damaged -eq 0) { $type.displayName.$Language } })
+    , @($Labels.connectors, (@($found + @(if ($absent.Count -gt 0) { & $pair $Labels.absentPlural ($absent -join ', ') }) + @(if ($found.Count + $absent.Count -eq 0) { $Labels.notReadShort })) -join "`n"))
+
+    $missing = @($Assessment.coverage | Where-Object { ($_.state -notin 'Read', 'Empty' -or $_.damaged -gt 0) -and $_.typeKey -cnotin $SkippedType })
+    , @($Labels.notReadTitle, $(if ($missing.Count -eq 0) { $Labels.allRead } else { @($missing | Group-Object { Get-IadStateText $Labels $_ } | ForEach-Object { & $pair $_.Name (@($_.Group | ForEach-Object { $_.displayName.$Language }) -join ', ') }) -join "`n" }))
+}
+
+function Test-IadNameOnly {
+    # A type whose objects hold a name and nothing else: a table says it better than one title for each object.
+    [OutputType([bool])]
+    param([Parameter(Mandatory = $true)]$Type, [Parameter(Mandatory = $true)][object[]]$Items)
+    if ($Type.key -ceq 'ScopeTag') { return $true }
+    if ($Type.assignments) { return $false }
+    return @($Items | Where-Object { @($_.settings | Where-Object { $null -ne $_ }).Count -gt 0 -or @($_.contents | Where-Object { $null -ne $_ }).Count -gt 0 }).Count -eq 0
+}
+
+function Add-IadNameTable {
+    param($State, [hashtable]$Labels, [string]$Language, $Type, [object[]]$Items, [object[]]$Documents)
+    $isTag = $Type.key -ceq 'ScopeTag'
+    $rows = @(foreach ($document in $Items) {
+            $last = if ($isTag) {
+                $uses = @((Get-IadCatalog).types | ForEach-Object { $key = $_.key; $number = @($Documents | Where-Object { $_.typeKey -ceq $key -and @($_.scopeTags) -ccontains $document.name }).Count; if ($number -gt 0) { '{0} ({1})' -f $_.displayName.$Language, $number } })
+                if ($uses.Count -gt 0) { $uses -join ', ' } else { $Labels.noUse }
+            }
+            elseif (@($document.scopeTags).Count -gt 0) { $document.scopeTags -join ', ' } else { '-' }
+            , @($document.name, $(if ($document.description) { $document.description } else { '-' }), $last)
+        })
+    Add-IadTable $State @($Labels.object, $Labels.descriptionTitle, $(if ($isTag) { $Labels.usedBy } else { $Labels.scopeTags })) @(3, 4, 5) $rows
+    if ($isTag) { Add-IadText $State $Labels.scopeTagNote 'Note' }
+}
+
+function Add-IadLicense {
+    <#
+    .SYNOPSIS
+        One table of the subscriptions that contain an Intune service plan. The others are counted, and
+        the ones whose content is not known are named: nothing is hidden without a word.
+    #>
+    param($State, [hashtable]$Labels, [object[]]$Items)
+    $rows = [Collections.Generic.List[object]]::new()
+    $unknown = [Collections.Generic.List[string]]::new()
+    $others = 0
+    foreach ($document in $Items) {
+        $plan = Get-IadIntunePlan -SkuPartNumber $document.name -ServicePlanId (Get-IadObjectPropertyOrDefault $document 'servicePlans' $null)
+        if (-not $plan.Known) { $unknown.Add($document.name); continue }
+        if ($plan.Plans.Count -eq 0) { $others++; continue }
+        $values = @(foreach ($path in 'prepaidUnits.enabled', 'consumedUnits', 'capabilityStatus') { $value = Get-IadSettingText -Document $document -Path $path; if ($value) { $value } else { '-' } })
+        $rows.Add(@($(if ($plan.Name -ceq $document.name) { $plan.Name } else { '{0} ({1})' -f $plan.Name, $document.name }), ($plan.Plans -join ', ')) + $values)
+    }
+    if ($rows.Count -gt 0) { Add-IadTable $State @($Labels.license, $Labels.intunePlans, $Labels.licensesOwned, $Labels.licensesUsed, $Labels.state) @(34, 30, 12, 12, 12) $rows.ToArray() } else { Add-IadText $State $Labels.noIntuneLicense }
+    if ($others -gt 0) { Add-IadText $State (Format-IadLabel $Labels 'otherLicenses' $others) 'Note' }
+    if ($unknown.Count -gt 0) { Add-IadText $State (Format-IadLabel $Labels 'unknownLicenses' ($unknown -join ', ')) 'Note' }
+}
+
+function Add-IadToComplete {
+    # Everything a person must write about the objects, in one place.
+    param($State, [hashtable]$Labels, [string]$Language, [hashtable]$ByType, [string]$Detail)
+    $rows = @(foreach ($type in (Get-IadCatalog).types) {
+            if (-not $type.assignments -or -not $ByType.ContainsKey($type.key)) { continue }
+            if ($Detail -ceq 'Summary') { , @($Labels.everyObject, $type.displayName.$Language, $Labels.todo); continue }
+            foreach ($document in @($ByType[$type.key] | Sort-Object name)) { , @($document.name, $type.displayName.$Language, $Labels.todo) }
+        })
+    if ($rows.Count -eq 0) { return }
+    Add-IadHeading $State 1 $Labels.toComplete
+    Add-IadText $State $Labels.toCompleteNote
+    Add-IadTable $State @($Labels.object, $Labels.type, $Labels.designIntent) @(4, 3, 4) $rows
+}
+
+function Add-IadScope {
+    # First appendices: where the data come from, what was read, the answers given in the tool.
+    param($State, [hashtable]$Labels, [string]$Language, $Assessment, $DecisionSet)
+    Add-IadHeading $State 2 $Labels.scope
+    Add-IadText $State $Labels.scopeNote
+    $platforms = @($Assessment.collection.platforms) -join ', '
+    Add-IadTable $State @($Labels.item, $Labels.value) @(3, 7) @(
+        , @($Labels.collectionId, $Assessment.collection.id)
+        , @($Labels.assessmentId, $Assessment.assessmentId)
+        , @($Labels.ruleSet, $Assessment.ruleSet.version)
+        , @($Labels.managedPlatforms, $(if ($Assessment.collection.platformsKnown) { $platforms } else { Format-IadLabel $Labels 'platformsDeduced' $platforms })))
+    Add-IadHeading $State 2 $Labels.typeState
+    Add-IadText $State $Labels['about.typeState']
+    Add-IadTable $State @($Labels.type, $Labels.state, $Labels.objects) @(6, 4, 2) @(foreach ($row in $Assessment.coverage) { , @($row.displayName.$Language, (Get-IadStateText $Labels $row), [string]$row.count) })
+    $answers = @(Get-IadAnswerRow -Labels $Labels -Assessment $Assessment -DecisionSet $DecisionSet)
+    if ($answers.Count -gt 0) { Add-IadHeading $State 2 $Labels.answers; Add-IadText $State $Labels.answersNote; Add-IadTable $State @($Labels.question, $Labels.answer, $Labels.product, $Labels.author, $Labels.date) @(27, 35, 15, 12, 11) $answers }
 }
 
 function Get-IadTargetUse {
@@ -349,12 +497,17 @@ function Get-IadConflictRow {
 }
 
 function Add-IadObject {
-    param($State, [hashtable]$Labels, $Document, [string]$TypeName, [switch]$Full)
+    param($State, [hashtable]$Labels, $Document, $Type, [string]$TypeName, [switch]$Full)
     Add-IadHeading $State 3 $Document.name
-    if ($Document.typeKey -eq 'ScopeTag') { if ($Document.description) { Add-IadText $State (Format-IadLabel $Labels 'description' $Document.description) }; return }
     Add-IadText $State (Format-IadLabel $Labels 'typeLine' $TypeName, $(if ($Document.platform) { $Document.platform } else { '-' }), $(if (@($Document.scopeTags).Count -gt 0) { $Document.scopeTags -join ', ' } else { '-' })) 'Meta'
     if ($Full) { Add-IadText $State ('Id: ' + $Document.id) 'Meta' }
+    # What the tool can say: the role of an object that is the same in every tenant. The purpose of an
+    # object of the organization comes from its own description, never from its name.
+    $singleton = Get-IadSingletonId -Type $Type -Name $Document.name
+    $about = 'about.object.' + $(if ($singleton) { $singleton } else { $Type.key })
+    if ($Labels.ContainsKey($about)) { Add-IadText $State $Labels[$about] }
     if ($Document.description) { Add-IadText $State (Format-IadLabel $Labels 'description' $Document.description) }
+    elseif (-not $Labels.ContainsKey($about) -and -not $State.Anonymized -and $Type.chapter -cne 'Architecture' -and -not $Type.option) { Add-IadText $State (Format-IadLabel $Labels 'description' $Labels.noDescription) }
     $rows = [Collections.Generic.List[object]]::new()
     # Graph can give one setting under its old and its new name: the same line is written once.
     $written = [Collections.Generic.HashSet[string]]::new()
@@ -371,7 +524,6 @@ function Add-IadObject {
     if (-not $Document.assignable) { return }
     if (@($Document.assignments).Count -gt 0) { Add-IadTable $State @($Labels.assignment, $Labels.target, $Labels.filter) @(2, 5, 3) @(foreach ($item in $Document.assignments) { , (Get-IadAssignmentRow -Labels $Labels -Item $item).Cells }) }
     else { Add-IadText $State (Format-IadLabel $Labels 'pair' $Labels.assignment, $Labels.notAssigned) }
-    Add-IadText $State ($Labels.designIntent + $Labels.todo)
 }
 
 function Add-IadRoadmap {
@@ -423,9 +575,12 @@ function Add-IadLimit {
     param($State, [hashtable]$Labels, [string]$Language, $Assessment)
     Add-IadHeading $State 1 $Labels.limits
     Add-IadText $State $Labels.limitsIntro
-    Add-IadHeading $State 2 $Labels.typeState
-    Add-IadTable $State @($Labels.type, $Labels.state) @(6, 4) @(foreach ($row in $Assessment.coverage) { , @($row.displayName.$Language, (Get-IadStateText $Labels $row)) })
+    $missing = @($Assessment.coverage | Where-Object { $_.state -notin 'Read', 'Empty' -or $_.damaged -gt 0 })
+    Add-IadHeading $State 2 $Labels.notReadTitle
+    if ($missing.Count -gt 0) { Add-IadText $State $Labels['about.notRead'] }
+    if ($missing.Count -gt 0) { Add-IadTable $State @($Labels.type, $Labels.state) @(6, 4) @(foreach ($row in $missing) { , @($row.displayName.$Language, (Get-IadStateText $Labels $row)) }) } else { Add-IadText $State $Labels.allRead }
     Add-IadHeading $State 2 $Labels.problems
+    Add-IadText $State $Labels['about.problems']
     $problems = @($Assessment.problems)
     if ($problems.Count -gt 0) { Add-IadTable $State @($Labels.problem, $Labels.type, $Labels.object, $Labels.detail) @(3, 3, 3, 3) @(foreach ($row in $problems) { , @($Labels['problem.' + $row.code], $row.typeKey, $row.name, $row.detail) }) } else { Add-IadText $State $Labels.noProblem }
     Add-IadHeading $State 2 $Labels.labels
@@ -437,6 +592,7 @@ function Add-IadLimit {
 function Add-IadTargetAppendix {
     param($State, [hashtable]$Labels, [string]$Language, $Assessment, $DecisionSet)
     Add-IadHeading $State 2 $Labels.notAccepted
+    Add-IadText $State $Labels['about.notAccepted']
     $rows = @(foreach ($recommendation in $Assessment.recommendations) {
             $name = Get-IadDecisionState -Recommendation $recommendation -DecisionSet $DecisionSet
             if ($name -eq 'Accepted') { continue }
@@ -445,9 +601,11 @@ function Add-IadTargetAppendix {
         })
     if ($rows.Count -gt 0) { Add-IadTable $State @($Labels.priority, $Labels.recommendation, $Labels.object, $Labels.decision, $Labels.reason) @(11, 32, 24, 15, 18) $rows } else { Add-IadText $State $Labels.nothingRead }
     Add-IadHeading $State 2 $Labels.exceptions
+    Add-IadText $State $Labels['about.exceptions']
     $exceptions = @(Get-IadExceptionRow -Labels $Labels -DecisionSet $DecisionSet)
     if ($exceptions.Count -gt 0) { Add-IadTable $State @($Labels.rule, $Labels.object, $Labels.reason, $Labels.author, $Labels.expiresOn, $Labels.state) @(13, 24, 28, 12, 12, 11) $exceptions } else { Add-IadText $State $Labels.noException }
     Add-IadHeading $State 2 $Labels.ruleSources
+    Add-IadText $State $Labels['about.ruleSources']
     Add-IadTable $State @($Labels.rule, $Labels.result, $Labels.reason, $Labels.source, $Labels.checkedOn) @(13, 14, 33, 27, 13) @(foreach ($rule in $Assessment.rules) {
             $finding = $Assessment.findings | Where-Object ruleId -EQ $rule.id
             , @(('{0} {1}' -f $rule.id, $rule.version), $Labels['result.' + $finding.result], ((Get-IadReasonText -Labels $Labels -Finding $finding) + $(if (Get-IadPropertyText -InputObject $rule -Path 'thresholdOrigin') { ' ' + $Labels.thresholdField } else { '' })), $rule.source.url, (Get-IadSourceDate -Labels $Labels -Rule $rule))

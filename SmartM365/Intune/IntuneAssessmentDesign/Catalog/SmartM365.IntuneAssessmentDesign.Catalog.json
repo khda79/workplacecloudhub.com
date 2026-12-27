@@ -1617,7 +1617,6 @@
    "showAll": true,
    "addition": true,
    "droppedProperties": [
-    "servicePlans",
     "accountId",
     "accountName",
     "subscriptionIds",

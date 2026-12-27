@@ -1,0 +1,1055 @@
+{
+ "description": "Subscriptions and their Intune service plans. Used when a collection does not hold the service plans, and for the product names.",
+ "source": "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+ "pageUpdated": "2026-12-07",
+ "checkedOn": "2026-12-27",
+ "plans": {
+  "c1ec4a95-1f05-45b3-a911-aa3fa01094f5": "Microsoft Intune Plan 1",
+  "da24caf9-af8e-485c-b7c8-e73336da2693": "Microsoft Intune Plan 1 for Education",
+  "8e9ff0ff-aa7a-4b20-83c1-2f636b600ac2": "Microsoft Intune (SMB)",
+  "d216f254-796f-4dab-bbfa-710686e646b9": "Microsoft Intune G",
+  "3e170737-c728-4eae-bbb9-3f3360f7184c": "Microsoft Intune (INTUNE_A_VL)",
+  "d9923fe3-a2de-4d29-a5be-e3e83bb786be": "Microsoft Intune Plan 2",
+  "a4c6cf29-1168-4076-ba5c-e8fe0e62b17e": "Remote Help",
+  "3eeb8536-fecf-41bf-a3f8-d6f17a9f3efc": "Intune ServiceNow Integration",
+  "795aec3a-93a2-45be-92c4-47b9a76340ca": "Microsoft Cloud PKI",
+  "3afa0b92-83ef-41c1-8d64-586ab882a951": "Enterprise App Management",
+  "2a4baa0e-5e99-4c38-b1f2-6864960f1bd1": "Advanced Analytics",
+  "bb73f429-78ef-4ff2-83c8-722b04c3e7d1": "Endpoint Privilege Management",
+  "a6e407da-7411-4397-8a2e-d9b52780849e": "Microsoft Tunnel for MAM"
+ },
+ "products": {
+  "DEVELOPERPACK_E5": {
+   "name": "Microsoft 365 E5 Developer (without Windows and Audio Conferencing)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "EMS": {
+   "name": "Enterprise Mobility + Security E3",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "EMSPREMIUM": {
+   "name": "Enterprise Mobility + Security E5",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "EMSPREMIUM_GOV": {
+   "name": "Enterprise Mobility + Security G5 GCC",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "EMSPREMIUM_USGOV_GCCHIGH": {
+   "name": "Enterprise Mobility + Security E5_USGOV_GCCHIGH",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "EMS_EDU_FACULTY": {
+   "name": "Enterprise Mobility + Security A3 for Faculty",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "EMS_GOV": {
+   "name": "Enterprise Mobility + Security G3 GCC",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "INTUNE_A": {
+   "name": "Intune",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "INTUNE_A_D": {
+   "name": "Microsoft Intune Device",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "INTUNE_A_D_GOV": {
+   "name": "Microsoft Intune Device for Government",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "INTUNE_A_GOV": {
+   "name": "Microsoft Intune Government",
+   "plans": [
+    "d216f254-796f-4dab-bbfa-710686e646b9"
+   ]
+  },
+  "INTUNE_A_VL": {
+   "name": "Microsoft Intune Plan 1 A VL",
+   "plans": [
+    "3e170737-c728-4eae-bbb9-3f3360f7184c"
+   ]
+  },
+  "INTUNE_A_VL_USGOV_GCCHIGH": {
+   "name": "Microsoft Intune Plan 1 A VL_USGOV_GCCHIGH",
+   "plans": [
+    "3e170737-c728-4eae-bbb9-3f3360f7184c"
+   ]
+  },
+  "INTUNE_EDU": {
+   "name": "Intune for Education",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "INTUNE_SMB": {
+   "name": "Microsoft Intune SMB",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "8e9ff0ff-aa7a-4b20-83c1-2f636b600ac2"
+   ]
+  },
+  "M365EDU_A1": {
+   "name": "Microsoft 365 A1",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "M365EDU_A3_FACULTY": {
+   "name": "Microsoft 365 A3 for faculty",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "M365EDU_A3_STUDENT": {
+   "name": "Microsoft 365 A3 for students",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "M365EDU_A3_STUUSEBNFT": {
+   "name": "Microsoft 365 A3 student use benefits",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "M365EDU_A3_STUUSEBNFT_RPA1": {
+   "name": "Microsoft 365 A3 - Unattended License for students use benefit",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "M365EDU_A5_FACULTY": {
+   "name": "Microsoft 365 A5 for faculty",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693",
+    "a4c6cf29-1168-4076-ba5c-e8fe0e62b17e",
+    "3eeb8536-fecf-41bf-a3f8-d6f17a9f3efc"
+   ]
+  },
+  "M365EDU_A5_NOPSTNCONF_STUUSEBNFT": {
+   "name": "Microsoft 365 A5 without Audio Conferencing for students use benefit",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "M365EDU_A5_STUDENT": {
+   "name": "Microsoft 365 A5 for students",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693",
+    "a4c6cf29-1168-4076-ba5c-e8fe0e62b17e",
+    "3eeb8536-fecf-41bf-a3f8-d6f17a9f3efc"
+   ]
+  },
+  "M365EDU_A5_STUUSEBNFT": {
+   "name": "Microsoft 365 A5 student use benefits",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "M365_A5_SUITE_COMPONENTS_FACULTY": {
+   "name": "Microsoft 365 A5 Suite features for faculty",
+   "plans": [
+    "da24caf9-af8e-485c-b7c8-e73336da2693"
+   ]
+  },
+  "M365_E5_SUITE_COMPONENTS": {
+   "name": "Microsoft 365 E5 Extra Features",
+   "plans": [
+    "795aec3a-93a2-45be-92c4-47b9a76340ca",
+    "3afa0b92-83ef-41c1-8d64-586ab882a951"
+   ]
+  },
+  "M365_F1": {
+   "name": "Microsoft 365 F1",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "M365_F1_COMM": {
+   "name": "Microsoft 365 F1",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "M365_F1_GOV": {
+   "name": "Microsoft 365 F3 GCC",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "M365_G3_GOV": {
+   "name": "Microsoft 365 G3 GCC",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "M365_G3_RPA1_GOV": {
+   "name": "Microsoft 365 G3 - Unattended License for GCC",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "M365_G5_GCC": {
+   "name": "Microsoft 365 GCC G5",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "M365_G5_GOV": {
+   "name": "Microsoft 365 GCC G5 w/o WDATP/CAS Unified",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "MCOCAP": {
+   "name": "Microsoft Teams Shared Devices",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "MCOCAP_FACULTY": {
+   "name": "Microsoft Teams Shared Devices for Faculty",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "MCOCAP_GOV": {
+   "name": "Microsoft Teams Shared Devices for GCC",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "MEETING_ROOM": {
+   "name": "Microsoft Teams Rooms Standard",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "MEETING_ROOM_GOV": {
+   "name": "Microsoft Teams Rooms Standard for GCC",
+   "plans": [
+    "d216f254-796f-4dab-bbfa-710686e646b9"
+   ]
+  },
+  "MEETING_ROOM_GOV_NOAUDIOCONF": {
+   "name": "Microsoft Teams Rooms Standard for GCC without Audio Conferencing",
+   "plans": [
+    "d216f254-796f-4dab-bbfa-710686e646b9"
+   ]
+  },
+  "MEETING_ROOM_NOAUDIOCONF": {
+   "name": "Microsoft Teams Rooms Standard without Audio Conferencing",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "MICROSOFT_365_E7": {
+   "name": "Microsoft 365 E7",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "MTR_PREM": {
+   "name": "Teams Rooms Premium",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_ Business_ Premium_(no Teams)": {
+   "name": "Microsoft 365 Business Premium (no Teams)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "8e9ff0ff-aa7a-4b20-83c1-2f636b600ac2"
+   ]
+  },
+  "Microsoft_365_A3_Suite_features_for_faculty": {
+   "name": "Microsoft 365 A3 Suite features for faculty",
+   "plans": [
+    "da24caf9-af8e-485c-b7c8-e73336da2693",
+    "a4c6cf29-1168-4076-ba5c-e8fe0e62b17e"
+   ]
+  },
+  "Microsoft_365_Business_Premium_Donation_(Non_Profit_Pricing)": {
+   "name": "Microsoft 365 Business Premium Donation",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "8e9ff0ff-aa7a-4b20-83c1-2f636b600ac2"
+   ]
+  },
+  "Microsoft_365_E3": {
+   "name": "Microsoft 365 E3 (500 seats min)_HUB",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_E3_(no_Teams)": {
+   "name": "Microsoft 365 E3 (no Teams)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_E3_EEA_(no_Teams)_Unattended_License": {
+   "name": "Microsoft 365 E3 EEA (no Teams) - Unattended License",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_E5": {
+   "name": "Microsoft 365 E5 (500 seats min)_HUB",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_E5_(no_Teams)": {
+   "name": "Microsoft 365 E5 (no Teams)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_E5_EEA_(no_Teams)_with_Calling_Minutes": {
+   "name": "Microsoft 365 E5 EEA (no Teams) with Calling Minutes",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_E5_EEA_(no_Teams)_without_Audio_Conferencing": {
+   "name": "Microsoft 365 E5 EEA (no Teams) without Audio Conferencing",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_E5_EEA_(no_Teams)without_Audio_Conferencing(500_seats_min)_HUB": {
+   "name": "Microsoft 365 E5 EEA (no Teams) without Audio Conferencing (500 seats min)_HUB",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_E5_without_Audio_Conferencing": {
+   "name": "Microsoft 365 E5 without Audio Conferencing (500 seats min)_HUB",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_F1_EEA_(no_Teams)": {
+   "name": "Microsoft 365 F1 EEA (no Teams)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_365_F3_EEA_(no_Teams)": {
+   "name": "Microsoft 365 F3 EEA (no Teams)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_Intune_Advanced_Analytics": {
+   "name": "Microsoft Intune Advanced Analytics",
+   "plans": [
+    "2a4baa0e-5e99-4c38-b1f2-6864960f1bd1"
+   ]
+  },
+  "Microsoft_Intune_Suite": {
+   "name": "Microsoft Intune Suite",
+   "plans": [
+    "d9923fe3-a2de-4d29-a5be-e3e83bb786be",
+    "a4c6cf29-1168-4076-ba5c-e8fe0e62b17e",
+    "2a4baa0e-5e99-4c38-b1f2-6864960f1bd1",
+    "bb73f429-78ef-4ff2-83c8-722b04c3e7d1",
+    "a6e407da-7411-4397-8a2e-d9b52780849e"
+   ]
+  },
+  "Microsoft_Teams_Rooms_Pro": {
+   "name": "Microsoft Teams Rooms Pro",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_Teams_Rooms_Pro_FAC": {
+   "name": "Microsoft Teams Rooms Pro for EDU",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Microsoft_Teams_Rooms_Pro_GCC": {
+   "name": "Microsoft Teams Rooms Pro for GCC",
+   "plans": [
+    "d216f254-796f-4dab-bbfa-710686e646b9"
+   ]
+  },
+  "Microsoft_Teams_Rooms_Pro_without_Audio_Conferencing": {
+   "name": "Microsoft Teams Rooms Pro without Audio Conferencing",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "O365_w/o Teams Bundle_M3": {
+   "name": "Microsoft 365 E3 EEA (no Teams)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "O365_w/o Teams Bundle_M3_(500_seats_min)_HUB": {
+   "name": "Microsoft 365 E3 EEA (no Teams) (500 seats min)_HUB",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "O365_w/o_Teams_Bundle_M5": {
+   "name": "Microsoft 365 E5 EEA (no Teams)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "O365_w/o_Teams_Bundle_M5_(500_seats_min)_HUB": {
+   "name": "Microsoft 365 E5 EEA (no Teams) (500 seats min)_HUB",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "Office_365_w/o_Teams_Bundle_Business_Premium": {
+   "name": "Microsoft 365 Business Premium EEA (no Teams)",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "8e9ff0ff-aa7a-4b20-83c1-2f636b600ac2"
+   ]
+  },
+  "SPB": {
+   "name": "Microsoft 365 Business Premium",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+    "8e9ff0ff-aa7a-4b20-83c1-2f636b600ac2"
+   ]
+  },
+  "SPE_E3": {
+   "name": "Microsoft 365 E3",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "SPE_E3_RPA1": {
+   "name": "Microsoft 365 E3 - Unattended License",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "SPE_E3_USGOV_DOD": {
+   "name": "Microsoft 365 E3_USGOV_DOD",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "SPE_E3_USGOV_GCCHIGH": {
+   "name": "Microsoft 365 E3_USGOV_GCCHIGH",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "SPE_E5": {
+   "name": "Microsoft 365 E5",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "SPE_E5_CALLINGMINUTES": {
+   "name": "Microsoft 365 E5 with Calling Minutes",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "SPE_E5_NOPSTNCONF": {
+   "name": "Microsoft 365 E5 without Audio Conferencing",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "SPE_E5_USGOV_GCCHIGH": {
+   "name": "Microsoft 365 E5_USGOV_GCCHIGH",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  },
+  "SPE_F1": {
+   "name": "Microsoft 365 F3",
+   "plans": [
+    "c1ec4a95-1f05-45b3-a911-aa3fa01094f5"
+   ]
+  }
+ },
+ "productsWithoutIntune": [
+  "10_ALR_ADDON",
+  "AAD_BASIC",
+  "AAD_PREMIUM",
+  "AAD_PREMIUM_FACULTY",
+  "AAD_PREMIUM_P2",
+  "AAD_PREMIUM_USGOV_GCCHIGH",
+  "ADALLOM_O365",
+  "ADALLOM_STANDALONE",
+  "ADV_COMMS",
+  "AGENT_365",
+  "ATA",
+  "ATP_ENTERPRISE",
+  "ATP_ENTERPRISE_FACULTY",
+  "ATP_ENTERPRISE_GOV",
+  "ATP_ENTERPRISE_STUDENT",
+  "ATP_ENTERPRISE_STUDENTS_USE_BENEFIT",
+  "ATP_ENTERPRISE_USGOV_GCCHIGH",
+  "AX7_USER_TRIAL",
+  "BUSINESS_VOICE",
+  "BUSINESS_VOICE_DIRECTROUTING",
+  "BUSINESS_VOICE_DIRECTROUTING_MED",
+  "BUSINESS_VOICE_MED2",
+  "BUSINESS_VOICE_MED2_TELCO",
+  "CAREERCOACH_FACULTY",
+  "CAREERCOACH_STUDENTS",
+  "CCIBOTS_PRIVPREV_VIRAL",
+  "CDSAICAPACITY",
+  "CDS_DB_CAPACITY",
+  "CDS_DB_CAPACITY_GOV",
+  "CDS_FILE_CAPACITY",
+  "CDS_LOG_CAPACITY",
+  "CMPA_addon",
+  "CMPA_addon_GCC",
+  "CPC_B_1C_2RAM_64GB",
+  "CPC_B_2C_4RAM_128GB",
+  "CPC_B_2C_4RAM_256GB",
+  "CPC_B_2C_4RAM_64GB",
+  "CPC_B_2C_8RAM_128GB",
+  "CPC_B_2C_8RAM_256GB",
+  "CPC_B_4C_16RAM_128GB",
+  "CPC_B_4C_16RAM_128GB_WHB",
+  "CPC_B_4C_16RAM_256GB",
+  "CPC_B_4C_16RAM_512GB",
+  "CPC_B_8C_32RAM_128GB",
+  "CPC_B_8C_32RAM_256GB",
+  "CPC_B_8C_32RAM_512GB",
+  "CPC_E_1C_2GB_64GB",
+  "CPC_E_2C_4GB_128GB",
+  "CPC_E_2C_4GB_256GB",
+  "CPC_E_2C_4GB_64GB",
+  "CPC_E_2C_8GB_128GB",
+  "CPC_E_2C_8GB_256GB",
+  "CPC_E_4C_16GB_128GB",
+  "CPC_E_4C_16GB_256GB",
+  "CPC_E_4C_16GB_512GB",
+  "CPC_E_8C_32GB_128GB",
+  "CPC_E_8C_32GB_256GB",
+  "CPC_E_8C_32GB_512GB",
+  "CPC_LVL_1",
+  "CPC_LVL_2",
+  "CPC_LVL_3",
+  "CRMINSTANCE",
+  "CRMINSTANCE_GCC",
+  "CRMPLAN2",
+  "CRMPLAN2_GCC",
+  "CRMSTANDARD",
+  "CRMSTANDARD_GCC",
+  "CRMSTORAGE",
+  "CRMSTORAGE_GCC",
+  "CRMTESTINSTANCE",
+  "CRMTESTINSTANCE_GCC",
+  "CRMTESTINSTANCE_NOPREREQ",
+  "CRM_AUTO_ROUTING_ADDON",
+  "CRM_HYBRIDCONNECTOR",
+  "CRM_ONLINE_PORTAL",
+  "CRM_ONLINE_PORTAL_GCC",
+  "CRM_ONLINE_PORTAL_NOPREREQ",
+  "Clipchamp_Premium",
+  "Clipchamp_Premium_Add_on",
+  "Clipchamp_Standard",
+  "Compliance_Program_for_Microsoft_Cloud",
+  "D365_CUSTOMER_SERVICE_ENT_ATTACH",
+  "D365_CUSTOMER_SERVICE_PRO_ATTACH",
+  "D365_ENTERPRISE_CASE_MANAGEMENT_GOV",
+  "D365_ENTERPRISE_CUSTOMER_SERVICE_GOV",
+  "D365_ENTERPRISE_FIELD_SERVICE_GOV",
+  "D365_ENTERPRISE_PROJECT_SERVICE_AUTOMATION_GOV",
+  "D365_ENTERPRISE_SALES_GOV",
+  "D365_FIELD_SERVICE_ATTACH",
+  "D365_FIELD_SERVICE_CONTRACTOR",
+  "D365_FIELD_SERVICE_CONTRACTOR_GOV",
+  "D365_MARKETING_USER",
+  "D365_SALES_ENT_ATTACH",
+  "D365_SALES_PRO",
+  "D365_SALES_PRO_ATTACH",
+  "D365_SALES_PRO_GOV",
+  "D365_SALES_PRO_IW",
+  "DEFENDER_ENDPOINT_P1",
+  "DEFENDER_ENDPOINT_P1_EDU",
+  "DESKLESSPACK",
+  "DESKLESSPACK_USGOV_GCCHIGH",
+  "DEVELOPERPACK",
+  "DYN365_AI_SERVICE_INSIGHTS",
+  "DYN365_ASSETMANAGEMENT",
+  "DYN365_BUSCENTRAL_ADD_ENV_ADDON",
+  "DYN365_BUSCENTRAL_DB_CAPACITY",
+  "DYN365_BUSCENTRAL_ESSENTIAL",
+  "DYN365_BUSCENTRAL_PREMIUM",
+  "DYN365_BUSCENTRAL_TEAM_MEMBER",
+  "DYN365_BUSINESS_MARKETING",
+  "DYN365_CS_CHAT",
+  "DYN365_CS_CHAT_GOV",
+  "DYN365_CS_MESSAGING_GOV",
+  "DYN365_CS_OC_MESSAGING_VOICE_GOV",
+  "DYN365_CS_OC_MESSAGING_VOICE_GOV_TEST",
+  "DYN365_CS_VOICE",
+  "DYN365_CUSTOMER_INSIGHTS_ATTACH",
+  "DYN365_CUSTOMER_INSIGHTS_BASE",
+  "DYN365_CUSTOMER_INSIGHTS_VIRAL",
+  "DYN365_CUSTOMER_SERVICE_PRO",
+  "DYN365_CUSTOMER_VOICE_ADDON",
+  "DYN365_CUSTOMER_VOICE_BASE",
+  "DYN365_ENTERPRISE_CASE_MANAGEMENT",
+  "DYN365_ENTERPRISE_CASE_MANAGEMENT_GOV",
+  "DYN365_ENTERPRISE_CUSTOMER_SERVICE",
+  "DYN365_ENTERPRISE_CUSTOMER_SERVICE_GOV",
+  "DYN365_ENTERPRISE_FIELD_SERVICE",
+  "DYN365_ENTERPRISE_FIELD_SERVICE_GOV",
+  "DYN365_ENTERPRISE_P1_IW",
+  "DYN365_ENTERPRISE_PLAN1",
+  "DYN365_ENTERPRISE_PROJECT_SERVICE_AUTOMATION_GOV",
+  "DYN365_ENTERPRISE_RELATIONSHIP_SALES",
+  "DYN365_ENTERPRISE_SALES",
+  "DYN365_ENTERPRISE_SALES_CUSTOMERSERVICE",
+  "DYN365_ENTERPRISE_SALES_GOV",
+  "DYN365_ENTERPRISE_TEAM_MEMBERS",
+  "DYN365_ENTERPRISE_TEAM_MEMBERS_GOV",
+  "DYN365_FINANCE",
+  "DYN365_FINANCE_ATTACH",
+  "DYN365_FINANCE_ATTACH_ISVEMB_PROJOPS",
+  "DYN365_FINANCIALS_ACCOUNTANT_SKU",
+  "DYN365_FINANCIALS_BUSINESS_SKU",
+  "DYN365_HUMAN_RESOURCES_ATTACH",
+  "DYN365_IOT_INTELLIGENCE_ADDL_MACHINES",
+  "DYN365_IOT_INTELLIGENCE_SCENARIO",
+  "DYN365_MARKETING_APP",
+  "DYN365_MARKETING_APPLICATION_ADDON",
+  "DYN365_MARKETING_APP_ATTACH",
+  "DYN365_MARKETING_CONTACT_ADDON",
+  "DYN365_MARKETING_CONTACT_ADDON_T3",
+  "DYN365_MARKETING_CONTACT_ADDON_T5",
+  "DYN365_MARKETING_SANDBOX_APPLICATION_ADDON",
+  "DYN365_PROJECT_OPERATIONS",
+  "DYN365_PROJECT_OPERATIONS_ATTACH",
+  "DYN365_REGULATORY_SERVICE",
+  "DYN365_RETAIL",
+  "DYN365_RETAIL_TRIAL",
+  "DYN365_SALES_PREMIUM",
+  "DYN365_SCM",
+  "DYN365_SCM_ATTACH",
+  "DYN365_TEAM_MEMBERS",
+  "DYNAMICS_365_CONTACT_CENTER",
+  "DYNAMICS_365_CONTACT_CENTER_ADD_ON_FOR_CUSTOMER_SERVICE_ENTERPRISE",
+  "DYNAMICS_365_CONTACT_CENTER_DIGITAL",
+  "DYNAMICS_365_CONTACT_CENTER_DIGITAL_ADD_ON_FOR_CUSTOMER_SERVICE_ENTERPRISE",
+  "DYNAMICS_365_CONTACT_CENTER_VOICE",
+  "DYNAMICS_365_CONTACT_CENTER_VOICE_ADD_ON_FOR_CUSTOMER_SERVICE_ENTERPRISE",
+  "DYNAMICS_365_ONBOARDING_SKU",
+  "Defender_Threat_Intelligence",
+  "Dyn365_Operations_Activity",
+  "Dynamics_365_Business_Central_Essentials_Attach",
+  "Dynamics_365_Customer_Insights_Attach_New",
+  "Dynamics_365_Customer_Insights_Journeys_T3_Interacted_People",
+  "Dynamics_365_Customer_Insights_User_License",
+  "Dynamics_365_Customer_Service_Digital_Messaging_Partner_Sandbox",
+  "Dynamics_365_Customer_Service_Enterprise_admin_trial",
+  "Dynamics_365_Customer_Service_Enterprise_viral_trial",
+  "Dynamics_365_Field_Service_Enterprise_viral_trial",
+  "Dynamics_365_Guides_vTrial",
+  "Dynamics_365_Hiring_SKU",
+  "Dynamics_365_Multi_app_",
+  "Dynamics_365_Sales_Field_Service_and_Customer_Service_Partner_Sandbox",
+  "Dynamics_365_Sales_Premium_Viral_Trial",
+  "Dynamics_365_Supply_Chain_Management_Premium",
+  "Dynamics_365_for_Operations",
+  "Dynamics_365_for_Operations_Devices",
+  "Dynamics_365_for_Operations_Sandbox_Tier2_SKU",
+  "Dynamics_365_for_Operations_Sandbox_Tier4_SKU",
+  "E3_VDA_only",
+  "ENTERPRISEPACK",
+  "ENTERPRISEPACKPLUS_FACULTY",
+  "ENTERPRISEPACKPLUS_STUDENT",
+  "ENTERPRISEPACKWITHOUTPROPLUS_GOV",
+  "ENTERPRISEPACK_GOV",
+  "ENTERPRISEPACK_USGOV_DOD",
+  "ENTERPRISEPACK_USGOV_GCCHIGH",
+  "ENTERPRISEPREMIUM",
+  "ENTERPRISEPREMIUM_FACULTY",
+  "ENTERPRISEPREMIUM_GOV",
+  "ENTERPRISEPREMIUM_NOPBIPBX_GOV",
+  "ENTERPRISEPREMIUM_NOPSTNCONF",
+  "ENTERPRISEPREMIUM_NOPSTNCONF_NOPBI_GOV",
+  "ENTERPRISEPREMIUM_STUDENT",
+  "ENTERPRISEWITHSCAL",
+  "EOP_ENTERPRISE",
+  "EOP_ENTERPRISE_PREMIUM",
+  "EQUIVIO_ANALYTICS",
+  "EQUIVIO_ANALYTICS_GOV",
+  "EXCHANGEARCHIVE",
+  "EXCHANGEARCHIVE_ADDON",
+  "EXCHANGEDESKLESS",
+  "EXCHANGEENTERPRISE",
+  "EXCHANGEENTERPRISE_FACULTY",
+  "EXCHANGEENTERPRISE_GOV",
+  "EXCHANGEESSENTIALS",
+  "EXCHANGESTANDARD",
+  "EXCHANGESTANDARD_ALUMNI",
+  "EXCHANGESTANDARD_GOV",
+  "EXCHANGESTANDARD_STUDENT",
+  "EXCHANGETELCO",
+  "EXCHANGE_S_ESSENTIALS",
+  "EXPERTS_ON_DEMAND",
+  "FLOW_BUSINESS_PROCESS",
+  "FLOW_BUSINESS_PROCESS_GCC",
+  "FLOW_FREE",
+  "FLOW_P1_GOV",
+  "FLOW_P2",
+  "FLOW_PER_USER",
+  "FLOW_PER_USER_DEPT",
+  "FLOW_PER_USER_GCC",
+  "FORMS_PRO",
+  "Forms_Pro_AddOn",
+  "Forms_Pro_USL",
+  "GUIDES_USER",
+  "IDENTITY_THREAT_PROTECTION",
+  "IDENTITY_THREAT_PROTECTION_FOR_EMS_E5",
+  "INFORMATION_PROTECTION_COMPLIANCE",
+  "IT_ACADEMY_AD",
+  "Intelligent_Content_Services",
+  "LITEPACK",
+  "LITEPACK_P2",
+  "M365_Copilot",
+  "M365_SECURITY_COMPLIANCE_FOR_FLW",
+  "M365_TEAMS_PREMIUM",
+  "MCOACBYOT_AR_GCCHIGH_USGOV_GCCHIGH",
+  "MCOEV",
+  "MCOEVSMB_1",
+  "MCOEV_DOD",
+  "MCOEV_FACULTY",
+  "MCOEV_GCCHIGH",
+  "MCOEV_GOV",
+  "MCOEV_STUDENT",
+  "MCOEV_TELSTRA",
+  "MCOEV_USGOV_DOD",
+  "MCOEV_USGOV_GCCHIGH",
+  "MCOIMP",
+  "MCOMEETACPEA",
+  "MCOMEETADV",
+  "MCOMEETADV_FACULTY",
+  "MCOMEETADV_GOV",
+  "MCOMEETADV_USGOV_GCCHIGH",
+  "MCOPSTN1",
+  "MCOPSTN2",
+  "MCOPSTN5",
+  "MCOPSTN5_US",
+  "MCOPSTNC",
+  "MCOPSTNEAU2",
+  "MCOPSTNPP",
+  "MCOPSTN_1_GOV",
+  "MCOPSTN_5",
+  "MCOPSTN_6",
+  "MCOSTANDARD",
+  "MCOTEAMS_ESSENTIALS",
+  "MDATP_Server",
+  "MDATP_XPLAT",
+  "MDE_SMB",
+  "MEE_FACULTY",
+  "MEE_STUDENT",
+  "MESSAGING_GCC_TEST",
+  "MFA_STANDALONE",
+  "MICROSOFT_365_BUSINESS_STANDARD_NO_TEAMS",
+  "MICROSOFT_BUSINESS_CENTER",
+  "MICROSOFT_REMOTE_ASSIST",
+  "MICROSOFT_REMOTE_ASSIST_HOLOLENS",
+  "MICROSOFT_SUSTAINABILITY_MANAGER_PREMIUM_USL_ADDON",
+  "MIDSIZEPACK",
+  "MS_TEAMS_IW",
+  "Microsoft365_Lighthouse",
+  "Microsoft_365_Business_Basic_(no Teams)",
+  "Microsoft_365_Business_Basic_EEA_(no_Teams)",
+  "Microsoft_365_Business_Standard_EEA_(no_Teams)",
+  "Microsoft_365_Copilot",
+  "Microsoft_365_Copilot_EDU",
+  "Microsoft_365_E3_Extra_Features",
+  "Microsoft_Cloud_App_Security_App_Governance_Add_On",
+  "Microsoft_Cloud_for_Sustainability_USL",
+  "Microsoft_Cloud_for_Sustainability_vTrial",
+  "Microsoft_Copilot_for_Finance_trial",
+  "Microsoft_Copilot_for_Sales",
+  "Microsoft_Defender_for_Endpoint_F2",
+  "Microsoft_Entra_ID_Governance",
+  "Microsoft_Entra_Suite_Step_Up_for_Microsoft_Entra_ID_P2",
+  "Microsoft_Sustainability_Manager_Premium",
+  "Microsoft_Teams_Audio_Conferencing_select_dial_out",
+  "Microsoft_Teams_Calling_Plan_pay_as_you_go_(country_zone_1)",
+  "Microsoft_Teams_Calling_Plan_pay_as_you_go_(country_zone_1_US)",
+  "Microsoft_Teams_EEA_New",
+  "Microsoft_Teams_Enterprise_New",
+  "Microsoft_Teams_Exploratory_Dept",
+  "Microsoft_Teams_Premium",
+  "Microsoft_Teams_Rooms_Basic",
+  "Microsoft_Teams_Rooms_Basic_FAC",
+  "Microsoft_Teams_Rooms_Basic_without_Audio_Conferencing",
+  "Microsoft_Viva_Goals",
+  "Microsoft_Viva_Sales",
+  "NONPROFIT_PORTAL",
+  "O365_BUSINESS",
+  "O365_BUSINESS_ESSENTIALS",
+  "O365_BUSINESS_PREMIUM",
+  "O365_w/o_Teams_Bundle_E3",
+  "OFFICE365_MULTIGEO",
+  "OFFICEBASIC",
+  "OFFICEMOBILE_SUBSCRIPTION_GOV_TEST",
+  "OFFICESUBSCRIPTION",
+  "OFFICESUBSCRIPTION_FACULTY",
+  "OFFICESUBSCRIPTION_STUDENT",
+  "OFFICE_PROPLUS_DEVICE1",
+  "Office_365_E1_(no_Teams)",
+  "Office_365_E3_(no_Teams)",
+  "Office_365_E5_EEA_(no_Teams)_without_Audio_Conferencing",
+  "Office_365_F3_EEA_(no_Teams)",
+  "Office_365_w/o_Teams_Bundle_Business_Standard",
+  "Office_365_w/o_Teams_Bundle_E1",
+  "Office_365_w/o_Teams_Bundle_E5",
+  "Operator_Connect_Mobile",
+  "PBI_PREMIUM_EM1_ADDON",
+  "PBI_PREMIUM_EM2_ADDON",
+  "PBI_PREMIUM_P1_ADDON",
+  "PBI_PREMIUM_P1_ADDON_GCC",
+  "PBI_PREMIUM_PER_USER",
+  "PBI_PREMIUM_PER_USER_ADDON",
+  "PBI_PREMIUM_PER_USER_ADDON_CE_GCC",
+  "PBI_PREMIUM_PER_USER_ADDON_FACULTY",
+  "PBI_PREMIUM_PER_USER_ADDON_GCC",
+  "PBI_PREMIUM_PER_USER_DEPT",
+  "PBI_PREMIUM_PER_USER_FACULTY",
+  "PBI_PREMIUM_PER_USER_GCC",
+  "PHONESYSTEM_VIRTUALUSER",
+  "PHONESYSTEM_VIRTUALUSER_FACULTY",
+  "PHONESYSTEM_VIRTUALUSER_GOV",
+  "PHONESYSTEM_VIRTUALUSER_USGOV_GCCHIGH",
+  "POWERAPPS_DEV",
+  "POWERAPPS_INDIVIDUAL_USER",
+  "POWERAPPS_P1_GOV",
+  "POWERAPPS_PER_APP",
+  "POWERAPPS_PER_APP_BD_ONLY_GCC",
+  "POWERAPPS_PER_APP_GCC",
+  "POWERAPPS_PER_APP_GCC_NEW",
+  "POWERAPPS_PER_APP_IW",
+  "POWERAPPS_PER_APP_NEW",
+  "POWERAPPS_PER_USER",
+  "POWERAPPS_PER_USER_BD_ONLY",
+  "POWERAPPS_PER_USER_GCC",
+  "POWERAPPS_PER_USER_ISVEMB",
+  "POWERAPPS_PORTALS_LOGIN_T2",
+  "POWERAPPS_PORTALS_LOGIN_T2_GCC",
+  "POWERAPPS_PORTALS_LOGIN_T3",
+  "POWERAPPS_PORTALS_PAGEVIEW",
+  "POWERAPPS_PORTALS_PAGEVIEW_GCC",
+  "POWERAPPS_VIRAL",
+  "POWERAUTOMATE_ATTENDED_RPA",
+  "POWERAUTOMATE_ATTENDED_RPA_GCC",
+  "POWERAUTOMATE_UNATTENDED_RPA",
+  "POWERAUTOMATE_UNATTENDED_RPA_GCC",
+  "POWERBI_PRO_GOV",
+  "POWERFLOWGCC_TEST",
+  "POWERFLOW_P2",
+  "POWER_BI_ADDON",
+  "POWER_BI_INDIVIDUAL_USER",
+  "POWER_BI_PRO",
+  "POWER_BI_PRO_CE",
+  "POWER_BI_PRO_DEPT",
+  "POWER_BI_PRO_FACULTY",
+  "POWER_BI_STANDARD",
+  "POWER_BI_STANDARD_FACULTY",
+  "POWER_BI_STANDARD_STUDENT",
+  "PRIVACY_MANAGEMENT_RISK",
+  "PRIVACY_MANAGEMENT_RISK_EDU",
+  "PRIVACY_MANAGEMENT_RISK_GCC",
+  "PRIVACY_MANAGEMENT_RISK_USGOV_DOD",
+  "PRIVACY_MANAGEMENT_RISK_USGOV_GCCHIGH",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_100_EDU_V2",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_100_V2",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_100_V2_GCC",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_100_V2_USGOV_DOD",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_100_V2_USGOV_GCCHIGH",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_10_EDU_V2",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_10_V2",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_10_V2_GCC",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_10_V2_USGOV_DOD",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_10_V2_USGOV_GCCHIGH",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_1_EDU_V2",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_1_V2",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_1_V2_GCC",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_1_V2_USGOV_DOD",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_1_V2_USGOV_GCCHIGH",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_50",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_50_EDU_V2",
+  "PRIVACY_MANAGEMENT_SUB_RIGHTS_REQ_50_V2",
+  "PROJECTCLIENT",
+  "PROJECTESSENTIALS",
+  "PROJECTESSENTIALS_FACULTY",
+  "PROJECTESSENTIALS_GOV",
+  "PROJECTONLINE_PLAN_1",
+  "PROJECTONLINE_PLAN_1_FACULTY",
+  "PROJECTONLINE_PLAN_2",
+  "PROJECTPREMIUM",
+  "PROJECTPREMIUM_FACULTY",
+  "PROJECTPREMIUM_GOV",
+  "PROJECTPROFESSIONAL",
+  "PROJECTPROFESSIONAL_FACULTY",
+  "PROJECTPROFESSIONAL_GOV",
+  "PROJECTPROFESSIONAL_USGOV_GCCHIGH",
+  "PROJECT_MADEIRA_PREVIEW_IW_SKU",
+  "PROJECT_P1",
+  "PROJECT_PLAN1_DEPT",
+  "PROJECT_PLAN3_DEPT",
+  "Power Pages authenticated users T1_CN_CN",
+  "Power Pages authenticated users T2_CN_CN",
+  "Power Pages authenticated users T3_CN_CN",
+  "Power_Apps_per_app_plan_(1_app_or_portal)_BD_Only_GCC",
+  "Power_Automate_per_process",
+  "Power_Pages_authenticated_users_T1_100_users/per_site/month_capacity_pack",
+  "Power_Pages_authenticated_users_T1_100_users/per_site/month_capacity_pack_GCC",
+  "Power_Pages_authenticated_users_T1_100_users/per_site/month_capacity_pack_USGOV_DOD",
+  "Power_Pages_authenticated_users_T1_100_users/per_site/month_capacity_pack_USGOV_GCCHIGH",
+  "Power_Pages_authenticated_users_T2_min_100_units_100_users/per_site/month_capacity_pack",
+  "Power_Pages_authenticated_users_T2_min_100_units_100_users/per_site/month_capacity_pack_GCC",
+  "Power_Pages_authenticated_users_T2_min_100_units_100_users/per_site/month_capacity_pack_USGOV_DOD",
+  "Power_Pages_authenticated_users_T2_min_100_units_100_users/per_site/month_capacity_pack_USGOV_GCCHIGH",
+  "Power_Pages_authenticated_users_T3_min_1,000_units_100_users/per_site/month_capacity_pack",
+  "Power_Pages_authenticated_users_T3_min_1,000_units_100_users/per_site/month_capacity_pack_GCC",
+  "Power_Pages_authenticated_users_T3_min_1,000_units_100_users/per_site/month_capacity_pack_USGOV_DOD",
+  "Power_Pages_authenticated_users_T3_min_1,000_units_100_users/per_site/month_capacity_pack_USGOV_GCCHIGH",
+  "Power_Pages_vTrial_for_Makers",
+  "Power_Virtual_Agents",
+  "Power_Virtual_Agents_USGOV_GCCHIGH",
+  "Power_Virtual_Agents_for_GCC_GCC",
+  "Project_Professional_TEST_GCC",
+  "RIGHTSMANAGEMENT",
+  "RIGHTSMANAGEMENT_ADHOC",
+  "RIGHTSMANAGEMENT_CE",
+  "RIGHTSMANAGEMENT_CE_GOV",
+  "RIGHTSMANAGEMENT_CE_USGOV_GCCHIGH",
+  "RMSBASIC",
+  "SHAREPOINTENTERPRISE",
+  "SHAREPOINTSTANDARD",
+  "SHAREPOINTSTORAGE",
+  "SHAREPOINTSTORAGE_GOV",
+  "SKU_Dynamics_365_for_HCM_Trial",
+  "SMB_APPS",
+  "SMB_BUSINESS",
+  "SMB_BUSINESS_ESSENTIALS",
+  "SMB_BUSINESS_PREMIUM",
+  "SOCIAL_ENGAGEMENT_APP_USER",
+  "SPE_F5_COMP",
+  "SPE_F5_COMP_AR_D_USGOV_DOD",
+  "SPE_F5_COMP_AR_USGOV_GCCHIGH",
+  "SPE_F5_COMP_GCC",
+  "SPE_F5_SEC",
+  "SPE_F5_SECCOMP",
+  "SPZA_IW",
+  "STANDARDPACK",
+  "STANDARDPACK_GOV",
+  "STANDARDPACK_USGOV_GCCHIGH",
+  "STANDARDWOFFPACK",
+  "STANDARDWOFFPACK_FACULTY",
+  "STANDARDWOFFPACK_IW_FACULTY",
+  "STANDARDWOFFPACK_IW_STUDENT",
+  "STANDARDWOFFPACK_STUDENT",
+  "STREAM",
+  "STREAM_P2",
+  "STREAM_STORAGE",
+  "TEAMS_COMMERCIAL_TRIAL",
+  "TEAMS_ESSENTIALS_AAD",
+  "TEAMS_EXPLORATORY",
+  "TEAMS_FREE",
+  "THREAT_INTELLIGENCE",
+  "THREAT_INTELLIGENCE_GOV",
+  "TOPIC_EXPERIENCES",
+  "TVM_Premium_Add_on",
+  "TVM_Premium_Standalone",
+  "Teams_Ess",
+  "Teams_Premium_(for_Departments)",
+  "Teams_Premium_for_Faculty",
+  "UNIVERSAL_PRINT",
+  "VIDEO_INTEROP",
+  "VIRTUAL_AGENT_BASE",
+  "VIRTUAL_AGENT_BASE_GCC",
+  "VIRTUAL_AGENT_USL",
+  "VIRTUAL_AGENT_USL_AR_USGOV_GCCHIGH",
+  "VIRTUAL_AGENT_USL_GCC",
+  "VISIOCLIENT",
+  "VISIOCLIENT_FACULTY",
+  "VISIOCLIENT_GOV",
+  "VISIOCLIENT_USGOV_GCCHIGH",
+  "VISIOONLINE_PLAN1",
+  "VISIO_PLAN1_DEPT",
+  "VISIO_PLAN2_DEPT",
+  "VIVA",
+  "VIVA_LEARNING",
+  "Viva_Glint_Standalone",
+  "Viva_Goals_User_led",
+  "WACONEDRIVEENTERPRISE",
+  "WACONEDRIVESTANDARD",
+  "WIN10_ENT_A3_FAC",
+  "WIN10_ENT_A3_STU",
+  "WIN10_ENT_A5_FAC",
+  "WIN10_PRO_ENT_SUB",
+  "WIN10_VDA_E3",
+  "WIN10_VDA_E5",
+  "WINDOWS_STORE",
+  "WINE5_GCC_COMPAT",
+  "WIN_DEF_ATP",
+  "WIN_ENT_E5",
+  "WORKPLACE_ANALYTICS",
+  "WSFB_EDU_FACULTY",
+  "Windows_365_Business_16_vCPU,_64_GB,_1_TB",
+  "Windows_365_Business_16_vCPU,_64_GB,_512_GB",
+  "Windows_365_S_2vCPU_4GB_128GB",
+  "Windows_365_S_2vCPU_4GB_256GB",
+  "Windows_365_S_2vCPU_4GB_64GB",
+  "Windows_365_S_2vCPU_8GB_128GB",
+  "Windows_365_S_2vCPU_8GB_256GB",
+  "Windows_365_S_4vCPU_16GB_128GB",
+  "Windows_365_S_4vCPU_16GB_256GB",
+  "Windows_365_S_4vCPU_16GB_512GB",
+  "Windows_365_S_8vCPU_32GB_128GB",
+  "Windows_365_S_8vCPU_32GB_256GB",
+  "Windows_365_S_8vCPU_32GB_512GB",
+  "Workload_Identities_P2",
+  "Workload_Identities_Premium_CN"
+ ]
+}

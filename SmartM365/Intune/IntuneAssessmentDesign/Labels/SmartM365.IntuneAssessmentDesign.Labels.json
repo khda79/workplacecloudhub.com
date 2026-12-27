@@ -90,8 +90,8 @@
       "fr": "Résumé"
     },
     "summaryAsIs": {
-      "en": "This document describes the Intune configuration found in the collection. It gives no opinion on this configuration.",
-      "fr": "Ce document décrit la configuration Intune trouvée dans la collecte. Il ne donne aucun avis sur cette configuration."
+      "en": "This document describes the Microsoft Intune configuration found in the tenant on the collection date. The table gives the main facts; each chapter then describes one area.",
+      "fr": "Ce document décrit la configuration Microsoft Intune trouvée dans le tenant à la date de collecte. Le tableau donne les principaux faits ; chaque chapitre décrit ensuite un domaine."
     },
     "summaryTarget": {
       "en": "This document describes the current configuration and the changes accepted after the assessment. The tool does not apply any of them.",
@@ -134,8 +134,8 @@
       "fr": "{0} (déduites des stratégies)"
     },
     "scopeNote": {
-      "en": "This document covers the Intune types listed in \"Limits\". The setting names come from Intune, in English.",
-      "fr": "Ce document couvre les types Intune listés dans « Limites ». Les noms de paramètres viennent d'Intune, en anglais."
+      "en": "The types read are listed in the next section. The setting names come from Intune, in English.",
+      "fr": "Les types lus sont listés dans la section suivante. Les noms de paramètres viennent d'Intune, en anglais."
     },
     "chapter.Governance": {
       "en": "Governance",
@@ -226,8 +226,8 @@
       "fr": "Non affecté"
     },
     "designIntent": {
-      "en": "Design intent: ",
-      "fr": "Intention de conception : "
+      "en": "Design intent",
+      "fr": "Intention de conception"
     },
     "noncompliance": {
       "en": "Action for noncompliance",
@@ -1120,6 +1120,214 @@
     "xl.answers": {
       "en": "Answers",
       "fr": "Réponses"
+    },
+    "assignments": {
+      "en": "Assignments",
+      "fr": "Affectations"
+    },
+    "connectors": {
+      "en": "Connectors and tokens",
+      "fr": "Connecteurs et jetons"
+    },
+    "objectsByPlatform": {
+      "en": "Objects: {0}",
+      "fr": "Objets : {0}"
+    },
+    "assignedCount": {
+      "en": "Objects that can be assigned: {1}. With an assignment: {0}. Without: {2} (list in the appendices).",
+      "fr": "Objets qui peuvent être affectés : {1}. Avec une affectation : {0}. Sans : {2} (liste en annexe)."
+    },
+    "expiry": {
+      "en": "expires on {0}",
+      "fr": "expire le {0}"
+    },
+    "expiryPassed": {
+      "en": "expired on {0}, before the collection",
+      "fr": "expiré depuis le {0}, avant la collecte"
+    },
+    "absentPlural": {
+      "en": "Not configured",
+      "fr": "Non configurés"
+    },
+    "notReadShort": {
+      "en": "Not read",
+      "fr": "Non lus"
+    },
+    "notReadTitle": {
+      "en": "Types not read",
+      "fr": "Types non lus"
+    },
+    "allRead": {
+      "en": "Every requested type was read.",
+      "fr": "Tous les types demandés ont été lus."
+    },
+    "descriptionTitle": {
+      "en": "Description",
+      "fr": "Description"
+    },
+    "noDescription": {
+      "en": "none in Intune",
+      "fr": "aucune dans Intune"
+    },
+    "usedBy": {
+      "en": "Objects with this tag",
+      "fr": "Objets qui portent cette balise"
+    },
+    "scopeTags": {
+      "en": "Scope tags",
+      "fr": "Balises d'étendue"
+    },
+    "noUse": {
+      "en": "No object read",
+      "fr": "Aucun objet lu"
+    },
+    "scopeTagNote": {
+      "en": "The groups assigned to a tag are not collected.",
+      "fr": "Les groupes affectés à une balise ne sont pas collectés."
+    },
+    "license": {
+      "en": "License",
+      "fr": "Licence"
+    },
+    "intunePlans": {
+      "en": "Intune service plans",
+      "fr": "Plans de service Intune"
+    },
+    "licensesOwned": {
+      "en": "Owned",
+      "fr": "Acquises"
+    },
+    "licensesUsed": {
+      "en": "Used",
+      "fr": "Utilisées"
+    },
+    "noIntuneLicense": {
+      "en": "No subscription with an Intune service plan was found.",
+      "fr": "Aucun abonnement contenant un plan de service Intune n'a été trouvé."
+    },
+    "otherLicenses": {
+      "en": "Subscriptions without an Intune service plan, not shown: {0}.",
+      "fr": "Abonnements sans plan de service Intune, non présentés : {0}."
+    },
+    "unknownLicenses": {
+      "en": "Subscriptions whose content is not known, to check by hand: {0}.",
+      "fr": "Abonnements dont le contenu n'est pas connu, à vérifier à la main : {0}."
+    },
+    "toComplete": {
+      "en": "Information to complete",
+      "fr": "Informations à compléter"
+    },
+    "toCompleteNote": {
+      "en": "Intune does not say why an object was created. Write the purpose of each object here, or delete the lines that are not useful.",
+      "fr": "Intune n'indique pas pourquoi un objet a été créé. Écrivez ici le but de chaque objet, ou supprimez les lignes inutiles."
+    },
+    "connectorState.notBound": {
+      "en": "not connected",
+      "fr": "non connecté"
+    },
+    "connectorState.bound": {
+      "en": "connected",
+      "fr": "connecté"
+    },
+    "connectorState.boundAndValidated": {
+      "en": "connected and validated",
+      "fr": "connecté et validé"
+    },
+    "connectorState.unbinding": {
+      "en": "being disconnected",
+      "fr": "déconnexion en cours"
+    },
+    "connectorState.valid": {
+      "en": "valid",
+      "fr": "valide"
+    },
+    "connectorState.expired": {
+      "en": "expired",
+      "fr": "expiré"
+    },
+    "connectorState.invalid": {
+      "en": "not valid",
+      "fr": "non valide"
+    },
+    "connectorState.assignedToExternalMDM": {
+      "en": "assigned to another MDM service",
+      "fr": "affecté à un autre service MDM"
+    },
+    "connectorState.enabled": {
+      "en": "enabled",
+      "fr": "activé"
+    },
+    "connectorState.disabled": {
+      "en": "disabled",
+      "fr": "désactivé"
+    },
+    "connectorState.unavailable": {
+      "en": "unavailable",
+      "fr": "indisponible"
+    },
+    "connectorState.terminated": {
+      "en": "terminated",
+      "fr": "arrêté"
+    },
+    "connectorState.rejected": {
+      "en": "rejected",
+      "fr": "refusé"
+    },
+    "connectorState.unresponsive": {
+      "en": "not responding",
+      "fr": "ne répond pas"
+    },
+    "connectorState.unknown": {
+      "en": "unknown state",
+      "fr": "état inconnu"
+    },
+    "about.appendices": {
+      "en": "The appendices hold the scope of the collection and the reference lists of the document.",
+      "fr": "Les annexes contiennent le périmètre de la collecte et les listes de référence du document."
+    },
+    "about.typeState": {
+      "en": "This table lists every type of the tool, with the result of its reading and the number of objects found.",
+      "fr": "Ce tableau liste tous les types connus de l'outil, avec le résultat de leur lecture et le nombre d'objets trouvés."
+    },
+    "about.assignmentMatrix": {
+      "en": "Each line is one assignment: the object, the target that receives it or is excluded, and the filter if there is one.",
+      "fr": "Chaque ligne est une affectation : l'objet, la cible qui le reçoit ou qui en est exclue, et le filtre éventuel."
+    },
+    "about.groups": {
+      "en": "This table counts how many times each target is included or excluded by the objects of this document. The members of the groups are not read.",
+      "fr": "Ce tableau indique combien de fois chaque cible est incluse ou exclue par les objets de ce document. Les membres des groupes ne sont pas lus."
+    },
+    "about.filters": {
+      "en": "This table counts how many times each assignment filter is used to include or exclude devices.",
+      "fr": "Ce tableau indique combien de fois chaque filtre d'affectation sert à inclure ou à exclure des appareils."
+    },
+    "about.unassigned": {
+      "en": "These objects exist in Intune but no group, user or device receives them.",
+      "fr": "Ces objets existent dans Intune, mais aucun groupe, utilisateur ou appareil ne les reçoit."
+    },
+    "about.glossary": {
+      "en": "Meaning of the abbreviations of this document.",
+      "fr": "Sens des abréviations de ce document."
+    },
+    "about.notRead": {
+      "en": "The tool did not get complete data for these types. The document does not say whether the tenant holds such objects.",
+      "fr": "L'outil n'a pas obtenu de données complètes pour ces types. Le document ne dit pas si le tenant contient de tels objets."
+    },
+    "about.problems": {
+      "en": "Points found while the collection was read. They can make a part of the document incomplete.",
+      "fr": "Points relevés pendant la lecture de la collecte. Ils peuvent rendre une partie du document incomplète."
+    },
+    "about.notAccepted": {
+      "en": "These recommendations are not part of the target. The reason is the one written with the decision.",
+      "fr": "Ces recommandations ne font pas partie de la cible. Le motif est celui qui accompagne la décision."
+    },
+    "about.exceptions": {
+      "en": "An exception accepts a gap until a date, for a written reason.",
+      "fr": "Une exception accepte un écart jusqu'à une date, pour un motif écrit."
+    },
+    "about.ruleSources": {
+      "en": "Every rule used by the assessment, with its result and the page it comes from.",
+      "fr": "Toutes les règles utilisées par l'évaluation, avec leur résultat et la page dont elles viennent."
     }
   }
 }

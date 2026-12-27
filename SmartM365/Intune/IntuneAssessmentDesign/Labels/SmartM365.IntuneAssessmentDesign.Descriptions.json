@@ -1,0 +1,465 @@
+{
+  "description": "What each chapter, type and unique object of the documents is. Written from the Microsoft page of each entry. Never the purpose of an object of the organization.",
+  "chapters": {
+    "Architecture": {
+      "en": "Microsoft Intune is a cloud service that manages and protects devices and apps. This chapter describes the settings that apply to the whole tenant, the connections with other services (Apple, Google, Defender, on-premises servers) and the Intune licenses.",
+      "fr": "Microsoft Intune est un service cloud qui gère et protège les appareils et les applications. Ce chapitre décrit les réglages valables pour tout le tenant, les connexions avec d'autres services (Apple, Google, Defender, serveurs locaux) et les licences Intune.",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/what-is-intune",
+      "checkedOn": "2026-12-27"
+    },
+    "Governance": {
+      "en": "Governance defines who can administer Intune and on which objects. Roles give the permissions, scope tags limit what each administrator sees, and assignment filters limit the devices that receive a policy.",
+      "fr": "La gouvernance définit qui peut administrer Intune et sur quels objets. Les rôles donnent les autorisations, les balises d'étendue limitent ce que chaque administrateur voit et les filtres d'affectation limitent les appareils qui reçoivent une stratégie.",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "Enrollment": {
+      "en": "Enrollment places a device under the management of Intune. The device then receives the policies and apps of the organization. This chapter describes the enrollment methods, their restrictions and what the user sees.",
+      "fr": "L'inscription place un appareil sous la gestion d'Intune. L'appareil reçoit ensuite les stratégies et les applications de l'organisation. Ce chapitre décrit les méthodes d'inscription, leurs restrictions et ce que voit l'utilisateur.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/guide",
+      "checkedOn": "2026-12-27"
+    },
+    "Compliance": {
+      "en": "Compliance policies are the conditions that a managed device must meet, such as encryption or a minimum system version. Microsoft Entra Conditional Access can use the result to allow only compliant devices.",
+      "fr": "Les stratégies de conformité sont les conditions qu'un appareil géré doit remplir, comme le chiffrement ou une version minimale du système. L'accès conditionnel de Microsoft Entra peut utiliser le résultat pour n'autoriser que les appareils conformes.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "Configuration": {
+      "en": "Configuration profiles turn features on or off and set the devices, for each platform. This chapter lists the profiles, whatever the way they were created: settings catalog, templates or administrative templates.",
+      "fr": "Les profils de configuration activent ou désactivent des fonctionnalités et règlent les appareils, pour chaque plateforme. Ce chapitre liste les profils, quelle que soit la façon dont ils ont été créés : catalogue de paramètres, modèles ou modèles d'administration.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "EndpointSecurity": {
+      "en": "Endpoint security groups the policies made for security teams, such as antivirus, firewall, disk encryption and attack surface reduction, and the security baselines.",
+      "fr": "La sécurité des points de terminaison regroupe les stratégies destinées aux équipes de sécurité, comme l'antivirus, le pare-feu, le chiffrement des disques et la réduction de la surface d'attaque, ainsi que les lignes de base de sécurité.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/endpoint-security-policies",
+      "checkedOn": "2026-12-27"
+    },
+    "Updates": {
+      "en": "Intune controls when Windows updates are offered and installed. It stores the policies only: the devices download the updates from Windows Update.",
+      "fr": "Intune contrôle le moment où les mises à jour de Windows sont proposées et installées. Il ne stocke que les stratégies : les appareils téléchargent les mises à jour depuis Windows Update.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/",
+      "checkedOn": "2026-12-27"
+    },
+    "Apps": {
+      "en": "Intune deploys, configures and updates the apps of the organization: store apps, web apps and apps installed from a package.",
+      "fr": "Intune déploie, configure et met à jour les applications de l'organisation : applications de magasin, applications web et applications installées à partir d'un package.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/deployment/",
+      "checkedOn": "2026-12-27"
+    },
+    "AppProtection": {
+      "en": "App protection keeps the data of the organization inside managed apps, even on a device that is not enrolled. App configuration policies give the settings of an app before it is used.",
+      "fr": "La protection d'applications garde les données de l'organisation dans les applications gérées, même sur un appareil non inscrit. Les stratégies de configuration d'applications fournissent les réglages d'une application avant son utilisation.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/protection/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "Scripts": {
+      "en": "Scripts extend what Intune can do with its own settings. This chapter lists the scripts and how they run. Their content is not part of this document.",
+      "fr": "Les scripts complètent ce qu'Intune peut faire avec ses propres réglages. Ce chapitre liste les scripts et leur mode d'exécution. Leur contenu ne figure pas dans ce document.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-powershell-scripts-windows",
+      "checkedOn": "2026-12-27"
+    },
+    "ConditionalAccess": {
+      "en": "Conditional Access is a Microsoft Entra feature that allows, limits or blocks access to a resource according to signals such as the user, the location or the compliance of the device.",
+      "fr": "L'accès conditionnel est une fonctionnalité de Microsoft Entra qui autorise, limite ou bloque l'accès à une ressource selon des signaux comme l'utilisateur, l'emplacement ou la conformité de l'appareil.",
+      "source": "https://learn.microsoft.com/en-us/entra/identity/conditional-access/overview",
+      "checkedOn": "2026-12-27"
+    }
+  },
+  "types": {
+    "TenantSetting": {
+      "en": "These settings apply to every device of the tenant: treatment of devices without a compliance policy, validity period of the compliance status, and automatic cleanup of inactive devices in the admin center.",
+      "fr": "Ces réglages s'appliquent à tous les appareils du tenant : traitement des appareils sans stratégie de conformité, durée de validité de l'état de conformité et nettoyage automatique des appareils inactifs dans le centre d'administration.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "ApplePushCertificate": {
+      "en": "Intune needs this certificate, issued by Apple, to manage iPhone, iPad and Mac devices. It must be renewed every year.",
+      "fr": "Intune a besoin de ce certificat, délivré par Apple, pour gérer les iPhone, les iPad et les Mac. Il doit être renouvelé chaque année.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/apple/create-mdm-push-certificate",
+      "checkedOn": "2026-12-27"
+    },
+    "AppleEnrollmentToken": {
+      "en": "This token connects Intune to Apple Business or Apple School Manager. It is required for automated device enrollment, which enrolls the Apple devices bought by the organization at first start.",
+      "fr": "Ce jeton relie Intune à Apple Business ou à Apple School Manager. Il est nécessaire à l'inscription automatisée des appareils, qui inscrit au premier démarrage les appareils Apple achetés par l'organisation.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/apple/setup-apple-token",
+      "checkedOn": "2026-12-27"
+    },
+    "VppToken": {
+      "en": "This token synchronizes with Intune the app licenses bought in volume from Apple. Intune can then assign these apps and follow the use of the licenses.",
+      "fr": "Ce jeton synchronise avec Intune les licences d'applications achetées en volume auprès d'Apple. Intune peut alors affecter ces applications et suivre l'utilisation des licences.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/deployment/manage-vpp-apple",
+      "checkedOn": "2026-12-27"
+    },
+    "AndroidEnterpriseBinding": {
+      "en": "Intune must be connected to a managed Google Play account to manage Android Enterprise devices and to deploy the apps of the Google store.",
+      "fr": "Intune doit être relié à un compte Google Play géré pour gérer les appareils Android Enterprise et déployer les applications du magasin de Google.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/android/connect-managed-google-play",
+      "checkedOn": "2026-12-27"
+    },
+    "ThreatDefenseConnector": {
+      "en": "These connectors give Intune the risk level of a device, measured by Microsoft Defender for Endpoint or by a mobile threat defense product. Compliance and app protection policies can use this level.",
+      "fr": "Ces connecteurs transmettent à Intune le niveau de risque d'un appareil, mesuré par Microsoft Defender for Endpoint ou par un produit de protection mobile. Les stratégies de conformité et de protection d'applications peuvent utiliser ce niveau.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/mobile-threat-defense/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "CompliancePartner": {
+      "en": "A compliance partner is another device management product that sends the compliance state of its devices to Microsoft Entra ID, for use in Conditional Access.",
+      "fr": "Un partenaire de conformité est un autre produit de gestion d'appareils qui transmet l'état de conformité de ses appareils à Microsoft Entra ID, pour l'accès conditionnel.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/third-party-partners",
+      "checkedOn": "2026-12-27"
+    },
+    "ManagementPartner": {
+      "en": "This type represents the connections between Intune and the device management products of other vendors.",
+      "fr": "Ce type représente les connexions entre Intune et des produits de gestion d'appareils d'autres éditeurs.",
+      "source": "https://learn.microsoft.com/en-us/graph/api/resources/intune-onboarding-devicemanagementpartner?view=graph-rest-1.0",
+      "checkedOn": "2026-12-27"
+    },
+    "NdesConnector": {
+      "en": "The Certificate Connector for Microsoft Intune is installed on a server of the organization. It delivers to managed devices the certificates used to authenticate, sign or encrypt.",
+      "fr": "Le connecteur de certificats pour Microsoft Intune est installé sur un serveur de l'organisation. Il fournit aux appareils gérés les certificats qui servent à s'authentifier, à signer ou à chiffrer.",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/certificates/connector/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "DomainJoinConnector": {
+      "en": "The Intune Connector for Active Directory is installed on a server of the organization. It lets Windows Autopilot join new devices to the on-premises Active Directory domain (Microsoft Entra hybrid join).",
+      "fr": "Le connecteur Intune pour Active Directory est installé sur un serveur de l'organisation. Il permet à Windows Autopilot de joindre les nouveaux appareils au domaine Active Directory local (jonction hybride Microsoft Entra).",
+      "source": "https://learn.microsoft.com/en-us/autopilot/windows-autopilot-hybrid",
+      "checkedOn": "2026-12-27"
+    },
+    "TunnelConfiguration": {
+      "en": "Microsoft Tunnel is a VPN gateway installed on a Linux server. It gives iOS/iPadOS and Android Enterprise devices access to the internal resources of the organization.",
+      "fr": "Microsoft Tunnel est une passerelle VPN installée sur un serveur Linux. Elle donne aux appareils iOS/iPadOS et Android Enterprise un accès aux ressources internes de l'organisation.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/microsoft-tunnel/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "RemoteAssistance": {
+      "en": "Remote Help lets the support team connect to the device of a user to help them. The user and the helper both sign in with an account of the organization. It is off by default.",
+      "fr": "Remote Help permet à l'équipe de support de se connecter à l'appareil d'un utilisateur pour l'aider. L'utilisateur et l'assistant se connectent tous deux avec un compte de l'organisation. Cette fonction est désactivée par défaut.",
+      "source": "https://learn.microsoft.com/en-us/intune/remote-help/",
+      "checkedOn": "2026-12-27"
+    },
+    "AutopilotSync": {
+      "en": "Windows Autopilot is a set of technologies that prepares new Windows devices for work, without a system image to maintain. The user turns on the device, signs in, and the configuration of the organization is applied. Autopilot can also reset and recover devices.",
+      "fr": "Windows Autopilot est un ensemble de technologies qui prépare les nouveaux appareils Windows pour le travail, sans image système à maintenir. L'utilisateur allume l'appareil, se connecte, et la configuration de l'organisation s'applique. Autopilot permet aussi de réinitialiser et de récupérer des appareils.",
+      "source": "https://learn.microsoft.com/en-us/autopilot/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "License": {
+      "en": "Intune is licensed alone or as part of a bundle such as Microsoft 365. Plan 1 is the base service; Plan 2 and the Intune Suite add features. The table lists only the subscriptions that contain an Intune service plan.",
+      "fr": "Intune est disponible seul ou dans une offre comme Microsoft 365. Le Plan 1 est le service de base ; le Plan 2 et la suite Intune ajoutent des fonctions. Le tableau ne liste que les abonnements qui contiennent un plan de service Intune.",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/licensing",
+      "checkedOn": "2026-12-27"
+    },
+    "ScopeTag": {
+      "en": "A scope tag determines which objects an administrator can see: a role assignment with a tag gives access to the objects that have this tag. Objects without a tag receive the Default tag.",
+      "fr": "Une balise d'étendue détermine les objets qu'un administrateur peut voir : une affectation de rôle qui porte une balise donne accès aux objets qui ont cette balise. Les objets sans balise reçoivent la balise Default.",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/scope-tags",
+      "checkedOn": "2026-12-27"
+    },
+    "AssignmentFilter": {
+      "en": "An assignment filter includes or excludes devices in an assignment according to a rule, for example on the system version, the manufacturer or the ownership of the device.",
+      "fr": "Un filtre d'affectation inclut ou exclut des appareils dans une affectation selon une règle, par exemple sur la version du système, le fabricant ou le propriétaire de l'appareil.",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/filters/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "RoleDefinition": {
+      "en": "A role is a set of permissions on Intune. Its assignments say who receives these permissions (members) and on which users and devices (scope).",
+      "fr": "Un rôle est un ensemble d'autorisations sur Intune. Ses affectations précisent qui reçoit ces autorisations (membres) et sur quels utilisateurs et appareils (étendue).",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "PolicySet": {
+      "en": "A policy set groups existing apps, policies and other objects, to assign them from one place. The grouped objects remain separate and can also be assigned alone.",
+      "fr": "Un ensemble de stratégies regroupe des applications, des stratégies et d'autres objets existants, pour les affecter depuis un seul endroit. Les objets regroupés restent distincts et peuvent aussi être affectés séparément.",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/policy-sets",
+      "checkedOn": "2026-12-27"
+    },
+    "MultiAdminApproval": {
+      "en": "With these policies, a change to a protected resource, such as apps or scripts, is applied only after a second administrator approves it.",
+      "fr": "Avec ces stratégies, une modification d'une ressource protégée, comme les applications ou les scripts, n'est appliquée qu'après l'accord d'un second administrateur.",
+      "source": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/multi-admin-approval",
+      "checkedOn": "2026-12-27"
+    },
+    "AutopilotProfile": {
+      "en": "A deployment profile defines how Windows Autopilot prepares a device: deployment mode, and screens shown to the user at first start.",
+      "fr": "Un profil de déploiement définit la façon dont Windows Autopilot prépare un appareil : mode de déploiement et écrans présentés à l'utilisateur au premier démarrage.",
+      "source": "https://learn.microsoft.com/en-us/autopilot/profiles",
+      "checkedOn": "2026-12-27"
+    },
+    "AutopilotDevicePreparationPolicy": {
+      "en": "Windows Autopilot device preparation is another way to set up new Windows devices, made to simplify deployment, speed up the setup and help troubleshooting.",
+      "fr": "La préparation d'appareil Windows Autopilot est une autre façon de configurer les nouveaux appareils Windows, conçue pour simplifier le déploiement, accélérer la configuration et faciliter le dépannage.",
+      "source": "https://learn.microsoft.com/en-us/autopilot/device-preparation/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "EnrollmentStatusPage": {
+      "en": "This page shows the progress of the setup of a Windows device to the user. It can block the use of the device until the required apps and policies are installed.",
+      "fr": "Cette page montre à l'utilisateur la progression de la configuration d'un appareil Windows. Elle peut bloquer l'utilisation de l'appareil jusqu'à l'installation des applications et stratégies obligatoires.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/windows/setup-status-page",
+      "checkedOn": "2026-12-27"
+    },
+    "CompanyPortalBranding": {
+      "en": "The Company Portal is the app and website where users enroll their devices and install apps. These policies set its appearance, its support information and the actions offered to users.",
+      "fr": "Le portail d'entreprise est l'application et le site où les utilisateurs inscrivent leurs appareils et installent des applications. Ces stratégies règlent son apparence, les informations de support et les actions proposées aux utilisateurs.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/configuration/configure-company-portal",
+      "checkedOn": "2026-12-27"
+    },
+    "TermsAndConditions": {
+      "en": "These texts are shown in the Company Portal. The targeted users must accept them before they enroll a device or access protected resources.",
+      "fr": "Ces textes sont présentés dans le portail d'entreprise. Les utilisateurs ciblés doivent les accepter avant d'inscrire un appareil ou d'accéder aux ressources protégées.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/create-terms-and-conditions",
+      "checkedOn": "2026-12-27"
+    },
+    "DeviceCategory": {
+      "en": "A device category is a label given to a device, such as a department. It can feed a dynamic Microsoft Entra group, which then receives policies.",
+      "fr": "Une catégorie est une étiquette donnée à un appareil, comme un service de l'organisation. Elle peut alimenter un groupe dynamique Microsoft Entra, qui reçoit ensuite des stratégies.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-management/create-device-categories",
+      "checkedOn": "2026-12-27"
+    },
+    "EnrollmentRestriction": {
+      "en": "These restrictions decide which devices can enroll, according to the platform, the version, the manufacturer or the ownership, and how many devices each user can enroll.",
+      "fr": "Ces restrictions décident quels appareils peuvent s'inscrire, selon la plateforme, la version, le fabricant ou le propriétaire, et combien d'appareils chaque utilisateur peut inscrire.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/restrictions",
+      "checkedOn": "2026-12-27"
+    },
+    "EnrollmentSetting": {
+      "en": "This section holds the other settings applied during enrollment, such as Windows Hello for Business, which replaces the password with a PIN or a biometric sign-in tied to the device.",
+      "fr": "Cette section contient les autres réglages appliqués pendant l'inscription, comme Windows Hello for Business, qui remplace le mot de passe par un code PIN ou une connexion biométrique liés à l'appareil.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/identity-protection/configure-tenant-wide-policy",
+      "checkedOn": "2026-12-27"
+    },
+    "AndroidEnrollmentProfile": {
+      "en": "These profiles enroll the Android devices owned by the organization. Each one gives an enrollment token, entered or scanned during the setup of the device.",
+      "fr": "Ces profils inscrivent les appareils Android qui appartiennent à l'organisation. Chacun fournit un jeton d'inscription, saisi ou scanné pendant la configuration de l'appareil.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/android/setup-fully-managed",
+      "checkedOn": "2026-12-27"
+    },
+    "MobilityScope": {
+      "en": "This Microsoft Entra setting defines the users whose Windows devices enroll automatically in Intune when they join or register with Microsoft Entra ID.",
+      "fr": "Ce réglage de Microsoft Entra définit les utilisateurs dont les appareils Windows s'inscrivent automatiquement dans Intune quand ils sont joints ou inscrits à Microsoft Entra ID.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/windows/enable-automatic-mdm",
+      "checkedOn": "2026-12-27"
+    },
+    "CompliancePolicy": {
+      "en": "Each policy holds the rules of one platform, and the actions when a device does not follow them: mark it as noncompliant, notify the user, lock it.",
+      "fr": "Chaque stratégie contient les règles d'une plateforme et les actions prévues quand un appareil ne les respecte pas : le marquer non conforme, avertir l'utilisateur, le verrouiller.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "SettingsCatalogCompliancePolicy": {
+      "en": "These compliance policies are created from the settings catalog. They have the same role as the other compliance policies.",
+      "fr": "Ces stratégies de conformité sont créées à partir du catalogue de paramètres. Elles ont le même rôle que les autres stratégies de conformité.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "DeviceComplianceScript": {
+      "en": "A discovery script reads on the device a setting that Intune does not check by itself. A compliance policy then compares the result with the expected value.",
+      "fr": "Un script de découverte lit sur l'appareil un réglage qu'Intune ne contrôle pas lui-même. Une stratégie de conformité compare ensuite le résultat à la valeur attendue.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/create-custom-script",
+      "checkedOn": "2026-12-27"
+    },
+    "NotificationMessageTemplate": {
+      "en": "These templates are the emails sent to users whose device is not compliant. A template can hold one message for each language.",
+      "fr": "Ces modèles sont les e-mails envoyés aux utilisateurs dont l'appareil n'est pas conforme. Un modèle peut contenir un message par langue.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/configure-noncompliance-actions",
+      "checkedOn": "2026-12-27"
+    },
+    "DeviceConfiguration": {
+      "en": "These profiles are created from templates, each made for a use: device restrictions, Wi-Fi, VPN, certificates, custom settings.",
+      "fr": "Ces profils sont créés à partir de modèles, chacun prévu pour un usage : restrictions d'appareil, Wi-Fi, VPN, certificats, paramètres personnalisés.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "SettingsCatalogPolicy": {
+      "en": "The settings catalog gathers in one place the settings that Intune can configure. A policy holds only the settings chosen in this list.",
+      "fr": "Le catalogue de paramètres rassemble au même endroit les réglages qu'Intune peut configurer. Une stratégie ne contient que les réglages choisis dans cette liste.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/settings-catalog/",
+      "checkedOn": "2026-12-27"
+    },
+    "AdministrativeTemplate": {
+      "en": "Administrative templates (ADMX) hold Windows, Office and Edge settings similar to those of the group policies of Active Directory.",
+      "fr": "Les modèles d'administration (ADMX) contiennent des réglages de Windows, d'Office et d'Edge semblables à ceux des stratégies de groupe d'Active Directory.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/settings-catalog/configure-admx-templates-windows",
+      "checkedOn": "2026-12-27"
+    },
+    "ImportedAdmxFile": {
+      "en": "These ADMX files were added by the organization, to configure apps whose settings are not included in Intune.",
+      "fr": "Ces fichiers ADMX ont été ajoutés par l'organisation, pour configurer des applications dont les réglages ne sont pas inclus dans Intune.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-configuration/settings-catalog/import-custom-admx-templates",
+      "checkedOn": "2026-12-27"
+    },
+    "ReusableSetting": {
+      "en": "A reusable group holds settings used in several policies. A change to the group applies to every policy that uses it.",
+      "fr": "Un groupe réutilisable contient des réglages utilisés dans plusieurs stratégies. Une modification du groupe s'applique à toutes les stratégies qui l'utilisent.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/reusable-settings-groups",
+      "checkedOn": "2026-12-27"
+    },
+    "EndpointSecurityPolicy": {
+      "en": "Each policy covers one area of security, such as antivirus, firewall, disk encryption, attack surface reduction or account protection.",
+      "fr": "Chaque stratégie couvre un domaine de sécurité, comme l'antivirus, le pare-feu, le chiffrement des disques, la réduction de la surface d'attaque ou la protection des comptes.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/endpoint-security-policies",
+      "checkedOn": "2026-12-27"
+    },
+    "EndpointSecurityIntent": {
+      "en": "These policies and security baselines use an older format of Intune. An outdated baseline version still applies, but its settings can no longer be changed.",
+      "fr": "Ces stratégies et lignes de base de sécurité utilisent un ancien format d'Intune. Une version dépassée d'une ligne de base continue de s'appliquer, mais ses réglages ne peuvent plus être modifiés.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/security-baselines/configure-baselines",
+      "checkedOn": "2026-12-27"
+    },
+    "WindowsUpdateRing": {
+      "en": "An update ring defines how and when a device installs Windows updates: deferral, deadline, restart, active hours. Several rings allow a deployment in stages, from test to production.",
+      "fr": "Un anneau définit comment et quand un appareil installe les mises à jour de Windows : report, échéance, redémarrage, heures d'activité. Plusieurs anneaux permettent un déploiement par étapes, du test à la production.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-update-rings",
+      "checkedOn": "2026-12-27"
+    },
+    "FeatureUpdateProfile": {
+      "en": "These policies choose the version of Windows offered to the devices, and keep them on it until the policy changes.",
+      "fr": "Ces stratégies choisissent la version de Windows proposée aux appareils et les y maintiennent tant que la stratégie ne change pas.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-feature-updates",
+      "checkedOn": "2026-12-27"
+    },
+    "QualityUpdateProfile": {
+      "en": "These policies install a chosen Windows update as soon as possible, without waiting for the deferral of the update rings.",
+      "fr": "Ces stratégies installent au plus vite une mise à jour de Windows choisie, sans attendre le report prévu par les anneaux.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-expedite-policy",
+      "checkedOn": "2026-12-27"
+    },
+    "QualityUpdatePolicy": {
+      "en": "These policies manage the monthly quality updates. With hotpatch, an eligible device installs certain security updates without a restart.",
+      "fr": "Ces stratégies gèrent les mises à jour de qualité mensuelles. Avec hotpatch, un appareil éligible installe certaines mises à jour de sécurité sans redémarrer.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-hotpatch",
+      "checkedOn": "2026-12-27"
+    },
+    "DriverUpdateProfile": {
+      "en": "These policies choose the drivers and firmware offered to Windows devices, with an automatic approval or an approval by an administrator.",
+      "fr": "Ces stratégies choisissent les pilotes et microprogrammes proposés aux appareils Windows, avec une approbation automatique ou par un administrateur.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-updates/windows/manage-driver-updates",
+      "checkedOn": "2026-12-27"
+    },
+    "AppCategory": {
+      "en": "Categories sort the apps. Users can use them to find an app in the Company Portal.",
+      "fr": "Les catégories servent à classer les applications. Les utilisateurs peuvent s'en servir pour trouver une application dans le portail d'entreprise.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/deployment/add-win32",
+      "checkedOn": "2026-12-27"
+    },
+    "AppWithoutContent": {
+      "en": "These apps have no package in Intune: store apps, web links, Microsoft 365 apps and built-in apps.",
+      "fr": "Ces applications n'ont pas de package dans Intune : applications de magasin, liens web, applications Microsoft 365 et applications intégrées.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/deployment/",
+      "checkedOn": "2026-12-27"
+    },
+    "AppWithContent": {
+      "en": "The organization added the package of these apps to Intune. The settings give the installation and removal commands and the way to detect that the app is present.",
+      "fr": "L'organisation a ajouté à Intune le package de ces applications. Les réglages donnent les commandes d'installation et de désinstallation, et la façon de détecter la présence de l'application.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/deployment/win32",
+      "checkedOn": "2026-12-27"
+    },
+    "AppStoreSynced": {
+      "en": "These apps come from the volume purchases made with Apple or from managed Google Play, and are synchronized with Intune.",
+      "fr": "Ces applications viennent des achats en volume auprès d'Apple ou de Google Play géré, et sont synchronisées avec Intune.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/deployment/manage-volume-purchased",
+      "checkedOn": "2026-12-27"
+    },
+    "AppProtectionPolicy": {
+      "en": "These rules control how an app uses the data of the organization, for example copy, save or open. They apply to the app, whether the device is enrolled or not.",
+      "fr": "Ces règles contrôlent l'usage que fait une application des données de l'organisation, par exemple copier, enregistrer ou ouvrir. Elles s'appliquent à l'application, que l'appareil soit inscrit ou non.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/protection/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "ManagedDeviceAppConfiguration": {
+      "en": "These policies send its settings to an app installed on a device enrolled in Intune.",
+      "fr": "Ces stratégies transmettent ses réglages à une application installée sur un appareil inscrit dans Intune.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/configuration/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "ManagedAppConfiguration": {
+      "en": "These policies send their settings to apps that support app protection, whether the device is enrolled or not.",
+      "fr": "Ces stratégies transmettent leurs réglages aux applications compatibles avec la protection d'applications, que l'appareil soit inscrit ou non.",
+      "source": "https://learn.microsoft.com/en-us/intune/app-management/configuration/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "WindowsInformationProtection": {
+      "en": "Windows Information Protection limits data leaks between the apps of the organization and personal apps. Microsoft has announced its end and recommends Microsoft Purview.",
+      "fr": "Windows Information Protection limite les fuites de données entre les applications de l'organisation et les applications personnelles. Microsoft a annoncé son arrêt et recommande Microsoft Purview.",
+      "source": "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/information-protection/windows-information-protection/protect-enterprise-data-using-wip",
+      "checkedOn": "2026-12-27"
+    },
+    "PowerShellScript": {
+      "en": "Intune runs these scripts on Windows devices with the Intune management extension, with the rights of the system or of the user.",
+      "fr": "Intune exécute ces scripts sur les appareils Windows avec l'extension de gestion Intune, avec les droits du système ou de l'utilisateur.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-powershell-scripts-windows",
+      "checkedOn": "2026-12-27"
+    },
+    "ShellScript": {
+      "en": "These scripts run on Mac devices, for tasks that the macOS settings do not cover. The settings give the frequency and the number of retries.",
+      "fr": "Ces scripts s'exécutent sur les Mac, pour des tâches que les réglages de macOS ne couvrent pas. Les réglages donnent la fréquence et le nombre de nouvelles tentatives.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-shell-scripts-macos",
+      "checkedOn": "2026-12-27"
+    },
+    "Remediation": {
+      "en": "A remediation is a pair of scripts: the first one detects a common problem on the device, the second one fixes it.",
+      "fr": "Une correction est composée de deux scripts : le premier détecte un problème courant sur l'appareil, le second le corrige.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations",
+      "checkedOn": "2026-12-27"
+    },
+    "CustomAttributeScript": {
+      "en": "These scripts read an information on Mac devices that Intune does not collect by itself, and report its value.",
+      "fr": "Ces scripts lisent sur les Mac une information qu'Intune ne collecte pas lui-même, et remontent sa valeur.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-management/tools/run-shell-scripts-macos",
+      "checkedOn": "2026-12-27"
+    },
+    "ConditionalAccessPolicy": {
+      "en": "Each policy works like a rule: if these users access this resource in these conditions, then this requirement applies, for example multifactor authentication or a compliant device.",
+      "fr": "Chaque stratégie fonctionne comme une règle : si ces utilisateurs accèdent à cette ressource dans ces conditions, alors cette exigence s'applique, par exemple l'authentification multifacteur ou un appareil conforme.",
+      "source": "https://learn.microsoft.com/en-us/entra/identity/conditional-access/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "NamedLocation": {
+      "en": "A named location is a list of IP addresses or countries. Conditional Access policies can include or exclude it.",
+      "fr": "Un emplacement nommé est une liste d'adresses IP ou de pays. Les stratégies d'accès conditionnel peuvent l'inclure ou l'exclure.",
+      "source": "https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-assignment-network",
+      "checkedOn": "2026-12-27"
+    }
+  },
+  "objects": {
+    "deviceManagementSettings": {
+      "en": "General settings of the Intune service. They include how a device without a compliance policy is marked and how many days a device can stay without contact and remain compliant.",
+      "fr": "Réglages généraux du service Intune. Ils précisent notamment comment est marqué un appareil sans stratégie de conformité et pendant combien de jours un appareil peut rester sans contact tout en étant conforme.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-security/compliance/overview",
+      "checkedOn": "2026-12-27"
+    },
+    "TenantSetting": {
+      "en": "A cleanup rule hides from the admin center and the reports the devices that have not contacted Intune for a chosen number of days. It neither wipes nor retires the device.",
+      "fr": "Une règle de nettoyage masque dans le centre d'administration et les rapports les appareils qui n'ont pas contacté Intune depuis un nombre de jours choisi. Elle n'efface pas l'appareil et ne le met pas hors service.",
+      "source": "https://learn.microsoft.com/en-us/intune/governance/configure-cleanup-rules",
+      "checkedOn": "2026-12-27"
+    },
+    "applePushCertificate": {
+      "en": "The table shows the certificate found in the tenant, with its expiry date.",
+      "fr": "Le tableau présente le certificat trouvé dans le tenant, avec sa date d'expiration.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/apple/create-mdm-push-certificate",
+      "checkedOn": "2026-12-27"
+    },
+    "androidEnterpriseBinding": {
+      "en": "The table shows the state of the connection between the tenant and managed Google Play.",
+      "fr": "Le tableau présente l'état de la connexion entre le tenant et Google Play géré.",
+      "source": "https://learn.microsoft.com/en-us/intune/device-enrollment/android/connect-managed-google-play",
+      "checkedOn": "2026-12-27"
+    },
+    "remoteAssistance": {
+      "en": "The table shows whether Remote Help is on in the tenant, and its options.",
+      "fr": "Le tableau indique si Remote Help est activé dans le tenant, et avec quelles options.",
+      "source": "https://learn.microsoft.com/en-us/intune/remote-help/",
+      "checkedOn": "2026-12-27"
+    },
+    "autopilotSync": {
+      "en": "This synchronization updates in Intune the list of the devices registered with Windows Autopilot. The table shows the date and the result of the last synchronization.",
+      "fr": "Cette synchronisation met à jour dans Intune la liste des appareils enregistrés dans Windows Autopilot. Le tableau présente la date et le résultat de la dernière synchronisation.",
+      "source": "https://learn.microsoft.com/en-us/graph/api/resources/intune-enrollment-windowsautopilotsettings?view=graph-rest-beta",
+      "checkedOn": "2026-12-27"
+    }
+  }
+}

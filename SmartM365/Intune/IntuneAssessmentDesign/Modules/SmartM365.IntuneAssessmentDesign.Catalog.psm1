@@ -169,11 +169,43 @@ function Get-IadLabelSet {
     $labels = @{}
     foreach ($property in (Read-IadJsonFile -Path (Join-Path $PSScriptRoot '..\Labels\SmartM365.IntuneAssessmentDesign.PropertyNames.json')).names.PSObject.Properties) { $labels['property.' + $property.Name] = [string]$property.Value.$Language }
     foreach ($property in $all.labels.PSObject.Properties) { $labels[$property.Name] = [string]$property.Value.$Language }
+    # What a chapter, a type or a unique object is, under 'about.chapter.', 'about.type.' and 'about.object.'.
+    $about = Read-IadJsonFile -Path (Join-Path $PSScriptRoot '..\Labels\SmartM365.IntuneAssessmentDesign.Descriptions.json')
+    foreach ($part in @('chapter', 'chapters'), @('type', 'types'), @('object', 'objects')) { foreach ($property in $about.($part[1]).PSObject.Properties) { $labels['about.' + $part[0] + '.' + $property.Name] = [string]$property.Value.$Language } }
     $labels['@language'] = $Language
     return $labels
 }
 
-Export-ModuleMember -Function 'Get-IadCatalog', 'Get-IadTypeSelection', 'Get-IadRuleSet', 'Test-IadRuleSet', 'Get-IadLabelSet'
+$script:IadLicenses = $null
+
+function Get-IadIntunePlan {
+    <#
+    .SYNOPSIS
+        Product name and Intune service plans of a subscription. The service plans of the collection are
+        used when it holds them, otherwise the ones that Microsoft publishes for this product. Known is
+        false when neither says what the subscription contains.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$SkuPartNumber, [AllowNull()][AllowEmptyCollection()][string[]]$ServicePlanId)
+    # Some published names hold spaces that Microsoft Graph does not give.
+    $clean = { param($text) ($text -replace '[\s_]+', '').ToLowerInvariant() }
+    if ($null -eq $script:IadLicenses) {
+        $data = Read-IadJsonFile -Path (Join-Path $PSScriptRoot '..\Catalog\SmartM365.IntuneAssessmentDesign.Licenses.json')
+        $products = @{}
+        foreach ($name in $data.productsWithoutIntune) { $products[(& $clean $name)] = [pscustomobject]@{ name = $name; plans = @() } }
+        foreach ($property in $data.products.PSObject.Properties) { $products[(& $clean $property.Name)] = $property.Value }
+        $script:IadLicenses = [pscustomobject]@{ Plans = $data.plans; Products = $products }
+    }
+    $product = $script:IadLicenses.Products[(& $clean $SkuPartNumber)]
+    $ids = if ($null -ne $ServicePlanId) { $ServicePlanId } elseif ($null -ne $product) { $product.plans } else { @() }
+    return [pscustomobject]@{
+        Name  = $(if ($null -ne $product) { $product.name } else { $SkuPartNumber })
+        Known = ($null -ne $ServicePlanId -or $null -ne $product)
+        Plans = @($script:IadLicenses.Plans.PSObject.Properties | Where-Object { $_.Name -in $ids } | ForEach-Object { [string]$_.Value })
+    }
+}
+
+Export-ModuleMember -Function 'Get-IadCatalog', 'Get-IadTypeSelection', 'Get-IadRuleSet', 'Test-IadRuleSet', 'Get-IadLabelSet', 'Get-IadIntunePlan'
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor
