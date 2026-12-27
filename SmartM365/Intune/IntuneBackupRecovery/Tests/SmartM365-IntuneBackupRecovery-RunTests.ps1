@@ -11,7 +11,7 @@
     Exit code: the number of failed tests (0 when every test passed), as Pester does.
 
 .VERSION
-    0.2.0
+    1.1.0
 
 .EXAMPLE
     pwsh -NoProfile -ExecutionPolicy Bypass -File .\Tests\SmartM365-IntuneBackupRecovery-RunTests.ps1

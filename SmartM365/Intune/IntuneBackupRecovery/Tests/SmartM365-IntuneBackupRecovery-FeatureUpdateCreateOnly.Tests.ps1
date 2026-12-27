@@ -8,7 +8,7 @@
     out of every update and still compared; a different value is reported, never recreated.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

@@ -10,7 +10,7 @@
     not encrypted with one damaged file.
 
 .VERSION
-    0.4.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

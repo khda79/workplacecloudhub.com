@@ -6,7 +6,7 @@
     refused requests, secret values removed. Backups and secrets are invented.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeDiscovery {

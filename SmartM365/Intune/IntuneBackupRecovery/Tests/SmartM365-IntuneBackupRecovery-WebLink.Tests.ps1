@@ -7,7 +7,7 @@
     patched"); a different URL is reported as needing a new object, never recreated.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

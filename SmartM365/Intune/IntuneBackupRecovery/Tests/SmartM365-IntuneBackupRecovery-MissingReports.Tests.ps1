@@ -7,7 +7,7 @@
     feature update profile (type 8) that Microsoft must still offer. Fictitious data only.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {

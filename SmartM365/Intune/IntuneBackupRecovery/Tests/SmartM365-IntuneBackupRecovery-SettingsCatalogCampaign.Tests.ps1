@@ -16,7 +16,7 @@
     fictitious source ids of the backups.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {

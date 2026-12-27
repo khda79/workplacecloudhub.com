@@ -8,7 +8,7 @@
     The sign-in, the Graph context and the sign-out are test seams; no network request is sent.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {

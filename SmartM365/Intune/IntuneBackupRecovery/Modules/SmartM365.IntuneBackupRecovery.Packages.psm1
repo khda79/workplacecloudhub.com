@@ -30,7 +30,7 @@
     - The address of the content in Intune is never written to a log, a message or a backup.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -544,10 +544,11 @@ function Find-IbrInstallerPackage {
         $match = Get-IbrInstallerMatch -Identity $line.Identity -App $App -Manifest $Published.Manifest -FileName $names
         if ($match -and $line.PackageId -notin $matching[$match]) { $matching[$match].Add($line.PackageId) }
     }
-    $match = if ($matching.Identity.Count -gt 0) { 'Identity' } else { 'Name' }
-    $good = @(foreach ($id in $matching[$match]) {
+    # A file that carries the name of the published one counts too, even when another one names the app.
+    $good = @(foreach ($id in @(@($matching.Identity) + @($matching.Name) | Select-Object -Unique)) {
+            $match = if ($id -in $matching.Identity) { 'Identity' } else { 'Name' }
             $stored = Find-IbrStoredPackage -Folder $Folder -PackageId $id -Protection $Protection -Kind $Kind
-            if ($null -ne $stored) { [pscustomobject]@{ PackageId = $id; Path = $stored.Path; Sha256 = $stored.Sha256; Match = $match; Signer = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Signer'); Manifest = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Manifest') } }
+            if ($null -ne $stored) { [pscustomobject]@{ PackageId = $id; Path = $stored.Path; Sha256 = $stored.Sha256; Match = $match; Signer = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Signer'); Signature = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Signature'); Manifest = (Get-IbrPropertyText (Read-IbrArchiveHeader -Path $stored.Path).metadata 'identity.Manifest') } }
         })
     if ($good.Count -gt 1) { throw ('{0} different files of the library match this app: {1}. The published one cannot be told.' -f $good.Count, (@($good | ForEach-Object { Split-Path $_.Path -Leaf }) -join ', ')) }
     if ($good.Count -eq 1) { return $good[0] }
@@ -573,18 +574,21 @@ function Save-IbrInstaller {
             $match = Get-IbrInstallerMatch -Identity $identity -App $App -Manifest $Published.Manifest -FileName $names
             if (-not $match) { continue }
             # A file changed after its signature is refused.
-            $identity | Add-Member -NotePropertyName Signer -NotePropertyValue (Get-IbrInstallerSigner -Path $candidate)
+            $signature = Get-IbrInstallerSigner -Path $candidate
+            $identity | Add-Member -NotePropertyMembers @{ Signer = $signature.Name; Signature = $signature.Status }
             $matching[$match][[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.Stream]$stream))] = [pscustomobject]@{ Path = $candidate; Identity = $identity }
         }
         catch { Write-IbrLog ('Packages: file ignored, {0}: {1}' -f $candidate, $_.Exception.Message) -Level WARN }
         finally { if ($null -ne $stream) { $stream.Dispose() } }
     }
-    $match = if ($matching.Identity.Count -gt 0) { 'Identity' } else { 'Name' }
-    $found = $matching[$match]
+    # Two different files are never chosen between, even when only one of them names the app.
+    $found = [ordered]@{}
+    foreach ($way in 'Identity', 'Name') { foreach ($hash in $matching[$way].Keys) { if (-not $found.Contains($hash)) { $found[$hash] = $matching[$way][$hash] } } }
     if ($found.Count -eq 0) { return }
     if ($found.Count -gt 1) { throw ('{0} different files match this app and have its exact size: {1}. Keep only the published one in the package folder.' -f $found.Count, (@($found.Values | ForEach-Object Path) -join ', ')) }
     $sha256 = @($found.Keys)[0]
     $file = $found[$sha256]
+    $match = if ($matching.Identity.Contains($sha256)) { 'Identity' } else { 'Name' }
     $packageId = $sha256.ToLowerInvariant()
     $stream = [IO.File]::Open($file.Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     try {
@@ -602,7 +606,7 @@ function Save-IbrInstaller {
         Protect-IbrFile -InputStream $stream -Protection $Protection -DestinationPath $target -Metadata $metadata -Confirm:$false
     }
     finally { $stream.Dispose() }
-    return [pscustomobject]@{ PackageId = $packageId; Path = $target; Sha256 = $sha256; Match = $match; Signer = $file.Identity.Signer; Manifest = $file.Identity.Manifest }
+    return [pscustomobject]@{ PackageId = $packageId; Path = $target; Sha256 = $sha256; Match = $match; Signer = $file.Identity.Signer; Signature = $file.Identity.Signature; Manifest = $file.Identity.Manifest }
 }
 
 function Save-IbrAppPackage {
@@ -651,7 +655,7 @@ function Save-IbrAppPackage {
         $entry = [pscustomobject][ordered]@{
             appId = $appId; displayName = (Get-IbrObjectDisplayName $item); odataType = (Get-IbrPropertyText $item '@odata.type'); displayVersion = (Get-IbrPropertyText $item 'displayVersion')
             contentVersion = ''; fileName = (Get-IbrPropertyText $item 'fileName'); setupFile = (Get-IbrPropertyText $item 'setupFilePath'); sizeEncrypted = [int64]0
-            status = ''; packageId = ''; packageFile = ''; sha256 = ''; match = ''; manifest = ''; message = ''
+            status = ''; packageId = ''; packageFile = ''; sha256 = ''; match = ''; signature = ''; manifest = ''; message = ''
         }
         $entries.Add($entry)
         if ($null -ne $Progress) { & $Progress ('app {0} of {1}: {2}' -f $entries.Count, @($App).Count, $entry.displayName) }
@@ -697,8 +701,14 @@ function Save-IbrAppPackage {
             }
             if ($null -ne $stored) {
                 $entry.message += $(if ($stored.Match -eq 'Name') { ' Recognized by its name and its exact size only: check that it is the published file.' } elseif ($kind -eq 'Msi') { ' Recognized by its product code, its version and its exact size.' } elseif ($kind -eq 'Msix') { ' Recognized by its identity, its publisher, its version and its exact size.' } else { ' Recognized by its app id, its version and its exact size.' })
-                if ($stored.Signer) { $entry.message += ' Signed by {0}.' -f $stored.Signer }
-                if ($stored.Match -eq 'Name') { Write-IbrLog ('Packages: {0}: {1}' -f $entry.displayName, $entry.message) -Level WARN }
+                $entry.signature = $stored.Signature
+                $entry.message += switch ($stored.Signature) {
+                    'Trusted' { ' Signed by {0}.' -f $stored.Signer }
+                    'NotTrusted' { ' This computer does not trust its signature (name given: {0}): check the file.' -f $stored.Signer }
+                    'None' { ' Not signed.' }
+                    default { ' Its signature is not checked by the tool.' }
+                }
+                if ($stored.Match -eq 'Name' -or $stored.Signature -eq 'NotTrusted') { Write-IbrLog ('Packages: {0}: {1}' -f $entry.displayName, $entry.message) -Level WARN }
                 $entry.packageId = $stored.PackageId
                 # The manifest given by Intune first: it is the one of the published file.
                 $entry.manifest = if ($content.Manifest) { $content.Manifest } else { $stored.Manifest }

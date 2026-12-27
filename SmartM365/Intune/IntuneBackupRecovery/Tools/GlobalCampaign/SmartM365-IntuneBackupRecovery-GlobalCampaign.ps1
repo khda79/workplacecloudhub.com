@@ -33,7 +33,7 @@
     .\SmartM365-IntuneBackupRecovery-GlobalCampaign.ps1 -Action Report -CampaignFile <folder>\campaign.json -SummaryFile <evidence>\campaign.json
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 [CmdletBinding()]
 param(

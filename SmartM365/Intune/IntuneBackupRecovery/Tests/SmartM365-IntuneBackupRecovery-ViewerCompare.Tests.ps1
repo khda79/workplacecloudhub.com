@@ -6,7 +6,7 @@
     secret values never shown, other tenant, report. Backups and secrets are invented.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {

@@ -76,7 +76,7 @@
     archive), 1 any other error.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .EXAMPLE
     pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant test

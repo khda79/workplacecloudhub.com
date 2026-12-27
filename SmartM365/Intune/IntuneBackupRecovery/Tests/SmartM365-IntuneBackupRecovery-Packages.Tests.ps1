@@ -7,7 +7,7 @@
     here with the format of the Microsoft Win32 Content Prep Tool; no network request.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {

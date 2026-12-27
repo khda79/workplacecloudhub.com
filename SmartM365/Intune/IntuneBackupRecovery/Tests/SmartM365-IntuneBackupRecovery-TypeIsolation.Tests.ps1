@@ -12,7 +12,7 @@
     failures still stop the whole campaign; no write is ever repeated.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

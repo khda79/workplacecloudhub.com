@@ -5,7 +5,7 @@
     Offline tests for the terms of use: text, recorded acceptance, window and command line.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {

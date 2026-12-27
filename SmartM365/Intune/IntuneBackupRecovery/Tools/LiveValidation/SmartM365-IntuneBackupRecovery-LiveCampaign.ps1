@@ -49,7 +49,7 @@
     .\SmartM365-IntuneBackupRecovery-LiveCampaign.ps1 -CampaignFile .\campaign.json -ConfirmTenant <test tenant id>
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 [CmdletBinding()]
 param(

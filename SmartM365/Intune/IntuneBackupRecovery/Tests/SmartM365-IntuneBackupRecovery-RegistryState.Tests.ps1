@@ -8,7 +8,7 @@
     policy, cleanup12 of global-run11); any other HTTP 400 stays an error.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

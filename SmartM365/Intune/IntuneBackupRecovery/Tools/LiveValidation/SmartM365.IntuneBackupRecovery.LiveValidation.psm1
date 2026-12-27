@@ -25,7 +25,7 @@
     Mapping, Restore) to be imported first. It contains no tenant id or object id.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 Set-StrictMode -Version Latest

@@ -18,7 +18,7 @@
     captured paths show no user or computer name.
 
 .VERSION
-    0.4.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

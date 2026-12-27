@@ -5,7 +5,7 @@
     Offline tests for the shared window theme (SmartM365.IntuneBackupRecovery.Gui.Theme.ps1).
 
 .VERSION
-    0.4.0
+    1.1.0
 #>
 
 BeforeDiscovery {

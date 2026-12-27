@@ -7,7 +7,7 @@
     are fictitious; the simulated Intune publishes them with a key that nobody keeps. No network request.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
@@ -176,7 +176,13 @@ Describe 'Identity of a macOS, iOS or Android file' {
         Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('other.pkg') | Should -Be 'Identity'
         $app.primaryBundleVersion = '5.0'; $app.includedApps[0].bundleVersion = '5.0'
         Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('renamed.pkg') | Should -Be '' -Because 'this app is in the file with another version'
-        $app.primaryBundleId = 'typed.by.hand'; $app.includedApps[0].bundleId = 'typed.by.hand'
+        $app.primaryBundleVersion = '9.9'
+        Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('renamed.pkg') | Should -Be '' -Because 'one app with another version is enough to refuse the file'
+        $app = ConvertFrom-Json (ConvertTo-Json (Get-TestAppBody 'pkg') -Depth 5)
+        $app.primaryBundleId = 'typed.by.hand'
+        Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('renamed.pkg') | Should -Be 'Name' -Because 'the main app is not in the file, though another one is'
+        Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('other.pkg') | Should -Be ''
+        $app.includedApps[0].bundleId = 'typed.by.hand'
         Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('renamed.pkg') | Should -Be 'Name'
         Get-IbrInstallerMatch -Identity $identity -App $app -FileName @('other.pkg', '') | Should -Be ''
     }

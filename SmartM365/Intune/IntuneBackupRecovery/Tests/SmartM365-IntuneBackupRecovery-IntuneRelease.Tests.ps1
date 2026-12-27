@@ -7,7 +7,7 @@
     restore. No documented Graph API returns the release: no request is sent for it.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

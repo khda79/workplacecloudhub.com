@@ -7,7 +7,7 @@
     existing, never created. Present: nothing changes.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

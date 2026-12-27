@@ -19,7 +19,7 @@
     report or the log contains object values.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -48,8 +48,8 @@ $script:IbrSnapshotFolder = 'snapshot'
 $script:IbrWriteActions = @('Create', 'Update', 'Assign')
 # Levels whose restore was never proved on a real tenant: validation mode on a Test tenant only.
 $script:IbrUnvalidatedLevels = @('None', 'ExportOnly')
-# Creation of an app with its package: same rule until a real tenant proved it, whatever the level of the type.
-$script:IbrPackageCreateLevel = 'None'
+# Level of the creation of an app with its package, proved on a test tenant for each kind of file (2026-12-27).
+$script:IbrPackageCreateLevel = 'Partial'
 
 #region Source
 
@@ -307,7 +307,9 @@ function Enable-IbrPackageRestore {
             foreach ($rule in @(@('compareIgnore', @('uploadState', 'publishingState', 'dependentAppCount', 'supersedingAppCount', 'supersededAppCount', 'committedContentVersion', 'size')), @('deferredReferencePaths', @('relationships')), @('sideWritten', @('categories')))) {
                 $packageType.restore | Add-Member -NotePropertyName $rule[0] -NotePropertyValue $rule[1] -Force
             }
-            $packageType.knownLimitations = @('An app that already exists in the target is never changed: only its assignments are applied, its content stays the one of the target.')
+            $packageType.knownLimitations = @(
+                'An app that already exists in the target is never changed: only its assignments are applied, its content stays the one of the target.',
+                'Validated on a test tenant with fictitious files only: the installation on a device was not tested.')
         }
         $item.Type = $packageType
         $count++
@@ -1672,6 +1674,11 @@ function New-IbrRestorePlan {
                 $opened = Open-IbrRestorePackage -Package $restorePackage
                 $planItem | Add-Member -NotePropertyName package -NotePropertyValue ([pscustomobject][ordered]@{ packageId = (Get-IbrPropertyText $restorePackage.Entry 'packageId'); sha256 = $opened.Sha256; setupFile = $opened.SetupFile; size = [int64]$opened.Size; sizeEncrypted = [int64]$opened.Content.Length })
                 if ((Get-IbrPropertyText $restorePackage.Entry 'match') -eq 'Name') { $planItem.reasons.Add('The package was recognized by its file name and its exact size only: check that it is the published file.') }
+                switch (Get-IbrPropertyText $restorePackage.Entry 'signature') {
+                    'NotTrusted' { $planItem.reasons.Add('The computer that saved the package did not trust its signature: check the file.') }
+                    'None' { $planItem.reasons.Add('The package is not signed.') }
+                    'NotChecked' { $planItem.reasons.Add('The signature of the package is not checked by the tool.') }
+                }
             }
             catch { Set-IbrPlanBlocked -PlanItem $planItem -Reason ('The package of the app cannot be used, the app is not created: ' + $_.Exception.Message) }
             finally { Close-IbrIntuneWin -Package $opened }

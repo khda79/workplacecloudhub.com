@@ -8,7 +8,7 @@
     Verified while a difference remains.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

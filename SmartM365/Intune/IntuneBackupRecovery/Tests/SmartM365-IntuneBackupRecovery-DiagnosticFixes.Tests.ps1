@@ -9,7 +9,7 @@
     template references of the synthetic Defender antivirus policy (type 16).
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

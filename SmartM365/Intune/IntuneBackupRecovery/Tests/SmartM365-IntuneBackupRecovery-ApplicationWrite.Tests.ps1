@@ -8,7 +8,7 @@
     request is sent. All ids are fictitious.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {

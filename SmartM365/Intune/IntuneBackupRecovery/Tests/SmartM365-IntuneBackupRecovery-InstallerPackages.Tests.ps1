@@ -8,7 +8,7 @@
     portal does. No network request.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
@@ -264,14 +264,31 @@ Describe 'Backup of the original files' {
         $entry.message | Should -BeLike '2 different files*Keep only the published one*'
     }
 
-    It 'refuses a file changed after it was signed and names the signer of the others' {
+    It 'never prefers the file that names the app to another one with the published name' {
+        $folder = Join-Path $TestDrive 'twins'
+        $script:Way = 0
+        Mock Get-IbrInstallerMatch -ModuleName SmartM365.IntuneBackupRecovery.Packages { $script:Way++; if ($script:Way % 2) { 'Identity' } else { 'Name' } }
+        Set-TestTenant
+        (Get-TestEntry (Invoke-TestBackup 'mixed' -Source $folder) 'msi').message | Should -BeLike '2 different files*'
+    }
+
+    It 'refuses a file changed after it was signed and gives a signer as a fact only when Windows trusts it' {
         Mock Get-AuthenticodeSignature -ModuleName SmartM365.IntuneBackupRecovery.Installers { [pscustomobject]@{ Status = 'HashMismatch'; SignerCertificate = $null } }
         Set-TestTenant
         (Get-TestEntry (Invoke-TestBackup 'changed') 'msi').status | Should -Be 'Missing'
         ($script:LogLines -join "`n") | Should -BeLike '*changed after it was signed*'
         Mock Get-AuthenticodeSignature -ModuleName SmartM365.IntuneBackupRecovery.Installers { $certificate = [pscustomobject]@{}; $certificate | Add-Member -MemberType ScriptMethod -Name GetNameInfo -Value { 'Contoso Signing' }; [pscustomobject]@{ Status = 'UnknownError'; SignerCertificate = $certificate } }
         Set-TestTenant
-        (Get-TestEntry (Invoke-TestBackup 'signed') 'msi').message | Should -BeLike '*Signed by Contoso Signing.'
+        $entry = Get-TestEntry (Invoke-TestBackup 'untrusted') 'msi'
+        $entry.signature | Should -Be 'NotTrusted'
+        $entry.message | Should -BeLike '*does not trust its signature (name given: Contoso Signing)*'
+        $entry.message | Should -Not -BeLike '*Signed by*'
+        ($script:LogLines -join "`n") | Should -BeLike '*does not trust its signature*'
+        Mock Get-AuthenticodeSignature -ModuleName SmartM365.IntuneBackupRecovery.Installers { $certificate = [pscustomobject]@{}; $certificate | Add-Member -MemberType ScriptMethod -Name GetNameInfo -Value { 'Contoso Signing' }; [pscustomobject]@{ Status = 'Valid'; SignerCertificate = $certificate } }
+        Set-TestTenant
+        $entry = Get-TestEntry (Invoke-TestBackup 'signed') 'msi'
+        $entry.signature | Should -Be 'Trusted'
+        $entry.message | Should -BeLike '*Signed by Contoso Signing.'
     }
 
     It 'accepts two copies of the same file' {

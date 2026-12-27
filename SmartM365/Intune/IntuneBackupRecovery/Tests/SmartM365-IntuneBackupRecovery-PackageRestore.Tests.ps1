@@ -8,7 +8,7 @@
     the real one. No network request.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
@@ -308,11 +308,22 @@ Describe 'Apps that are not created' {
         ($item.reasons -join ' ') | Should -BeLike $Text
     }
 
-    It 'asks for the validation mode, which a Production target never gets' {
-        $item = Get-TestItem (Get-TestPlan (Get-TestSource) @{ AllowUnvalidatedTypes = $false }).items
-        $item.action | Should -Be 'Blocked'
-        ($item.reasons -join ' ') | Should -BeLike '*not been validated on a real tenant*'
-        (Get-TestItem (Get-TestPlan (Get-TestSource) @{ AllowUnvalidatedTypes = $false; TargetEnvironment = 'Production' }).items).action | Should -Be 'Blocked'
+    It 'creates the app without the validation mode, on a Production target too, only with its package' {
+        foreach ($environment in 'Test', 'Production') {
+            (Get-TestItem (Get-TestPlan (Get-TestSource) @{ AllowUnvalidatedTypes = $false; TargetEnvironment = $environment }).items).action | Should -Be 'Create' -Because $environment
+            (Get-TestItem (Get-TestPlan (Get-TestSource -NoEnable) @{ AllowUnvalidatedTypes = $false; TargetEnvironment = $environment }).items).action | Should -Not -Be 'Create' -Because $environment
+        }
+    }
+
+    It 'asks for the validation mode when the creation has no validated level, which a Production target never gets' {
+        InModuleScope SmartM365.IntuneBackupRecovery.Restore { $script:IbrPackageCreateLevel = 'None' }
+        try {
+            $item = Get-TestItem (Get-TestPlan (Get-TestSource) @{ AllowUnvalidatedTypes = $false }).items
+            $item.action | Should -Be 'Blocked'
+            ($item.reasons -join ' ') | Should -BeLike '*not been validated on a real tenant*'
+            (Get-TestItem (Get-TestPlan (Get-TestSource) @{ AllowUnvalidatedTypes = $false; TargetEnvironment = 'Production' }).items).action | Should -Be 'Blocked'
+        }
+        finally { InModuleScope SmartM365.IntuneBackupRecovery.Restore { $script:IbrPackageCreateLevel = 'Partial' } }
         { Get-TestPlan (Get-TestSource) @{ TargetEnvironment = 'Production' } } | Should -Throw '*only for a target tenant profile with Environment=Test*'
     }
 
@@ -504,7 +515,9 @@ Describe 'Interruption and resume' {
         { & $preview (Get-TestSource -NoEnable) } | Should -Throw '*cannot be created without its package*'
         (Get-TestItem (& $preview (Get-TestSource -Store (Join-Path $TestDrive 'nowhere'))).Failed 'Contoso base tool').message | Should -BeLike '*not in the library*'
         $saved.allowUnvalidatedTypes = $false
-        { & $preview (Get-TestSource) } | Should -Throw '*not been validated on a real tenant*'
+        InModuleScope SmartM365.IntuneBackupRecovery.Restore { $script:IbrPackageCreateLevel = 'None' }
+        try { { & $preview (Get-TestSource) } | Should -Throw '*not been validated on a real tenant*' }
+        finally { InModuleScope SmartM365.IntuneBackupRecovery.Restore { $script:IbrPackageCreateLevel = 'Partial' } }
         @($script:Cloud.Calls | Select-Object -Skip $calls | Where-Object { $_ -notlike 'GET *' }).Count | Should -Be 0
     }
 }

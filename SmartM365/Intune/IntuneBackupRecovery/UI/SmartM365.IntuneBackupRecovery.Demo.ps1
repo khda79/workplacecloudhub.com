@@ -12,7 +12,7 @@
     No request leaves the computer and nothing is written outside the demo folders.
 
 .VERSION
-    0.3.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

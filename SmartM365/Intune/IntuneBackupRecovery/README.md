@@ -2,7 +2,7 @@
 
 PowerShell 7/WPF tool that backs up the Intune configuration of a Microsoft 365 tenant through Microsoft Graph and restores it, fully or partially, to the same tenant or to another one. One engine serves the windows and the command line, and an offline viewer browses the saved backups.
 
-> **Version 1.0.0. Try a restore on a test tenant first.** Every feature is tested offline against a simulated tenant (Pester suite and a scripted GUI scenario). The restore of 38 types was also tested on a Microsoft 365 test tenant with fictitious objects only, with version 0.3.0 and then with the engine of 1.0.0: each of the 41 types shows its own validated level (21 `Full`, 17 `Partial`, 3 `ExportOnly`, 0 `None`). The types at `ExportOnly` are saved but not restored (6, 32), or restored only in validation mode, on a profile marked `Environment=Test` (28, for its assignments). For apps with content (Win32, MSI, LOB), only the assignments are restored, on an app already published in the target: the app package is never backed up nor restored, and the app is never created, updated or deleted. Read the levels and their criteria in [COVERAGE-MATRIX.md](Docs/COVERAGE-MATRIX.md) and the [limits](Docs/RELEASE-NOTES-1.0.0.md#limits) before a restore.
+> **Version 1.1.0. Try a restore on a test tenant first.** Every feature is tested offline against a simulated tenant (Pester suite and a scripted GUI scenario). The restore of 38 types was also tested on a Microsoft 365 test tenant with fictitious objects only, with version 0.3.0, then with the engines of 1.0.0 and 1.1.0: each of the 41 types shows its own validated level (21 `Full`, 17 `Partial`, 3 `ExportOnly`, 0 `None`). The types at `ExportOnly` are saved but not restored (6, 32), or restored only in validation mode, on a profile marked `Environment=Test` (28, for its assignments). For apps with content (Win32, MSI, MSIX, macOS, iOS and Android line-of-business), the package is saved only when you ask for it and provide the original file: a missing app is then created again with it. Without a saved package, the app is never created and only its assignments are restored, on an app already published in the target. Read the levels and their criteria in [COVERAGE-MATRIX.md](Docs/COVERAGE-MATRIX.md) and the [limits](Docs/RELEASE-NOTES-1.1.0.md#limits) before a restore.
 
 The application is standalone: copy the `IntuneBackupRecovery` folder anywhere and it runs without any other file from this repository.
 
@@ -11,6 +11,7 @@ The application is standalone: copy the `IntuneBackupRecovery` folder anywhere a
 - **Backup** of 41 Intune object types (configuration, compliance, Settings Catalog, administrative templates, endpoint security, scripts and remediations, update rings, enrollment, apps and app protection, filters, scope tags, roles, company portal, tenant settings...) with their assignments, read only. Every file is hashed (SHA256) in a manifest; values hidden by Graph are listed as missing secrets.
 - **Encryption**: optional AES-256-GCM archive (`.ibrenc`) protected by a password (PBKDF2-HMAC-SHA256, 600,000 iterations, random salt) or by a certificate (no password to keep, for scheduled backups). Archives are authenticated chunk by chunk before anything is extracted.
 - **Include secrets** (off by default, encrypted backups only): stores the secret values Graph really returns, today the encrypted OMA-URI values of custom profiles. Microsoft asks for the permission `DeviceManagementConfiguration.ReadWrite.All` to return them: with read permissions only, the backup says that they are missing. They never appear in the window, the logs or the reports.
+- **App packages** (off by default, encrypted backups only): keeps the original `.intunewin`, MSI, MSIX, PKG, DMG, IPA and APK files next to the backups, each one encrypted and saved once, then creates a missing app again with its file. Microsoft Graph never gives a package back in a usable form: you provide the folder that holds the files you published. See [App packages](#app-packages).
 - **Backup viewer**: a separate window, offline and read only, to browse a saved backup in an order close to the Intune admin center: menu, objects, properties, assignments, scope tags, references, JSON, and the health of the backup. Recognized secret values are never shown; scripts and custom values are hidden until you ask for them.
 - **Compare two backups**, offline, in the viewer: objects added, removed and changed, with the two values side by side, the assignments, and a report without any value.
 - **Explorer**: backup list, integrity check (damaged, missing or added files; the manifest is not signed, so it is not a proof against a deliberate change), search and filters, object detail (JSON, references, assignments, notes).
@@ -29,7 +30,7 @@ The application is standalone: copy the `IntuneBackupRecovery` folder anywhere a
 - **Demonstration mode**: two simulated tenants (Contoso, Fabrikam) from anonymized data; nothing leaves the computer.
 - **Logging**: every line starts with `yyyy-MM-dd HH:mm:ss`, in the log panel (exportable) and in the log file.
 
-What it does not do: Win32 app content (`.intunewin`) is not restored (an existing app in the target can receive the assignments); secrets Graph never returns (Wi-Fi keys, certificate passwords, Settings Catalog secret settings) cannot be backed up; groups are never created; imported ADMX files are never restored; an object or a reference whose name differs only by letter case or outer spaces is blocked until you choose it in the mapping file; a policy that uses a reusable setting is restored to another tenant only with this setting, or when the target already has it (see the [limits](Docs/RELEASE-NOTES-1.0.0.md#limits)); nothing in the target is deleted except, on an explicit rollback, the objects the run created.
+What it does not do: the package of an app cannot be downloaded from Intune, and the content of an app that already exists is never changed; store apps (Apple VPP, managed Google Play, Enterprise App Catalog) have no file to keep; secrets Graph never returns (Wi-Fi keys, certificate passwords, Settings Catalog secret settings) cannot be backed up; groups are never created; imported ADMX files are never restored; an object or a reference whose name differs only by letter case or outer spaces is blocked until you choose it in the mapping file; a policy that uses a reusable setting is restored to another tenant only with this setting, or when the target already has it (see the [limits](Docs/RELEASE-NOTES-1.1.0.md#limits)); nothing in the target is deleted except, on an explicit rollback, the objects the run created.
 
 ## Terms of use
 
@@ -82,6 +83,16 @@ Copy nothing: the first start creates `SmartM365-IntuneBackupRecovery.config.jso
 ### Backups without encryption
 
 Encryption is recommended. You can choose `None`, for a Production tenant too: the window shows the risks and starts only once you accept them, for each backup. On the command line, a Production tenant needs `-Encryption None -AcceptUnencryptedBackup`; a scheduled task needs the same switch. A Production tenant is encrypted by default, and `RequireEncryption` set to `true` still refuses any unencrypted backup. Secrets and app packages are saved only with an encrypted backup.
+
+### App packages
+
+1. Put the files you published in Intune in one folder: `.intunewin` (the file made for the upload, not the setup), `.msi`, `.msix`, `.appx` or their bundles, `.pkg`, `.dmg`, `.ipa`, `.apk`. Subfolders are read too.
+2. **Backup** tab: tick **Save the packages of the apps** and choose this folder. On the command line: `-IncludePackages -PackageSource <folder>`. The backup must be encrypted.
+3. The result says for each app whether its package is saved, and which file is missing. The next backups use the package library: a file already saved is not needed again.
+4. **Restore** tab: tick **Create missing apps with their saved package**, or add `-IncludePackages` to `-Action Plan` and `-Action Restore`. The dry run checks each package completely. An existing app is never replaced.
+5. `-Action VerifyPackages -BackupPath <backup>` checks the saved packages again at any time.
+
+A Win32 file is recognized by its content, the others by the id, the version and the exact size. A DMG, and a PKG that does not name the main app, are recognized by their name and exact size only: the tool asks you to check them. The signature is checked for MSI and MSIX files only. Copy the package library (`Paths.PackageStore`) with your backups: a backup alone does not hold the packages.
 
 ### Permissions
 
@@ -153,6 +164,7 @@ Open it from the home window, or with **Compare two backups...** in the viewer. 
 # Read only
 pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant test
 pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant test -Domain Scripts,Compliance -Encryption Password -IncludeSecrets
+pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Backup -Tenant test -Encryption Password -IncludePackages -PackageSource 'D:\Packages'
 pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Verify -BackupPath 'D:\Backups\<tenant>\20261218-100000.ibrenc'
 pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Compare -Tenant test -BackupPath 'D:\Backups\<tenant>\20261218-100000'
 pwsh -NoProfile -File .\SmartM365-IntuneBackupRecovery.ps1 -Action Compare -BackupPath <older> -CompareWith <newer>
@@ -232,9 +244,10 @@ To run your own scenarios on a test tenant, use the guarded tools of [Tools/Live
 
 ## Documentation
 
+- [RELEASE-NOTES-1.1.0.md](Docs/RELEASE-NOTES-1.1.0.md): support levels, what changes in this version, and every known limit.
 - [ARCHITECTURE.md](Docs/ARCHITECTURE.md): design, catalog, adapters, formats, journal, encryption, security.
 - [COVERAGE-MATRIX.md](Docs/COVERAGE-MATRIX.md): every type with its target and validated support levels, the validation criteria, permissions and restore notes.
-- [RELEASE-NOTES-1.0.0.md](Docs/RELEASE-NOTES-1.0.0.md): support levels, what changes in this version, and every known limit.
+- [RELEASE-NOTES-1.0.0.md](Docs/RELEASE-NOTES-1.0.0.md): the first stable version.
 - [RELEASE-NOTES-0.4.0.md](Docs/RELEASE-NOTES-0.4.0.md) and [RELEASE-NOTES-0.3.0.md](Docs/RELEASE-NOTES-0.3.0.md): the two previews.
 - [Tools/LiveValidation](Tools/LiveValidation/README.md), [Tools/GlobalCampaign](Tools/GlobalCampaign/README.md), [Tools/TestPrerequisites](Tools/TestPrerequisites/README.md): validation tools for a test tenant.
 

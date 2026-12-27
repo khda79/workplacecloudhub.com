@@ -10,7 +10,7 @@
     validationEvidence.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -47,7 +47,7 @@ function Get-IbrCatalogProperty {
 function Get-IbrContentAppType {
     <#
     .SYNOPSIS
-        Returns the Graph types of the apps whose content is not backed up.
+        Returns the Graph types of the apps with content (package).
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
@@ -58,7 +58,7 @@ function Get-IbrContentAppType {
 function Test-IbrAppContentNotBackedUp {
     <#
     .SYNOPSIS
-        Returns $true when the catalog type claims at least one app whose content is not backed up. The apps it
+        Returns $true when the catalog type claims at least one app with content (package). The apps it
         claims decide, not its name nor its support levels; a partition that does not select apps by their Graph
         type could claim them, so it counts as claiming them.
     #>
@@ -80,14 +80,14 @@ function Test-IbrAppContentNotBackedUp {
 function Test-IbrContentAppRestoreSpec {
     <#
     .SYNOPSIS
-        Returns the problems of the restore block of a type whose app content is not backed up: only the assignments
+        Returns the problems of the restore block of a type with app content: only the assignments
         may be written. The app is never created, updated or deleted, whatever supportTarget and supportValidated are.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter(Mandatory = $true)][psobject]$Spec)
 
-    $rule = 'app content is not backed up, only its assignments may be restored'
+    $rule = 'the catalog may restore only the assignments of an app with content'
     $allowed = @(Get-IbrCatalogProperty $Spec 'allowedActions' @())
     if ($allowed.Count -ne 1 -or [string]$allowed[0] -cne 'AssignOnly') { "${rule}: restore.allowedActions must be AssignOnly alone." }
     $update = [string](Get-IbrCatalogProperty $Spec 'update' '')

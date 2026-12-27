@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Coverage Matrix
 
-Tool version: 1.0.0. The live tests were done with 0.3.0, then on 2026-12-25 and 2026-12-26 with the engine of 1.0.0. Catalog version: 0.2.0. Validated levels: 21 types `Full`, 17 `Partial`, 3 `ExportOnly`, 0 `None`.
+Tool version: 1.1.0. The live tests were done with 0.3.0, then on 2026-12-25 and 2026-12-26 with the engine of 1.0.0, and on 2026-12-27 with the one of 1.1.0 for the app packages. Catalog version: 0.2.0. Validated levels: 21 types `Full`, 17 `Partial`, 3 `ExportOnly`, 0 `None`.
 
 This matrix is the technical reference of the project. It lists, for every Intune object type, how it is exported, how it can be restored, what must be remapped and what cannot be recovered through Microsoft Graph.
 
@@ -95,7 +95,7 @@ API: `beta` means the type or a required part of it is only available in Graph b
 | 24 | Enrollment | Enrollment Status Page | `/deviceManagement/deviceEnrollmentConfigurations` (type `windows10EnrollmentCompletionPageConfiguration`) | EnrollmentConfiguration | Partial | Partial | Read |
 | 25 | Apps | App categories | `/deviceAppManagement/mobileAppCategories` | Generic | Full | Full | Read |
 | 26 | Apps | Apps without content (Store new, web, Microsoft 365 Apps, Edge, store links) | `/deviceAppManagement/mobileApps` | Apps | Full | Partial | Read |
-| 27 | Apps | Apps with content (Win32, MSI, MSIX, LOB iOS/Android/macOS) | `/deviceAppManagement/mobileApps` | Apps | Partial (assignments only) | Partial | Read |
+| 27 | Apps | Apps with content (Win32, MSI, MSIX, LOB iOS/Android/macOS) | `/deviceAppManagement/mobileApps` | Apps | Partial (assignments, creation with the saved package) | Partial | Read |
 | 28 | Apps | Apps synced from a store account (VPP, managed Google Play) | `/deviceAppManagement/mobileApps` | Apps | ExportOnly | ExportOnly | Read |
 | 29 | Apps | App protection policies (iOS, Android, Windows MAM) | `/deviceAppManagement/iosManagedAppProtections`, `androidManagedAppProtections`, `windowsManagedAppProtections` | AppProtection | Full | Full | Read |
 | 30 | Apps | App configuration, managed devices | `/deviceAppManagement/mobileAppConfigurations` | AppConfiguration | Partial | Partial | Read |
@@ -364,14 +364,14 @@ Antivirus, firewall, firewall rules, disk encryption, attack surface reduction, 
 
 `win32LobApp`, `windowsMobileMSI`, `windowsUniversalAppX`, `macOSLobApp`, `macOSPkgApp`, `macOSDmgApp`, `iosLobApp`, `androidLobApp`, `managedAndroidLobApp`, `managedIOSLobApp`.
 
-- **Export**: as type 26, plus detection and requirement rules (including script content), return codes and MSI information. The binary content (`.intunewin`, `.msi`, `.ipa`, `.apk`, ...) **cannot be downloaded** through Graph.
-- **Restore**: assignments only (`allowedActions = AssignOnly`, `update = None`). The tool never creates or updates an app without its content; it applies the saved assignments to an app that already exists in the target (matched by name and type). The backup keeps metadata, rules, relationships and assignments so the app can be rebuilt.
-- **Manual intervention**: rebuild the package (for example with Smart IntunePackager), then use **Restore Assignments Only** to apply the saved assignments to the new app.
+- **Export**: as type 26, plus detection and requirement rules (including script content), return codes and MSI information. Graph gives the content only encrypted, without its key.
+- **Package (option Save the packages of the apps, `-IncludePackages`)**: the original file that you provide is kept, encrypted, next to the backups: `.intunewin`, MSI, MSIX or APPX, PKG, DMG, IPA, APK. A Win32 package is recognized by its content; the other files by the identity written in them and their exact size; a DMG, and a PKG that does not name the main app, by their file name and exact size only. Not supported: `managedAndroidLobApp`, `managedIOSLobApp`, an MSIX with dependency packages.
+- **Restore without a package**: assignments only, on an app that already exists in the target (matched by name and type). Rebuild a missing app by hand, then use **Restore Assignments Only**.
+- **Restore with the saved package**: an app missing in the target is created, its file is sent and published, then its categories, assignments and relationships are restored. The package is checked completely before anything is written.
+- **Always**: without a saved package, the app is never created. An app that already exists is never updated nor deleted, and its content is never changed: only its assignments are restored. The catalog check refuses any other operation for these apps, whatever the support level, before anything is run; only the complete check of a saved package opens the creation, for this app and in memory.
 - **Assignments, test tenant**: the app must be published first. When an assignment of the backup has restart settings and the target app does not allow them (restarts suppressed), Intune refuses the whole request (HTTP 400) and nothing is changed.
-- **Future**: restore with a package supplied by the operator, through a validated Smart IntunePackager integration.
-- **Never**: the app package is never backed up nor restored. The tool never creates, updates or deletes the app. The catalog check refuses any other operation for these apps, whatever the support level, before anything is run.
-- **Not validated on a real tenant**: restart settings on an app that allows them, install and deadline times, the uninstall intent, an exclude filter, app types other than Win32, several apps in one run, resume after an interruption.
-- **Target level**: Partial, for the assignments only. **Validated level**: Partial since 2026-12-24.
+- **Tested on the test tenant (2026-12-27)**: backup, creation and rollback for each kind of file, several apps in one run, upload interrupted then resumed (Win32, MSI, MSIX, PKG, iOS). Not validated on a real tenant: restart settings on an app that allows them, install and deadline times, the uninstall intent, an exclude filter, genuine files of publishers (the tests used small fictitious ones), and the installation of the app on a device.
+- **Target level**: Partial. **Validated level**: Partial, since 2026-12-24 for the assignments and since 2026-12-27 for the creation with the saved package.
 
 ### 28. Store-synced apps
 

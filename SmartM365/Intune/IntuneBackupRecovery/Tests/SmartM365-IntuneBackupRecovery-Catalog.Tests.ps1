@@ -6,7 +6,7 @@
     partitions, exclusions and flags.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
@@ -41,7 +41,7 @@ Describe 'Shipped catalog' {
         @($exportOnly.key | Sort-Object) | Should -Be @('AppStoreSynced', 'ImportedAdmxFile', 'WindowsInformationProtection')
         foreach ($type in $exportOnly) { if ($type.key -eq 'AppStoreSynced') { $type.restore.allowedActions | Should -Be @('AssignOnly') } elseif ($type.key -in 'ImportedAdmxFile', 'WindowsInformationProtection') { $type.restore | Should -BeNullOrEmpty -Because $type.key } }
         foreach ($type in @($validated | Where-Object supportValidated -eq 'Full')) { [string]$type.validationEvidence | Should -Match 'F1:.*F2:.*F3:.*F4:.*F5:.*F6:' -Because "$($type.key): a Full level records each F criterion" }
-        foreach ($type in $validated) { [string]$type.validationEvidence | Should -Match '^2026-12-\d\d, tool (0\.3\.0|0\.4\.0 with the engine prepared for 1\.0\.0|1\.0\.0),' -Because $type.key }
+        foreach ($type in $validated) { [string]$type.validationEvidence | Should -Match '^2026-12-\d\d, tool (0\.3\.0|0\.4\.0 with the engine prepared for 1\.0\.0|1\.0\.0|1\.1\.0),' -Because $type.key }
     }
 
     It 'matches the summary table of COVERAGE-MATRIX.md (type id, adapter, target level)' {
@@ -59,7 +59,7 @@ Describe 'Shipped catalog' {
     }
 
     It 'writes the accepted limitations of the preview in the catalog, the release notes and the coverage matrix' {
-        $notes = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\RELEASE-NOTES-1.0.0.md') -Raw
+        $notes = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\RELEASE-NOTES-1.1.0.md') -Raw
         $coverage = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\COVERAGE-MATRIX.md') -Raw
         $limits = { param([string]$Key) @(($script:Catalog.types | Where-Object key -eq $Key).knownLimitations) -join ' ' }
         foreach ($key in @('SettingsCatalogPolicy', 'AdministrativeTemplate', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'Restore risk: .*missing in the target' -Because $key }
@@ -79,7 +79,7 @@ Describe 'Shipped catalog' {
         @($script:Catalog.generalLimitations) -join ' ' | Should -Match 'letter case.*ambiguous'
         # Type 20 is Full on the condition that this limitation stays written everywhere.
         @(($script:Catalog.types | Where-Object key -eq 'Remediation').knownLimitations) -join ' ' | Should -Match 'runRemediationScript.*ends Failed.*never ignored'
-        foreach ($file in 'Docs\RELEASE-NOTES-1.0.0.md', 'Docs\COVERAGE-MATRIX.md') { Get-Content -LiteralPath (Join-Path $script:AppRoot $file) -Raw | Should -Match 'runRemediationScript' -Because $file }
+        foreach ($file in 'Docs\RELEASE-NOTES-1.1.0.md', 'Docs\COVERAGE-MATRIX.md') { Get-Content -LiteralPath (Join-Path $script:AppRoot $file) -Raw | Should -Match 'runRemediationScript' -Because $file }
         foreach ($text in @($notes, $coverage)) {
             foreach ($pattern in @('Restore risk', 'letter case', '[Rr]eference.* inside', '[Ii]mported ADMX', '[Nn]otification', '[Ee]xclusion', 'published')) { $text | Should -Match $pattern }
         }
@@ -94,11 +94,11 @@ Describe 'Shipped catalog' {
         foreach ($text in @((& $limits 'AutopilotProfile'), $notes, $coverage)) {
             foreach ($pattern in @('hyphen', 'preprovisioningAllowed', 'a device that receives the profile, several profiles in one run, resume after an interruption .tested offline')) { $text | Should -Match $pattern }
         }
-        # Type 27 is Partial for its assignments only, on the condition that these limitations stay written everywhere.
+        # Type 27 is Partial, on the condition that these limitations stay written everywhere.
         foreach ($text in @((& $limits 'AppWithContent'), $notes, $coverage)) {
-            foreach ($pattern in @('app package is never backed up nor restored', '(catalog check refuses any other operation|catalog check rejects a catalog that allows anything else)', 'app must be published', 'restart settings', 'restart settings on an app that allows them, install and deadline times, the uninstall intent, an exclude filter, app types other than Win32, several apps in one run, resume after an interruption')) { $text | Should -Match $pattern }
+            foreach ($pattern in @('Without a saved package, the app is never created|without a saved package, the app is never created', 'content is never changed', 'catalog check refuses any other operation', 'app must be published', 'restart settings', 'file name and exact size only', 'restart settings on an app that allows them, install and deadline times, the uninstall intent, an exclude filter, genuine files of publishers .*installation of the app on a device')) { $text | Should -Match $pattern }
         }
-        Get-Content -LiteralPath (Join-Path $script:AppRoot 'README.md') -Raw | Should -Match 'app package is never backed up nor restored'
+        Get-Content -LiteralPath (Join-Path $script:AppRoot 'README.md') -Raw | Should -Match 'Without a saved package, the app is never created'
         & $limits 'AutopilotProfile' | Should -Match 'managementServiceAppId in an update'
         & $limits 'AutopilotProfile' | Should -Match 'hyphen'
         & $limits 'NotificationMessageTemplate' | Should -Match 'defaultLocale'
@@ -109,7 +109,7 @@ Describe 'Shipped catalog' {
         foreach ($type in @($script:Catalog.types | Where-Object supportValidated -eq 'None')) { $notes.Substring($notes.IndexOf('**Not validated, not operational**'), 900) | Should -Match ('\({0}[,)]' -f $type.matrixId) -Because $type.key }
     }
 
-    It 'keeps store-synced apps export only and apps with content Partial for their assignments only' {
+    It 'keeps store-synced apps export only and apps with content Partial' {
         $content = $script:Catalog.types | Where-Object key -eq 'AppWithContent'
         $content.supportTarget | Should -Be 'Partial'
         $content.supportValidated | Should -Be 'Partial'
@@ -159,9 +159,9 @@ Describe 'Catalog validation rules' {
     }
 }
 
-Describe 'Apps whose content is not backed up: assignments only, whatever the level' {
+Describe 'Apps with content: the catalog restores their assignments only, whatever the level' {
     BeforeAll {
-        $script:ContentRule = '*app content is not backed up*'
+        $script:ContentRule = '*the catalog may restore only the assignments of an app with content*'
         function Get-ContentCatalog([string]$Target = 'Partial', [string]$Validated = 'Partial') {
             $catalog = Get-BrokenCatalog
             $type = $catalog.types | Where-Object key -eq 'AppWithContent'
@@ -226,7 +226,7 @@ Describe 'Apps whose content is not backed up: assignments only, whatever the le
         (Get-ContentError $catalog) -join "`n" | Should -BeLike "*Type ${Key}: $($script:ContentRule.Trim('*'))*"
     }
 
-    It 'knows every app type of the catalog whose content is not backed up' {
+    It 'knows every app type with content of the catalog' {
         $include = @(($script:Catalog.types | Where-Object key -eq 'AppWithContent').partition.include)
         @(Get-IbrContentAppType | Sort-Object) | Should -Be @($include | Sort-Object)
     }

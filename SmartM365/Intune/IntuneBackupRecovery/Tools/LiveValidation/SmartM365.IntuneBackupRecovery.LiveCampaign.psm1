@@ -29,7 +29,7 @@
     Final phase (read only), which still run. Any other failure stops the campaign as usual.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 Set-StrictMode -Version Latest

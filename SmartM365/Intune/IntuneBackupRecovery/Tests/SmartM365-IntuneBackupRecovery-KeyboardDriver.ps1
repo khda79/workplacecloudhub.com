@@ -6,7 +6,7 @@
     SmartM365-IntuneBackupRecovery-GuiWindow.Tests.ps1, never by hand. No connection, no operation.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 [CmdletBinding()]
 param(

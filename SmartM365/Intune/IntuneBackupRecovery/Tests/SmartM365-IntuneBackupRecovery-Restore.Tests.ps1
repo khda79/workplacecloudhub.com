@@ -6,7 +6,7 @@
     rollback) against the stateful fake tenant of the test helpers. No network request is sent.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
@@ -163,7 +163,7 @@ Describe 'Plan safety gates' {
         $plan.summary.Blocked | Should -Be 5
         (Get-PlanItem $plan 'ScopeTag' 'Default').reasons[0] | Should -BeLike 'Built-in object*'
         (Get-PlanItem $plan 'ImportedAdmxFile' 'Contoso line of business').reasons[0] | Should -BeLike '*export only*'
-        (Get-PlanItem $plan 'AppWithContent' 'Contoso LOB tool').reasons[0] | Should -BeLike '*cannot be created by the tool*App content cannot be downloaded*'
+        (Get-PlanItem $plan 'AppWithContent' 'Contoso LOB tool').reasons[0] | Should -BeLike '*cannot be created by the tool*gives the content of an app only encrypted*'
         (Get-PlanItem $plan 'AppStoreSynced' 'Contoso Viewer').reasons[0] | Should -BeLike '*cannot be created by the tool*Assignments only*'
         (Get-PlanItem $plan 'CompliancePolicy' 'Contoso Windows compliance').reasons[0] | Should -BeLike '*Group a1000003-*cannot be resolved (Missing)*'
         (Get-PlanItem $plan 'EnrollmentStatusPage' 'All users and all devices').reasons[0] | Should -BeLike 'Default object not found*'

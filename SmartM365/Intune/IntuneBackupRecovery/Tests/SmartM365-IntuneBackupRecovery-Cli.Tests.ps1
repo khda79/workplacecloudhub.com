@@ -7,7 +7,7 @@
     Plan, Restore and Rollback actions only with -ValidateOnly or failing safety checks.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {
@@ -129,7 +129,7 @@ Describe 'Restore command line safety' {
         $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'SmartM365-IntuneBackupRecovery.ps1') @arguments 2>&1
         $LASTEXITCODE | Should -Be 1
         $text = ($output | ForEach-Object { [string]$_ }) -join "`n"
-        $text | Should -BeLike '*Type AppWithContent: app content is not backed up, only its assignments may be restored*'
+        $text | Should -BeLike '*Type AppWithContent: the catalog may restore only the assignments of an app with content*'
         $text | Should -Not -BeLike '*Connecting to Microsoft Graph*'
     }
 

@@ -6,7 +6,7 @@
     rollback before a request, an interruption is not taken for a change. Simulated tenant, own key file.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeDiscovery {

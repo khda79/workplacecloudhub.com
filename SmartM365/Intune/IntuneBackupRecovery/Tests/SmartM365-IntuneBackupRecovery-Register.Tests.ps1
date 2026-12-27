@@ -7,7 +7,7 @@
     roots with two seal keys stand for the two computers. Simulated tenant: no network request is sent.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeAll {

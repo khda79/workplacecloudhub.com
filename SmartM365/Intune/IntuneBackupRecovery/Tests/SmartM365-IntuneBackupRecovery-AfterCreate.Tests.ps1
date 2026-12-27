@@ -9,7 +9,7 @@
     written again.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

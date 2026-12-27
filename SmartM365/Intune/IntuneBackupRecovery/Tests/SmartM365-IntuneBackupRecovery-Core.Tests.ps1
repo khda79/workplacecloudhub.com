@@ -5,7 +5,7 @@
     Offline tests for SmartM365.IntuneBackupRecovery.Core.psm1.
 
 .VERSION
-    0.1.0
+    1.1.0
 #>
 
 BeforeAll {

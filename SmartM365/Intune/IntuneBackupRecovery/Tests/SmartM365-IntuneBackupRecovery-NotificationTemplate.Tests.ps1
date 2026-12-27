@@ -10,7 +10,7 @@
     names (never the values) of the properties sent. No network request is sent.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

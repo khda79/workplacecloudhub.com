@@ -21,7 +21,7 @@
     Without it, the backup is written exactly as before.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

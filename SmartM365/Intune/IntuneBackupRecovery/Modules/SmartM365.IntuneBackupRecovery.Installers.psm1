@@ -20,7 +20,7 @@
     disk. An installer is only read, never run.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
@@ -456,9 +456,9 @@ function Test-IbrInstallerIdentity {
     $kind = & $value $Identity 'Kind'
     if ($kind -eq 'Dmg') { return $false }
     if ($kind -eq 'Pkg') {
-        $pairs = @($Identity.Packages)
-        foreach ($wanted in @(Get-IbrMacAppId -App $App)) { if (@($wanted.Versions | Where-Object { ($wanted.Id + '|' + $_) -cin $pairs }).Count -gt 0) { return $true } }
-        return $false
+        # The main app must be in the file with its version, and no other app with another version than the one of Intune.
+        $state = @(Get-IbrMacAppState -Identity $Identity -App $App)
+        return ($state.Count -gt 0 -and $state[0].State -eq 'Same' -and @($state | Where-Object State -EQ 'Other').Count -eq 0)
     }
     if ($kind -in 'Ipa', 'Apk') {
         # name and versions: every version that both sides give is compared, one at least.
@@ -491,13 +491,24 @@ function Get-IbrMacAppId {
     foreach ($list in 'includedApps', 'childApps') { if ($App.PSObject.Properties[$list]) { foreach ($child in @($App.$list | Where-Object { $null -ne $_ })) { & $line $child 'bundleId' @('bundleVersion', 'versionNumber', 'buildNumber') } } }
 }
 
+function Get-IbrMacAppState {
+    # What a PKG says of each app that Intune gives, the main one first: Same (this version), Other (another version) or Absent.
+    param([Parameter(Mandatory = $true)][psobject]$Identity, [Parameter(Mandatory = $true)][psobject]$App)
+    $pairs = @($Identity.Packages)
+    $ids = @($pairs | ForEach-Object { ([string]$_).Split('|')[0] })
+    foreach ($wanted in @(Get-IbrMacAppId -App $App)) {
+        $state = if ($wanted.Id -cnotin $ids) { 'Absent' } elseif (@($wanted.Versions | Where-Object { ($wanted.Id + '|' + $_) -cin $pairs }).Count -gt 0) { 'Same' } else { 'Other' }
+        [pscustomobject]@{ Id = $wanted.Id; State = $state }
+    }
+}
+
 function Get-IbrInstallerMatch {
     <#
     .SYNOPSIS
         How an original file is recognized as the one of an app: 'Identity' (Test-IbrInstallerIdentity),
         'Name' (its name only), or '' when it is not this file. The caller has already compared the exact
         size. 'Name' is accepted for a DMG, which says nothing of itself, and for a PKG that does not name
-        the ids of the app: an id found with another version is another file.
+        the main app: an app found with another version is another file.
         FileName: the names that Intune gives for the published file.
     #>
     [CmdletBinding()]
@@ -505,27 +516,24 @@ function Get-IbrInstallerMatch {
     param([Parameter(Mandatory = $true)][psobject]$Identity, [Parameter(Mandatory = $true)][psobject]$App, [AllowEmptyString()][string]$Manifest = '', [AllowEmptyCollection()][AllowEmptyString()][string[]]$FileName = @())
     if (Test-IbrInstallerIdentity -Identity $Identity -App $App -Manifest $Manifest) { return 'Identity' }
     if ([string]$Identity.Kind -notin 'Pkg', 'Dmg' -or -not $Identity.FileName -or $Identity.FileName -notin @($FileName | Where-Object { $_ })) { return '' }
-    if ($Identity.Kind -eq 'Pkg') {
-        $ids = @($Identity.Packages | ForEach-Object { ([string]$_).Split('|')[0] })
-        if (@(Get-IbrMacAppId -App $App | Where-Object { $_.Id -cin $ids }).Count -gt 0) { return '' }
-    }
+    if ($Identity.Kind -eq 'Pkg' -and @(Get-IbrMacAppState -Identity $Identity -App $App | Where-Object State -EQ 'Other').Count -gt 0) { return '' }
     return 'Name'
 }
 
 function Get-IbrInstallerSigner {
     <#
     .SYNOPSIS
-        Name in the Windows signature of an MSI or MSIX file, or '' without a signature. Throws when the
-        file was changed after it was signed.
+        Signature of an original file: Status (Trusted, NotTrusted, None, NotChecked) and Name. Windows checks
+        an MSI and an MSIX; the signature of the other files is not checked. The name is a proof only when the
+        status is Trusted. Throws when the file was changed after it was signed.
     #>
     [CmdletBinding()]
-    [OutputType([string])]
     param([Parameter(Mandatory = $true)][string]$Path)
-    if ((Get-IbrInstallerKind -Path $Path) -notin 'Msi', 'Msix') { return '' }
+    if ((Get-IbrInstallerKind -Path $Path) -notin 'Msi', 'Msix') { return [pscustomobject]@{ Status = 'NotChecked'; Name = '' } }
     $signature = Get-AuthenticodeSignature -LiteralPath $Path
     if ([string]$signature.Status -eq 'HashMismatch') { throw 'the file was changed after it was signed.' }
-    if ($null -eq $signature.SignerCertificate) { return '' }
-    return $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+    if ($null -eq $signature.SignerCertificate) { return [pscustomobject]@{ Status = 'None'; Name = '' } }
+    return [pscustomobject]@{ Status = $(if ([string]$signature.Status -eq 'Valid') { 'Trusted' } else { 'NotTrusted' }); Name = $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) }
 }
 
 function Test-IbrDualModeManifest {

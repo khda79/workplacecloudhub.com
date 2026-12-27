@@ -8,7 +8,7 @@
     no change, like the post-restore validation; any other difference stays a change.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

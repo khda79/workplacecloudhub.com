@@ -5,7 +5,7 @@
     the support levels written in the documents are those of the catalog.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

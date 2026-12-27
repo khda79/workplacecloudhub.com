@@ -5,7 +5,7 @@
     Offline tests for the masking of saved objects in the windows. Every secret below is invented.
 
 .VERSION
-    0.4.0
+    1.1.0
 #>
 
 BeforeDiscovery {

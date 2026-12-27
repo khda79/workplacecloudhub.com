@@ -13,7 +13,7 @@
     use {StaticResource ...} for the named styles.
 
 .VERSION
-    1.0.0
+    1.1.0
 
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com

@@ -6,7 +6,7 @@
     restore blocks of the catalog and concrete path setters.
 
 .VERSION
-    0.2.0
+    1.1.0
 #>
 
 BeforeAll {

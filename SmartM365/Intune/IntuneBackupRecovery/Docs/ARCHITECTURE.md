@@ -1,6 +1,6 @@
 # Smart Intune Backup & Recovery - Architecture
 
-Version: 1.0.0. This document describes the design: engine, windows, catalog, formats, journal and security. The support level of each object type is in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), the content of the version and its limits in [RELEASE-NOTES-1.0.0.md](RELEASE-NOTES-1.0.0.md).
+Version: 1.1.0. This document describes the design: engine, windows, catalog, formats, journal and security. The support level of each object type is in [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md), the content of the version and its limits in [RELEASE-NOTES-1.0.0.md](RELEASE-NOTES-1.0.0.md).
 
 ## 1. Goals and principles
 
@@ -138,7 +138,7 @@ Rules:
 - `itemSelect` names the properties of the item read when Graph returns one of them only on request; `requiredContent` lists the properties without which an object is never saved nor restored; `readReferenced` reads by its id an object that a saved policy uses and that the list of Intune does not show. An object used but not found is a warning; one that cannot be read makes the backup `Incomplete`. All three serve the reusable settings (type 41).
 - `references` lists every ID inside the object body that points to another object. This drives the dependency graph and the mapping. Paths use a simple syntax (`a.b[].c`), evaluated by the Core module.
 - `secretProperties` lists values that are exported (when Graph allows it) and must be redacted in logs and reports.
-- An app whose content (package) is not backed up may only restore its assignments. The catalog check holds the list of these Graph app types in the code and rejects a catalog that lets any type claiming one of them create, update or delete the app, whatever `supportTarget` and `supportValidated` are. A rejected catalog stops the command line, the window and the tools before any sign-in.
+- The catalog may restore only the assignments of an app with content (package); its creation is opened only by a saved package that was checked ([Package library](#package-library-include-packages)). The catalog check holds the list of these Graph app types in the code and rejects a catalog that lets any type claiming one of them create, update or delete the app, whatever `supportTarget` and `supportValidated` are. A rejected catalog stops the command line, the window and the tools before any sign-in.
 - `knownLimitations` are shown in the plan and turn a post-restore difference into **Partial** instead of **Failed** when the difference is on a documented property.
 - The catalog is validated at load time (schema, unique keys, known adapters, reference target types exist). A broken catalog stops the tool.
 
@@ -177,7 +177,7 @@ Adapters:
 | Scripts | PowerShell, shell, remediations, custom attributes, compliance scripts | per-item content read, side files, run schedules in assignments |
 | Autopilot | Autopilot deployment profiles | assignments created one by one |
 | EnrollmentConfiguration | Enrollment Status Page, enrollment restrictions, other enrollment settings | default Enrollment Status Page updated only, default restrictions and settings never written, enrollment notifications and Windows Hello for Business blocked, scope tags of a co-management setting read in the list, priority, blocking app references |
-| Apps | Mobile apps and relationships | apps with content and store-synced apps are ExportOnly for the object (never created or updated) and restore their assignments only (`AssignOnly`), app assignment settings: VPN profile id sent only when mapped, async publishing, relationships after all apps |
+| Apps | Mobile apps and relationships | apps with content and store-synced apps are never updated and restore their assignments only (`AssignOnly`); an app with content is created only with its saved package, app assignment settings: VPN profile id sent only when mapped, async publishing, relationships after all apps |
 | AppProtection | App protection, managed app configuration | `targetApps` after creation |
 | AppConfiguration | Managed device app configuration | targeted app IDs, platform payloads |
 
@@ -254,7 +254,7 @@ Names are matched without letter case and outer spaces, but only an identical na
 {
   "backupSchemaVersion": 3,
   "toolName": "Smart Intune Backup & Recovery",
-  "toolVersion": "1.0.0",
+  "toolVersion": "1.1.0",
   "catalogVersion": "0.2.0",
   "createdUtc": "2026-12-18T10:00:00Z",
   "tenantId": "...",
@@ -304,11 +304,11 @@ chunk = plaintext length (uint32) | ciphertext | GCM tag (16 bytes)
 
 ### Package library (Include packages)
 
-Off by default (`-IncludePackages`, or **Save the packages of the apps** on the Backup tab). The backup, the creation, the resume after a cut upload and the rollback of Win32 apps were tested on a real test tenant (2026-12-27).
+Off by default (`-IncludePackages`, or **Save the packages of the apps** on the Backup tab). The backup, the creation, the resume after a cut upload and the rollback were tested on a real test tenant with fictitious files (2026-12-27).
 
 - Microsoft Graph returns the content of a Win32 app **encrypted**, without its key. The key is only in the `.intunewin` file that was published, so the user gives a folder with these files (`-PackageSource` or `Backup.PackageSource`).
 - **MSI and MSIX line-of-business apps** (`windowsMobileMSI`, `windowsUniversalAppX`): the original `.msi`, `.msix`, `.appx` or bundle is kept, found in the same folder. Intune encrypted it with a key that nobody can read again, so its content cannot be compared. The file is recognized by its exact size and by the identity written in it: product code, version and upgrade code (when Intune returns it) for an MSI; name, publisher, version, architecture and bundle or not for an MSIX. `packages.json` says it (`match`: `Identity`, or `Content` for a Win32 app). A file signed again with the same version and the same size would match too. An MSI or MSIX file changed after its signature is refused, and the message names the signer. When two different files match, none is kept and the backup says why. The files are read, never run. An MSIX app with dependency packages is `NotSupported`.
-- **macOS, iOS and Android line-of-business apps** (`macOSPkgApp`, `macOSLobApp`, `macOSDmgApp`, `iosLobApp`, `androidLobApp`): same principle with the original `.pkg`, `.dmg`, `.ipa` or `.apk`. An IPA is recognized by its bundle id, version and build; an APK by its package name, version code and version name; a PKG by the ids and versions of its `Distribution` or `PackageInfo`. A DMG cannot be read without mounting it, and a PKG does not always name the app that Intune shows: only the file name and the exact size are compared then (`match`: `Name`), and the backup, the log and the plan ask to check the file. A PKG that names the app with another version is refused. Apple VPP, managed Google Play and the apps of the Enterprise App Catalog have no file to keep.
+- **macOS, iOS and Android line-of-business apps** (`macOSPkgApp`, `macOSLobApp`, `macOSDmgApp`, `iosLobApp`, `androidLobApp`): same principle with the original `.pkg`, `.dmg`, `.ipa` or `.apk`. An IPA is recognized by its bundle id, version and build; an APK by its package name, version code and version name; a PKG by the ids and versions of its `Distribution` or `PackageInfo`: the main app must be there with its version. A DMG cannot be read without mounting it, and a PKG does not always name the main app: only the file name and the exact size are compared then (`match`: `Name`), and the backup, the log and the plan ask to check the file. A PKG that names one of the apps with another version is refused. Different files that match are never chosen between, even when only one names the app. **Signature** (`signature` in `packages.json`): Windows checks the one of an MSI or MSIX (`Trusted`, `NotTrusted`, `None`), and the signer is given as a fact only when it is trusted; the one of the other files is `NotChecked`. The backup and the plan say it. Apple VPP, managed Google Play and the apps of the Enterprise App Catalog have no file to keep.
 - **Proof**: the encrypted content starts with its HMAC-SHA256 (32 bytes) and its initialization vector (16 bytes). `Packages.psm1` reads these 48 bytes from the Azure storage address that Graph gives and compares them with the ones of each file. A file name is never a proof. Only GET requests; https and the Azure storage servers only, no redirection, the sign-in token is never sent there, and the address is never logged.
 - **Check before a copy**: HMAC of the whole content, decryption with the key of the package, size and SHA-256 of the result, and a zip file inside. A damaged file is refused.
 - **Library**: `<PackageStore>/<TenantId>/<package id>.ibrpkg` (`Paths.PackageStore`), one encrypted file per package, same format as a backup archive. A package is saved once: a stored file is reused only after it was read completely (every chunk authenticated, SHA-256, package id, content). Its readable header is never trusted alone. When the password or the certificate of the backup does not open the stored file, the package is saved again under another name. A `.intunewin` file holds its own key, so the packages need an encrypted backup.
@@ -322,7 +322,7 @@ Off by default (`-IncludePackages`, or **Save the packages of the apps** on the 
 - `Enable-IbrPackageRestore` opens the creation object by object, in memory: an app of these types whose package is `Saved` in `packages.json`. The catalog does not change and still refuses the creation of an app with content; without the option the restore is the same as before.
 - **Dry run**: the package is read and checked completely. The app is `Blocked` when its package is missing, damaged or different (SHA-256 of the backup), when the password does not open it, or when the app uses an install script kept in Intune (not in the backup). The preview gives the size to send and every write.
 - **An existing app is never changed**: only its assignments are applied, as before.
-- **Validation mode only** (`-AllowUnvalidatedTypes`, Environment=Test) until a real tenant proved the creation (`$script:IbrPackageCreateLevel`).
+- **Level**: `Partial` since 1.1.0 (`$script:IbrPackageCreateLevel`), so also on a Production profile, with every confirmation of a restore. No installation on a device was tested.
 - **Order**: check of the package again (nothing is created when it fails), creation, content version, upload in blocks of 8 MiB, commit with the key of the package, publication, read of the first 48 bytes that Intune delivers, then categories, assignments and relationships. The journal has a `CONTENT` operation.
 - **Original files**: the file is encrypted in memory while it is sent, with a new key each time, as the Intune portal does. The key goes only to Intune, in the commit. The first 48 bytes of what is sent (HMAC and initialization vector, not secret) are written to the sealed journal before the upload: on resume, a content that Intune already holds is used only when it starts with them. A name and a size are never enough.
 - **MSI and the install context**: Intune accepts `useDeviceContext`, even `false`, only for a dual-mode MSI (`MsiExecutionContext="Any"`). For any other MSI it is neither sent nor expected.

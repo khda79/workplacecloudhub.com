@@ -8,7 +8,7 @@
     fails at once on a property difference and stays Failed after the last read.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {

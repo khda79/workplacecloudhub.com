@@ -5,7 +5,7 @@
     Offline tests of the reusable settings (type 41) and of the policies whose settings point to them by
     their id (types 4, 13 and 16): Linux compliance script, firewall address group. Fake tenant only.
 .VERSION
-    1.0.0
+    1.1.0
 .NOTES
     Author: https://github.com/khda79/workplacecloudhub.com
 #>

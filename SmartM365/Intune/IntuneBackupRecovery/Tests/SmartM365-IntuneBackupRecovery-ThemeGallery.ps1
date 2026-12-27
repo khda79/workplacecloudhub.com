@@ -8,7 +8,7 @@
     WPF read-only properties, and saves the pictures at 100, 125 and 150 %. Loads no engine module.
 
 .VERSION
-    0.4.0
+    1.1.0
 
 .EXAMPLE
     pwsh -NoProfile -STA -File .\Tests\SmartM365-IntuneBackupRecovery-ThemeGallery.ps1 -CaptureFolder C:\Temp\Theme

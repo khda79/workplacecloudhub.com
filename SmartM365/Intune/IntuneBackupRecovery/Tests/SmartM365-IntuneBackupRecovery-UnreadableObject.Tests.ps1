@@ -7,7 +7,7 @@
     opened, planned, compared and shown in the viewer. The Graph transport is simulated.
 
 .VERSION
-    1.0.0
+    1.1.0
 #>
 
 BeforeDiscovery {

@@ -8,7 +8,7 @@
     same-tenant restore from such a backup (method ObjectId). No network request is sent.
 
 .VERSION
-    0.3.0
+    1.1.0
 #>
 
 BeforeAll {
