@@ -4,9 +4,9 @@
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.TestHelpers.psm1') -Force
     $root = Split-Path $PSScriptRoot -Parent
-    Import-Module (Join-Path $root 'SmartM365.IntuneAssessmentDesign.Workflow.psm1')
-    . (Join-Path $root 'SmartM365.IntuneAssessmentDesign.Gui.Data.ps1')
-    . (Join-Path $root 'SmartM365.IntuneAssessmentDesign.Gui.Window.ps1')
+    Import-Module (Join-Path $root 'Modules\SmartM365.IntuneAssessmentDesign.Workflow.psm1')
+    . (Join-Path $root 'Gui\SmartM365.IntuneAssessmentDesign.Gui.Data.ps1')
+    . (Join-Path $root 'Gui\SmartM365.IntuneAssessmentDesign.Gui.Window.ps1')
     $labels = Get-IadLabelSet -Language en
     $assessment = New-IadAssessment (New-TestCollection (Get-TestFullSource) $TestDrive) (Get-IadRuleSet)
     $set = New-IadDecisionSet $assessment.assessmentId

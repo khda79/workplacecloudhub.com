@@ -46,13 +46,13 @@ $script:Title = 'Smart Intune Assessment & Design'
 if ($SmokeTest -and -not $Demo) { Write-Error '-SmokeTest needs -Demo.' -ErrorAction Continue; exit 1 }
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) { Write-Error 'Start the window with the .cmd file, or with pwsh -STA.' -ErrorAction Continue; exit 1 }
 
-$script:EngineModules = @('Core', 'Catalog', 'Protection', 'Config', 'Collect', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Tenant', 'Workflow' | ForEach-Object { Join-Path $script:AppRoot "SmartM365.IntuneAssessmentDesign.$_.psm1" })
+$script:EngineModules = @('Core', 'Catalog', 'Protection', 'Config', 'Collect', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Tenant', 'Workflow' | ForEach-Object { Join-Path $script:AppRoot "Modules\SmartM365.IntuneAssessmentDesign.$_.psm1" })
 # Optional: opens backups of Smart Intune Backup & Recovery.
-$script:BackupModule = Join-Path $script:AppRoot 'SmartM365.IntuneAssessmentDesign.IbrSource.psm1'
+$script:BackupModule = Join-Path $script:AppRoot 'Modules\SmartM365.IntuneAssessmentDesign.IbrSource.psm1'
 $script:CanOpenBackup = Test-Path -LiteralPath $script:BackupModule
 if ($script:CanOpenBackup) { $script:EngineModules += $script:BackupModule }
 try {
-    foreach ($file in 'Gui.Theme', 'Gui.Window', 'Gui.SignIn', 'Gui.Data', 'Gui.Smoke') { . (Join-Path $script:AppRoot "SmartM365.IntuneAssessmentDesign.$file.ps1") }
+    foreach ($file in 'Gui.Theme', 'Gui.Window', 'Gui.SignIn', 'Gui.Data', 'Gui.Smoke') { . (Join-Path $script:AppRoot "Gui\SmartM365.IntuneAssessmentDesign.$file.ps1") }
     foreach ($file in $script:EngineModules) { Import-Module $file }
 }
 catch {
@@ -775,8 +775,8 @@ function Initialize-IadGuiWindow {
     $u = $script:Ui
     foreach ($control in @($u.Values)) { if ($control -is [Windows.Controls.DataGrid]) { Initialize-IadGuiGrid -Grid $control } }
     foreach ($pair in @('FindingsGrid', 0), @('FindingsGrid', 1), @('RecommendationsGrid', 1), @('RecommendationsGrid', 2)) { $u[$pair[0]].Columns[$pair[1]].ElementStyle = $window.FindResource('StateText') }
-    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub.ico'))
-    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub-lockup-WPF.png'))
+    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'Gui\WorkplaceCloudHub.ico'))
+    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'Gui\WorkplaceCloudHub-lockup-WPF.png'))
     $area = [Windows.SystemParameters]::WorkArea
     $window.Width = [Math]::Max($window.MinWidth, [Math]::Min($window.Width, $area.Width))
     $window.Height = [Math]::Max($window.MinHeight, [Math]::Min($window.Height, $area.Height))
@@ -949,7 +949,7 @@ function Start-IadGui {
     Write-IadLog ('{0} {1} - window{2} - READ ONLY, GET requests only' -f (Get-IadToolInfo).ToolName, (Get-IadToolInfo).ToolVersion, $(if ($Demo) { ', demonstration' } else { '' }))
 
     $splash = $null
-    $splashFile = Join-Path $script:AppRoot 'SmartM365.GuiSplash.ps1'
+    $splashFile = Join-Path $script:AppRoot 'Gui\SmartM365.GuiSplash.ps1'
     if (-not $SmokeTest -and (Test-Path -LiteralPath $splashFile -PathType Leaf)) { . $splashFile; $splash = Start-SmartM365GuiSplash -ProductName 'Intune Assessment & Design' -MinimumDurationMs 3000 }
     try { $window = Initialize-IadGuiWindow; Initialize-IadGuiWorker } finally { if ($null -ne $splash) { Close-SmartM365GuiSplash -Splash $splash } }
     if ($SmokeTest) { Initialize-IadGuiSmokeTest }

@@ -24,7 +24,7 @@ Describe 'Read only' {
         @{ Case = 'a Graph address'; Code = '$u = "https://graph.microsoft.com/beta"' }, @{ Case = 'a link to the other tool'; Code = 'Import-Module ..\IntuneBackupRecovery\x.psm1' }
     ) {
         $copy = Join-Path $TestDrive 'copy.psm1'
-        [IO.File]::WriteAllText($copy, [IO.File]::ReadAllText((Join-Path $root 'SmartM365.IntuneAssessmentDesign.Core.psm1')) + "`r`n" + $Code)
+        [IO.File]::WriteAllText($copy, [IO.File]::ReadAllText((Join-Path $root 'Modules\SmartM365.IntuneAssessmentDesign.Core.psm1')) + "`r`n" + $Code)
         @(Find-ForbiddenCode $copy).Count | Should -BeGreaterThan 0
     }
     It 'the Graph module: the check finds <Case>' -ForEach @(
@@ -33,7 +33,7 @@ Describe 'Read only' {
         @{ Case = 'a second request'; From = 'Set-StrictMode -Version Latest'; To = 'Invoke-MgGraphRequest -Method GET -Uri $u' }, @{ Case = 'another server'; From = "'graph.microsoft.com'"; To = "'https://graph.microsoft.us'" }
     ) {
         $copy = Join-Path $TestDrive 'SmartM365.IntuneAssessmentDesign.Graph.psm1'
-        $text = [IO.File]::ReadAllText((Join-Path $root 'SmartM365.IntuneAssessmentDesign.Graph.psm1'))
+        $text = [IO.File]::ReadAllText((Join-Path $root 'Modules\SmartM365.IntuneAssessmentDesign.Graph.psm1'))
         $text.Contains($From) | Should -BeTrue
         [IO.File]::WriteAllText($copy, $text.Replace($From, $To))
         @(Find-ForbiddenCode $copy).Count | Should -BeGreaterThan 0
@@ -46,9 +46,10 @@ Describe 'Read only' {
         @{ Case = 'another Windows function'; File = 'SmartM365.IntuneAssessmentDesign.Gui.SignIn.ps1'; From = 'static extern IntPtr GetConsoleWindow();'; To = 'static extern IntPtr GetConsoleWindow(); [DllImport("wininet.dll")] static extern int InternetOpenA();' }
         @{ Case = 'a changed start picture'; File = 'SmartM365.GuiSplash.ps1'; From = 'PresentationCore'; To = 'PresentationCore ' }
     ) {
-        $copy = Join-Path $TestDrive $File; $text = [IO.File]::ReadAllText((Join-Path $root $File)); $text.Contains($From) | Should -BeTrue
+        $copy = Join-Path $TestDrive $File; $text = [IO.File]::ReadAllText((Get-ChildItem $root -Recurse -File -Filter $File | Select-Object -First 1).FullName); $text.Contains($From) | Should -BeTrue
         [IO.File]::WriteAllText($copy, $text.Replace($From, $To)); @(Find-ForbiddenCode $copy).Count | Should -BeGreaterThan 0
     }
+    It 'refuses to write anywhere in the folder of the tool' { foreach ($folder in $root, (Join-Path $root 'Out'), (Join-Path $root 'Docs\Out'), (Join-Path $root 'Modules')) { { Assert-IadOutputFolder -Path $folder } | Should -Throw '*outside the folder of the tool*' } }
     It 'the catalog holds read permissions only' { foreach ($p in (Get-IadCatalog).types.readPermissions) { $p | Should -Match '\.Read\.All$' }; [IO.File]::ReadAllText((Join-Path $root 'Catalog\SmartM365.IntuneAssessmentDesign.Catalog.json')) | Should -Not -MatchExactly 'ReadWrite|PATCH|POST|DELETE' }
 }
 

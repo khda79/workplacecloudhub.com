@@ -11,7 +11,7 @@
 #>
 Set-StrictMode -Version Latest
 $script:Root = Split-Path $PSScriptRoot -Parent
-foreach ($name in 'Core', 'Catalog', 'Protection', 'Privacy', 'Collect', 'Facts', 'Rules', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Ooxml', 'Docx', 'Xlsx', 'Config', 'Graph', 'Tenant') { Import-Module (Join-Path $script:Root "SmartM365.IntuneAssessmentDesign.$name.psm1") -Global }
+foreach ($name in 'Core', 'Catalog', 'Protection', 'Privacy', 'Collect', 'Facts', 'Rules', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Ooxml', 'Docx', 'Xlsx', 'Config', 'Graph', 'Tenant') { Import-Module (Join-Path $script:Root "Modules\SmartM365.IntuneAssessmentDesign.$name.psm1") -Global }
 
 $script:SmallTypes = 'ScopeTag', 'AssignmentFilter', 'CompliancePolicy', 'EndpointSecurityPolicy', 'PowerShellScript'
 function Get-TestFullSource { return (Read-IadJsonFile -Path (Join-Path $script:Root 'Demo\ContosoSource.json')) }

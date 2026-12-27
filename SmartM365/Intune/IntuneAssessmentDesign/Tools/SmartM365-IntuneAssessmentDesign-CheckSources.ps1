@@ -22,7 +22,7 @@ param([ValidateRange(1, 16)][int]$ThrottleLimit = 8)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) 'SmartM365.IntuneAssessmentDesign.Catalog.psm1')
+Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) 'Modules\SmartM365.IntuneAssessmentDesign.Catalog.psm1')
 
 $rules = (Get-IadRuleSet).Rules
 $pages = @($rules.source.url | Select-Object -Unique) | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {

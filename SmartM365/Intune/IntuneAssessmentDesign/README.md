@@ -6,10 +6,10 @@ It reads the tenant once with Microsoft Graph (GET requests only), writes a coll
 
 ## What it does
 
-- Reads 41 kinds of Intune objects and 15 connectors and tenant states: see [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md).
+- Reads 41 kinds of Intune objects and 15 connectors and tenant states: see [COVERAGE-MATRIX.md](Docs/COVERAGE-MATRIX.md).
 - Shows conflicts and duplicates between assigned objects.
 - Can also read Conditional Access and the automatic enrollment scope of Microsoft Entra: see [The Entra option](#the-entra-option).
-- Applies 70 rules. Each one names the Microsoft page it comes from: see [RULES-CATALOG.md](RULES-CATALOG.md).
+- Applies 70 rules. Each one names the Microsoft page it comes from: see [RULES-CATALOG.md](Docs/RULES-CATALOG.md).
 - Gives each recommendation a priority from P1 to P4, and shows how it was calculated.
 - Can also start from a backup of Smart Intune Backup & Recovery, without any sign-in: see [Start from a backup](#start-from-a-backup-optional).
 - Records your decisions: accepted, rejected or deferred. Nothing is applied. You can change a priority, with a reason; the calculated one stays visible.
@@ -71,7 +71,7 @@ pwsh -File $app -Action Collect -Tenant test -IncludeEntra
 
 ### Start from a backup (optional)
 
-A backup of Smart Intune Backup & Recovery (folder or `.ibrenc`, backup format 1 to 3) can be converted into a collection, offline. In the window, open it like a collection. The other tool is not needed, and this tool works without the file `SmartM365.IntuneAssessmentDesign.IbrSource.psm1`.
+A backup of Smart Intune Backup & Recovery (folder or `.ibrenc`, backup format 1 to 3) can be converted into a collection, offline. In the window, open it like a collection. The other tool is not needed, and this tool works without the file `Modules/SmartM365.IntuneAssessmentDesign.IbrSource.psm1`.
 
 ```powershell
 pwsh -File $app -Action Import -BackupPath <backup>

@@ -17,7 +17,7 @@ param([Parameter(Mandatory = $true)][string]$Tenant, [Parameter(Mandatory = $tru
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-foreach ($name in 'Core', 'Config', 'Graph') { Import-Module (Join-Path $root "SmartM365.IntuneAssessmentDesign.$name.psm1") }
+foreach ($name in 'Core', 'Config', 'Graph') { Import-Module (Join-Path $root "Modules\SmartM365.IntuneAssessmentDesign.$name.psm1") }
 $tenantProfile = Get-IadTenantProfile -Name $Tenant
 if ($tenantProfile.Environment -ne 'Test') { throw 'This script accepts a test profile only.' }
 [void](Assert-IadOutputFolder -Path $OutputPath)

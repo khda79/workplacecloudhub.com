@@ -90,7 +90,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 foreach ($name in 'Core', 'Catalog', 'Protection', 'Config', 'Graph', 'Tenant', 'Collect', 'Recommend', 'Decisions', 'Assessment', 'Document', 'Workflow') {
-    Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneAssessmentDesign.$name.psm1")
+    Import-Module (Join-Path $PSScriptRoot "Modules\SmartM365.IntuneAssessmentDesign.$name.psm1")
 }
 
 function Get-CliProtection {
@@ -142,7 +142,7 @@ try {
         }
         'Import' {
             Assert-CliValue -Name BackupPath -Value $BackupPath
-            $module = Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.IbrSource.psm1'
+            $module = Join-Path $PSScriptRoot 'Modules\SmartM365.IntuneAssessmentDesign.IbrSource.psm1'
             if (-not (Test-Path -LiteralPath $module)) { throw (New-IadException -Message 'The optional file that reads backups is not in the folder of the tool.') }
             Import-Module $module
             if ((Import-IadBackup -Path $BackupPath -Protection (Get-CliProtection -Path $BackupPath) -DataRoot $dataRoot).NotRead -gt 0) { $exitCode = 2 }

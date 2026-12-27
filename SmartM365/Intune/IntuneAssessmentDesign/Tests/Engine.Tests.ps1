@@ -37,7 +37,7 @@ Describe 'Rules and catalog files' {
     }
     It 'RULES-CATALOG.md is up to date' {
         $new = Join-Path $TestDrive 'catalog.md'; & (Join-Path $PSScriptRoot '..\Tools\SmartM365-IntuneAssessmentDesign-NewRulesCatalog.ps1') -Path $new | Out-Null
-        ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\RULES-CATALOG.md')) -replace "`r") | Should -Be ([IO.File]::ReadAllText($new) -replace "`r")
+        ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\Docs\RULES-CATALOG.md')) -replace "`r") | Should -Be ([IO.File]::ReadAllText($new) -replace "`r")
     }
     It 'every text exists in both languages' {
         $en = Get-IadLabelSet -Language en; $fr = Get-IadLabelSet -Language fr

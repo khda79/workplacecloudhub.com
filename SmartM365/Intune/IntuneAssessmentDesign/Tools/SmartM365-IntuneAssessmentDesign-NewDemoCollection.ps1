@@ -28,7 +28,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Path $PSScriptRoot -Parent
-foreach ($module in 'Core', 'Protection', 'Collect') { Import-Module (Join-Path $root "SmartM365.IntuneAssessmentDesign.$module.psm1") }
+foreach ($module in 'Core', 'Protection', 'Collect') { Import-Module (Join-Path $root "Modules\SmartM365.IntuneAssessmentDesign.$module.psm1") }
 
 $protection = if ($CertificateThumbprint) { New-IadCertificateProtection -Thumbprint $CertificateThumbprint } elseif ($ArchivePassword) { New-IadPasswordProtection -Password $ArchivePassword } else { $null }
 $target = Assert-IadOutputFolder -Path $Path

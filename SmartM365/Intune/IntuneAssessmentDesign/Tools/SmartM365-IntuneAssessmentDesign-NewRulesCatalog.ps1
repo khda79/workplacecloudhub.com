@@ -1,7 +1,7 @@
 #Requires -Version 7.5
 <#
 .SYNOPSIS
-    Development only: writes RULES-CATALOG.md from the rules and the fact map.
+    Development only: writes Docs\RULES-CATALOG.md from the rules and the fact map.
 
 .EXAMPLE
     pwsh -File .\Tools\SmartM365-IntuneAssessmentDesign-NewRulesCatalog.ps1
@@ -13,12 +13,12 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 [CmdletBinding()]
-param([string]$Path = (Join-Path (Split-Path $PSScriptRoot -Parent) 'RULES-CATALOG.md'))
+param([string]$Path = (Join-Path (Split-Path $PSScriptRoot -Parent) 'Docs\RULES-CATALOG.md'))
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-foreach ($name in 'Core', 'Catalog') { Import-Module (Join-Path $root "SmartM365.IntuneAssessmentDesign.$name.psm1") }
+foreach ($name in 'Core', 'Catalog') { Import-Module (Join-Path $root "Modules\SmartM365.IntuneAssessmentDesign.$name.psm1") }
 $set = Get-IadRuleSet
 $labels = Get-IadLabelSet -Language en
 $lines = [Collections.Generic.List[string]]::new()

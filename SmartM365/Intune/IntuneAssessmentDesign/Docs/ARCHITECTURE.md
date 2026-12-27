@@ -4,6 +4,17 @@
 Microsoft Graph (GET) > Collection > Facts > Rules > Findings > Recommendations > Decisions > Documents
 ```
 
+The files to start, the configuration and the README are in the main folder. The rest is in folders:
+
+| Folder | Content |
+| --- | --- |
+| `Modules` | The engine, one file for each module below |
+| `Gui` | The parts of the window, its icon and its logo |
+| `Catalog`, `Rules`, `Labels` | Data: types read, rules and fact map, texts in English and French |
+| `Demo` | The two fictitious tenants |
+| `Docs` | This page, coverage, list of rules, release notes |
+| `Tests`, `Tools` | Development only |
+
 | Module | Role |
 | --- | --- |
 | `Core` | Log, JSON, object paths, hashes, content of a collection, check of the output folder |

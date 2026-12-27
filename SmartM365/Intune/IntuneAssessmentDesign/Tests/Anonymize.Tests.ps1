@@ -3,7 +3,7 @@
 
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.TestHelpers.psm1') -Force
-    foreach ($name in 'Anonymize', 'Workflow') { Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) "SmartM365.IntuneAssessmentDesign.$name.psm1") }
+    foreach ($name in 'Anonymize', 'Workflow') { Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) "Modules\SmartM365.IntuneAssessmentDesign.$name.psm1") }
     $source = Get-TestFullSource
     # Names in every place where a person can write one.
     $wifi = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.windowsWifiConfiguration'; id = '00000000-0000-4000-8000-000000009001'; displayName = 'Zyxw-Wifi'; description = 'For Zyxw-Desc'; ssid = 'zyxwssid'; networkName = 'Zyxw-Net'; proxyManualAddress = 'proxy.zyxw.local'; connectionType = 'infrastructure'; roleScopeTagIds = @('0'); assignments = @() }

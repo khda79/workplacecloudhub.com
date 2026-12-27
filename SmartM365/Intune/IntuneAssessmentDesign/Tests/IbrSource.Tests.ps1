@@ -3,7 +3,7 @@
 
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.TestHelpers.psm1') -Force
-    Import-Module (Join-Path $PSScriptRoot '..\SmartM365.IntuneAssessmentDesign.IbrSource.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot '..\Modules\SmartM365.IntuneAssessmentDesign.IbrSource.psm1') -Force
     $protection = New-IadPasswordProtection -Password (ConvertTo-SecureString 'Fictitious-Password-1' -AsPlainText -Force) -Iterations 100000 # secret-scan:allow
     # The first 41 types are the ones of a backup 1.0.0.
     $backupTypes = @((Get-IadCatalog).types | Where-Object id -LE 41)
@@ -83,8 +83,8 @@ Describe 'Import of a backup' {
 Describe 'The import is optional' {
     It 'no other file needs it' {
         $root = Split-Path $PSScriptRoot -Parent
-        foreach ($file in Get-ChildItem $root -Filter '*.psm1') { if ($file.Name -notlike '*IbrSource*') { Get-Content $file.FullName -Raw | Should -Not -Match 'IbrSource' -Because $file.Name } }
-        $copy = Join-Path $TestDrive 'app'; Copy-Item $root $copy -Recurse; Remove-Item (Join-Path $copy '*IbrSource.psm1'); Remove-Item (Join-Path $copy '*.config.json')
+        foreach ($file in Get-ChildItem (Join-Path $root 'Modules') -Filter '*.psm1') { if ($file.Name -notlike '*IbrSource*') { Get-Content $file.FullName -Raw | Should -Not -Match 'IbrSource' -Because $file.Name } }
+        $copy = Join-Path $TestDrive 'app'; Copy-Item $root $copy -Recurse; Remove-Item (Join-Path $copy 'Modules\*IbrSource.psm1'); Remove-Item (Join-Path $copy '*.config.json')
         $text = & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path $copy 'SmartM365-IntuneAssessmentDesign.ps1') -Action ValidateRules 2>&1 | Out-String; $LASTEXITCODE | Should -Be 0; $text | Should -Match 'Rules valid'
         $text = & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path $copy 'SmartM365-IntuneAssessmentDesign.ps1') -Action Import -BackupPath x -OutputPath (Join-Path $TestDrive 'o') 2>&1 | Out-String; $LASTEXITCODE | Should -Be 1; $text | Should -Match 'optional'
         $text = & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -STA -File (Join-Path $copy 'SmartM365-IntuneAssessmentDesign-GUI.ps1') -ValidateOnly 2>&1 | Out-String; $LASTEXITCODE | Should -Be 0 -Because $text

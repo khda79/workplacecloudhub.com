@@ -16,7 +16,7 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.Core.psm1') -Scope Local
 
-function Get-IadConfigPath { return (Join-Path $PSScriptRoot 'SmartM365-IntuneAssessmentDesign.config.json') }
+function Get-IadConfigPath { return (Join-Path (Split-Path $PSScriptRoot -Parent) 'SmartM365-IntuneAssessmentDesign.config.json') }
 
 function ConvertTo-IadTenantProfile {
     # Keeps the known fields only: a write setting of another tool is never copied.

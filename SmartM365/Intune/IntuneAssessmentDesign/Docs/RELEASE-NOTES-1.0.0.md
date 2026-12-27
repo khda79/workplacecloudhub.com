@@ -29,4 +29,4 @@ Smart Intune Assessment & Design reads the Intune configuration of a tenant, com
 
 ## Limits
 
-See [README.md](README.md) and [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md).
+See [README.md](../README.md) and [COVERAGE-MATRIX.md](COVERAGE-MATRIX.md).

@@ -682,7 +682,7 @@ function Assert-IadOutputFolder {
     [OutputType([string])]
     param([Parameter(Mandatory = $true)][string]$Path)
     $full = [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($Path))
-    if (Test-IadPathInside -Path $full -Parent $PSScriptRoot) { throw (New-IadException -ExitCode 5 -Message "The output folder must be outside the folder of the tool: $full") }
+    if (Test-IadPathInside -Path $full -Parent (Split-Path $PSScriptRoot -Parent)) { throw (New-IadException -ExitCode 5 -Message "The output folder must be outside the folder of the tool: $full") }
     $folder = $full
     while ($folder) {
         if (Test-Path -LiteralPath (Join-Path $folder '.git')) { throw (New-IadException -ExitCode 5 -Message "The output folder is inside a Git repository, where a tenant configuration could be published: $full") }
