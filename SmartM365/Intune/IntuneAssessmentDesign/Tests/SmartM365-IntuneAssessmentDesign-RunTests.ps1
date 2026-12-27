@@ -14,7 +14,7 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 [CmdletBinding()]
-param([string[]]$Name = @('Engine', 'Types', 'Tenant', 'Graph', 'Collection', 'Documents', 'Anonymize', 'IbrSource', 'Rules', 'Safety', 'Gui', 'GuiSmoke', 'CommandLine', 'CommandLineRefusal'))
+param([string[]]$Name = @('Engine', 'Types', 'Tenant', 'Graph', 'Collection', 'Documents', 'Anonymize', 'IbrSource', 'Rules', 'Questions', 'Plaintext', 'Safety', 'Gui', 'GuiSmoke', 'CommandLine', 'CommandLineRefusal'))
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $Name = @($Name | ForEach-Object { $_ -split ',' } | Where-Object { $_ })

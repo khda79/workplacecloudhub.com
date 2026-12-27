@@ -28,9 +28,11 @@ $script:IadSecretPatterns = [ordered]@{
     ConnectionString = '(?i)(?:AccountKey|SharedAccessKey|Password|Pwd)\s*=\s*[^;"''\s$]{4,}\s*;'
     SharedSignature  = '(?i)[?&]sig=[A-Za-z0-9%+/=]{16,}'
     BearerToken      = '(?i)bearer\s+[A-Za-z0-9._~+/-]{20,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
+    # JSON in base64: site token of a security agent, for example. It starts with {" or {.
+    EncodedToken     = '\b(?:eyJ|ewog|ewoJ|ew0K)[A-Za-z0-9+/_-]{20,}={0,2}'
 }
 
-$script:IadSecretHint = [regex]::new('PRIVATE KEY|SecureString|pass|pwd|secret|key|psk|[/-]p|sig=|bearer|eyJ', 'IgnoreCase, CultureInvariant, Compiled')
+$script:IadSecretHint = [regex]::new('PRIVATE KEY|SecureString|pass|pwd|secret|key|psk|[/-]p|sig=|bearer|eyJ|ewo|ew0K', 'IgnoreCase, CultureInvariant, Compiled')
 
 function Get-IadSecretIndicator {
     <#
@@ -89,12 +91,16 @@ function Protect-IadCommandLine {
     <#
     .SYNOPSIS
         Masks in a command line the value after a name such as password, token or key, and after /p.
+        A long mix of letters and digits is masked too, whatever the name of its option: it is the
+        usual form of a token. Product codes (GUID), paths and file names stay.
     #>
     [OutputType([string])]
     param([AllowEmptyString()][string]$Text)
     $value = '("[^"]*"|''[^'']*''|[^\s"'']\S*)'
     $Text = [regex]::Replace($Text, '(?i)(\w*(?:password|passwd|passphrase|pwd|secret|token|apikey|license|serial|key)\w*["'']?(?:\s*[=:]\s*|\s+))(?![-/])' + $value, "`$1$script:IadMask")
-    return [regex]::Replace($Text, '(?i)((?:^|\s)[-/]p(?:\s*[=:]\s*|\s+))(?![-/])' + $value, "`$1$script:IadMask")
+    $Text = [regex]::Replace($Text, '(?i)((?:^|\s)[-/]p(?:\s*[=:]\s*|\s+))(?![-/])' + $value, "`$1$script:IadMask")
+    $Text = [regex]::Replace($Text, $script:IadSecretPatterns.EncodedToken, $script:IadMask)
+    return [regex]::Replace($Text, '(?<![\w.\\/%$+-])(?![0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})(?=[A-Za-z+/_=-]*[0-9])(?=[0-9+/_=-]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9+/_-]{27,}={0,2}(?![\w.\\/:%+-])', $script:IadMask)
 }
 
 function Convert-IadPath {

@@ -73,6 +73,23 @@ Describe 'Secrets' {
     }
     It 'keeps flags, numbers and names close to a secret' { $o = [pscustomobject]@{ passwordRequired = $true; isKioskModeExitCodeSet = $true; passwordMinimumLength = 6; passwordRequiredType = 'numeric'; licenseType = 'productKey' }; $before = $o | ConvertTo-Json; Remove-IadSecretValue $o; $o | ConvertTo-Json | Should -Be $before }
     It 'masks the secret of the command <Line>' -ForEach @(@{ Line = 'setup.exe /S /password abcd1234' }, @{ Line = 'setup.exe LICENSEKEY=abcd1234 /qn' }, @{ Line = 'x.exe -p "abcd1234 b" -y' }, @{ Line = 'msiexec /i a.msi TOKEN="abcd1234" /qn' }, @{ Line = 'a.exe --api-key:abcd1234' }) { $text = Protect-IadCommandLine $Line; $text | Should -Not -Match 'abcd'; $text | Should -Match '\[masked\]' }
+    It 'masks a token in the option <Option>, and keeps the rest of the command' -ForEach @(@{ Option = '-t' }, @{ Option = '/site' }, @{ Option = 'CID=' }, @{ Option = '--value=' }) {
+        $json = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"url": "https://contoso.example", "site_key": "0123456789abcdef"}'))
+        foreach ($token in $json, ('0123456789ABCDEF' * 2 + '-A1'), ('aB3' * 12)) {
+            $line = 'agent_v26_1_2_177.exe ' + $Option + $(if ($Option.EndsWith('=')) { '' } else { ' ' }) + $token + ' -q'
+            $masked = Protect-IadCommandLine $line
+            $masked | Should -Not -Match ([regex]::Escape($token.Substring(0, 12))); $masked | Should -Match '^agent_v26_1_2_177\.exe .*\[masked\] -q$'
+        }
+        Protect-IadText ('Note ' + $json) | Should -Be '[masked]'
+    }
+    It 'keeps product codes, paths and names of files' -ForEach @(@{ Line = 'msiexec /x {00000000-0000-4000-8000-000000000001} /qn' }, @{ Line = 'powershell.exe -ExecutionPolicy Bypass -File .\Deploy\Install-W365-ApplicationForWorkplace01.ps1' }, @{ Line = '"C:\Program Files\Contoso\Application2026ForWorkplaceDevices.exe" /S' }) { Protect-IadCommandLine $Line | Should -BeExactly $Line }
+    It 'masks a token in an assessment written by an earlier version' {
+        $token = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"site_key": "0123456789abcdef01"}'))
+        $assessment = New-TestAssessment (Get-TestSource) (Join-Path $TestDrive 'earlier'); $document = @($assessment.configuration | Where-Object { @($_.settings).Count -gt 0 })[0]; $row = @($document.settings)[0]
+        $row.value = "agent.exe -t $token -q"; $row.key = 'property|x|installCommandLine'
+        $path = Join-Path $TestDrive 'earlierassessment'; [void](Save-IadAssessment $assessment (New-IadDecisionSet $assessment.assessmentId) $path $null)
+        @((Read-IadAssessment $path $null).Assessment.configuration | Where-Object id -EQ $document.id)[0].settings[0].value | Should -Be 'agent.exe -t [masked] -q'
+    }
     It 'keeps a command without secret' { Protect-IadCommandLine 'msiexec /i "7z.msi" /qn /norestart' | Should -Be 'msiexec /i "7z.msi" /qn /norestart' }
     It 'keeps only the size and hash of configuration files' {
         $s = Get-TestFullSource; $o = (Get-TestType $s 'DeviceConfiguration').objects[0]; foreach ($n in 'configurationXml', 'customXml', 'eapXml') { $o | Add-Member $n ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('<a>Fictitious-Deep-1</a>'))) }

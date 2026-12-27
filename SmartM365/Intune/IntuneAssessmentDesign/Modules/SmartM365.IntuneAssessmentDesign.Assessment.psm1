@@ -20,6 +20,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessm
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Recommend.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Decisions.psm1') -Scope Local
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Questions.psm1') -Scope Local
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'SmartM365.IntuneAssessmentDesign.Privacy.psm1') -Scope Local
 
 function New-IadAssessment {
     <#
@@ -88,6 +89,14 @@ function Read-IadAssessment {
         # The id is used in folder names.
         if ([string]$assessment.assessmentId -cnotmatch '^A-\d{14}-[0-9a-f]{6}$') { throw (New-IadException -ExitCode 4 -Message 'The id of the assessment is not valid.') }
         if ($decisions.assessmentId -cne $assessment.assessmentId) { throw (New-IadException -ExitCode 4 -Message 'The decisions belong to another assessment.') }
+        # An assessment of an earlier version can hold a form of secret that is known only since.
+        foreach ($document in @($assessment.configuration)) {
+            foreach ($row in @($document.settings)) {
+                if ($row.value -isnot [string]) { continue }
+                if ([string](Get-IadObjectPropertyOrDefault $row 'key' '') -like '*CommandLine' -or @(Get-IadObjectPropertyOrDefault $row 'path' @()) -like '*CommandLine') { $row.value = Protect-IadCommandLine -Text $row.value }
+                $row.value = Protect-IadText -Text $row.value
+            }
+        }
         # In a folder, the assessment file is never written again: the answers are applied when it is read.
         $assessment = Get-IadAnsweredAssessment -Assessment $assessment -DecisionSet $decisions
         return [pscustomobject]@{ Assessment = $assessment; Decisions = $decisions; Encrypted = $encrypted; Path = $full }

@@ -183,6 +183,7 @@ function Get-IadObjectRow {
             if ($text.StartsWith('0001-01-01')) { continue }
             if ($script:DefaultValue.Contains($text) -and ($text -eq '' -or -not $ShowAll)) { continue }
             if ($Names.ContainsKey($text)) { $text = $Names[$text] } elseif ($property.Name -eq '@odata.type') { $text = $text -replace '^#microsoft\.graph\.', '' }
+            if ($property.Name -like '*CommandLine') { $text = Protect-IadCommandLine -Text $text }
             New-IadRow -Path $here -Value (Protect-IadText -Text $text) -Key $(if ($Depth -eq 0) { 'property|' + (Get-IadPropertyText -InputObject $Object -Path '@odata.type') + '|' + $property.Name } else { '' }) -Single ($Depth -eq 0)
             continue
         }
