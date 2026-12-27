@@ -11,7 +11,7 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($file in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare') { . (Join-Path $script:AppRoot "SmartM365.IntuneBackupRecovery.$file.ps1") }
+    foreach ($file in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare') { . (Join-Path $script:AppRoot "UI\SmartM365.IntuneBackupRecovery.$file.ps1") }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
     Set-IbrLogSink -Sink { param($Line) [void]$Line } -Console $false

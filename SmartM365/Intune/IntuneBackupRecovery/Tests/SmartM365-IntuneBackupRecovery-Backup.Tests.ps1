@@ -11,11 +11,11 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Backup.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1') -Force
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     Set-IbrLogSink -Sink $null -Console $false
     Set-IbrLogPath -Path ''
@@ -125,6 +125,23 @@ Describe 'Full backup of the fake tenant' {
         $check = Test-IbrBackupIntegrity -Path $script:Full.Path
         $check.Valid | Should -BeTrue
         $check.Errors | Should -BeNullOrEmpty
+    }
+
+    It 'announces every step once, in order, with the objects saved so far' {
+        $script:Seen = [Collections.Generic.List[object]]::new()
+        $types = @(Select-IbrCatalogType -Catalog $script:Catalog)
+        $result = Invoke-IbrBackup -Catalog $script:Catalog -Types $types -BackupRoot (Join-Path $TestDrive 'steps') -TenantId $script:TenantId -Timestamp $script:Stamp -Progress {
+            param($Steps, $Index, $Detail, $Objects)
+            $script:Seen.Add([pscustomobject]@{ Steps = @($Steps); Index = $Index; Detail = $Detail; Objects = $Objects })
+        }
+        $names = $script:Seen[0].Steps
+        # The quality update policies cannot be read in this tenant: their step is announced too.
+        @($script:Seen | ForEach-Object Index | Select-Object -Unique) | Should -Be @(0..($names.Count - 1))
+        @($names | Select-Object -Unique).Count | Should -Be $names.Count
+        $names[-3..-1] | Should -Be @('Objects read by their id', 'Names of the groups and linked objects', 'Writing the backup')
+        @($script:Seen | Where-Object Detail -Match '^object 1 of \d+$').Count | Should -BeGreaterThan 5
+        $script:Seen[-1].Objects | Should -Be (@($result.Manifest.types) | Measure-Object -Property count -Sum).Sum
+        $result.Status | Should -Be $script:Full.Status
     }
 
     It 'saves the objects without changing timestamps' {

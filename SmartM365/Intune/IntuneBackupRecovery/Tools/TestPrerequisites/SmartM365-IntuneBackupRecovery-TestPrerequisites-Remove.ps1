@@ -45,8 +45,8 @@ $exitCode = 0
 $connected = $false
 $guardEnabled = $false
 try {
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
     Import-Module (Join-Path $toolRoot 'SmartM365.IntuneBackupRecovery.TestPrerequisites.psm1') -Force
 
     if (-not $ConfigPath) { $ConfigPath = Join-Path $appRoot 'SmartM365-IntuneBackupRecovery.config.json' }

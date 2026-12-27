@@ -12,9 +12,9 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     $root = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($name in @('Core', 'Catalog', 'Graph')) { Import-Module (Join-Path $root "SmartM365.IntuneBackupRecovery.$name.psm1") -Force }
-    Import-Module (Join-Path $root 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
-    foreach ($name in @('Backup', 'Validate', 'Mapping', 'Restore')) { Import-Module (Join-Path $root "SmartM365.IntuneBackupRecovery.$name.psm1") -Force }
+    foreach ($name in @('Core', 'Catalog', 'Graph')) { Import-Module (Join-Path $root "Modules\SmartM365.IntuneBackupRecovery.$name.psm1") -Force }
+    Import-Module (Join-Path $root 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
+    foreach ($name in @('Backup', 'Validate', 'Mapping', 'Restore')) { Import-Module (Join-Path $root "Modules\SmartM365.IntuneBackupRecovery.$name.psm1") -Force }
     $script:Catalog = Import-IbrCatalog -Path (Get-IbrTestCatalogPath) -KnownAdapters (Get-IbrAdapterName)
     $script:MamType = @($script:Catalog.types | Where-Object key -eq 'AppProtectionPolicy')[0]
     $script:Tenant = '9b1e7c42-0d3a-4f6b-8e2c-5a7d9f1b3c80'

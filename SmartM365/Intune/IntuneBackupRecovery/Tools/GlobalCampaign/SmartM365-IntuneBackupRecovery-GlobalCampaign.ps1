@@ -51,8 +51,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $appRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-foreach ($module in @('Core', 'Catalog', 'Graph', 'Seal', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters', 'Backup', 'Validate', 'Mapping', 'Restore', 'Protection')) {
-    $file = if ($module.Contains('\')) { $module + '.psm1' } else { 'SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
+foreach ($module in @('Core', 'Catalog', 'Graph', 'Seal', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters', 'Backup', 'Validate', 'Mapping', 'Restore', 'Protection')) {
+    $file = if ($module.Contains('\')) { $module + '.psm1' } else { 'Modules\SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
     Import-Module (Join-Path $appRoot $file) -Force
 }
 Initialize-IbrRunSeal

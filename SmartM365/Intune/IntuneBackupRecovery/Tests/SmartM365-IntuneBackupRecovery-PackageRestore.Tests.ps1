@@ -14,7 +14,7 @@
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     foreach ($module in @('Core', 'Catalog', 'Graph', 'Adapters', 'Protection', 'Packages', 'Backup', 'Mapping', 'Restore')) {
-        Import-Module (Join-Path $script:AppRoot ('{0}SmartM365.IntuneBackupRecovery.{1}.psm1' -f $(if ($module -eq 'Adapters') { 'Adapters\' } else { '' }), $module)) -Force
+        Import-Module (Join-Path $script:AppRoot ('Modules\{0}SmartM365.IntuneBackupRecovery.{1}.psm1' -f $(if ($module -eq 'Adapters') { 'Adapters\' } else { '' }), $module)) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     $script:LogLines = [Collections.Generic.List[string]]::new()

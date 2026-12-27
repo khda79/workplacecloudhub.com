@@ -17,8 +17,8 @@ param(
 )
 
 # The whole script but its last lines, which show the window and wait for the user.
-$text = [IO.File]::ReadAllText((Join-Path $AppFolder "SmartM365-IntuneBackupRecovery-$Name.ps1"))
-$text = $text.Substring(0, $text.IndexOf($(if ($Name -eq 'Home') { 'try { Start-IbrHome }' } else { '$exitCode = 0' }))).Replace('$script:AppRoot = $PSScriptRoot', '$script:AppRoot = $AppFolder')
+$text = [IO.File]::ReadAllText((Join-Path $AppFolder "UI\SmartM365-IntuneBackupRecovery-$Name.ps1"))
+$text = $text.Substring(0, $text.IndexOf($(if ($Name -eq 'Home') { 'try { Start-IbrHome }' } else { '$exitCode = 0' }))).Replace('$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent', '$script:AppRoot = $AppFolder')
 $text = $text.Substring($text.IndexOf('Set-StrictMode'))
 $Tenant = ''; $Demo = $true; $ValidateOnly = $false; $SmokeTest = $true; $CaptureFolder = ''; $CaptureWidth = 1280; $CaptureHeight = 672; $CaptureScale = 100
 . ([scriptblock]::Create($text))
@@ -43,7 +43,7 @@ try {
     if ($Name -eq 'Home') { $window = Initialize-IbrHomeWindow }
     else {
         $script:State.Config = Import-IbrConfiguration -ConfigPath $ConfigPath -TemplatePath (Join-Path $AppFolder 'SmartM365-IntuneBackupRecovery.config.json.template')
-        . (Join-Path $AppFolder 'SmartM365.IntuneBackupRecovery.Demo.ps1')
+        . (Join-Path $AppFolder 'UI\SmartM365.IntuneBackupRecovery.Demo.ps1')
         $script:State.Config.Tenants = Get-IbrDemoConfigTenant
         $script:State.DemoRoot = Split-Path -Path $ResultPath -Parent
         $script:State.Catalog = Import-IbrCatalog -Path (Join-Path $AppFolder 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)

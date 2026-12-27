@@ -18,7 +18,7 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 #>
 
-. (Join-Path $PSScriptRoot 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
+. (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
 
 $script:IbrDemoTenants = [ordered]@{
     'Demo-Contoso'  = [pscustomobject]@{ TenantId = '3f5d8a21-6c4b-4e9f-a7d2-1b8c9e0f2a64'; DisplayName = 'Contoso (demo)'; Store = $null }
@@ -52,6 +52,26 @@ function Initialize-IbrDemoTenant {
     )
     Initialize-IbrFakeWritableGraph -Empty -Groups $groups
     $script:IbrDemoTenants['Demo-Fabrikam'].Store = $script:IbrFakeStore
+}
+
+function Initialize-IbrDemoPackage {
+    <#
+    .SYNOPSIS
+        Gives the Win32 app of Demo-Contoso a published package: writes the fictional .intunewin file in
+        the folder, and simulates the content service of Intune. Nothing leaves this computer.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Folder)
+    $id = 'a0000002-c8d9-4e0f-b1a2-b3c4d5e6f702'
+    $package = New-TestIntuneWin -Path (Join-Path $Folder 'ContosoTool.intunewin') -Size 200000
+    Enable-TestContentUpload
+    $app = $script:IbrDemoTenants['Demo-Contoso'].Store.Collections['beta /deviceAppManagement/mobileApps'][$id]
+    $app['committedContentVersion'] = '1'
+    $app['publishingState'] = 'published'
+    $app['setupFilePath'] = 'setup.exe'
+    $script:Cloud['Version'] = 1
+    $script:Cloud["V$id"] = @('1')
+    $script:Cloud.Files['demo-file'] = @{ id = 'demo-file'; app = $id; version = '1'; name = 'IntunePackage.intunewin'; size = 200000; sizeEncrypted = $package.Content.Length; isCommitted = $true; uploadState = 'commitFileSuccess'; address = ($script:CloudSas -f 'demo-file', 0) }
+    $script:Cloud.Blobs['demo-file'] = [byte[]]$package.Content
 }
 
 function Connect-IbrDemoTenant {

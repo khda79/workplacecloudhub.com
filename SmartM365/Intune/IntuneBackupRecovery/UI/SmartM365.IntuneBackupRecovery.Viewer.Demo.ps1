@@ -24,15 +24,15 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ((Split-Path -Path (Split-Path -Path $Folder -Parent) -Leaf) -notlike 'SmartM365-IBR-Demo-*') { throw 'The demonstration writes only in its own temporary folder.' }
-foreach ($file in 'Core', 'Catalog', 'Graph') { Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneBackupRecovery.$file.psm1") -Force }
-Import-Module (Join-Path $PSScriptRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
-foreach ($file in 'Protection', 'Backup') { Import-Module (Join-Path $PSScriptRoot "SmartM365.IntuneBackupRecovery.$file.psm1") -Force }
+foreach ($file in 'Core', 'Catalog', 'Graph') { Import-Module (Join-Path (Split-Path -Path $PSScriptRoot -Parent) "Modules\SmartM365.IntuneBackupRecovery.$file.psm1") -Force }
+Import-Module (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
+foreach ($file in 'Protection', 'Packages', 'Backup') { Import-Module (Join-Path (Split-Path -Path $PSScriptRoot -Parent) "Modules\SmartM365.IntuneBackupRecovery.$file.psm1") -Force }
 Set-IbrLogSink -Sink { param($line, $level) [void]$line; [void]$level } -Console $false
 Set-IbrLogPath -Path ''
 Set-IbrGraphSettings -BaseUri 'https://graph.microsoft.com/beta' -V1BaseUri 'https://graph.microsoft.com/v1.0' -MaxRetries 1 -SleepMultiplier 0
-. (Join-Path $PSScriptRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1')
+. (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'UI\SmartM365.IntuneBackupRecovery.Demo.ps1')
 
-$catalog = Import-IbrCatalog -Path (Join-Path $PSScriptRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
+$catalog = Import-IbrCatalog -Path (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -KnownAdapters (Get-IbrAdapterName)
 $tenant = $script:IbrDemoTenants['Demo-Contoso']
 $common = @{ Catalog = $catalog; Types = @(Select-IbrCatalogType -Catalog $catalog); BackupRoot = $Folder; TenantId = $tenant.TenantId; TenantDisplayName = $tenant.DisplayName }
 $now = [datetime]::UtcNow
@@ -57,9 +57,12 @@ $file = @(Get-ChildItem -LiteralPath (Join-Path $damaged.Path 'CompliancePolicy'
 
 Initialize-IbrDemoTenant
 [void](Connect-IbrDemoTenant -Name 'Demo-Contoso')
+# The Win32 app has a package, kept beside the backups.
+$packageFolder = Join-Path (Split-Path -Path $Folder -Parent) 'Package files'
+Initialize-IbrDemoPackage -Folder $packageFolder
 $password = [Security.SecureString]::new()
 foreach ($character in $DemoText.ToCharArray()) { $password.AppendChar($character) }
-[void](Invoke-IbrBackup @common -Timestamp $now -Protection (New-IbrPasswordProtection -Password $password) -IncludeSecrets)
+[void](Invoke-IbrBackup @common -Timestamp $now -Protection (New-IbrPasswordProtection -Password $password) -IncludeSecrets -PackageStore (Join-Path (Split-Path -Path $Folder -Parent) 'PackageStore') -PackageSource $packageFolder)
 
 # SIG # Begin signature block
 # MIIeYwYJKoZIhvcNAQcCoIIeVDCCHlACAQExDzANBglghkgBZQMEAgEFADB5Bgor

@@ -11,7 +11,7 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -381,7 +381,7 @@ Describe 'Setting definitions checked before the writes: command line and window
 
     It 'runs before the first write in <File>' -ForEach @(
         @{ File = 'SmartM365-IntuneBackupRecovery.ps1'; Start = '# Before any write: every Settings Catalog setting' }
-        @{ File = 'SmartM365-IntuneBackupRecovery-GUI.ps1'; Start = 'function Invoke-IbrGuiRestore {' }
+        @{ File = 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'; Start = 'function Invoke-IbrGuiRestore {' }
     ) {
         $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $File))
         $text = $text.Substring($text.IndexOf($Start))

@@ -22,10 +22,10 @@
 #>
 
 $script:IbrViewerModuleFiles = @(
-    'SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'SmartM365.IntuneBackupRecovery.Seal.psm1',
-    'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1',
-    'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1',
-    'SmartM365.IntuneBackupRecovery.Compare.psm1'
+    'Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1',
+    'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1',
+    'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1',
+    'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1'
 )
 $script:IbrViewerTempName = '^SmartM365-IBR-(Open|Verify)-[0-9a-f]{32}$'
 
@@ -96,6 +96,10 @@ function ConvertTo-IbrViewerBackup {
     $empty = [pscustomobject]@{}
     $rows = [Collections.Generic.List[object]]::new()
     $details = [Collections.Generic.List[object]]::new()
+    # State of the app packages when the backup was made; nothing for a backup made without them. The library is not read.
+    $packages = @($Source.Integrity.Packages | Where-Object { $null -ne $_ })
+    $packageOf = @{}
+    foreach ($entry in $packages) { $packageOf[[string](Get-IbrObjectPropertyOrDefault $entry 'appId' '')] = $entry }
     foreach ($item in @($Source.Items)) {
         $problems = [Collections.Generic.List[string]]::new()
         foreach ($problem in @($item.Problems)) { $problems.Add([string]$problem) }
@@ -145,6 +149,7 @@ function ConvertTo-IbrViewerBackup {
                 Assignments = $assignments
                 Secrets     = $secrets
                 Problems    = $problems.ToArray()
+                Package     = $(if ($typeKey -eq 'AppWithContent') { $packageOf[[string]$item.SourceId] })
             })
     }
     $manifest = $Source.Manifest
@@ -163,6 +168,7 @@ function ConvertTo-IbrViewerBackup {
         Unclassified  = @(Get-IbrObjectPropertyOrDefault $manifest 'unclassified' @())
         Integrity     = [pscustomobject]@{ Valid = [bool]$Source.Integrity.Valid; Errors = @($Source.Integrity.Errors); Warnings = @($Source.Integrity.Warnings); Note = [string]$Source.Integrity.Note }
         References    = $Source.References
+        Packages      = $packages
         Rows          = $rows.ToArray()
         Details       = $details.ToArray()
     }

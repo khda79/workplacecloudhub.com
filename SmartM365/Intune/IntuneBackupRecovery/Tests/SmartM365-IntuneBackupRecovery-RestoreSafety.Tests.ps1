@@ -13,7 +13,7 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'SmartM365.IntuneBackupRecovery.Seal.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -254,8 +254,8 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
     BeforeAll {
         $script:Source = Import-IbrRestoreSource -Path (New-TestBackup 'resume') -Catalog $script:Catalog
         # Functions of the window, run here with simulated controls; background jobs run at once.
-        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
-        $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $_.Name -like '*IbrGui*Resume*' -or $_.Name -in @('Test-IbrGuiWriteReady', 'Test-IbrGuiTermsCheck', 'Invoke-IbrGuiLoadBackup') } | ForEach-Object { $_.Extent.Text })
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
+        $code = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $_.Name -like '*IbrGui*Resume*' -or $_.Name -in @('Get-IbrGuiPackageText', 'Test-IbrGuiWriteReady', 'Test-IbrGuiTermsCheck', 'Invoke-IbrGuiLoadBackup') } | ForEach-Object { $_.Extent.Text })
         . ([scriptblock]::Create($code -join "`n"))
         $Demo = $false
         [void]$Demo

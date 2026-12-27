@@ -16,7 +16,7 @@ BeforeAll {
     $script:SavedTemp = @($env:TMP, $env:TEMP)
     $env:TMP = $env:TEMP = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'own-temp')).FullName
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($file in 'SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
+    foreach ($file in 'UI\SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
     Set-IbrLogSink -Sink $null -Console $false
     Set-IbrLogPath -Path ''

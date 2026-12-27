@@ -37,9 +37,9 @@ $ErrorActionPreference = 'Stop'
 
 $packageRoot = Split-Path -Parent $PSScriptRoot
 $windows = [ordered]@{
-    Home   = Join-Path $packageRoot 'SmartM365-IntuneBackupRecovery-Home.ps1'
-    GUI    = Join-Path $packageRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'
-    Viewer = Join-Path $packageRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1'
+    Home   = Join-Path $packageRoot 'UI\SmartM365-IntuneBackupRecovery-Home.ps1'
+    GUI    = Join-Path $packageRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'
+    Viewer = Join-Path $packageRoot 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1'
 }
 $assetRoot = Join-Path $packageRoot 'DemoAssets'
 $setRoot = Join-Path $assetRoot $CaptureDate
@@ -99,8 +99,8 @@ $files = @(Get-ChildItem -LiteralPath $setRoot -Recurse -File | Sort-Object Full
 $hashes = foreach ($file in $files) {
     [ordered]@{ path = $file.FullName.Substring($setRoot.Length + 1).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(); bytes = $file.Length }
 }
-$sourceFiles = @($windows.Values) + @((Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Demo.ps1'), (Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1'), (Join-Path $packageRoot 'Tests\Fixtures\FakeTenant.json'))
-Import-Module (Join-Path $packageRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+$sourceFiles = @($windows.Values) + @((Join-Path $packageRoot 'UI\SmartM365.IntuneBackupRecovery.Demo.ps1'), (Join-Path $packageRoot 'UI\SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1'), (Join-Path $packageRoot 'Tests\Fixtures\FakeTenant.json'))
+Import-Module (Join-Path $packageRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
 $tool = Get-IbrToolInfo
 $manifest = [ordered]@{
     product        = 'Smart Intune Backup & Recovery'

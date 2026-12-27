@@ -19,7 +19,7 @@ param([Parameter(Mandatory = $true)][string]$CaptureFolder)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-. (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+. (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
 [void][IO.Directory]::CreateDirectory($CaptureFolder)
 
 $states = 'Normal', 'Hover', 'Pressed', 'Focus', 'Disabled', 'Error'

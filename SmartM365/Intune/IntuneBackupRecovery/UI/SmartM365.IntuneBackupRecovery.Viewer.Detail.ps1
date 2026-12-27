@@ -320,6 +320,16 @@ function Get-IbrViewerReferenceRow {
     if ($Links.UsedBy.ContainsKey($own)) { foreach ($user in $Links.UsedBy[$own]) { [pscustomobject]@{ Direction = 'Used by'; Kind = $Backup.Rows[$user].TypeName; Name = $Backup.Rows[$user].Name; Id = $Backup.Rows[$user].Id; Where = ''; Index = [int]$user } } }
 }
 
+function Get-IbrViewerPackageText {
+    # 'Saved in the package library when the backup was made (12.5 MB)' or 'Not saved, Missing: ...'.
+    param([Parameter(Mandatory = $true)]$Package)
+    $status = [string](Get-IbrObjectPropertyOrDefault $Package 'status' '')
+    $message = [string](Get-IbrObjectPropertyOrDefault $Package 'message' '')
+    if ($status -eq 'NoContent') { return $message }
+    if ($status -ne 'Saved') { return ('Not saved, {0}: {1}' -f (ConvertTo-IbrViewerLabel -Name $status), $message) }
+    return ('Saved in the package library when the backup was made ({0:N1} MB)' -f ([int64](Get-IbrObjectPropertyOrDefault $Package 'sizeEncrypted' 0) / 1MB))
+}
+
 function Get-IbrViewerOverviewRow {
     <#
     .SYNOPSIS
@@ -340,6 +350,7 @@ function Get-IbrViewerOverviewRow {
         'Modified (UTC)'            = $Row.Modified
         'Version'                   = [string](Get-IbrObjectPropertyOrDefault $object 'version' '')
         'Assignments'               = [string]$Row.Assignments
+        'App package'               = $(if ($null -ne $Detail.Package) { Get-IbrViewerPackageText -Package $Detail.Package } else { '' })
         'Restore support validated' = $(if ($null -ne $type) { [string]$type.supportValidated } else { 'Unknown type' })
         'File'                      = $Detail.File
     }
@@ -408,6 +419,7 @@ function Get-IbrViewerBackupRow {
         'Objects'                = [string]$Backup.Rows.Count
         'Encrypted'              = $(if ($Backup.Encrypted) { 'Yes' } else { 'No' })
         'Secret values included' = [string]$Backup.SecretValues
+        'App packages'           = $(if ($Backup.Packages.Count) { '{0} saved, {1} not saved' -f @($Backup.Packages | Where-Object status -eq 'Saved').Count, @($Backup.Packages | Where-Object status -notin 'Saved', 'NoContent').Count } else { 'Not included' })
         'Intune service release' = $Backup.IntuneRelease
         'Tool version'           = $Backup.ToolVersion
         'Location'               = $Backup.Path
@@ -448,6 +460,7 @@ function Get-IbrViewerHealthRow {
         foreach ($row in $Backup.Rows) {
             $detail = $Backup.Details[$row.Index]
             foreach ($secret in $detail.Secrets) { if ($secret.State -ne 'Not in the backup') { continue }; [pscustomobject]@{ Level = 'Warning'; Category = 'Secret not in the backup'; Item = $row.Name; Detail = $secret.Path; Index = $row.Index } }
+            if ($null -ne $detail.Package -and $detail.Package.status -notin 'Saved', 'NoContent') { [pscustomobject]@{ Level = 'Warning'; Category = 'App package not saved'; Item = $row.Name; Detail = (Get-IbrViewerPackageText -Package $detail.Package); Index = $row.Index } }
             if ($null -eq $detail.Envelope) { continue }
             foreach ($note in @(Get-IbrObjectPropertyOrDefault $detail.Envelope.ibr 'limitations' @())) { if (-not $note) { continue }; [pscustomobject]@{ Level = 'Warning'; Category = 'Known limitation'; Item = $row.Name; Detail = [string]$note; Index = $row.Index } }
             foreach ($note in @(Get-IbrObjectPropertyOrDefault $detail.Envelope.ibr 'warnings' @())) { if (-not $note) { continue }; [pscustomobject]@{ Level = 'Information'; Category = 'Note'; Item = $row.Name; Detail = [string]$note; Index = $row.Index } }

@@ -10,8 +10,8 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    . (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Terms.ps1')
-    $script:GuiText = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'))
+    . (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1')
+    $script:GuiText = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'))
 }
 
 Describe 'Terms of use: text' {
@@ -51,7 +51,7 @@ Describe 'Terms of use: window' {
         [IO.File]::WriteAllText($driver, @'
 param($App, $Result)
 try {
-    . (Join-Path $App 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+    . (Join-Path $App 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
     $first = New-IbrGuiTermsWindow -Text 'Some terms'
     $again = New-IbrGuiTermsWindow -Text 'Some terms' -ReadOnly
     $text = 'text={0} default={1} cancel={2} again={3} close={4}' -f $first.FindName('TermsBox').Text, $first.FindName('AcceptButton').IsDefault, $first.FindName('DeclineButton').IsCancel, $again.FindName('AcceptButton').Visibility, $again.FindName('DeclineButton').Content
@@ -65,7 +65,7 @@ catch { $text = "$_" }
     }
 
     It 'loads WPF with the shared file: this window is the first one of the application' {
-        $theme = Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
+        $theme = Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
         $loaded = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command ". '$theme'; @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { `$_.GetName().Name -eq 'PresentationFramework' }).Count"
         $loaded | Should -Be 1
     }
@@ -78,8 +78,8 @@ catch { $text = "$_" }
         [IO.File]::WriteAllText($driver, @'
 param($App, $Result)
 try {
-    . (Join-Path $App 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
-    . (Join-Path $App 'SmartM365.IntuneBackupRecovery.Terms.ps1')
+    . (Join-Path $App 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+    . (Join-Path $App 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1')
     $script:AppRoot = $App
     $script:Shown = 0
     function Get-IbrTermsAcceptancePath { return "$Result.json" }
@@ -126,7 +126,7 @@ catch { $text = "$_" }
 
 Describe 'Terms of use: home' {
     It 'opens the file of each document' {
-        $code = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Home.ps1'))
+        $code = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Home.ps1'))
         $start = $code.IndexOf('function Get-IbrHomeDocument {')
         . ([scriptblock]::Create($code.Substring($start, $code.IndexOf('function Open-IbrHomeDocument {') - $start)))
         Split-Path -Path (Get-IbrHomeDocument -Name TermsOfUse) -Leaf | Should -Be 'TERMS-OF-USE.md'
@@ -139,7 +139,7 @@ Describe 'Terms of use: home' {
 Describe 'Terms of use: restore from the window' {
     BeforeAll {
         $ast = [Management.Automation.Language.Parser]::ParseInput($script:GuiText, [ref]$null, [ref]$null)
-        . ([scriptblock]::Create(@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Confirm-IbrGuiRestore', 'Test-IbrGuiTermsCheck' }, $false) | ForEach-Object { $_.Extent.Text }) -join "`n"))
+        . ([scriptblock]::Create(@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Confirm-IbrGuiRestore', 'Get-IbrGuiPlanPackageText', 'Test-IbrGuiTermsCheck' }, $false) | ForEach-Object { $_.Extent.Text }) -join "`n"))
         function Show-IbrGuiMessage { param($Text, $Icon, $Buttons) [void]$Icon; $script:Messages += $Text; if ($Buttons) { 'Yes' } }
         function Write-IbrLog { param($Message) [void]$Message }
     }

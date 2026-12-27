@@ -14,7 +14,7 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Compare.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     Import-Module (Join-Path $script:AppRoot 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1') -Force
@@ -858,7 +858,7 @@ Describe 'Live campaign script: modules it loads' {
         $line = @(Get-Content -LiteralPath $script | Where-Object { $_ -match "^foreach \(\`$module in @\(" })[0]
         $loaded = @([regex]::Matches($line, "'([^']+)'") | ForEach-Object { Split-Path -Path $_.Groups[1].Value -Leaf })
         $live = Get-Content -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1') -Raw
-        foreach ($module in Get-ChildItem -LiteralPath (Split-Path -Path $PSScriptRoot -Parent) -Filter 'SmartM365.IntuneBackupRecovery.*.psm1') {
+        foreach ($module in Get-ChildItem -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'Modules') -Filter 'SmartM365.IntuneBackupRecovery.*.psm1') {
             $short = $module.BaseName -replace '^SmartM365\.IntuneBackupRecovery\.', ''
             $exports = @([regex]::Matches((Get-Content -LiteralPath $module.FullName -Raw), "'((?:Get|Set|New|Test|Invoke|Compare|Open|Save|Read|Write|Remove|Add|Import|Export|ConvertTo|ConvertFrom|Resolve|Start|Stop|Update|Assert|Format|Find|Select|Protect|Unprotect)-Ibr\w+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
             $used = @($exports | Where-Object { $live -match ('\b' + [regex]::Escape($_) + '\b') })

@@ -13,7 +13,7 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'SmartM365.IntuneBackupRecovery.Compare.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -674,7 +674,7 @@ Describe 'Password typed twice' {
     }
 
     It 'no longer converts passwords to plain text in the command line or the window' {
-        foreach ($file in @('SmartM365-IntuneBackupRecovery.ps1', 'SmartM365-IntuneBackupRecovery-GUI.ps1')) {
+        foreach ($file in @('SmartM365-IntuneBackupRecovery.ps1', 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1')) {
             $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $file))
             $text | Should -Not -Match 'ConvertFrom-SecureString[^\r\n]*-AsPlainText' -Because $file
             $text | Should -Match 'Test-IbrSecureStringEqual' -Because $file

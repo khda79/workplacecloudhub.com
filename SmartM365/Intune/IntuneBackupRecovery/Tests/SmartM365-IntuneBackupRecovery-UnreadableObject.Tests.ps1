@@ -50,9 +50,9 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($file in 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
+    foreach ($file in 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
     $script:LogLines = [Collections.Generic.List[string]]::new()
     Set-IbrLogSink -Sink { param($Line) $script:LogLines.Add([string]$Line) } -Console $false
     Set-IbrLogPath -Path ''

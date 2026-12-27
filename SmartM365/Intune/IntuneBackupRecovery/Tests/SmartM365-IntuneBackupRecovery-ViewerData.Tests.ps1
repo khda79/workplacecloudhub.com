@@ -13,12 +13,12 @@ BeforeDiscovery {
     $appRoot = Split-Path -Path $PSScriptRoot -Parent
     $catalog = Get-Content -LiteralPath (Join-Path $appRoot 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json') -Raw | ConvertFrom-Json
     $typeCases = @($catalog.types | ForEach-Object { @{ Key = [string]$_.key } })
-    $viewerFiles = @('SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')
+    $viewerFiles = @('UI\SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')
 }
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($file in 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
+    foreach ($file in 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Menu.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Data.ps1', 'Tests\SmartM365-IntuneBackupRecovery-TestHelpers.ps1') { . (Join-Path $script:AppRoot $file) }
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
     $script:LogLines = [Collections.Generic.List[string]]::new()
     Set-IbrLogSink -Sink { param($Line) $script:LogLines.Add([string]$Line) } -Console $false
@@ -125,7 +125,7 @@ Describe 'Viewer opening: offline and read only' {
     }
 
     It 'opens a backup in a new process, in strict mode, without the Microsoft Graph module' {
-        $command = "Set-StrictMode -Version Latest; `$ErrorActionPreference = 'Stop'; foreach (`$f in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data') { . (Join-Path '$($script:AppRoot)' ('SmartM365.IntuneBackupRecovery.' + `$f + '.ps1')) }; `$c = Initialize-IbrViewerEngine -AppRoot '$($script:AppRoot)'; Set-IbrLogSink -Sink {} -Console `$false; `$b = Open-IbrViewerBackup -Path '$($script:Folder.Path)' -Catalog `$c; [void]@(New-IbrViewerMenuTree -Row `$b.Rows); 'objects={0} graph={1}' -f `$b.Rows.Count, @(Get-Module 'Microsoft.Graph*').Count"
+        $command = "Set-StrictMode -Version Latest; `$ErrorActionPreference = 'Stop'; foreach (`$f in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data') { . (Join-Path '$($script:AppRoot)' ('UI\SmartM365.IntuneBackupRecovery.' + `$f + '.ps1')) }; `$c = Initialize-IbrViewerEngine -AppRoot '$($script:AppRoot)'; Set-IbrLogSink -Sink {} -Console `$false; `$b = Open-IbrViewerBackup -Path '$($script:Folder.Path)' -Catalog `$c; [void]@(New-IbrViewerMenuTree -Row `$b.Rows); 'objects={0} graph={1}' -f `$b.Rows.Count, @(Get-Module 'Microsoft.Graph*').Count"
         $output = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $command 2>&1 | Out-String
         $output | Should -Match 'objects=42 graph=0'
     }
@@ -201,6 +201,30 @@ Describe 'Viewer opening: secret values' {
         { Open-IbrViewerBackup -Path $script:Archive.Path -Catalog $script:Catalog -Password $wrong } | Should -Throw '*Wrong password*'
         { $wrong.Copy() } | Should -Throw
         @(Get-ChildItem -LiteralPath $script:Temp -Force).Count | Should -Be 0
+    }
+}
+
+Describe 'Viewer: app packages' {
+    BeforeAll { . (Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1') }
+
+    It 'says if the package of an app was saved (<Status>)' -ForEach @(
+        @{ Status = 'Saved'; Text = '^Saved in the package library when the backup was made \(3[.,]0 MB\)$'; Health = 0; Count = '1 saved, 0 not saved' }
+        @{ Status = 'Missing'; Text = '^Not saved, Missing: Find the file\.$'; Health = 1; Count = '0 saved, 1 not saved' }
+        @{ Status = 'NoContent'; Text = '^Find the file\.$'; Health = 0; Count = '0 saved, 0 not saved' }
+    ) {
+        $source = Open-IbrBackupSource -Path $script:Folder.Path -Catalog $script:Catalog
+        $app = @($source.Items | Where-Object TypeKey -EQ 'AppWithContent')[0]
+        $source.Integrity | Add-Member -NotePropertyName Packages -NotePropertyValue @([pscustomobject]@{ appId = $app.SourceId; status = $Status; sizeEncrypted = 3MB; message = 'Find the file.' }) -Force
+        $backup = ConvertTo-IbrViewerBackup -Source $source -Catalog $script:Catalog
+        $row = @($backup.Rows | Where-Object Id -EQ $app.SourceId)[0]
+        (Get-IbrViewerOverviewRow -Row $row -Detail $backup.Details[$row.Index] -Catalog $script:Catalog | Where-Object Property -EQ 'App package').Value | Should -Match $Text
+        @(Get-IbrViewerHealthRow -Backup $backup | Where-Object Category -EQ 'App package not saved').Count | Should -Be $Health
+        (Get-IbrViewerBackupRow -Backup $backup | Where-Object Property -EQ 'App packages').Value | Should -Be $Count
+    }
+
+    It 'opens a backup made without the packages as before' {
+        (Get-IbrViewerBackupRow -Backup $script:Plain | Where-Object Property -EQ 'App packages').Value | Should -Be 'Not included'
+        @(Get-IbrViewerHealthRow -Backup $script:Plain | Where-Object Category -EQ 'App package not saved').Count | Should -Be 0
     }
 }
 

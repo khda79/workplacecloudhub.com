@@ -1030,6 +1030,83 @@ function New-IbrGuiTermsWindow {
     return $window
 }
 
+$script:IbrGuiProgressXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Backup in progress" Width="560" Height="470" MinWidth="420" MinHeight="340" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="#F5F8FB" Foreground="#1F2937" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!--IBR-THEME-->
+    </Window.Resources>
+    <Border Style="{StaticResource Card}" Margin="12" Padding="16,14">
+        <DockPanel>
+            <TextBlock x:Name="StepText" DockPanel.Dock="Top" Text="Preparing the backup..." Style="{StaticResource SectionTitle}" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="CurrentText" DockPanel.Dock="Top" TextTrimming="CharacterEllipsis" Margin="0,4,0,8"/>
+            <ProgressBar x:Name="StepBar" DockPanel.Dock="Top" Height="8" IsIndeterminate="True" AutomationProperties.Name="Progress of the backup"/>
+            <TextBlock x:Name="CountText" DockPanel.Dock="Top" Foreground="{StaticResource Ibr.Muted}" Margin="0,8,0,10"/>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                <Button x:Name="HideButton" DockPanel.Dock="Right" Content="Hide" Margin="12,0,0,0" IsCancel="True" VerticalAlignment="Center"/>
+                <TextBlock Text="The backup goes on when this window is hidden." TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Ibr.Muted}"/>
+            </DockPanel>
+            <DataGrid x:Name="StepsGrid" AutomationProperties.Name="Steps of the backup" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" CanUserSortColumns="False">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="44"/>
+                    <DataGridTextColumn Header="Step" Binding="{Binding Name}" Width="*">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                <Setter Property="ToolTip" Value="{Binding Name}"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="State" Binding="{Binding State}" Width="90"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+    </Border>
+</Window>
+'@
+
+function New-IbrGuiProgressWindow {
+    <#
+    .SYNOPSIS
+        Builds the window that follows a backup, without showing it. Closing it never stops the backup.
+    #>
+    param([Windows.Window]$Owner)
+    $window = New-IbrGuiThemedWindow -Xaml $script:IbrGuiProgressXaml
+    if ($Owner) { $window.Owner = $Owner; $window.Icon = $Owner.Icon } else { $window.WindowStartupLocation = 'CenterScreen' }
+    $window.FindName('HideButton').Add_Click({ $window.Close() }.GetNewClosure())
+    return $window
+}
+
+function Update-IbrGuiProgressWindow {
+    <#
+    .SYNOPSIS
+        Shows the steps of a backup: the current one, those done and those left. Index starts at 0.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][Windows.Window]$Window, [Parameter(Mandatory = $true)][string[]]$Step, [Parameter(Mandatory = $true)][int]$Index,
+        [AllowEmptyString()][string]$Detail = '', [int]$Objects = 0, [timespan]$Elapsed = [timespan]::Zero
+    )
+    $left = $Step.Count - $Index - 1
+    $Window.FindName('StepText').Text = 'Step {0} of {1} - {2}' -f ($Index + 1), $Step.Count, $(if ($left -eq 0) { 'last step' } elseif ($left -eq 1) { '1 step left' } else { "$left steps left" })
+    $Window.FindName('CurrentText').Text = $Step[$Index] + $(if ($Detail) { ' - ' + $Detail } else { '' })
+    $Window.FindName('CountText').Text = '{0} object(s) saved, {1:hh\:mm\:ss} elapsed' -f $Objects, $Elapsed
+    $bar = $Window.FindName('StepBar')
+    $bar.IsIndeterminate = $false
+    $bar.Maximum = $Step.Count
+    $bar.Value = $Index
+    $grid = $Window.FindName('StepsGrid')
+    if ($Window.Tag -is [int] -and $Window.Tag -eq $Index -and $grid.Items.Count -eq $Step.Count) { return }
+    $Window.Tag = $Index
+    $number = 0
+    $rows = @(foreach ($name in $Step) { [pscustomobject]@{ Number = ++$number; Name = $name; State = $(if ($number -le $Index) { 'Done' } elseif ($number -eq $Index + 1) { 'Running' } else { 'Waiting' }) } })
+    $grid.ItemsSource = $rows
+    $grid.SelectedIndex = $Index
+    # A few of the next steps stay visible.
+    $grid.ScrollIntoView($rows[[math]::Min($rows.Count - 1, $Index + 3)])
+}
+
 function New-IbrGuiPasswordWindow {
     <#
     .SYNOPSIS

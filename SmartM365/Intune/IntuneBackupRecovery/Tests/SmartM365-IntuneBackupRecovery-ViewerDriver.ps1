@@ -21,8 +21,8 @@ param(
 )
 
 # The whole script but its last lines, which show the window and wait for the user.
-$text = [IO.File]::ReadAllText((Join-Path $AppFolder 'SmartM365-IntuneBackupRecovery-Viewer.ps1'))
-$text = $text.Substring(0, $text.IndexOf('$exitCode = 0')).Replace('$script:AppRoot = $PSScriptRoot', '$script:AppRoot = $AppFolder')
+$text = [IO.File]::ReadAllText((Join-Path $AppFolder 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1'))
+$text = $text.Substring(0, $text.IndexOf('$exitCode = 0')).Replace('$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent', '$script:AppRoot = $AppFolder')
 $text = $text.Substring($text.IndexOf('Set-StrictMode'))
 $Demo = $false; $Compare = $false; $ValidateOnly = $false; $SmokeTest = $true
 . ([scriptblock]::Create($text))

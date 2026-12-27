@@ -12,7 +12,7 @@
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     foreach ($name in 'Core', 'Catalog', 'Graph', 'Seal', 'Adapters', 'Protection', 'Backup', 'Validate', 'Mapping', 'Restore') {
-        $folder = if ($name -eq 'Adapters') { Join-Path $script:AppRoot 'Adapters' } else { $script:AppRoot }
+        $folder = if ($name -eq 'Adapters') { Join-Path $script:AppRoot 'Modules\Adapters' } else { Join-Path $script:AppRoot 'Modules' }
         Import-Module (Join-Path $folder ('SmartM365.IntuneBackupRecovery.{0}.psm1' -f $name)) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')

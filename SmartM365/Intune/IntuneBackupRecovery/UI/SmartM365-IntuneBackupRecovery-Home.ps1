@@ -25,10 +25,10 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Home.ps1
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Home.ps1
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Home.ps1 -Demo
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Home.ps1 -Demo
 #>
 [CmdletBinding()]
 param(
@@ -44,7 +44,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:AppRoot = $PSScriptRoot
+$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
 $script:Title = 'Smart Intune Backup & Recovery'
 $script:VersionText = '1.0.0'
 
@@ -61,7 +61,7 @@ if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState(
     return
 }
 
-$sharedFile = 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
+$sharedFile = 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
 try { . (Join-Path $script:AppRoot $sharedFile) }
 catch {
     $message = "The file '{0}' is missing or damaged. Copy the complete application folder again.`n`n{1}" -f $sharedFile, $_.Exception.Message
@@ -72,10 +72,10 @@ catch {
 
 # The tools: script to run, and prefix of their controls in the window.
 $script:Tools = @{
-    Restore = @{ Name = 'Backup and restore'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1' }
-    Viewer  = @{ Name = 'Backup viewer'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1' }
+    Restore = @{ Name = 'Backup and restore'; File = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1' }
+    Viewer  = @{ Name = 'Backup viewer'; File = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1' }
     # The same program as the viewer, opened on its comparison page.
-    Compare = @{ Name = 'Compare two backups'; File = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1' }
+    Compare = @{ Name = 'Compare two backups'; File = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1' }
 }
 $script:Ui = @{}
 $script:State = @{
@@ -177,7 +177,7 @@ function Get-IbrHomeDocument {
     #>
     param([Parameter(Mandatory = $true)][ValidateSet('Documentation', 'ReleaseNotes', 'TermsOfUse')][string]$Name)
     if ($Name -ne 'ReleaseNotes') { $path = Join-Path $script:AppRoot $(if ($Name -eq 'TermsOfUse') { 'TERMS-OF-USE.md' } else { 'README.md' }); return $(if (Test-Path -LiteralPath $path -PathType Leaf) { $path } else { '' }) }
-    $notes = @(Get-ChildItem -LiteralPath $script:AppRoot -Filter 'RELEASE-NOTES-*.md' -File | Where-Object { $_.BaseName -match '^RELEASE-NOTES-\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.BaseName -replace '^RELEASE-NOTES-', '') } -Descending)
+    $notes = @(Get-ChildItem -Path (Join-Path $script:AppRoot 'Docs\RELEASE-NOTES-*.md') -File | Where-Object { $_.BaseName -match '^RELEASE-NOTES-\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.BaseName -replace '^RELEASE-NOTES-', '') } -Descending)
     return $(if ($notes.Count) { $notes[0].FullName } else { '' })
 }
 
@@ -277,8 +277,8 @@ function Initialize-IbrHomeWindow {
     $script:Ui = @{ Window = $window }
     foreach ($match in [regex]::Matches($script:HomeXaml, 'x:Name="([^"]+)"')) { $script:Ui[$match.Groups[1].Value] = $window.FindName($match.Groups[1].Value) }
     $u = $script:Ui
-    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub.ico'))
-    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub-lockup-WPF.png'))
+    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'UI\WorkplaceCloudHub.ico'))
+    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'UI\WorkplaceCloudHub-lockup-WPF.png'))
     $area = [Windows.SystemParameters]::WorkArea
     $window.Width = [math]::Max($window.MinWidth, [math]::Min($window.Width, $area.Width))
     $window.Height = [math]::Max($window.MinHeight, [math]::Min($window.Height, $area.Height))
@@ -316,10 +316,10 @@ function Show-IbrHomeSplash {
         Start screen of the Smart product range, six seconds. The window is built meanwhile.
     #>
     param([Parameter(Mandatory = $true)][scriptblock]$Build)
-    $path = Join-Path $script:AppRoot 'SmartM365.GuiSplash.ps1'
+    $path = Join-Path $script:AppRoot 'UI\SmartM365.GuiSplash.ps1'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return (& $Build) }
     . $path
-    $splash = Start-SmartM365GuiSplash -Framework Wpf -ProductName 'Intune Backup & Recovery' -MinimumDurationMs 6000 -WindowIconPath (Join-Path $script:AppRoot 'WorkplaceCloudHub.ico')
+    $splash = Start-SmartM365GuiSplash -Framework Wpf -ProductName 'Intune Backup & Recovery' -MinimumDurationMs 6000 -WindowIconPath (Join-Path $script:AppRoot 'UI\WorkplaceCloudHub.ico')
     try { return (& $Build) }
     finally { Close-SmartM365GuiSplash -Splash $splash }
 }

@@ -13,5 +13,5 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-start "Smart Intune Backup & Recovery" "%PWSH%" -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0SmartM365-IntuneBackupRecovery-Home.ps1" %*
+start "Smart Intune Backup & Recovery" "%PWSH%" -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0UI\SmartM365-IntuneBackupRecovery-Home.ps1" %*
 exit /b 0

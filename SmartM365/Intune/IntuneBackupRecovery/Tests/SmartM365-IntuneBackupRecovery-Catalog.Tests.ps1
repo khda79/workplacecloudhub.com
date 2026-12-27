@@ -11,9 +11,9 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     Set-IbrLogSink -Sink $null -Console $false
     $script:CatalogPath = Get-IbrTestCatalogPath
@@ -45,7 +45,7 @@ Describe 'Shipped catalog' {
     }
 
     It 'matches the summary table of COVERAGE-MATRIX.md (type id, adapter, target level)' {
-        $matrix = Get-Content -LiteralPath (Join-Path $script:AppRoot 'COVERAGE-MATRIX.md')
+        $matrix = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\COVERAGE-MATRIX.md')
         $rows = @($matrix | Where-Object { $_ -match '^\| (\d+) \| [^|]+ \| [^|]+ \| [^|]+ \| ([^|]+) \| ([^|]+) \| (-|ExportOnly|Partial|Full) \| (Doc|Endpoint|Gap|Read) \|$' })
         $rows.Count | Should -Be 41
         foreach ($row in $rows) {
@@ -59,8 +59,8 @@ Describe 'Shipped catalog' {
     }
 
     It 'writes the accepted limitations of the preview in the catalog, the release notes and the coverage matrix' {
-        $notes = Get-Content -LiteralPath (Join-Path $script:AppRoot 'RELEASE-NOTES-1.0.0.md') -Raw
-        $coverage = Get-Content -LiteralPath (Join-Path $script:AppRoot 'COVERAGE-MATRIX.md') -Raw
+        $notes = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\RELEASE-NOTES-1.0.0.md') -Raw
+        $coverage = Get-Content -LiteralPath (Join-Path $script:AppRoot 'Docs\COVERAGE-MATRIX.md') -Raw
         $limits = { param([string]$Key) @(($script:Catalog.types | Where-Object key -eq $Key).knownLimitations) -join ' ' }
         foreach ($key in @('SettingsCatalogPolicy', 'AdministrativeTemplate', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'Restore risk: .*missing in the target' -Because $key }
         foreach ($key in @('SettingsCatalogPolicy', 'SettingsCatalogCompliancePolicy', 'EndpointSecurityPolicy')) { & $limits $key | Should -Match 'uses a reusable setting .*blocked before any write' -Because $key }
@@ -79,7 +79,7 @@ Describe 'Shipped catalog' {
         @($script:Catalog.generalLimitations) -join ' ' | Should -Match 'letter case.*ambiguous'
         # Type 20 is Full on the condition that this limitation stays written everywhere.
         @(($script:Catalog.types | Where-Object key -eq 'Remediation').knownLimitations) -join ' ' | Should -Match 'runRemediationScript.*ends Failed.*never ignored'
-        foreach ($file in 'RELEASE-NOTES-1.0.0.md', 'COVERAGE-MATRIX.md') { Get-Content -LiteralPath (Join-Path $script:AppRoot $file) -Raw | Should -Match 'runRemediationScript' -Because $file }
+        foreach ($file in 'Docs\RELEASE-NOTES-1.0.0.md', 'Docs\COVERAGE-MATRIX.md') { Get-Content -LiteralPath (Join-Path $script:AppRoot $file) -Raw | Should -Match 'runRemediationScript' -Because $file }
         foreach ($text in @($notes, $coverage)) {
             foreach ($pattern in @('Restore risk', 'letter case', '[Rr]eference.* inside', '[Ii]mported ADMX', '[Nn]otification', '[Ee]xclusion', 'published')) { $text | Should -Match $pattern }
         }

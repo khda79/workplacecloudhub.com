@@ -81,7 +81,7 @@ Describe 'Command line' {
 
 Describe 'Restore command line safety' {
     BeforeAll {
-        foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1')) {
+        foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1')) {
             Import-Module (Join-Path $script:AppRoot $module) -Force
         }
         . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -118,7 +118,7 @@ Describe 'Restore command line safety' {
         if (-not (Test-Path -LiteralPath $copy)) {
             $null = New-Item -ItemType Directory -Path $copy
             Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in @('.ps1', '.psm1', '.template') } | Copy-Item -Destination $copy
-            foreach ($folder in @('Adapters', 'Catalog')) { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
+            foreach ($folder in @('Modules', 'Catalog')) { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
             $catalogPath = Join-Path $copy 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json'
             $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json -Depth 50 -DateKind String
             ($catalog.types | Where-Object key -eq 'AppWithContent').restore.allowedActions = @('Create', 'AssignOnly')
@@ -217,19 +217,19 @@ Describe 'Restore command line safety' {
 
 Describe 'GUI' {
     It 'builds the window without showing it (-ValidateOnly)' {
-        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (New-TestConfig) -ValidateOnly 2>&1
+        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (New-TestConfig) -ValidateOnly 2>&1
         $LASTEXITCODE | Should -Be 0 -Because (($output | ForEach-Object { [string]$_ }) -join "`n")
     }
 
     It 'builds the demonstration window without showing it' {
-        & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (New-TestConfig) -Demo -ValidateOnly 2>&1 | Out-Null
+        & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (New-TestConfig) -Demo -ValidateOnly 2>&1 | Out-Null
         $LASTEXITCODE | Should -Be 0
     }
 }
 
 Describe 'Encryption, certificates and exit codes (L5)' {
     BeforeAll {
-        foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Protection.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1')) {
+        foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1')) {
             Import-Module (Join-Path $script:AppRoot $module) -Force
         }
         . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')

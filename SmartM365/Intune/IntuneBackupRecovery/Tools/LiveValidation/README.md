@@ -1,6 +1,6 @@
 # Live validation tools (Test tenant only)
 
-Guarded scripts for live validation scenarios (levels and criteria: [COVERAGE-MATRIX.md](../../COVERAGE-MATRIX.md)): restore, rollback and read-only verification on a tenant profile marked `Environment=Test`. They call the engine functions of the tool (plan, change preview, restore, rollback, journal) and add the checks of a validation run. They never replace the CLI or the window for normal use.
+Guarded scripts for live validation scenarios (levels and criteria: [COVERAGE-MATRIX.md](../../Docs/COVERAGE-MATRIX.md)): restore, rollback and read-only verification on a tenant profile marked `Environment=Test`. They call the engine functions of the tool (plan, change preview, restore, rollback, journal) and add the checks of a validation run. They never replace the CLI or the window for normal use.
 
 | Script | Does | Writes |
 | --- | --- | --- |

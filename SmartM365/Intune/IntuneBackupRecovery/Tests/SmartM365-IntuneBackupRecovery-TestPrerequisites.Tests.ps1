@@ -9,8 +9,8 @@
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:ToolRoot = Join-Path $script:AppRoot 'Tools\TestPrerequisites'
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
     Import-Module (Join-Path $script:ToolRoot 'SmartM365.IntuneBackupRecovery.TestPrerequisites.psm1') -Force
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     Set-IbrLogSink -Sink $null -Console $false

@@ -27,30 +27,37 @@ Principles:
 
 ```text
 IntuneBackupRecovery/
-  SmartM365-IntuneBackupRecovery-Home.ps1       home window: backup and restore, viewer, comparison (-Demo, -ValidateOnly, -SmokeTest)
-  SmartM365-IntuneBackupRecovery-GUI.ps1        backup and restore window (-Demo, -ValidateOnly, -SmokeTest)
-  SmartM365-IntuneBackupRecovery-Viewer.ps1     offline, read-only backup viewer (-Compare, -Demo, -ValidateOnly, -SmokeTest)
-  SmartM365.IntuneBackupRecovery.Gui.Theme.ps1    styles, messages, password and terms windows shared by the three windows
-  SmartM365.IntuneBackupRecovery.Gui.Masking.ps1  removal of secrets and content from the objects shown
-  SmartM365.IntuneBackupRecovery.Terms.ps1        terms of use: version, text, recorded acceptance
-  SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 41 types, data, object sheet, comparison and its page, fictional backups
-  SmartM365.IntuneBackupRecovery.Demo.ps1       two simulated tenants for the demonstration and the GUI smoke test
+  Start-SmartM365-IntuneBackupRecovery.cmd        home window
+  Start-SmartM365-IntuneBackupRecovery-Demo.cmd   home window with the demonstration mode
   SmartM365-IntuneBackupRecovery.ps1            CLI entry point (-Action Backup|Verify|VerifyPackages|Compare|ListTypes|ValidateCatalog|Plan|Restore|Rollback)
-  SmartM365.IntuneBackupRecovery.Core.psm1      config, logging, redaction, JSON files, hashing, path helpers
-  SmartM365.IntuneBackupRecovery.Graph.psm1     connection, requests, retry, pagination, permission check
-  SmartM365.IntuneBackupRecovery.Catalog.psm1   catalog loading and validation (export and restore blocks)
-  SmartM365.IntuneBackupRecovery.Backup.psm1    backup service, manifest, integrity, schema migrations, backup job, retention
-  SmartM365.IntuneBackupRecovery.Protection.psm1  encrypted archives (AES-256-GCM, password or certificate)
-  SmartM365.IntuneBackupRecovery.Packages.psm1  package library: .intunewin files of the Win32 apps, proof, encrypted copy
-  SmartM365.IntuneBackupRecovery.Compare.psm1   comparison of two backups (or a backup and the tenant), reports
-  SmartM365.IntuneBackupRecovery.Seal.psm1      seal of the restore runs: key, journal chain, check before a resume or a rollback
-  SmartM365.IntuneBackupRecovery.Mapping.psm1   target inventory, match keys, group resolution, mapping file
-  SmartM365.IntuneBackupRecovery.Register.psm1  portable restore register: export, checks and import
-  SmartM365.IntuneBackupRecovery.Restore.psm1   source loading, plan, dependency order, execution, journal, resume, rollback, report
-  SmartM365.IntuneBackupRecovery.Validate.psm1  comparison, post-restore validation status, assignment comparison
-  Adapters/
-    SmartM365.IntuneBackupRecovery.Adapters.psm1          registry, generic export and write paths, hook runner
-    SmartM365.IntuneBackupRecovery.Adapter.<Name>.ps1     specialized hooks per family
+  SmartM365-IntuneBackupRecovery.config.json.template
+  README.md, TERMS-OF-USE.md
+  UI/
+    SmartM365-IntuneBackupRecovery-Home.ps1       home window: backup and restore, viewer, comparison (-Demo, -ValidateOnly, -SmokeTest)
+    SmartM365-IntuneBackupRecovery-GUI.ps1        backup and restore window (-Demo, -ValidateOnly, -SmokeTest)
+    SmartM365-IntuneBackupRecovery-Viewer.ps1     offline, read-only backup viewer (-Compare, -Demo, -ValidateOnly, -SmokeTest)
+    SmartM365.IntuneBackupRecovery.Gui.Theme.ps1    styles, messages, password and terms windows shared by the three windows
+    SmartM365.IntuneBackupRecovery.Gui.Masking.ps1  removal of secrets and content from the objects shown
+    SmartM365.IntuneBackupRecovery.Viewer.*.ps1     viewer: menu of the 41 types, data, object sheet, comparison and its page, fictional backups
+    SmartM365.IntuneBackupRecovery.Demo.ps1       two simulated tenants for the demonstration and the GUI smoke test
+    SmartM365.GuiSplash.ps1, WorkplaceCloudHub.ico, WorkplaceCloudHub-lockup-WPF.png
+  Modules/
+    SmartM365.IntuneBackupRecovery.Core.psm1      config, logging, redaction, JSON files, hashing, path helpers
+    SmartM365.IntuneBackupRecovery.Graph.psm1     connection, requests, retry, pagination, permission check
+    SmartM365.IntuneBackupRecovery.Catalog.psm1   catalog loading and validation (export and restore blocks)
+    SmartM365.IntuneBackupRecovery.Backup.psm1    backup service, manifest, integrity, schema migrations, backup job, retention
+    SmartM365.IntuneBackupRecovery.Protection.psm1  encrypted archives (AES-256-GCM, password or certificate)
+    SmartM365.IntuneBackupRecovery.Packages.psm1  package library: .intunewin files of the Win32 apps, proof, encrypted copy
+    SmartM365.IntuneBackupRecovery.Compare.psm1   comparison of two backups (or a backup and the tenant), reports
+    SmartM365.IntuneBackupRecovery.Seal.psm1      seal of the restore runs: key, journal chain, check before a resume or a rollback
+    SmartM365.IntuneBackupRecovery.Mapping.psm1   target inventory, match keys, group resolution, mapping file
+    SmartM365.IntuneBackupRecovery.Register.psm1  portable restore register: export, checks and import
+    SmartM365.IntuneBackupRecovery.Restore.psm1   source loading, plan, dependency order, execution, journal, resume, rollback, report
+    SmartM365.IntuneBackupRecovery.Validate.psm1  comparison, post-restore validation status, assignment comparison
+    SmartM365.IntuneBackupRecovery.Terms.ps1        terms of use: version, text, recorded acceptance
+    Adapters/
+      SmartM365.IntuneBackupRecovery.Adapters.psm1          registry, generic export and write paths, hook runner
+      SmartM365.IntuneBackupRecovery.Adapter.<Name>.ps1     specialized hooks per family
   Catalog/
     SmartM365.IntuneBackupRecovery.Catalog.json
   Tests/                                        Pester tests and anonymized fixtures
@@ -59,11 +66,9 @@ IntuneBackupRecovery/
   Tools/RestoreValidation/                      read-only revalidation of a restore run
   Tools/SyntheticBackups/                       fictitious IBR-TEST backups for the validation scenarios (offline)
   Tools/TestPrerequisites/                      IBR-TEST prerequisites of the Test tenant (create, remove, inventory)
-  SmartM365-IntuneBackupRecovery.config.json.template
-  SmartM365.GuiSplash.ps1, WorkplaceCloudHub.ico, WorkplaceCloudHub-lockup-WPF.png
-  Start-SmartM365-IntuneBackupRecovery.cmd (home), -GUI.cmd, -Viewer.cmd, -Demo.cmd
   Release/SmartM365-IntuneBackupRecovery-New-DemoAssets.ps1   demo captures of the three windows (-CaptureFolder) into DemoAssets/ (Git-ignored)
-  README.md, TERMS-OF-USE.md, RELEASE-NOTES-<version>.md, COVERAGE-MATRIX.md, ARCHITECTURE.md
+  Docs/
+    ARCHITECTURE.md, COVERAGE-MATRIX.md, RELEASE-NOTES-<version>.md
 ```
 
 Backups, journals, logs and mapping files are written outside the tool folder (configurable root) and are never committed.
@@ -298,7 +303,7 @@ chunk = plaintext length (uint32) | ciphertext | GCM tag (16 bytes)
 
 ### Package library (Include packages)
 
-Off by default; command line only for now (`-IncludePackages`). The backup, the creation, the resume after a cut upload and the rollback of Win32 apps were tested on a real test tenant (2026-12-27).
+Off by default (`-IncludePackages`, or **Save the packages of the Win32 apps** on the Backup tab). The backup, the creation, the resume after a cut upload and the rollback of Win32 apps were tested on a real test tenant (2026-12-27).
 
 - Microsoft Graph returns the content of a Win32 app **encrypted**, without its key. The key is only in the `.intunewin` file that was published, so the user gives a folder with these files (`-PackageSource` or `Backup.PackageSource`).
 - **Proof**: the encrypted content starts with its HMAC-SHA256 (32 bytes) and its initialization vector (16 bytes). `Packages.psm1` reads these 48 bytes from the Azure storage address that Graph gives and compares them with the ones of each file. A file name is never a proof. Only GET requests; https and the Azure storage servers only, no redirection, the sign-in token is never sent there, and the address is never logged.
@@ -307,8 +312,9 @@ Off by default; command line only for now (`-IncludePackages`). The backup, the 
 - `packages.json` gives one status per app: `Saved`, `Missing`, `Outdated` (only an older package is in the library), `Damaged`, `NotSaved`, `NotChecked`, `NoContent`, `NotSupported` (not a Win32 app). A package that is not saved makes the backup `CompletedWithWarnings`, never `Incomplete`: the configuration of the app is saved. Without Include packages the backup is the same as before; the backup schema does not change.
 - `-Action VerifyPackages -BackupPath <backup>` makes the same complete check of every package that the backup says it saved.
 - Nothing is ever removed from the library, and the backup retention does not touch it.
+- **Windows**: the Backup tab asks for the folder of the `.intunewin` files and shows the library; the result, the Backups tab (column Package) and the backup viewer (sheet of the app, Backup health) say which packages are saved. **Verify integrity** also reads the saved packages completely. The status bar shows how much of a package is sent. The viewer never reads the library.
 
-**Restore** (`-Action Plan` or `Restore` with `-IncludePackages`):
+**Restore** (`-Action Plan` or `Restore` with `-IncludePackages`, or **Create missing Win32 apps with their saved package** on the Restore tab):
 
 - `Enable-IbrPackageRestore` opens the creation object by object, in memory: a Win32 app (`win32LobApp`) whose package is `Saved` in `packages.json`. The catalog does not change and still refuses the creation of an app with content; without the option the restore is the same as before.
 - **Dry run**: the package is read and checked completely. The app is `Blocked` when its package is missing, damaged or different (SHA-256 of the backup), when the password does not open it, or when the app uses an install script kept in Intune (not in the backup). The preview gives the size to send and every write.
@@ -317,7 +323,7 @@ Off by default; command line only for now (`-IncludePackages`). The backup, the 
 - **Order**: check of the package again (nothing is created when it fails), creation, content version, upload in blocks of 8 MiB, commit with the key of the package, publication, read of the first 48 bytes that Intune delivers, then categories, assignments and relationships. The journal has a `CONTENT` operation.
 - The `.intunewin` file is never written in clear text: `Open-IbrProtectedFile` decrypts it in memory, one chunk at a time.
 - The upload goes only to the Azure storage servers, without the sign-in token and without redirection. A refused address (HTTP 403) is renewed; a busy answer or a network cut sends the block again. No key and no address in the log, the journal, the plan or the report.
-- **Resume**: a content that Intune already holds completely is used; otherwise the package is sent again from its start, in the content version left open by the interruption (Intune refuses a second one until the first is committed), with a new upload address when the old one is no longer valid. An app that delivers another content is never changed. Only the command line can resume such a run for now.
+- **Resume**: a content that Intune already holds completely is used; otherwise the package is sent again from its start, in the content version left open by the interruption (Intune refuses a second one until the first is committed), with a new upload address when the old one is no longer valid. An app that delivers another content is never changed. The Runs tab resumes such a run too.
 - **Rollback**: removes the relationships that the run wrote on the app it created (`relationshipKeys` in the journal), then deletes the app, and its content with it. An app that holds any other relationship, added later for example, is kept with its assignments, and nothing is sent. Intune refuses to delete an app linked to another one (HTTP 400), in either direction: an app that another app uses stays, with the reason.
 - **Linked apps**: Intune shows a relationship on both apps. Only the app that depends on the other writes it; the other side (`targetType` `parent`) gives no order to the plan.
 

@@ -15,7 +15,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    . (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')
+    . (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1')
     function New-MaskEnvelope {
         param([string]$Json, [string[]]$Included = @(), [string[]]$Missing = @())
         [pscustomobject]@{ ibr = [pscustomobject]@{ secretsIncluded = $Included; secretsNotExported = $Missing }; object = ($Json | ConvertFrom-Json) }

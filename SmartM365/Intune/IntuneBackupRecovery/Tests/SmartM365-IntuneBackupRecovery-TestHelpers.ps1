@@ -672,14 +672,15 @@ function Enable-TestContentUpload {
         $value = if ($Body) { ConvertFrom-Json $Body -AsHashtable -Depth 50 } else { $null }
         if (-not $match.Success) {
             $app = [regex]::Match($path, '^/beta/deviceAppManagement/mobileApps/(?<app>[^/]+)(/(?<suffix>.+))?$')
-            $stored = if ($app.Success) { (Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($app.Groups['app'].Value)").Item } else { $null }
-            if ($Method -eq 'POST' -and $app.Groups['suffix'].Value -eq 'assign' -and $stored['publishingState'] -ne 'published') { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The app is not published') }
-            if ($Method -eq 'PATCH' -and $app.Success) {
+            $found = if ($app.Success) { Find-IbrFakeItem -Api beta -Path "/deviceAppManagement/mobileApps/$($app.Groups['app'].Value)" } else { $null }
+            $stored = if ($null -ne $found) { $found.Item } else { @{} }
+            if ($Method -eq 'POST' -and $app.Groups['suffix'].Value -eq 'assign' -and $stored['@odata.type'] -eq '#microsoft.graph.win32LobApp' -and $stored['publishingState'] -ne 'published') { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'The app is not published') }
+            if ($Method -eq 'PATCH' -and $app.Success -and $stored['@odata.type'] -eq '#microsoft.graph.win32LobApp') {
                 $cloud.Bodies.Add($value)
                 if (@($cloud.Files.Values | Where-Object { $_.app -eq $app.Groups['app'].Value -and $_.version -eq $value['committedContentVersion'] -and $_.isCommitted }).Count -ne 1) { throw (New-IbrFakeHttpException -StatusCode 400 -Message 'No committed content') }
                 $stored['publishingState'] = 'published'
             }
-            if ($Method -eq 'POST' -and $path -eq '/beta/deviceAppManagement/mobileApps') {
+            if ($Method -eq 'POST' -and $path -eq '/beta/deviceAppManagement/mobileApps' -and $value['@odata.type'] -eq '#microsoft.graph.win32LobApp') {
                 $cloud.Bodies.Add($value)
                 # Intune gives back the rules it receives in both forms.
                 $value = Copy-IbrFakeValue $value

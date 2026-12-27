@@ -14,7 +14,7 @@
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     foreach ($module in @('Core', 'Catalog', 'Graph', 'Adapters\Adapters', 'Backup', 'Validate', 'Mapping', 'Restore')) {
-        $relative = if ($module -like 'Adapters\*') { 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1' } else { 'SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
+        $relative = if ($module -like 'Adapters\*') { 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1' } else { 'Modules\SmartM365.IntuneBackupRecovery.{0}.psm1' -f $module }
         Import-Module (Join-Path $script:AppRoot $relative) -Force
     }
     Import-Module (Join-Path $script:AppRoot 'Tools\LiveValidation\SmartM365.IntuneBackupRecovery.LiveValidation.psm1') -Force

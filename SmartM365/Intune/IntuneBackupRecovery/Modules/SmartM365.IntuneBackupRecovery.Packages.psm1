@@ -490,13 +490,16 @@ function Save-IbrAppPackage {
         [Parameter(Mandatory = $true)][string]$TenantId,
         [Parameter(Mandatory = $true)][psobject]$Protection,
         # Folder with the .intunewin files; '' uses only the library.
-        [AllowEmptyString()][string]$SourceFolder = ''
+        [AllowEmptyString()][string]$SourceFolder = '',
+        # Called with a short text before each app.
+        [AllowNull()][scriptblock]$Progress = $null
     )
     $folder = Get-IbrPackageFolder -StoreRoot $StoreRoot -TenantId $TenantId
     $entries = [Collections.Generic.List[object]]::new()
     $problems = [Collections.Generic.List[string]]::new()
     $index = $null
     $savedApps = $null
+    if ($SourceFolder -and $null -ne $Progress) { & $Progress 'reading the folder of the .intunewin files' }
     if ($SourceFolder -and @($App | Where-Object { (Get-IbrPropertyText $_ '@odata.type') -eq $script:IbrWin32AppType }).Count -gt 0) {
         $index = Get-IbrPackageSourceIndex -Folder $SourceFolder
         foreach ($problem in $index.Problems) { $problems.Add($problem); Write-IbrLog ('Packages: ' + $problem) -Level WARN }
@@ -510,6 +513,7 @@ function Save-IbrAppPackage {
             status = ''; packageId = ''; packageFile = ''; sha256 = ''; message = ''
         }
         $entries.Add($entry)
+        if ($null -ne $Progress) { & $Progress ('app {0} of {1}: {2}' -f $entries.Count, @($App).Count, $entry.displayName) }
         if ($entry.odataType -ne $script:IbrWin32AppType) {
             $entry.status = 'NotSupported'; $entry.message = 'Not a Win32 app: keep its original file yourself.'
             continue

@@ -25,7 +25,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    $script:ThemePath = Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
+    $script:ThemePath = Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1'
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     . $script:ThemePath
     $script:Head = '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">'

@@ -10,15 +10,15 @@
 #>
 
 BeforeDiscovery {
-    $viewerFiles = @('SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.Compare.ps1', 'SmartM365.IntuneBackupRecovery.Viewer.CompareWindow.ps1')
-    $sharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "SmartM365.IntuneBackupRecovery.$_.ps1" })
+    $viewerFiles = @('UI\SmartM365-IntuneBackupRecovery-Viewer.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Detail.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.Compare.ps1', 'UI\SmartM365.IntuneBackupRecovery.Viewer.CompareWindow.ps1')
+    $sharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "UI\SmartM365.IntuneBackupRecovery.$_.ps1" })
 }
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:Pwsh = (Get-Process -Id $PID).Path
-    $script:Viewer = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Viewer.ps1'
-    foreach ($file in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail') { . (Join-Path $script:AppRoot "SmartM365.IntuneBackupRecovery.$file.ps1") }
+    $script:Viewer = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1'
+    foreach ($file in 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail') { . (Join-Path $script:AppRoot "UI\SmartM365.IntuneBackupRecovery.$file.ps1") }
     $script:Catalog = Initialize-IbrViewerEngine -AppRoot $script:AppRoot
     Set-IbrLogSink -Sink { param($Line) [void]$Line } -Console $false
     Set-IbrLogPath -Path ''
@@ -32,7 +32,7 @@ BeforeAll {
     $env:TEMP = $script:Temp; $env:TMP = $script:Temp
     function Get-TestHash([string]$Path) { @(Get-ChildItem -LiteralPath $Path -Recurse -Force -File | Sort-Object FullName | ForEach-Object { '{0}|{1}|{2:o}' -f $_.FullName, (Get-FileHash -LiteralPath $_.FullName).Hash, $_.LastWriteTimeUtc }) -join "`n" }
 
-    $script:DemoOutput = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1') -Folder $script:Backups -DemoText $script:DemoText *>&1 | Out-String
+    $script:DemoOutput = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1') -Folder $script:Backups -DemoText $script:DemoText *>&1 | Out-String
     $script:DemoExit = $LASTEXITCODE
     $script:HashBefore = Get-TestHash $script:Backups
     $resultPath = Join-Path $script:Work 'result.json'
@@ -53,9 +53,9 @@ Describe 'Viewer window: start' {
     It 'stops with a clear message when <_> is missing' -ForEach $sharedFiles {
         $copy = Join-Path $TestDrive ('app-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
         [void][IO.Directory]::CreateDirectory($copy)
-        Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.template' } | Copy-Item -Destination $copy
+        foreach ($folder in 'Modules', 'UI') { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
         Remove-Item -LiteralPath (Join-Path $copy $_)
-        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'SmartM365-IntuneBackupRecovery-Viewer.ps1') -ValidateOnly 2>&1 | Out-String
+        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1') -ValidateOnly 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 1
         ($output -replace '\s+', ' ') | Should -Match 'missing or damaged'
     }

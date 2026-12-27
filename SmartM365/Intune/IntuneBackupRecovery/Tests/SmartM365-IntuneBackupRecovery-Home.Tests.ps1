@@ -12,7 +12,7 @@
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:Pwsh = (Get-Process -Id $PID).Path
-    $script:HomeScript = Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-Home.ps1'
+    $script:HomeScript = Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-Home.ps1'
     $script:HomeText = [IO.File]::ReadAllText($script:HomeScript)
     # A space in the folder: the path must reach the tools in one piece.
     $script:Work = Join-Path $TestDrive 'home work'
@@ -48,13 +48,13 @@ Describe 'Home window: limits' {
 
     It 'is the only window with the start screen of six seconds' {
         $script:HomeText | Should -Match 'MinimumDurationMs 6000'
-        foreach ($name in 'GUI', 'Viewer') { [IO.File]::ReadAllText((Join-Path $script:AppRoot "SmartM365-IntuneBackupRecovery-$name.ps1")) | Should -Not -Match 'GuiSplash' }
+        foreach ($name in 'GUI', 'Viewer') { [IO.File]::ReadAllText((Join-Path $script:AppRoot "UI\SmartM365-IntuneBackupRecovery-$name.ps1")) | Should -Not -Match 'GuiSplash' }
     }
 }
 
 Describe 'Home window: start' {
     It 'stops with a clear message when the shared theme is missing' {
-        $copy = Join-Path $script:Work 'copy'
+        $copy = Join-Path $script:Work 'copy\UI'
         [void][IO.Directory]::CreateDirectory($copy)
         Copy-Item -LiteralPath $script:HomeScript -Destination $copy
         $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy (Split-Path $script:HomeScript -Leaf)) -ValidateOnly 2>&1 | Out-String
@@ -89,8 +89,8 @@ Describe 'Home window: opened tools' {
         [IO.File]::WriteAllText($driver, @'
 param($AppFolder, $Tool, $Failing, $Config, $Result)
 $ConfigPath = ''; $Demo = [switch]$true; $ValidateOnly = [switch]$false; $SmokeTest = [switch]$false; $CaptureFolder = ''; $CaptureWidth = 0; $CaptureHeight = 0; $CaptureScale = 100
-$text = [IO.File]::ReadAllText((Join-Path $AppFolder 'SmartM365-IntuneBackupRecovery-Home.ps1'))
-$text = $text.Substring(0, $text.IndexOf('try { Start-IbrHome }')).Replace('$script:AppRoot = $PSScriptRoot', '$script:AppRoot = $AppFolder')
+$text = [IO.File]::ReadAllText((Join-Path $AppFolder 'UI\SmartM365-IntuneBackupRecovery-Home.ps1'))
+$text = $text.Substring(0, $text.IndexOf('try { Start-IbrHome }')).Replace('$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent', '$script:AppRoot = $AppFolder')
 . ([scriptblock]::Create($text.Substring($text.IndexOf('Set-StrictMode'))))
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $window = Show-IbrHomeSplash -Build { Initialize-IbrHomeWindow }
@@ -147,10 +147,8 @@ $seen.ToolStillRunning = -not $script:State.Opened[0].Process.HasExited
 
 Describe 'Launchers' {
     It '<File> starts <Script>' -ForEach @(
-        @{ File = 'Start-SmartM365-IntuneBackupRecovery.cmd'; Script = 'SmartM365-IntuneBackupRecovery-Home.ps1' }
-        @{ File = 'Start-SmartM365-IntuneBackupRecovery-Viewer.cmd'; Script = 'SmartM365-IntuneBackupRecovery-Viewer.ps1' }
-        @{ File = 'Start-SmartM365-IntuneBackupRecovery-GUI.cmd'; Script = 'SmartM365-IntuneBackupRecovery-GUI.ps1' }
-        @{ File = 'Start-SmartM365-IntuneBackupRecovery-Demo.cmd'; Script = 'SmartM365-IntuneBackupRecovery-GUI.ps1' }
+        @{ File = 'Start-SmartM365-IntuneBackupRecovery.cmd'; Script = 'UI\SmartM365-IntuneBackupRecovery-Home.ps1' }
+        @{ File = 'Start-SmartM365-IntuneBackupRecovery-Demo.cmd'; Script = 'UI\SmartM365-IntuneBackupRecovery-Home.ps1' }
     ) {
         $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $File))
         $text | Should -Match ([regex]::Escape("%~dp0$Script"))
@@ -158,13 +156,10 @@ Describe 'Launchers' {
         Test-Path -LiteralPath (Join-Path $script:AppRoot $Script) | Should -BeTrue
     }
 
-    It 'the viewer launcher starts the viewer with its arguments' {
-        $config = Join-Path $script:Work 'launcher.json'
-        $logs = Join-Path $script:Work 'launcher-logs'
-        [IO.File]::WriteAllText($config, (@{ Paths = @{ LogDirectory = $logs } } | ConvertTo-Json))
-        & (Join-Path $script:AppRoot 'Start-SmartM365-IntuneBackupRecovery-Viewer.cmd') -ValidateOnly -ConfigPath $config
-        $LASTEXITCODE | Should -Be 0
-        Wait-TestFile (Join-Path $logs 'SmartM365-IntuneBackupRecovery-Viewer.log') 'Viewer validation completed' | Should -BeTrue
+    It 'only two launchers exist, and only the demonstration one asks for fictional data' {
+        @(Get-ChildItem -LiteralPath $script:AppRoot -Filter '*.cmd').Name | Sort-Object | Should -Be @('Start-SmartM365-IntuneBackupRecovery-Demo.cmd', 'Start-SmartM365-IntuneBackupRecovery.cmd')
+        [IO.File]::ReadAllText((Join-Path $script:AppRoot 'Start-SmartM365-IntuneBackupRecovery-Demo.cmd')) | Should -Match 'Home\.ps1" -Demo %\*'
+        [IO.File]::ReadAllText((Join-Path $script:AppRoot 'Start-SmartM365-IntuneBackupRecovery.cmd')) | Should -Not -Match '-Demo'
     }
 }
 

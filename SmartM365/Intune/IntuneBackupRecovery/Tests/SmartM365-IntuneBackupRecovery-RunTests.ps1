@@ -37,7 +37,7 @@ $configuration.Output.Verbosity = $Output
 $result = Invoke-Pester -Configuration $configuration
 
 $toolVersion = ''
-$coreText = Get-Content -LiteralPath (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Raw
+$coreText = Get-Content -LiteralPath (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Raw
 $match = [regex]::Match($coreText, "ToolVersion\s*=\s*'([^']+)'")
 if ($match.Success) { $toolVersion = $match.Groups[1].Value }
 $summary = [ordered]@{

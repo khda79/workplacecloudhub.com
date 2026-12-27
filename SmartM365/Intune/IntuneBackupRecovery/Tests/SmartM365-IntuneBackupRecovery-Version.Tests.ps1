@@ -14,42 +14,43 @@
 BeforeAll {
     Set-StrictMode -Version Latest
     $script:AppRoot = Split-Path -Parent $PSScriptRoot
-    Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
     $script:Version = (Get-IbrToolInfo).ToolVersion
     $script:Read = { param([string]$Name) Get-Content -LiteralPath (Join-Path $script:AppRoot $Name) -Raw }
 }
 
 Describe 'Version' {
-    It 'is written in the header of <_>' -ForEach @('SmartM365-IntuneBackupRecovery.ps1', 'SmartM365-IntuneBackupRecovery-GUI.ps1', 'SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365-IntuneBackupRecovery-Home.ps1') {
+    It 'is written in the header of <_>' -ForEach @('SmartM365-IntuneBackupRecovery.ps1', 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1', 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1', 'UI\SmartM365-IntuneBackupRecovery-Home.ps1') {
         [regex]::Match((& $script:Read $_), '(?m)^\.VERSION\s+(\S+)').Groups[1].Value | Should -Be $script:Version
     }
 
     It 'is the one the home window shows' {
-        & $script:Read 'SmartM365-IntuneBackupRecovery-Home.ps1' | Should -Match ([regex]::Escape("`$script:VersionText = '$($script:Version)'"))
+        & $script:Read 'UI\SmartM365-IntuneBackupRecovery-Home.ps1' | Should -Match ([regex]::Escape("`$script:VersionText = '$($script:Version)'"))
     }
 
     It 'is the one of the documents, with its own release notes' {
         & $script:Read 'README.md' | Should -Match ([regex]::Escape("Version $($script:Version)."))
-        & $script:Read 'ARCHITECTURE.md' | Should -Match ([regex]::Escape("Version: $($script:Version)."))
-        & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape("Tool version: $($script:Version)."))
-        & $script:Read "RELEASE-NOTES-$($script:Version).md" | Should -Match ([regex]::Escape("# Smart Intune Backup & Recovery $($script:Version)"))
+        & $script:Read 'Docs\ARCHITECTURE.md' | Should -Match ([regex]::Escape("Version: $($script:Version)."))
+        & $script:Read 'Docs\COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape("Tool version: $($script:Version)."))
+        & $script:Read "Docs\RELEASE-NOTES-$($script:Version).md" | Should -Match ([regex]::Escape("# Smart Intune Backup & Recovery $($script:Version)"))
     }
 
     It 'gives the support levels of the catalog in the current documents' {
         $types = @((& $script:Read 'Catalog\SmartM365.IntuneBackupRecovery.Catalog.json' | ConvertFrom-Json).types)
         $count = { param([string]$Level) @($types | Where-Object supportValidated -EQ $Level).Count }
         $expected = '{0} types `Full`, {1} `Partial`, {2} `ExportOnly`, {3} `None`' -f (& $count 'Full'), (& $count 'Partial'), (& $count 'ExportOnly'), (& $count 'None')
-        & $script:Read 'COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape($expected))
+        & $script:Read 'Docs\COVERAGE-MATRIX.md' | Should -Match ([regex]::Escape($expected))
         & $script:Read 'README.md' | Should -Match ([regex]::Escape($expected.Replace(' types', '')))
-        $notes = & $script:Read "RELEASE-NOTES-$($script:Version).md"
+        $notes = & $script:Read "Docs\RELEASE-NOTES-$($script:Version).md"
         foreach ($level in 'Full', 'Partial', 'ExportOnly', 'None') {
             if ((& $count $level) -gt 0) { $notes | Should -Match ([regex]::Escape(('| `{0}` ({1}) |' -f $level, (& $count $level)))) } else { $notes | Should -Not -Match ('\| `{0}` \(' -f $level) }
         }
     }
 
-    It 'has no broken link to a file or a section in <_>' -ForEach @('README.md', 'ARCHITECTURE.md', 'COVERAGE-MATRIX.md', 'RELEASE-NOTES-1.0.0.md') {
+    It 'has no broken link to a file or a section in <_>' -ForEach @('README.md', 'Docs\ARCHITECTURE.md', 'Docs\COVERAGE-MATRIX.md', 'Docs\RELEASE-NOTES-1.0.0.md') {
         foreach ($link in [regex]::Matches((& $script:Read $_), '\]\((?!https?:)([^)#]*)(?:#([^)]+))?\)')) {
-            $target = if ($link.Groups[1].Value) { $link.Groups[1].Value } else { $_ }
+            # A link starts from the folder of its document.
+            $target = if ($link.Groups[1].Value) { [IO.Path]::Combine([IO.Path]::GetDirectoryName($_), $link.Groups[1].Value) } else { $_ }
             Join-Path $script:AppRoot $target | Should -Exist
             if ($link.Groups[2].Success) {
                 $anchors = [regex]::Matches((& $script:Read $target), '(?m)^#+ (.+?)\s*$') | ForEach-Object { ($_.Groups[1].Value.ToLowerInvariant() -replace '[^\w\- ]', '') -replace ' ', '-' }

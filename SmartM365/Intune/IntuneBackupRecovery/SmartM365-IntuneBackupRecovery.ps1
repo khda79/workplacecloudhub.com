@@ -174,21 +174,21 @@ $appRoot = $PSScriptRoot
 $exitCode = 0
 
 try {
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Core.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Seal.psm1') -Force
-    Import-Module (Join-Path $appRoot 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Backup.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Validate.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Mapping.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Protection.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Packages.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
-    Import-Module (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Register.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Protection.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Packages.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Compare.psm1') -Force
+    Import-Module (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Register.psm1') -Force
 
-    . (Join-Path $appRoot 'SmartM365.IntuneBackupRecovery.Terms.ps1')
+    . (Join-Path $appRoot 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1')
     # New runs are sealed, and the seal of a run is checked before its resume or its rollback.
     Initialize-IbrRunSeal
 

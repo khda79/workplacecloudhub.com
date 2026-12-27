@@ -33,13 +33,13 @@
     Author: https://github.com/khda79/workplacecloudhub.com
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Viewer.ps1
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Demo
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Demo
 
 .EXAMPLE
-    pwsh -NoProfile -STA -File .\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Compare
+    pwsh -NoProfile -STA -File .\UI\SmartM365-IntuneBackupRecovery-Viewer.ps1 -Compare
 #>
 [CmdletBinding()]
 param(
@@ -56,7 +56,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:AppRoot = $PSScriptRoot
+$script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
 $script:Title = 'Smart Intune Backup & Recovery - Viewer'
 
 if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) {
@@ -73,7 +73,7 @@ if (-not $ValidateOnly -and [Threading.Thread]::CurrentThread.GetApartmentState(
     return
 }
 
-$script:SharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "SmartM365.IntuneBackupRecovery.$_.ps1" })
+$script:SharedFiles = @('Gui.Theme', 'Gui.Masking', 'Viewer.Menu', 'Viewer.Data', 'Viewer.Detail', 'Viewer.Compare', 'Viewer.CompareWindow' | ForEach-Object { "UI\SmartM365.IntuneBackupRecovery.$_.ps1" })
 foreach ($sharedFile in $script:SharedFiles) {
     try { . (Join-Path $script:AppRoot $sharedFile) }
     catch {
@@ -661,7 +661,8 @@ $script:ViewerXaml = @'
                     <WrapPanel>
                         <Border Style="{StaticResource Pill}" Margin="0,0,10,0"><TextBlock Text="Backup viewer"/></Border>
                         <TextBlock Text="Smart Intune Backup &amp; Recovery" Style="{StaticResource AppTitle}" FontSize="20" Margin="0,0,10,0"/>
-                        <Border Style="{StaticResource PillSuccess}"><TextBlock Text="Offline, read only"/></Border>
+                        <Border Style="{StaticResource PillSuccess}" Margin="0,0,10,0"><TextBlock Text="Offline, read only"/></Border>
+                        <TextBlock x:Name="VersionText" Foreground="{StaticResource Ibr.Muted}" VerticalAlignment="Center"/>
                     </WrapPanel>
                     <TextBlock x:Name="HeaderSubtitle" Text="Browse a saved Intune configuration" Foreground="{StaticResource Ibr.Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                 </StackPanel>
@@ -1088,8 +1089,9 @@ function Initialize-IbrViewerWindow {
     $u = $script:Ui
     foreach ($control in @($u.Values)) { if ($control -is [Windows.Controls.DataGrid]) { Initialize-IbrGuiGrid -Grid $control } }
     foreach ($name in 'CompareGrid', 'ComparePropertiesGrid', 'CompareAssignmentsGrid') { $u[$name].Columns[0].ElementStyle = $window.FindResource('CompareState') }
-    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub.ico'))
-    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'WorkplaceCloudHub-lockup-WPF.png'))
+    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'UI\WorkplaceCloudHub.ico'))
+    $u.VersionText.Text = 'Version ' + (Get-IbrToolInfo).ToolVersion
+    $u.HeaderLogo.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $script:AppRoot 'UI\WorkplaceCloudHub-lockup-WPF.png'))
     $area = [Windows.SystemParameters]::WorkArea
     $window.Width = [math]::Max($window.MinWidth, [math]::Min($window.Width, $area.Width))
     $window.Height = [math]::Max($window.MinHeight, [math]::Min($window.Height, $area.Height))
@@ -1266,6 +1268,11 @@ function Initialize-IbrViewerSmokeTest {
                     Assert-IbrViewerSmoke ($script:Ui.JsonBox.Text.Length -gt 100 -and $script:Ui.JsonBox.Text -notmatch 'FakeOmaSecret') 'a secret value is shown'
                 }
                 Save-IbrViewerCapture '09-content-shown'
+                (Find-IbrViewerMenuItem -Menu '').IsSelected = $true
+                $script:Ui.ObjectsGrid.SelectedItem = @($script:Ui.ObjectsGrid.Items | Where-Object Name -EQ 'Contoso LOB tool')[0]
+                Select-IbrViewerSmokeTab 'Overview'
+                Assert-IbrViewerSmoke (@($script:Ui.SheetOverviewGrid.Items | Where-Object { $_.Property -eq 'App package' -and $_.Value -like 'Saved*' }).Count -eq 1) 'the package of the app must be saved'
+                Save-IbrViewerCapture '18-app-package'
             })
         $steps.Add({
                 (Find-IbrViewerMenuItem -Menu '').IsSelected = $true
@@ -1358,7 +1365,7 @@ function Start-IbrViewer {
     if ($Demo) {
         [void][IO.Directory]::CreateDirectory($script:State.BackupRoot)
         $script:Ui.BackupRootText.Text = $script:State.BackupRoot
-        [void](Start-IbrViewerJob -Title 'Prepare the fictional backups' -Arguments @((Get-Process -Id $PID).Path, (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1'), $script:State.BackupRoot, $script:State.DemoText) -Script {
+        [void](Start-IbrViewerJob -Title 'Prepare the fictional backups' -Arguments @((Get-Process -Id $PID).Path, (Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Viewer.Demo.ps1'), $script:State.BackupRoot, $script:State.DemoText) -Script {
                 param($Shell, $File, $Folder, $DemoText)
                 $output = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $File -Folder $Folder -DemoText $DemoText *>&1 | Out-String
                 if ($LASTEXITCODE -ne 0) { throw "The fictional backups were not written. $output" }

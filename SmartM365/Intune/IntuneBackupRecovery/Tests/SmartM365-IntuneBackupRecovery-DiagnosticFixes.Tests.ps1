@@ -14,7 +14,7 @@
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in @('SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1', 'Tools\GlobalCampaign\SmartM365.IntuneBackupRecovery.GlobalCampaign.psm1')) {
+    foreach ($module in @('Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1', 'Tools\GlobalCampaign\SmartM365.IntuneBackupRecovery.GlobalCampaign.psm1')) {
         Import-Module (Join-Path $script:AppRoot $module) -Force
     }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
@@ -747,7 +747,7 @@ Describe 'Microsoft template or ADMX definition absent from the target (VALIDATI
 
 Describe 'Restore from the window: same protections as the command line' {
     It 'previews, checks the settings and limits the writes before the restore, then removes the limit' {
-        $gui = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'))
+        $gui = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'))
         $restore = $gui.Substring($gui.IndexOf('function Invoke-IbrGuiRestore {'))
         $restore = $restore.Substring(0, $restore.IndexOf('function Set-IbrGuiRunResult'))
         $order = @('Get-IbrPlanChangePreview -Plan', "@('Error', 'TargetMissing')", 'Assert-IbrSettingDefinition -Plan', 'Get-IbrPlanWritePattern -Plan', 'Set-IbrGraphWritePolicy -AllowedPattern $patterns -CreatePattern $writes.Create', 'Invoke-IbrRestorePlan -Plan', 'finally { Set-IbrGraphWritePolicy -AllowedPattern $null')

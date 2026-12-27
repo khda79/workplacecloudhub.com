@@ -39,7 +39,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
-    foreach ($module in 'SmartM365.IntuneBackupRecovery.Core.psm1', 'SmartM365.IntuneBackupRecovery.Catalog.psm1', 'SmartM365.IntuneBackupRecovery.Graph.psm1', 'SmartM365.IntuneBackupRecovery.Seal.psm1', 'Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'SmartM365.IntuneBackupRecovery.Backup.psm1', 'SmartM365.IntuneBackupRecovery.Validate.psm1', 'SmartM365.IntuneBackupRecovery.Mapping.psm1', 'SmartM365.IntuneBackupRecovery.Restore.psm1') { Import-Module (Join-Path $script:AppRoot $module) -Force }
+    foreach ($module in 'Modules\SmartM365.IntuneBackupRecovery.Core.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Catalog.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Graph.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1', 'Modules\Adapters\SmartM365.IntuneBackupRecovery.Adapters.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Backup.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Validate.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Mapping.psm1', 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1') { Import-Module (Join-Path $script:AppRoot $module) -Force }
     . (Join-Path $PSScriptRoot 'SmartM365-IntuneBackupRecovery-TestHelpers.ps1')
     Set-IbrLogSink -Sink $null -Console $false
     Set-IbrLogPath -Path ''
@@ -168,8 +168,8 @@ Describe 'Seal of a run' {
 
 Describe 'Runs without a seal that can be checked' {
     It 'keeps an older run usable, and never seals it afterwards' {
-        Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Seal.psm1') -Force
-        Import-Module (Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
+        Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1') -Force
+        Import-Module (Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Restore.psm1') -Force
         $run = New-TestRun
         Test-Path -LiteralPath (Join-Path $run.RunFolder 'seal.json') | Should -BeFalse -Because 'the seal is off'
         Initialize-IbrRunSeal -KeyPath $script:KeyPath
@@ -232,7 +232,7 @@ Describe 'Module of the seal' {
         }
         $shell = [PowerShell]::Create()
         try {
-            [void]$shell.AddScript($code.ToString()).AddArgument((Join-Path $script:AppRoot 'SmartM365.IntuneBackupRecovery.Seal.psm1')).AddArgument($folder).AddArgument((Join-Path $TestDrive 'alone\run-seal.key'))
+            [void]$shell.AddScript($code.ToString()).AddArgument((Join-Path $script:AppRoot 'Modules\SmartM365.IntuneBackupRecovery.Seal.psm1')).AddArgument($folder).AddArgument((Join-Path $TestDrive 'alone\run-seal.key'))
             $shell.Invoke() | Should -Be 'Valid'
         }
         finally { $shell.Dispose() }

@@ -175,6 +175,23 @@ function Resolve-IbrGroupName {
 
 #region Backup
 
+function Get-IbrBackupStepName {
+    <#
+    .SYNOPSIS
+        Names of the steps of a backup, in their order: one per list read in Intune, then the common ones.
+    #>
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Group, [switch]$Packages, [switch]$Encrypted)
+    $names = @($Group | ForEach-Object { @($_.Selected | ForEach-Object { [string]$_.displayName }) -join ', ' })
+    for ($index = 0; $index -lt $names.Count; $index++) {
+        # A type read in several lists (app protection, one per platform): the list is named too.
+        if (@($names | Where-Object { $_ -ceq $names[$index] }).Count -gt 1) { '{0}: {1}' -f $names[$index], ([string]$Group[$index].Path).Split('/')[-1] } else { $names[$index] }
+    }
+    'Objects read by their id'
+    if ($Packages) { 'App packages' }
+    'Names of the groups and linked objects'
+    if ($Encrypted) { 'Writing and encrypting the backup' } else { 'Writing the backup' }
+}
+
 function Invoke-IbrBackup {
     <#
     .SYNOPSIS
@@ -208,7 +225,10 @@ function Invoke-IbrBackup {
         # -Protection: a .intunewin file holds its own key.
         [AllowEmptyString()][string]$PackageStore = '',
         # Folder with the .intunewin files to add to the library; '' = only the library is used.
-        [AllowEmptyString()][string]$PackageSource = ''
+        [AllowEmptyString()][string]$PackageSource = '',
+        # Called when a step starts and during it: names of all the steps, number of the current one
+        # (from 0), detail, objects saved so far.
+        [AllowNull()][scriptblock]$Progress = $null
     )
 
     if ($PackageStore -and $null -eq $Protection) { throw 'Saving the app packages needs an encrypted backup: give a password or an encryption certificate.' }
@@ -292,8 +312,20 @@ function Invoke-IbrBackup {
         }
 
         $allGroups = @(Get-IbrEndpointGroup -Catalog $Catalog -SelectedTypes $Types)
+        $savePackages = $PackageStore -and $script:IbrPackageTypeKey -in $selectedKeys
+        $steps = @(Get-IbrBackupStepName -Group $allGroups -Packages:$savePackages -Encrypted:($null -ne $Protection))
+        $stepState = @{ Index = -1 }
+        $report = {
+            param([string]$Detail = '', [switch]$Next)
+            if ($Next) { $stepState.Index++ }
+            if ($null -eq $Progress) { return }
+            $saved = 0
+            foreach ($typeResult in $results.Values) { $saved += [int]$typeResult.count }
+            & $Progress $steps $stepState.Index $Detail $saved
+        }
         $listedGroups = [Collections.Generic.List[object]]::new()
         foreach ($group in $allGroups) {
+            & $report -Next
             Write-IbrLog ("Reading {0} ({1})" -f $group.Path, (($group.Selected | ForEach-Object key) -join ', '))
             try {
                 $listItems = @(Get-IbrEndpointItem -Group $group -Step ('List ' + $group.Path))
@@ -310,7 +342,10 @@ function Invoke-IbrBackup {
             }
             $listedGroups.Add($group)
 
+            $itemNumber = 0
             foreach ($listItem in $listItems) {
+                $itemNumber++
+                & $report ('object {0} of {1}' -f $itemNumber, $listItems.Count)
                 $claims = @($group.Types | Where-Object { Test-IbrPartitionMatch -Type $_ -Item $listItem })
                 $itemId = Get-IbrPropertyText -InputObject $listItem -Path 'id'
                 if ($claims.Count -ne 1) {
@@ -346,6 +381,7 @@ function Invoke-IbrBackup {
             }
         }
 
+        & $report -Next
         # Registry objects no list of their type showed: read by id, identity checked, exported like a list
         # item. Done once every collection of the type was read (app protection has one per platform).
         foreach ($type in @($Types)) {
@@ -430,7 +466,8 @@ function Invoke-IbrBackup {
         if ($PackageStore) {
             if ($script:IbrPackageTypeKey -notin $selectedKeys) { $globalWarnings.Add('The app packages were not saved: the apps with content are not selected.') }
             else {
-                $packages = Save-IbrAppPackage -App $packageApps.ToArray() -StoreRoot $PackageStore -TenantId $TenantId -Protection $Protection -SourceFolder $PackageSource
+                & $report -Next
+                $packages = Save-IbrAppPackage -App $packageApps.ToArray() -StoreRoot $PackageStore -TenantId $TenantId -Protection $Protection -SourceFolder $PackageSource -Progress $report
                 foreach ($problem in $packages.Problems) { $globalWarnings.Add('App packages: ' + $problem) }
                 $open = @($packages.Entries | Where-Object { $_.status -notin @('Saved', 'NoContent') })
                 if ($open.Count -gt 0) { $globalWarnings.Add(('{0} app package(s) are not saved ({1}). See packages.json.' -f $open.Count, ((@($open | Group-Object status | Sort-Object Name | ForEach-Object { '{0}: {1}' -f $_.Name, $_.Count })) -join ', '))) }
@@ -440,6 +477,7 @@ function Invoke-IbrBackup {
             }
         }
 
+        & $report -Next
         # Referenced names: objects of this backup first, then Entra groups through Graph.
         $references = [ordered]@{}
         $groupIds = @($allReferences | Where-Object { $_.kind -eq 'Group' } | ForEach-Object id | Select-Object -Unique)
@@ -467,6 +505,7 @@ function Invoke-IbrBackup {
         }
         Save-IbrJsonFile -Path (Join-Path $workFolder $script:IbrReferencesName) -InputObject $references -Confirm:$false
 
+        & $report -Next
         $failedTypes = @($results.Values | Where-Object { $_.status -ne 'Exported' }).Count
         # An object with a known limitation never leaves the backup Complete.
         $warningCount = @($results.Values | Measure-Object -Property warnings -Sum).Sum + @($results.Values | Measure-Object -Property limitedItems -Sum).Sum + $globalWarnings.Count + $unclassified.Count

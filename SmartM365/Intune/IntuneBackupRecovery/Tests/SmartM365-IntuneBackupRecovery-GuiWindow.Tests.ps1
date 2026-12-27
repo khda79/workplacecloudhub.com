@@ -11,17 +11,17 @@
 BeforeAll {
     $script:AppRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:Pwsh = (Get-Process -Id $PID).Path
-    $script:GuiText = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1'))
+    $script:GuiText = [IO.File]::ReadAllText((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'))
 }
 
 Describe 'Backup and restore window: start' {
-    It 'stops with a clear message when <_> is missing' -ForEach @('SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'SmartM365.IntuneBackupRecovery.Terms.ps1', 'TERMS-OF-USE.md') {
+    It 'stops with a clear message when <_> is missing' -ForEach @('UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1', 'UI\SmartM365.IntuneBackupRecovery.Gui.Masking.ps1', 'Modules\SmartM365.IntuneBackupRecovery.Terms.ps1', 'TERMS-OF-USE.md') {
         $copy = Join-Path $TestDrive ('app-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
         [void][IO.Directory]::CreateDirectory($copy)
         Get-ChildItem -LiteralPath $script:AppRoot -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.template', '.md' } | Copy-Item -Destination $copy
-        foreach ($folder in 'Adapters', 'Catalog') { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
+        foreach ($folder in 'Modules', 'UI', 'Catalog') { Copy-Item -LiteralPath (Join-Path $script:AppRoot $folder) -Destination $copy -Recurse }
         Remove-Item -LiteralPath (Join-Path $copy $_)
-        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ValidateOnly 2>&1 | Out-String
+        $output = & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $copy 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ValidateOnly 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 1
         ($output -replace '\s+', ' ') | Should -Match 'missing or damaged'
         ($output -replace '\s+', '') | Should -Match ([regex]::Escape($_))
@@ -33,7 +33,7 @@ Describe 'Backup and restore window: start' {
         $saved = $env:TEMP, $env:TMP
         try {
             $env:TEMP = $temp; $env:TMP = $temp
-            & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (Join-Path $TestDrive 'config.json') -Demo -ValidateOnly 2>&1 | Out-Null
+            & $script:Pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1') -ConfigPath (Join-Path $TestDrive 'config.json') -Demo -ValidateOnly 2>&1 | Out-Null
             $LASTEXITCODE | Should -Be 0
         }
         finally { $env:TEMP = $saved[0]; $env:TMP = $saved[1] }
@@ -42,7 +42,7 @@ Describe 'Backup and restore window: start' {
 }
 
 Describe 'Names for a screen reader' {
-    It 'gives a name to every field, list, table and progress bar of <_>' -ForEach @('SmartM365-IntuneBackupRecovery-GUI.ps1', 'SmartM365-IntuneBackupRecovery-Viewer.ps1', 'SmartM365-IntuneBackupRecovery-Home.ps1', 'SmartM365.IntuneBackupRecovery.Gui.Theme.ps1') {
+    It 'gives a name to every field, list, table and progress bar of <_>' -ForEach @('UI\SmartM365-IntuneBackupRecovery-GUI.ps1', 'UI\SmartM365-IntuneBackupRecovery-Viewer.ps1', 'UI\SmartM365-IntuneBackupRecovery-Home.ps1', 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1') {
         $text = [IO.File]::ReadAllText((Join-Path $script:AppRoot $_))
         $controls = @([regex]::Matches($text, '<(TextBox|PasswordBox|ComboBox|DataGrid|ListBox|TreeView|TabControl|ProgressBar)\s[^>]*x:Name="([^"]+)"[^>]*>'))
         @($controls | Where-Object { $_.Value -notmatch 'AutomationProperties\.Name="[^"]+"' } | ForEach-Object { $_.Groups[2].Value }) | Should -BeNullOrEmpty
@@ -69,7 +69,7 @@ Describe 'Keyboard' {
         @{ Place = 'Home'; Expected = 'RestoreButton ViewerButton CompareButton DemoCheck DocumentationLink ReleaseNotesLink TermsOfUseLink' }
         @{ Place = 'Backup'; Expected = 'Tab:Backup SelectAllTypesButton SelectNoTypesButton DomainFilterCombo SelectDomainButton DataGridCell EncryptionCombo IntuneReleaseBox BackupRootBox BrowseBackupRootButton OpenBackupFolderButton' }
         @{ Place = 'Backups'; Expected = 'Tab:Backups RefreshBackupsButton VerifyBackupButton CompareBackupButton LoadBackupButton DataGridCell ExplorerSearchBox ExplorerTypeCombo DataGridCell ShowContentCheck ObjectDetailBox' }
-        @{ Place = 'Restore'; Expected = 'Tab:Restore ModeCombo AssignmentModeCombo CopySuffixBox MappingFileBox ClearMappingButton BrowseMappingButton OnlySelectedTypesCheck SkipUnresolvedCheck TargetIntuneReleaseBox ExportMappingButton ConfirmTenantBox TermsCheck TermsLink Tab:Plan DataGridCell' }
+        @{ Place = 'Restore'; Expected = 'Tab:Restore ModeCombo AssignmentModeCombo CopySuffixBox MappingFileBox ClearMappingButton BrowseMappingButton OnlySelectedTypesCheck SkipUnresolvedCheck RestorePackagesCheck TargetIntuneReleaseBox ExportMappingButton ConfirmTenantBox TermsCheck TermsLink Tab:Plan DataGridCell' }
         @{ Place = 'Runs'; Expected = 'Tab:Runs RefreshRunsButton OpenRunReportButton DataGridCell DataGridCell' }
     ) {
         $script:Stops['Failure-Home'] | Should -BeNullOrEmpty
@@ -113,6 +113,69 @@ catch { $text = "$_" }
 
     It 'gives the console back after a sign-in, a failure and before the window closes' {
         [regex]::Matches($script:GuiText, '(?m)^\s+(if \(-not \$closeArgs\.Cancel\) \{ )?Set-IbrGuiSignInOwner( \})?\r?$').Count | Should -Be 3
+    }
+}
+
+Describe 'Backup progress window' {
+    BeforeAll {
+        Add-Type -AssemblyName PresentationFramework
+        . (Join-Path $script:AppRoot 'UI\SmartM365.IntuneBackupRecovery.Gui.Theme.ps1')
+        $script:Steps = @('Scope tags', 'Compliance policies', 'Writing the backup', 'Checking the backup')
+    }
+
+    It 'names the current step and counts those left' {
+        $window = New-IbrGuiProgressWindow
+        try {
+            Update-IbrGuiProgressWindow -Window $window -Step $script:Steps -Index 1 -Detail 'object 3 of 12' -Objects 7 -Elapsed ([timespan]::FromSeconds(75))
+            $window.FindName('StepText').Text | Should -Be 'Step 2 of 4 - 2 steps left'
+            $window.FindName('CurrentText').Text | Should -Be 'Compliance policies - object 3 of 12'
+            $window.FindName('CountText').Text | Should -Be '7 object(s) saved, 00:01:15 elapsed'
+            @($window.FindName('StepsGrid').Items | ForEach-Object State) | Should -Be @('Done', 'Running', 'Waiting', 'Waiting')
+            Update-IbrGuiProgressWindow -Window $window -Step $script:Steps -Index 2
+            $window.FindName('StepText').Text | Should -Be 'Step 3 of 4 - 1 step left'
+            Update-IbrGuiProgressWindow -Window $window -Step $script:Steps -Index 3
+            $window.FindName('StepText').Text | Should -Be 'Step 4 of 4 - last step'
+            @($window.FindName('StepsGrid').Items | Where-Object State -EQ 'Running').Name | Should -Be 'Checking the backup'
+        }
+        finally { $window.Close() }
+    }
+}
+
+Describe 'Backup and restore window: app packages' {
+    BeforeAll {
+        $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:AppRoot 'UI\SmartM365-IntuneBackupRecovery-GUI.ps1'), [ref]$null, [ref]$null)
+        foreach ($name in 'Update-IbrGuiUpload', 'Get-IbrGuiPackageText', 'Get-IbrGuiPlanPackageText', 'Set-IbrGuiStatus') {
+            . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true).Extent.Text))
+        }
+    }
+    BeforeEach {
+        $script:Ui = @{ OperationProgress = [pscustomobject]@{ IsIndeterminate = $true; Value = 0 }; StatusText = [pscustomobject]@{ Text = 'Restore...' } }
+        $script:State = @{ Job = @{ Title = 'Restore' } }
+        $script:Upload = @{ Name = 'Contoso Tool'; Sent = [int64]0; Total = [int64]0 }
+    }
+
+    It 'shows how much of a package is sent, then the waiting bar again' {
+        Update-IbrGuiUpload
+        $script:Ui.OperationProgress.IsIndeterminate | Should -BeTrue
+        $script:Upload.Sent = 25MB; $script:Upload.Total = 100MB
+        Update-IbrGuiUpload
+        $script:Ui.OperationProgress.IsIndeterminate | Should -BeFalse
+        $script:Ui.OperationProgress.Value | Should -Be 25
+        $script:Ui.StatusText.Text | Should -Match '^Restore: sending the package of Contoso Tool, 25[.,]0 of 100[.,]0 MB$'
+        $script:Upload.Total = 0
+        Update-IbrGuiUpload
+        $script:Ui.OperationProgress.IsIndeterminate | Should -BeTrue
+    }
+
+    It 'names the apps whose package is not saved' {
+        Get-IbrGuiPackageText -Package $null | Should -BeNullOrEmpty
+        Get-IbrGuiPackageText -Package @([pscustomobject]@{ status = 'Saved'; displayName = 'A' }, [pscustomobject]@{ status = 'Missing'; displayName = 'Contoso VPN' }, [pscustomobject]@{ status = 'NoContent'; displayName = 'C' }) | Should -Be 'App packages: 1 saved, 1 not saved (Missing: Contoso VPN)'
+    }
+
+    It 'counts only the packages of the apps the plan creates' {
+        $package = [pscustomobject]@{ sizeEncrypted = 3MB }
+        Get-IbrGuiPlanPackageText -Plan ([pscustomobject]@{ items = @([pscustomobject]@{ action = 'Assign'; package = $package }, [pscustomobject]@{ action = 'Create' }) }) | Should -BeNullOrEmpty
+        Get-IbrGuiPlanPackageText -Plan ([pscustomobject]@{ items = @([pscustomobject]@{ action = 'Create'; package = $package }, [pscustomobject]@{ action = 'Blocked'; package = $package }) }) | Should -Match '^App packages to send 1 \(3[.,]0 MB\)$'
     }
 }
 
