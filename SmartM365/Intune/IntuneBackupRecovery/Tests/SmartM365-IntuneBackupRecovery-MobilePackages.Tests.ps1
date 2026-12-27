@@ -270,6 +270,16 @@ Describe 'Backup and creation of the macOS, iOS and Android apps' {
         $entry.message | Should -BeLike '*2 different files of the library match*'
     }
 
+    It 'says what is known of the signature, and when the backup does not say it' {
+        Reset-TestTarget
+        $source = Get-TestSource $script:Backup.Path $script:Store
+        foreach ($item in (Get-TestPlan $source).items) { ($item.reasons -join ' ') | Should -BeLike '*signature of the package is not checked*' -Because $item.displayName }
+        foreach ($entry in $source.Integrity.Packages) { $entry.PSObject.Properties.Remove('signature') }
+        $items = @((Get-TestPlan $source).items)
+        $items.Count | Should -Be 5
+        foreach ($item in $items) { ($item.reasons -join ' ') | Should -BeLike '*backup does not say if the signature*' -Because $item.displayName }
+    }
+
     It 'creates, sends and publishes the five files' {
         Reset-TestTarget
         $source = Get-TestSource $script:Backup.Path $script:Store

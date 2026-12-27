@@ -1678,6 +1678,9 @@ function New-IbrRestorePlan {
                     'NotTrusted' { $planItem.reasons.Add('The computer that saved the package did not trust its signature: check the file.') }
                     'None' { $planItem.reasons.Add('The package is not signed.') }
                     'NotChecked' { $planItem.reasons.Add('The signature of the package is not checked by the tool.') }
+                    'Trusted' { }
+                    # A Win32 package is recognized by its content and has no signature; any other file must say it.
+                    default { if ((Get-IbrPropertyText $restorePackage.Entry 'match') -ne 'Content') { $planItem.reasons.Add('The backup does not say if the signature of the package was checked: check the file.') } }
                 }
             }
             catch { Set-IbrPlanBlocked -PlanItem $planItem -Reason ('The package of the app cannot be used, the app is not created: ' + $_.Exception.Message) }
