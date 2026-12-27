@@ -114,14 +114,19 @@ $script:IadCommandSecret = & {
 
 # Commands that give the name and the value in two options, in any order: reg add /v name /d value.
 $script:IadNamedValue = & {
-    $part = '(?:"[^"]*(?:"|$)|''[^'']*(?:''|$)|[^&|;"''])*'
+    # Up to the end of the command. A separator can belong to a password: escaped (^& in cmd, `; in PowerShell),
+    # or with no space around it, because Intune runs a command without cmd. When in doubt the search goes on.
+    $regPart = '(?:"[^"]*(?:"|$)|''[^'']*(?:''|$)|[`^].|(?!(?<=\s)[&|]|[&|](?:[&|]|\s+[^/\s]|\s*$))[^"''])*'
+    $psPart = '(?:"(?:`.|[^"])*(?:"|$)|''[^'']*(?:''|$)|`.|(?!(?<=\s)[;&|]|[;&|](?:\s|$))[^"''])*'
     $secret = '["'']?[^\s"'']*(?:password|passwd|passphrase|passcode|pwd|secret|token|credential|license|serial|key\b|pass\b|pw\b|pin\b|psk\b)'
     $words = '(?:"[^"]*(?:password|passwd|passphrase|passcode|pwd|secret|token|credential|license|serial|key|pass|pw|pin|psk)\b[^"]*"|' + $secret + ')'
     # 0 and 1 are flags, not secrets: they describe a policy.
-    $value = '(?!["'']?(?:0x)?[01]["'']?(?:\s|$))' + $script:IadCommandValue
+    $flag = '(?!["'']?(?:0x)?[01]["'']?(?:\s|$))'
+    $value = $flag + $script:IadCommandValue
+    $psValue = $flag + '(?:\\"(?:(?!\\").)*(?:\\"|$)\S*|"(?:`.|[^"]|"")*(?:"|$)\S*|''(?:[^'']|'''')*(?:''|$)\S*|[^\s"''](?:`.|\S)*)'
     @(
-        , @(('\breg(?:\.exe)?["'']?\s+add\b' + $part), ('\s/v\s+' + $words + '|["'']?\S*(?:password|secret|token|key)["'']?\s(?:.*\s)?/ve\b'), ('(\s/d\s+)' + $value))
-        , @(('\b(?:New|Set)-ItemProperty\b' + $part), ('\s-n(?:a(?:me?)?)?[\s:]+' + $words), ('(\s-va(?:l(?:ue?)?)?[\s:]+)' + $value))
+        , @(('\breg(?:\.exe)?["'']?\s+add\b' + $regPart), ('\s/v\s+' + $words + '|["'']?\S*(?:password|secret|token|key)["'']?\s(?:.*\s)?/ve\b'), ('(\s/d\s+)' + $value))
+        , @(('\b(?:New|Set)-ItemProperty\b' + $psPart), ('\s-n(?:a(?:me?)?)?[\s:]+' + $words), ('(\s-va(?:l(?:ue?)?)?[\s:]+)' + $psValue))
     ) | ForEach-Object { [pscustomobject]@{ Command = [regex]::new($_[0], 'IgnoreCase, CultureInvariant'); Name = [regex]::new($_[1], 'IgnoreCase, CultureInvariant'); Value = [regex]::new($_[2], 'IgnoreCase, CultureInvariant') } }
 }
 
