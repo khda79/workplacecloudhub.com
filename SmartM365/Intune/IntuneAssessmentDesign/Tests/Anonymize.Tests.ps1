@@ -42,11 +42,25 @@ Describe 'Anonymous documents' {
     }
     It 'a number that names something gets an alias, another number stays (<Property>)' -ForEach @(
         @{ Property = 'phoneNumber'; Value = '0123'; Kept = $false }, @{ Property = 'dnsServer'; Value = '192.0.2.10'; Kept = $false }, @{ Property = 'anything'; Value = '192.0.2.10'; Kept = $false }, @{ Property = 'anything'; Value = '0123456789'; Kept = $false }, @{ Property = 'anything'; Value = '01.23.45.67.89'; Kept = $false }
+        @{ Property = 'value'; Value = '192.0.2.10,192.0.2.11'; Kept = $false }, @{ Property = 'value'; Value = '14,0123456789'; Kept = $false }, @{ Property = 'dnsServer'; Value = '10,20'; Kept = $false }, @{ Property = 'anything'; Value = '1,5'; Kept = $true }, @{ Property = 'anything'; Value = '1,2,3'; Kept = $true }
         @{ Property = 'passwordMinimumLength'; Value = '14'; Kept = $true }, @{ Property = 'osMinimumVersion'; Value = '6.1.0.1'; Kept = $true }, @{ Property = 'anything'; Value = '10.0.22631.3007'; Kept = $true }) {
         InModuleScope SmartM365.IntuneAssessmentDesign.Anonymize -Parameters @{ Property = $Property; Value = $Value; Kept = $Kept } {
             $state = [pscustomobject]@{ Aliases = [ordered]@{}; Count = @{}; Changed = $false; Names = [Collections.Generic.Dictionary[string, string]]::new(); Public = [Collections.Generic.HashSet[string]]::new() }
             (ConvertTo-IadAnonymousValue -State $state -Value $Value -Property $Property -GraphProperty $true) -ceq $Value | Should -Be $Kept
         }
+    }
+    It 'an id gets an alias, also when it starts with a letter (<Value>)' -ForEach @(@{ Value = 'abcdef01' + '-0000-4000-8000-000000000001' }, @{ Value = 'abcdef01' + '-0000-4000-8000-000000000001, 00000000-0000-4000-8000-000000000002' }, @{ Value = '{ABCDEF01' + '-0000-4000-8000-000000000001}' }) {
+        InModuleScope SmartM365.IntuneAssessmentDesign.Anonymize -Parameters @{ Value = $Value } {
+            $state = [pscustomobject]@{ Aliases = [ordered]@{}; Count = @{}; Changed = $false; Names = [Collections.Generic.Dictionary[string, string]]::new(); Public = [Collections.Generic.HashSet[string]]::new() }
+            ConvertTo-IadAnonymousValue -State $state -Value $Value -Property 'anything' -GraphProperty $true | Should -Match '^Text-\d{3}(, Text-\d{3})?$'
+        }
+    }
+    It 'one lower-case word or an id of the tenant in a finding or a recommendation gets an alias' {
+        $copy = Copy-IadJsonValue $assessment
+        $parts = @($copy.findings | ForEach-Object { @($_.evidence) + @($_.gaps) } | Where-Object { $_ -and $_.factId }); $parts[0].factId = 'objects.deletedGroup'; $parts[0].current = 'zyxwlab'; $parts[1].current = 'abcdef01' + '-0000-4000-8000-000000000001'; $parts[2].factId = 'macos.laps'; $parts[2].current = 'zyxwadmin'; $parts[3].factId = 'ca.compliantDevice.limits'; $parts[3].current = 'users, locations'
+        $change = @($copy.recommendations | ForEach-Object { $_.changes } | Where-Object { $_ -and $_.factId })[0]; $change.factId = 'windows.edr'; $change.current = 'zyxwlab'
+        $done = (New-IadAnonymousCopy $copy $set).Assessment
+        ConvertTo-IadJson @($done.findings, $done.recommendations) | Should -Not -Match '(?i)zyxw|abcdef01-'; ConvertTo-IadJson $done.findings | Should -Match 'users, locations'
     }
     It 'one word of the tenant in a conflict or a finding gets an alias, a word of the tool stays' {
         $copy = Copy-IadJsonValue $assessment

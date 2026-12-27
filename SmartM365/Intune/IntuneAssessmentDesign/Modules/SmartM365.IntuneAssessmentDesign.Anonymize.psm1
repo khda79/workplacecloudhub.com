@@ -74,8 +74,12 @@ function ConvertTo-IadAnonymousValue {
     param($State, [AllowEmptyString()][AllowNull()][string]$Value, [string]$Property = '', [bool]$GraphProperty = $false)
     if (-not $Value -or $State.Public.Contains($Value)) { return $Value }
     if ($State.Names.ContainsKey($Value)) { return $State.Names[$Value] }
-    if (Test-IadNumberIsName -Value $Value -Property $Property) { return (Get-IadAlias -State $State -Kind 'Text' -Value $Value) }
-    if ($Value -cmatch $script:PublicValue) { return $Value }
+    # An id is never an option, even when it starts with a letter.
+    if ($Value -match '^\{?[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}\}?$') { return (Get-IadAlias -State $State -Kind 'Text' -Value $Value) }
+    # Each number of a list is checked: 192.0.2.10,192.0.2.11 is not one number.
+    $isName = @($Value -split ',' | Where-Object { $_ -and (Test-IadNumberIsName -Value $_ -Property $Property) }).Count -gt 0
+    if ($isName -and -not $Value.Contains(',')) { return (Get-IadAlias -State $State -Kind 'Text' -Value $Value) }
+    if (-not $isName -and $Value -cmatch $script:PublicValue) { return $Value }
     foreach ($separator in '; ', ', ', ',') { if ($Value.Contains($separator)) { return (@($Value -split [regex]::Escape($separator) | ForEach-Object { ConvertTo-IadAnonymousValue -State $State -Value $_ -Property $Property -GraphProperty $GraphProperty }) -join $separator) } }
     # One word that starts in lower case is an option of Microsoft Graph, such as whenDeviceLocked.
     if ($GraphProperty -and $Value -cmatch '^[a-z][A-Za-z0-9-]*$' -and $Property -notmatch $script:SensitiveProperty) { return $Value }
@@ -127,6 +131,17 @@ function New-IadAnonymousCopy {
     $facts = @((Get-IadRuleSet).Facts)
     $known = [Collections.Generic.HashSet[string]]::new([string[]]@('Present', 'Windows', 'iOS/iPadOS', 'macOS', 'Android', 'Linux'))
     foreach ($fact in $facts) { foreach ($map in @($fact) + @(Get-IadObjectPropertyOrDefault $fact 'locations' @())) { $values = Get-IadObjectPropertyOrDefault $map 'values' $null; if ($values -is [psobject]) { foreach ($item in $values.PSObject.Properties) { if ($item.Value -is [string]) { [void]$known.Add($item.Value) } } } } }
+    # The property of Microsoft Graph that a fact reads. A computed fact, or a fact with several
+    # properties, has none: one word is then never taken for an option.
+    $toolFact = [Collections.Generic.HashSet[string]]::new()
+    $factProperty = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    foreach ($fact in $facts) {
+        $paths = @(@($fact) + @(Get-IadObjectPropertyOrDefault $fact 'locations' @()) | ForEach-Object { Get-IadPropertyText -InputObject $_ -Path 'path' } | Where-Object { $_ } | Select-Object -Unique)
+        if ($paths.Count -eq 1 -and -not $paths[0].StartsWith('$')) { $factProperty[$fact.id] = ($paths[0] -replace '\[\]', '' -split '\.')[-1] }
+        # The limits of an access policy are words of the tool only.
+        elseif ($paths.Count -eq 1 -and $paths[0] -cin '$caDeviceLimits', '$caAppLimits') { [void]$toolFact.Add($fact.id) }
+    }
+    $factValue = { param($value, $factId) if ($toolFact.Contains([string]$factId)) { $value } elseif ($factId -and $factProperty.ContainsKey($factId)) { & $current $value $factProperty[$factId] $true } else { & $current $value $factId $false } }
     $current = {
         param($value, $property, $graphProperty)
         if (-not $value -or $known.Contains($value) -or $property -clike '*secretIndicator') { return $value }
@@ -165,7 +180,7 @@ function New-IadAnonymousCopy {
             if ($null -eq $part) { continue }
             $part.objectName = & $objectName $part.typeKey $part.objectId $part.objectName
             $part.objectId = ''
-            $part.current = & $current $part.current $part.factId ([bool]$part.factId)
+            $part.current = & $factValue $part.current $part.factId
             $part.label = & $label $part.label
         }
     }
@@ -174,7 +189,7 @@ function New-IadAnonymousCopy {
         $item.objectId = if ($item.objectId) { $item.objectName } else { '' }
         foreach ($change in @($item.changes)) {
             if ($null -ne $change.PSObject.Properties['object']) { $change.object = & $objectName $item.typeKey '' $change.object }
-            $change.current = & $current $change.current $change.factId ([bool]$change.factId)
+            $change.current = & $factValue $change.current $change.factId
             $change.label = & $label $change.label
         }
     }
