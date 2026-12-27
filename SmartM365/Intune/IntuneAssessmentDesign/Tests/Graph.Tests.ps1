@@ -48,7 +48,7 @@ Describe 'Configuration' {
     It 'a profile with an application also allows a person to sign in; the file is not changed' {
         [void](Import-IadTenantProfile -SourcePath $source -Path $config); $before = Get-Content $config -Raw
         $app = Get-IadTenantProfile -Name a -Path $config; $plain = Get-IadTenantProfile -Name b -Path $config
-        Get-IadSignInChoice $app | Should -Be 'Certificate', 'Interactive', 'InteractiveMicrosoft'; Get-IadSignInChoice $plain | Should -Be 'InteractiveMicrosoft'
+        Get-IadSignInChoice $app | Should -Be 'Certificate', 'InteractiveMicrosoft', 'Interactive'; Get-IadSignInChoice $plain | Should -Be 'InteractiveMicrosoft'
         (Get-IadSignInProfile $app).AuthMode | Should -Be 'Certificate'
         $person = Get-IadSignInProfile $app 'Interactive'; $person.AuthMode | Should -Be 'Delegated'; $person.ClientId | Should -Be 'c'
         $microsoft = Get-IadSignInProfile $app 'InteractiveMicrosoft'; $microsoft.AuthMode | Should -Be 'Delegated'; $microsoft.ClientId | Should -Be ''

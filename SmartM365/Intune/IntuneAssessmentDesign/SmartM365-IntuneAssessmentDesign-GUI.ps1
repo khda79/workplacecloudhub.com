@@ -505,6 +505,7 @@ function Invoke-IadGuiCollect {
     if ((Show-IadGuiMessage -Text $text -Icon $(if ($production) { 'Warning' } else { 'Question' }) -Buttons YesNo) -ne 'Yes') { return }
     if ($tenantProfile.AuthMode -ne 'Certificate') {
         $script:Ui.SignInText.Text = "Sign in to the tenant of the profile '{0}' in the window that opens. Read permissions only are requested: {1}" -f $tenantProfile.Name, ((Get-IadReadPermission -TypeKey $keys) -join ', ')
+        if ($tenantProfile.ClientId) { $script:Ui.SignInText.Text += "`nThe page opens in the browser. If it shows an error (AADSTS500113: no reply address), the application of the profile does not allow a sign-in window: stop, then choose another sign-in." }
         $script:Ui.SignInBanner.Visibility = 'Visible'
         try { [void](Set-IadGuiSignInOwner -Window $script:Ui.Window) } catch { Write-IadLog -Level WARN ('The sign-in window can open behind this window: ' + $_.Exception.Message) }
     }

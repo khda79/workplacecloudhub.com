@@ -131,6 +131,8 @@ function Connect-IadGraph {
         $parameters.Scopes = $Scope
         if ($TenantProfile.ClientId) {
             $parameters.ClientId = $TenantProfile.ClientId
+            # The refusal of Microsoft stays in the browser: this program does not see it, and waits.
+            Write-IadLog 'The sign-in opens in the browser. If the page shows an error (AADSTS500113: no reply address), the application of the profile does not allow a sign-in window: stop, then choose the certificate or InteractiveMicrosoft.'
             if (-not [bool](Get-MgGraphOption).DisableLoginByWAM) { Set-MgGraphOption -DisableLoginByWAM $true; $script:RestoreWam = $true }
         }
     }
@@ -138,6 +140,7 @@ function Connect-IadGraph {
     try { Connect-MgGraph @parameters | Out-Null }
     catch { $text = $_.Exception.Message; Disconnect-IadGraph
         if (-not $certificate -and $TenantProfile.ClientId) { $text += ' The application of the profile must allow a sign-in window: platform "Mobile and desktop applications" with the address http://localhost. Otherwise use the certificate, or the application of Microsoft (InteractiveMicrosoft).' }
+        elseif ($text -like '*window handle*') { $text += ' Windows needs a window for this sign-in: use the window of this tool, or a PowerShell window that you see.' }
         throw (New-IadAuthException "Sign-in failed or canceled: $text")
     }
     $context = Get-MgContext

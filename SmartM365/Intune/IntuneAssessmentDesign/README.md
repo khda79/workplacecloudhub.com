@@ -54,6 +54,8 @@ pwsh -File $app -Action Collect -Tenant prod -CertificateThumbprint <certificate
 - `AuthMode` is `Certificate` (application) or `Delegated` (sign-in window).
 - `-SignIn`, or the list `Sign-in` in the window, chooses another way for one run, without changing the profile: `Certificate`, `Interactive` (your account, with the application of the profile) or `InteractiveMicrosoft` (your account, with the application of the Microsoft Graph PowerShell module).
   - `Interactive` needs an application with the platform "Mobile and desktop applications", the address `http://localhost`, and delegated read permissions.
+    Without the address, Microsoft shows AADSTS500113 in the browser and the tool keeps waiting: stop it and choose another sign-in.
+  - `InteractiveMicrosoft` needs a window: the one of the tool, or a PowerShell window that you see, not a background task.
   - `InteractiveMicrosoft` can show a Microsoft consent page: read it before you accept. The tool requests `*.Read.All` only.
 - Only `*.Read.All` permissions are requested: `DeviceManagementConfiguration`, `DeviceManagementApps`, `DeviceManagementServiceConfig`, `DeviceManagementScripts`, `DeviceManagementRBAC`, `DeviceManagementManagedDevices`, `Group` and `Organization`. Without one of them, the related types are reported as refused.
 - **Read only is guaranteed by the code of this tool, not by the rights of the account.** When the signed-in identity can change the tenant, a warning is shown and logged.

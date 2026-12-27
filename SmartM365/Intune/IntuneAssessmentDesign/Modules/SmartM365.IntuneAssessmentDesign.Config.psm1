@@ -67,8 +67,9 @@ function Get-IadSignInChoice {
     #>
     param([Parameter(Mandatory = $true)][psobject]$TenantProfile)
     $certificate = @(if ($TenantProfile.AuthMode -eq 'Certificate' -or ($TenantProfile.ClientId -and $TenantProfile.CertificateThumbprint)) { 'Certificate' })
-    $person = @(if ($TenantProfile.ClientId) { 'Interactive' }; 'InteractiveMicrosoft')
-    return [string[]]$(if ($TenantProfile.AuthMode -eq 'Certificate') { $certificate + $person } else { $person + $certificate })
+    $own = @(if ($TenantProfile.ClientId) { 'Interactive' })
+    # An application made for a certificate often has no address for a sign-in window: it comes last.
+    return [string[]]$(if ($TenantProfile.AuthMode -eq 'Certificate') { $certificate + 'InteractiveMicrosoft' + $own } else { $own + 'InteractiveMicrosoft' + $certificate })
 }
 
 function Get-IadSignInProfile {
