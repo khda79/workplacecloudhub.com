@@ -150,8 +150,10 @@ try {
         { $_ -in 'Verify', 'Assess' } {
             Assert-CliValue -Name CollectionPath -Value $CollectionPath
             $collection = Read-IadCollection -Path $CollectionPath -Protection (Get-CliProtection -Path $CollectionPath)
-            Write-IadLog ('Collection {0}: {1} objects, tenant {2}' -f $collection.Manifest.collectionId, $collection.Objects.Count, $collection.Manifest.tenant.displayName)
-            foreach ($problem in $collection.Problems) { Write-IadLog -Level WARN ('{0}: {1} {2} {3}' -f $problem.code, $problem.typeKey, $problem.name, $problem.detail) }
+            # The log is not encrypted: the names and the results are shown only, the log keeps counts.
+            Write-IadLog ('Collection {0}: {1} objects, {2} problem(s)' -f $collection.Manifest.collectionId, $collection.Objects.Count, @($collection.Problems).Count)
+            Write-IadLog -ConsoleOnly ('Tenant: {0}' -f $collection.Manifest.tenant.displayName)
+            foreach ($problem in $collection.Problems) { Write-IadLog -ConsoleOnly -Level WARN ('{0}: {1} {2} {3}' -f $problem.code, $problem.typeKey, $problem.name, $problem.detail) }
             if ($collection.Incomplete) { $exitCode = 2 }
             if ($Action -eq 'Verify') { break }
 
@@ -160,10 +162,11 @@ try {
             $saved = Invoke-IadCollectionAssessment -Collection $collection -Previous $previous -Protection $protection -DataRoot $dataRoot
             $assessment = $saved.Assessment; $decisions = $saved.Decisions
             $ranked = @(Get-IadRankedRecommendation -Assessment $assessment -DecisionSet $decisions)
-            foreach ($finding in $assessment.findings) { Write-IadLog ('{0}  {1}' -f $finding.ruleId, $finding.result) }
-            foreach ($recommendation in $ranked) { Write-IadLog ('{0}  {1}  {2}  {3}  {4}' -f $recommendation.priority, $recommendation.recommendationId, $recommendation.ruleId, $(if ($recommendation.objectName) { $recommendation.objectName } elseif ($recommendation.grouped) { '({0} objects)' -f @($recommendation.changes).Count } else { '(object to create)' }), (Get-IadDecisionState -Recommendation $recommendation -DecisionSet $decisions)) }
+            foreach ($finding in $assessment.findings) { Write-IadLog -ConsoleOnly ('{0}  {1}' -f $finding.ruleId, $finding.result) }
+            foreach ($recommendation in $ranked) { Write-IadLog -ConsoleOnly ('{0}  {1}  {2}  {3}  {4}' -f $recommendation.priority, $recommendation.recommendationId, $recommendation.ruleId, $(if ($recommendation.objectName) { $recommendation.objectName } elseif ($recommendation.grouped) { '({0} objects)' -f @($recommendation.changes).Count } else { '(object to create)' }), (Get-IadDecisionState -Recommendation $recommendation -DecisionSet $decisions)) }
             $score = @(Get-IadScore -Assessment $assessment -DecisionSet $decisions)[0]
-            Write-IadLog ('Score (Microsoft rules): {0}, {1} % not evaluated' -f $(if ($null -eq $score.score) { 'not enough data' } else { "$($score.score) %" }), $score.notEvaluatedPercent)
+            Write-IadLog ('{0} findings, {1} recommendations' -f @($assessment.findings).Count, $ranked.Count)
+            Write-IadLog -ConsoleOnly ('Score (Microsoft rules): {0}, {1} % not evaluated' -f $(if ($null -eq $score.score) { 'not enough data' } else { "$($score.score) %" }), $score.notEvaluatedPercent)
             if ($FailOnPriority) {
                 $open = @($ranked | Where-Object { $_.priority -le $FailOnPriority -and (Get-IadDecisionState -Recommendation $_ -DecisionSet $decisions) -in 'None', 'ToReview' })
                 if ($open.Count -gt 0) { Write-IadLog -Level ERROR ('{0} recommendation(s) of priority {1} or higher without decision.' -f $open.Count, $FailOnPriority); $exitCode = 1 }

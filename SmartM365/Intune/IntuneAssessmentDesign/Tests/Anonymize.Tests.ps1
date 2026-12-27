@@ -40,6 +40,23 @@ Describe 'Anonymous documents' {
         $again.Changed | Should -BeFalse; ConvertTo-IadJson $again.Assessment.configuration | Should -BeExactly (ConvertTo-IadJson $anonymous.Assessment.configuration)
         @($again.Decisions.aliases).Count | Should -Be 0; @($anonymous.Aliases.alias | Group-Object | Where-Object Count -GT 1).Count | Should -Be 0
     }
+    It 'a number that names something gets an alias, another number stays (<Property>)' -ForEach @(
+        @{ Property = 'phoneNumber'; Value = '0123'; Kept = $false }, @{ Property = 'dnsServer'; Value = '192.0.2.10'; Kept = $false }, @{ Property = 'anything'; Value = '192.0.2.10'; Kept = $false }, @{ Property = 'anything'; Value = '0123456789'; Kept = $false }, @{ Property = 'anything'; Value = '01.23.45.67.89'; Kept = $false }
+        @{ Property = 'passwordMinimumLength'; Value = '14'; Kept = $true }, @{ Property = 'osMinimumVersion'; Value = '6.1.0.1'; Kept = $true }, @{ Property = 'anything'; Value = '10.0.22631.3007'; Kept = $true }) {
+        InModuleScope SmartM365.IntuneAssessmentDesign.Anonymize -Parameters @{ Property = $Property; Value = $Value; Kept = $Kept } {
+            $state = [pscustomobject]@{ Aliases = [ordered]@{}; Count = @{}; Changed = $false; Names = [Collections.Generic.Dictionary[string, string]]::new(); Public = [Collections.Generic.HashSet[string]]::new() }
+            (ConvertTo-IadAnonymousValue -State $state -Value $Value -Property $Property -GraphProperty $true) -ceq $Value | Should -Be $Kept
+        }
+    }
+    It 'one word of the tenant in a conflict or a finding gets an alias, a word of the tool stays' {
+        $copy = Copy-IadJsonValue $assessment
+        $copy.conflicts[0].label = ''; $copy.conflicts[0].path = @('networkName'); $copy.conflicts[0].objects[0].value = 'Zyxwoffice'; $copy.conflicts[0].objects[1].value = 'zyxwlab'
+        $part = @($copy.findings | ForEach-Object { @($_.evidence) + @($_.gaps) } | Where-Object { $_ })[0]; $part.current = 'Zyxwsecret'
+        $done = (New-IadAnonymousCopy $copy $set).Assessment
+        ConvertTo-IadJson @($done.conflicts, $done.findings) | Should -Not -Match '(?i)zyxw'
+        $words = @($done.findings | ForEach-Object { @($_.evidence) + @($_.gaps) } | Where-Object { $_ } | ForEach-Object current)
+        foreach ($value in 'Audit', 'Block', 'Present', 'Enabled', 'iOS/iPadOS', 'managedApps', 'NamedSecret (L3)') { $words | Should -Contain $value }
+    }
     It 'finds a name that stays' { Find-IadRemainingName $anonymous.Aliases 'text with WIN-SEC-BitLocker inside' | Should -Be 'WIN-SEC-BitLocker'; (Find-IadRemainingName $anonymous.Aliases 'nothing').Count | Should -Be 0 }
 }
 

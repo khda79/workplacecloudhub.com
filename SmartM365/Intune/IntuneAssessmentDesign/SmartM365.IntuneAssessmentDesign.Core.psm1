@@ -116,12 +116,14 @@ function Write-IadLog {
         [Parameter(Mandatory = $true, Position = 0)][AllowEmptyString()][string]$Message,
         [ValidateSet('INFO', 'WARN', 'ERROR')][string]$Level = 'INFO',
         # Writes only to the log file (technical details such as stack traces).
-        [switch]$FileOnly
+        [switch]$FileOnly,
+        # Shown, never written to the log file: names of the tenant and results of its assessment.
+        [switch]$ConsoleOnly
     )
 
     $lines = Format-IadLogLines -Message $Message -Level $Level
     $path = [string]$script:IadLogState.Path
-    if (-not [string]::IsNullOrWhiteSpace($path)) {
+    if (-not $ConsoleOnly -and -not [string]::IsNullOrWhiteSpace($path)) {
         $text = ($lines -join "`r`n") + "`r`n"
         for ($attempt = 1; $attempt -le 3; $attempt++) {
             try {

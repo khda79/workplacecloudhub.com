@@ -22,7 +22,17 @@ Import-Module (Join-Path $PSScriptRoot 'SmartM365.IntuneAssessmentDesign.Catalog
 # A property whose value can name the organization, even when it is one word.
 $script:SensitiveProperty = '(?i)ssid|network|url|uris?$|server|host|address|domain|mail|identifier|name|path|publisher|contact|phone|organi[sz]ation|title|text|subject|message|template|prefix|namespace|command|key|value|token|statement|site|realm|user(?!Type)|proxy|contents?$'
 $script:PublicValue = '^(True|False|[Ee]nabled|[Dd]isabled|notConfigured|userDefined|none|-?\d+([.,]\d+)*( ?(%|h|MB|GB))?|\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?|P(\d+[YMWD])*(T(\d+[HMS])+)?|[a-z]{2}-[A-Za-z]{2}|(#?microsoft\.graph\.)?(com\.(microsoft|apple)\.)[\w.]+|#microsoft\.graph\.\w+|Microsoft( Corporation)?|Windows 1[01], version \w+|\[masked\]|All|None|AllTrusted|Office365|MicrosoftAdminPortals|GuestsOrExternalUsers|AND|OR|MDM|MAM|)$'
+# A number can also name something: an address, a phone number, a site.
+$script:NumberIsName = '(?i)phone|contact|fax|server|host|address|identifier|ssid|realm|domain|site|(?<!version)name$'
 $script:CommonWord = 'demo', 'test', 'group', 'groupe', 'company', 'corp', 'limited', 'france', 'intune', 'microsoft', 'tenant', 'windows', 'production', 'default'
+
+function Test-IadNumberIsName {
+    # Address, phone number, or number in a property that names something. A version stays.
+    param([Parameter(Mandatory = $true)][string]$Value, [string]$Property = '')
+    if ($Value -notmatch '^-?\d[\d.,]*$') { return $false }
+    if ($Property -match '(?i)version|build|minimumOs|maximumOs') { return $false }
+    return ($Property -match $script:NumberIsName -or $Value -match '^(\d{1,3}\.){3}\d{1,3}$' -or $Value -match '^\d{9,}$' -or $Value -match '^\d+(\.\d+){4,}$')
+}
 
 function Get-IadAlias {
     param($State, [Parameter(Mandatory = $true)][string]$Kind, [AllowEmptyString()][AllowNull()][string]$Value, [string]$Id = '')
@@ -64,6 +74,7 @@ function ConvertTo-IadAnonymousValue {
     param($State, [AllowEmptyString()][AllowNull()][string]$Value, [string]$Property = '', [bool]$GraphProperty = $false)
     if (-not $Value -or $State.Public.Contains($Value)) { return $Value }
     if ($State.Names.ContainsKey($Value)) { return $State.Names[$Value] }
+    if (Test-IadNumberIsName -Value $Value -Property $Property) { return (Get-IadAlias -State $State -Kind 'Text' -Value $Value) }
     if ($Value -cmatch $script:PublicValue) { return $Value }
     foreach ($separator in '; ', ', ', ',') { if ($Value.Contains($separator)) { return (@($Value -split [regex]::Escape($separator) | ForEach-Object { ConvertTo-IadAnonymousValue -State $State -Value $_ -Property $Property -GraphProperty $GraphProperty }) -join $separator) } }
     # One word that starts in lower case is an option of Microsoft Graph, such as whenDeviceLocked.
@@ -111,8 +122,16 @@ function New-IadAnonymousCopy {
     $text = { param($value) ConvertTo-IadAnonymousText -State $state -Text $value }
     $label = { param($value) if ($value -is [string] -and $null -ne $state.WordSearch) { $state.WordSearch.Replace($value, [Text.RegularExpressions.MatchEvaluator] { param($match) $state.Terms[$match.Value] }) } else { $value } }
     $objectName = { param($typeKey, $id, $name) $key = "$typeKey|$id"; if ($objects.ContainsKey($key)) { $objects[$key] } elseif (-not $name -or $fixed.Contains($name) -or $typeKey -ceq 'License') { $name } elseif ($state.Names.ContainsKey($name)) { $state.Names[$name] } else { Get-IadAlias -State $state -Kind $(if ($typeKey) { $typeKey } else { 'Object' }) -Value $name } }
-    # A value that a rule compared: one word of the vocabulary of the tool, or a value of the tenant.
-    $current = { param($value) if ($value -cmatch '^[A-Za-z]{1,30}( \(L[\d, L]+\))?$' -and -not $state.Names.ContainsKey($value) -and -not $state.Terms.ContainsKey($value)) { $value } else { ConvertTo-IadAnonymousValue -State $state -Value $value } }
+    # A value that a rule compared stays only when it is a word of the tool: a value of the fact map,
+    # a platform, or a form of secret with its lines. Any other word can come from the tenant.
+    $facts = @((Get-IadRuleSet).Facts)
+    $known = [Collections.Generic.HashSet[string]]::new([string[]]@('Present', 'Windows', 'iOS/iPadOS', 'macOS', 'Android', 'Linux'))
+    foreach ($fact in $facts) { foreach ($map in @($fact) + @(Get-IadObjectPropertyOrDefault $fact 'locations' @())) { $values = Get-IadObjectPropertyOrDefault $map 'values' $null; if ($values -is [psobject]) { foreach ($item in $values.PSObject.Properties) { if ($item.Value -is [string]) { [void]$known.Add($item.Value) } } } } }
+    $current = {
+        param($value, $property, $graphProperty)
+        if (-not $value -or $known.Contains($value) -or $property -clike '*secretIndicator') { return $value }
+        ConvertTo-IadAnonymousValue -State $state -Value $value -Property $property -GraphProperty $graphProperty
+    }
 
     # 2. The tenant and the configuration.
     $copy.collection.tenant.displayName = $tenantAlias
@@ -146,7 +165,7 @@ function New-IadAnonymousCopy {
             if ($null -eq $part) { continue }
             $part.objectName = & $objectName $part.typeKey $part.objectId $part.objectName
             $part.objectId = ''
-            $part.current = & $current $part.current
+            $part.current = & $current $part.current $part.factId ([bool]$part.factId)
             $part.label = & $label $part.label
         }
     }
@@ -155,13 +174,15 @@ function New-IadAnonymousCopy {
         $item.objectId = if ($item.objectId) { $item.objectName } else { '' }
         foreach ($change in @($item.changes)) {
             if ($null -ne $change.PSObject.Properties['object']) { $change.object = & $objectName $item.typeKey '' $change.object }
-            $change.current = & $current $change.current
+            $change.current = & $current $change.current $change.factId ([bool]$change.factId)
             $change.label = & $label $change.label
         }
     }
     foreach ($conflict in @($copy.conflicts)) {
+        $path = @($conflict.path | Where-Object { $_ })
+        $property = if ($path.Count -gt 0) { $path[-1] } else { $conflict.label }
         $conflict.label = & $label $conflict.label
-        foreach ($item in @($conflict.objects)) { $item.name = & $objectName $item.typeKey '' $item.name; $item.value = & $current $item.value }
+        foreach ($item in @($conflict.objects)) { $item.name = & $objectName $item.typeKey '' $item.name; $item.value = & $current $item.value $property ($path.Count -gt 0) }
     }
     foreach ($problem in @($copy.problems)) { $problem.name = & $objectName $problem.typeKey '' $problem.name; $problem.detail = & $text $problem.detail }
 

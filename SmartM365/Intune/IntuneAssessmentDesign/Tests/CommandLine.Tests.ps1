@@ -35,6 +35,12 @@ Describe 'Command line, tool copied alone' {
         (Get-Content (Join-Path $assessment 'decisions.json') -Raw | ConvertFrom-Json).priorities.calculated | Should -Be 'P1'
     }
     It 'returns 1 with -FailOnPriority and an open recommendation' { (Invoke-App -Action Assess -CollectionPath $collection -OutputPath $out -FailOnPriority P1).Code | Should -Be 1 }
+    It 'shows the names of the tenant, never writes them to the log' {
+        $run = Invoke-App -Action Assess -CollectionPath $collection -OutputPath $out
+        $run.Text | Should -Match 'WIN-'; $run.Text | Should -Match 'Tenant: Contoso'
+        $log = @(Get-ChildItem (Join-Path $out 'Logs') -Filter *.log | ForEach-Object { Get-Content $_.FullName -Raw }) -join ''
+        $log | Should -Match 'recommendations'; $log | Should -Not -Match 'WIN-|GRP-|Contoso [A-Z]|Tenant: Contoso|Score'
+    }
     It 'each log line starts with the date' { foreach ($line in Get-Content (Get-ChildItem (Join-Path $out 'Logs') -Filter *.log | Select-Object -First 1).FullName) { $line | Should -Match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ' } }
 }
 

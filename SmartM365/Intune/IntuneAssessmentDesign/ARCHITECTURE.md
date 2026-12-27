@@ -70,7 +70,7 @@ The same setting in several assigned objects. Certain when they share a target, 
 
 ## Anonymization
 
-The documents are built from an anonymous copy, so no writer of documents handles real names. The rule is to refuse by default: a value is kept only when it is known to be public (yes or no, number, version, date, published option of a setting, name of a Graph option in a property that holds no text). The aliases are saved in the decisions of the assessment, encrypted with it. After the documents are built and before they are written, their text is searched for every real name; the ones found are listed in the log.
+The documents are built from an anonymous copy, so no writer of documents handles real names. The rule is to refuse by default: a value is kept only when it is known to be public (yes or no, number, version, date, published option of a setting, name of a Graph option in a property that holds no text). The aliases are saved in the decisions of the assessment, encrypted with it. After the documents are built and before they are written, their text is searched for every real name; the ones found are shown on the screen and only counted in the log.
 
 ## Read only
 

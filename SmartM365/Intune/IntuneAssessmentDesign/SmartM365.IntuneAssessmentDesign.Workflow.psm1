@@ -125,7 +125,7 @@ function Export-IadDocument {
             $Opened.Decisions = $stored
         }
         Write-IadLog ('{0} aliases, kept with the assessment only.' -f $anonymous.Aliases.Count)
-        if ($remaining.Count -gt 0) { Write-IadLog -Level WARN ('Names that can still be in the documents: {0}' -f ($remaining -join ', ')) }
+        if ($remaining.Count -gt 0) { Write-IadLog -Level WARN ('{0} name(s) can still be in the documents.' -f $remaining.Count); Write-IadLog -ConsoleOnly -Level WARN ('Names to look for: {0}' -f ($remaining -join ', ')) }
         Write-IadLog -Level WARN 'Read the documents before you share them: a name typed in a free text can stay.'
     }
     Write-IadLog -Level WARN 'The documents are not encrypted. They describe the configuration of a tenant: check where you keep them and who receives them.'
