@@ -261,6 +261,7 @@ Describe 'S1: a resumed restore passes the checks of a first one' {
         [void]$Demo
         function Show-IbrGuiMessage { param($Text, $Icon, $Buttons) [void]$Icon; $script:Messages.Add($Text); return $(if ($Buttons -eq 'YesNo') { $script:Answer } else { 'OK' }) }
         function Get-IbrGuiRoot { param($Name) [void]$Name; return $script:RunRoot }
+        function Get-IbrGuiPackageStore { return [pscustomobject]@{ Path = (Get-IbrGuiRoot -Name PackageStore); Problem = '' } }
         function Read-IbrGuiArchiveProtection { param($Path) [void]$Path; return $null }
         function Set-IbrGuiRunResult { param($Run) $script:RunResult = $Run }
         function Update-IbrGuiRunList { }
