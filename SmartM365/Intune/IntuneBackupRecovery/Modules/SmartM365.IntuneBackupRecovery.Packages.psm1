@@ -796,7 +796,12 @@ function Save-IbrAppPackage {
             continue
         }
         if ($entry.status) { continue }
-        if ($failure) { $entry.status = 'NotChecked'; $entry.message = 'The library cannot be read: ' + $failure; continue }
+        if ($failure) {
+            $entry.status = 'NotChecked'
+            # Two matching files: the library was read, the message gives the cause itself.
+            $entry.message = if ($library.Count -gt 0) { $failure } else { 'The library cannot be read: ' + $failure }
+            continue
+        }
         if ($null -eq $headers) { $headers = @(Get-IbrStoredPackageHeader -Folder $folder) }
         $wanted = if ($kind -eq 'IntuneWin') { 'Find the .intunewin file published for this app (setup file {0}, {1:N0} bytes encrypted) and put it in the package folder.' -f $(if ($entry.setupFile) { $entry.setupFile } else { 'unknown' }), $entry.sizeEncrypted }
         else { 'Find the original file published for this app ({0}, version {1}, exactly {2:N0} bytes) and put it in the package folder.' -f $entry.fileName, $(foreach ($name in 'productVersion', 'primaryBundleVersion', 'versionName', 'versionNumber', 'buildNumber', 'identityVersion') { $text = Get-IbrPropertyText $item $name; if ($text) { $text; break } }), $content.Size }

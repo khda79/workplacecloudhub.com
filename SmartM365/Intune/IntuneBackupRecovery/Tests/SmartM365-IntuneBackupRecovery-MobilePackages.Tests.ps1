@@ -283,7 +283,7 @@ Describe 'Backup and creation of the macOS, iOS and Android apps' {
         Set-TestTenant
         $entry = Get-TestEntry (Invoke-TestBackup 'twice' -Source '') 'dmg'
         $entry.status | Should -Be 'NotChecked'
-        $entry.message | Should -BeLike '*2 different files of the library match*'
+        $entry.message | Should -BeLike '2 different files of the library match*put it in the package folder*' -Because 'the library was read: the message starts with the cause'
     }
 
     It 'says what is known of the signature, and when the backup does not say it' {
