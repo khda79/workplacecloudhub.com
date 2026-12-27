@@ -68,7 +68,7 @@ Register-IbrAdapter -Name 'Apps' -Hooks @{
         }
     }
     Deferred      = {
-        # Returns the request to send (Suffix, Body), or nothing when the target already has the relationships of the backup.
+        # Returns the request to send (Suffix, Body, and Keys: the relationships of the backup, without those kept from the target), or nothing when the target already has the relationships of the backup.
         param($Envelope, $Type, $Context)
         $wanted = [ordered]@{}
         foreach ($relationship in @(Get-IbrPathValue -InputObject $Envelope.object -Path 'relationships[]' | ForEach-Object Value)) {
@@ -110,7 +110,7 @@ Register-IbrAdapter -Name 'Apps' -Hooks @{
             $write.Add($current[$key])
             $Context.Limitations.Add(('Relationship to app {0} is not in the backup: kept in the target.' -f $current[$key].targetId))
         }
-        if ($changed) { [pscustomobject]@{ Suffix = 'updateRelationships'; Body = [pscustomobject]@{ relationships = $write.ToArray() } } }
+        if ($changed) { [pscustomobject]@{ Suffix = 'updateRelationships'; Body = [pscustomobject]@{ relationships = $write.ToArray() }; Keys = [string[]]@($wanted.Keys) } }
     }
 }
 

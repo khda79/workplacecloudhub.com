@@ -810,11 +810,17 @@ function Remove-IbrRestoredAssignment {
 function Get-IbrCreatedAppLink {
     # Dependencies and supersedence that start from an app created by the run and for which the run wrote
     # relationships: Intune refuses to delete the app while they exist (HTTP 400). A link that starts from
-    # another app is never returned: Intune then keeps the app, as it must.
+    # another app is never returned: Intune then keeps the app, as it must. Throws when the app holds a
+    # relationship the journal does not say the run wrote (relationshipKeys): the rollback then writes nothing.
     param([Parameter(Mandatory = $true)][psobject]$Type, [Parameter(Mandatory = $true)][string]$EndpointPath, [Parameter(Mandatory = $true)][string]$TargetId, [AllowEmptyCollection()][object[]]$Journal = @())
-    if (@($Journal | Where-Object { [string]$_.operation -eq 'RELATIONSHIP' -and [string]$_.targetId -eq $TargetId }).Count -eq 0) { return }
-    Get-IbrGraphCollection -Uri (Get-IbrItemUri -EndpointPath $EndpointPath -Id $TargetId -Suffix 'relationships') -Api ([string]$Type.api) -Step ('Relationships {0} {1}' -f $Type.key, $TargetId) |
-        Where-Object { $null -ne $_ -and (Get-IbrPropertyText $_ 'targetType') -ne 'parent' }
+    $entries = @($Journal | Where-Object { [string]$_.operation -eq 'RELATIONSHIP' -and [string](Get-IbrObjectPropertyOrDefault $_ 'targetId' '') -eq $TargetId })
+    if ($entries.Count -eq 0) { return }
+    $made = @($entries | ForEach-Object { @(Get-IbrObjectPropertyOrDefault $_ 'relationshipKeys' @()) } | Where-Object { $_ })
+    $links = @(Get-IbrGraphCollection -Uri (Get-IbrItemUri -EndpointPath $EndpointPath -Id $TargetId -Suffix 'relationships') -Api ([string]$Type.api) -Step ('Relationships {0} {1}' -f $Type.key, $TargetId) |
+        Where-Object { $null -ne $_ -and (Get-IbrPropertyText $_ 'targetType') -ne 'parent' })
+    $other = @($links | Where-Object { ('{0}|{1}' -f (Get-IbrPropertyText $_ '@odata.type'), (Get-IbrPropertyText $_ 'targetId')) -notin $made })
+    if ($other.Count -gt 0) { throw ('The app holds {0} relationship(s) not made by this restore, or that its journal does not record ({1}). The app is kept. Check them, remove them by hand, then run the rollback again.' -f $other.Count, (@($other | ForEach-Object { Get-IbrPropertyText $_ 'targetDisplayName' }) -join ', ')) }
+    return $links
 }
 
 function Remove-IbrCreatedAppLink {
@@ -1843,7 +1849,7 @@ function Add-IbrJournalEntry {
     param([psobject]$Writer, [hashtable]$Data)
     $Writer.Seq++
     $entry = [ordered]@{ seq = $Writer.Seq; timeUtc = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture); runId = $Writer.RunId }
-    foreach ($name in @('itemKey', 'typeKey', 'sourceId', 'displayName', 'endpoint', 'operation', 'status', 'targetId', 'reversibility', 'snapshotFile', 'refSeq', 'reconciles', 'httpStatus', 'createResult', 'assignmentKeys', 'linkedIds', 'message')) {
+    foreach ($name in @('itemKey', 'typeKey', 'sourceId', 'displayName', 'endpoint', 'operation', 'status', 'targetId', 'reversibility', 'snapshotFile', 'refSeq', 'reconciles', 'httpStatus', 'createResult', 'assignmentKeys', 'relationshipKeys', 'linkedIds', 'message')) {
         if ($Data.ContainsKey($name)) { $entry[$name] = $Data[$name] }
     }
     $line = ConvertTo-IbrJson -InputObject ([pscustomobject]$entry) -Compress
@@ -2679,7 +2685,7 @@ function Invoke-IbrRestorePlan {
         try { $deferred = Get-IbrDeferredRequest -SourceItem $sourceItem -Map $Map -TargetId ([string]$result.targetId) -Limitations $result.limitations -Written $written -New:('CREATE' -in @($result.operations)) }
         catch { $result.limitations.Add('Relationships not restored: ' + $_.Exception.Message); continue }
         if ($null -eq $deferred) { continue }
-        $seq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'RELATIONSHIP'; status = 'Started'; targetId = $result.targetId; reversibility = 'ManualOnly' })
+        $seq = Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'RELATIONSHIP'; status = 'Started'; targetId = $result.targetId; reversibility = 'ManualOnly'; relationshipKeys = [string[]]@($deferred.Keys) })
         try {
             [void](Invoke-IbrGraphRequest -Method POST -Uri (Get-IbrItemUri -EndpointPath ([string]$result.endpoint) -Id ([string]$result.targetId) -Suffix ([string]$deferred.Suffix)) -Api ([string]$sourceItem.Type.api) -Body $deferred.Body -Step ('Relationships {0} {1}' -f $result.typeKey, $result.targetId))
             [void](Add-IbrJournalEntry -Writer $writer -Data ($common + @{ operation = 'RELATIONSHIP'; status = 'Succeeded'; targetId = $result.targetId; reversibility = 'ManualOnly'; refSeq = $seq }))
@@ -2867,6 +2873,8 @@ function Invoke-IbrRestoreRollback {
                     $real = Get-IbrTargetObjectState -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId)
                     if ($null -ne $real) {
                         Assert-IbrCreatedObject -Entry $entry -Journal $journal -Plan $plan -PlanItem $planItem -Type $type -State $real
+                        # Before the first write: an app with a relationship of someone else keeps its assignments too.
+                        [void]@(Get-IbrCreatedAppLink -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal)
                         if (Test-IbrUnassignBeforeDelete -Type $type) {
                             $unassignWaits = [int[]]@(for ($index = 1; $index -lt $VerifyAttempts; $index++) { $VerifyDelaySeconds })
                             Remove-IbrRestoredAssignment -Type $type -EndpointPath ([string]$entry.endpoint) -TargetId ([string]$entry.targetId) -Journal $journal -Writer $writer -Common $common -ReadWait $unassignWaits

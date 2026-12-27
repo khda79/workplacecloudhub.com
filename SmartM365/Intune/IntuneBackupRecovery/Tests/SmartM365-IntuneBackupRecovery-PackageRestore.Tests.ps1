@@ -212,6 +212,42 @@ Describe 'Creation of Win32 apps with their package' {
     }
 }
 
+Describe 'Rollback of an app whose relationships changed after the restore' {
+    BeforeEach {
+        Reset-TestTarget
+        $source = Get-TestSource
+        $script:Linked = Invoke-TestRun $source (Get-TestPlan $source)
+        $script:LinkedId = @(Get-TestApp 'Contoso LOB tool')[0]['id']
+        $script:LinkedKey = "beta /deviceAppManagement/mobileApps/$($script:LinkedId)"
+        $script:LinkedNow = @(Get-IbrFakeChild -CollectionPath '/deviceAppManagement/mobileApps' -Id $script:LinkedId -Suffix 'relationships')
+    }
+
+    It 'keeps the app, its assignments and all its links when an administrator added <Case>' -ForEach @(
+        @{ Case = 'a dependency'; Kind = 'mobileAppDependency'; SameApp = $false }
+        @{ Case = 'a supersedence of the same app'; Kind = 'mobileAppSupersedence'; SameApp = $true }
+    ) {
+        $other = New-IbrFakeStoredItem -CollectionKey 'beta /deviceAppManagement/mobileApps' -Body ([ordered]@{ '@odata.type' = '#microsoft.graph.win32LobApp'; displayName = 'Another app' })
+        $target = if ($SameApp) { $script:LinkedNow[0]['targetId'] } else { $other['id'] }
+        Set-IbrFakeChildList -ItemKey $script:LinkedKey -Suffix 'relationships' -Values @($script:LinkedNow + @([ordered]@{ '@odata.type' = "#microsoft.graph.$Kind"; id = 'z'; targetId = $target; targetDisplayName = 'Added by hand'; targetType = 'child' }))
+        $preview = @(Get-IbrRollbackPreview -RunFolder $script:Linked.RunFolder -Catalog $script:Catalog | Where-Object { $_.operation -eq 'CREATE' -and $_.displayName -eq 'Contoso LOB tool' })[0]
+        $preview.status | Should -Be 'Error'
+        $preview.message | Should -BeLike '*relationship(s) not made by this restore*Added by hand*'
+        $assigned = @(Get-IbrFakeChild -CollectionPath '/deviceAppManagement/mobileApps' -Id $script:LinkedId -Suffix 'assignments').Count
+        $script:IbrFakeStore.Writes.Clear()
+        $rollback = Invoke-IbrRestoreRollback -RunFolder $script:Linked.RunFolder -Catalog $script:Catalog -VerifyDelaySeconds 0 -Confirm:$false
+        (@($rollback.Items | Where-Object { $_.operation -eq 'CREATE' -and $_.displayName -eq 'Contoso LOB tool' })[0]).message | Should -BeLike '*not made by this restore*'
+        @($script:IbrFakeStore.Writes | Where-Object { $_.Path -like "*$($script:LinkedId)*" }).Count | Should -Be 0
+        @(Get-IbrFakeChild -CollectionPath '/deviceAppManagement/mobileApps' -Id $script:LinkedId -Suffix 'relationships').Count | Should -Be 2
+        @(Get-IbrFakeChild -CollectionPath '/deviceAppManagement/mobileApps' -Id $script:LinkedId -Suffix 'assignments').Count | Should -Be $assigned
+        @(Get-TestApp 'Contoso LOB tool').Count | Should -Be 1
+    }
+
+    It 'records in the journal only the relationships that come from the backup' {
+        $entries = @(Get-Content -LiteralPath (Join-Path $script:Linked.RunFolder 'journal.jsonl') | ConvertFrom-Json | Where-Object { $_.operation -eq 'RELATIONSHIP' -and $_.status -eq 'Started' })
+        @($entries | ForEach-Object { @($_.relationshipKeys) }) | Should -Be @('#microsoft.graph.mobileAppDependency|' + $script:LinkedNow[0]['targetId'])
+    }
+}
+
 Describe 'Rollback of an app that another app uses' {
     It 'keeps the app and the link of the other app, and says why' {
         Reset-TestTarget
